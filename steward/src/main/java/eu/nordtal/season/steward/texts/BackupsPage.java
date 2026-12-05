@@ -50,6 +50,12 @@ public interface BackupsPage {
     @Name("None finished")
     MessageRef noneFinished();
 
+    @Name("Backup status unreadable")
+    MessageRef statusUnreadable();
+
+    @Name("Storage unreadable")
+    MessageRef storageUnreadable();
+
     /** How much of a backup run has been copied offsite. */
     enum OffsiteState {
         ALL,
@@ -93,9 +99,6 @@ public interface BackupsPage {
     @Name("Disk space used of total")
     MessageRef storageOf(
             @Arg("used") @Example("18.2 GiB") String used, @Arg("total") @Example("60.7 GiB") String total);
-
-    @Name("Disk space unavailable")
-    MessageRef storageUnavailable();
 
     @Name("Archives count and total size")
     MessageRef archivesSummary(@Arg("count") @Example("4") int count, @Arg("size") @Example("2.4 GiB") String size);

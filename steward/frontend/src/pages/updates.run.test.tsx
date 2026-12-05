@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { RunDetailPage } from "@/pages/operations-hub"
 import { asButton } from "@/lib/test-elements"
-import { urlOf } from "@/lib/query-fixtures"
+import { runSummary, urlOf } from "@/lib/query-fixtures"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
 function json(status: number, body: unknown): Response {
@@ -60,6 +60,7 @@ function backend(
         finished: "2026-09-20T18:04:00Z",
         stage,
         steps,
+        summary: runSummary(),
       })
     }
     throw new Error(`the page asked for ${url}, which this test did not expect`)

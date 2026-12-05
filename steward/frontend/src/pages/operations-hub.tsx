@@ -20,7 +20,7 @@ import {
 import { RunPage } from "@/pages/operations"
 import { AvailableOperations, AvailableOperationsActions, AvailableOperationsState } from "@/pages/updates"
 
-const TABS = ["available", "runs", "backups", "storage"] as const
+const TABS = ["updates", "backups", "runs", "storage"] as const
 const KINDS = [
   "UPDATE",
   "RESTART",
@@ -64,7 +64,7 @@ export function OperationsHub() {
   const [restoreTarget, setRestoreTarget] = useState("")
   const storageRef = useRef<HTMLDivElement>(null)
   const [routeTab, setTab] = useRouteTab(TABS, {
-    fallback: "available",
+    fallback: "updates",
     keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
     legacyHashes: {
       "backup-settings": { tab: "storage", keepHash: true },
@@ -133,10 +133,10 @@ export function OperationsHub() {
     }
   }, [tab, hash, field])
 
-  const headState = tab === "available" ? <AvailableOperationsState /> : <OperationsAlertsState />
+  const headState = tab === "updates" ? <AvailableOperationsState /> : <OperationsAlertsState />
 
   const headActions =
-    tab === "available" ? (
+    tab === "updates" ? (
       <AvailableOperationsActions />
     ) : tab === "backups" ? (
       <BackupArchivesActions
@@ -159,15 +159,15 @@ export function OperationsHub() {
         tabs={
           <PageTabList
             tabs={[
-              { value: "available", label: t("steward.operations.available") },
-              { value: "runs", label: t("steward.backups.runs") },
+              { value: "updates", label: t("steward.shell.page", { page: "updates" }) },
               { value: "backups", label: t("steward.backups.title") },
+              { value: "runs", label: t("steward.backups.runs") },
               { value: "storage", label: t("steward.backups.schedule-storage") },
             ]}
           />
         }
       />
-      <TabsContent value="available">
+      <TabsContent value="updates">
         <AvailableOperations />
       </TabsContent>
       <TabsContent value="runs" className="flex flex-col gap-4">

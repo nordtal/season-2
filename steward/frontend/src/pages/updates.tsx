@@ -16,8 +16,8 @@ import { useRunLock } from "@/lib/run-lock"
 import { Panel } from "@/components/steward/panel"
 import { RowActions } from "@/components/steward/row-actions"
 import { RunRail } from "@/components/steward/run-rail"
-import { Stat } from "@/components/steward/stat"
-import { AlertCue, AlertsUnavailableBadge, Status, Tip } from "@/components/steward/status"
+import { SummaryCard } from "@/components/steward/stat"
+import { AlertCue, AlertsUnavailableBadge, Status, StatusBadge, Tip } from "@/components/steward/status"
 import { Failure, QueryState, Skeleton } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/steward/data-table"
@@ -110,31 +110,44 @@ export function AvailableOperations() {
 function Summary() {
   const available = useAvailable()
   const schedule = useSchedule()
-  const waiting = available.data ? available.data.changes.filter((change) => change.work).length : undefined
+  const plan = available.data
+  const waiting = plan ? plan.changes.filter((change) => change.work).length : undefined
+  const unread = available.isError && !plan
+  const next = schedule.data?.nextUpdateAt
 
   return (
-    <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-      <Stat
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+      <SummaryCard
         label={t("steward.updates.available")}
-        value={waiting === undefined ? undefined : count(waiting)}
-        tone={available.data?.hasFailures ? "warn" : undefined}
-        hint={available.data?.hasFailures ? t("steward.updates.source-silent") : undefined}
+        value={unread ? t("steward.operations.unavailable") : waiting === undefined ? undefined : count(waiting)}
+        detail={unread ? t("steward.updates.status-unreadable") : undefined}
+        curve={plan?.hasFailures ? <StatusBadge tone="warn">{t("steward.updates.source-silent")}</StatusBadge> : null}
       />
-      <Stat
+      <SummaryCard
         label={t("steward.updates.checked")}
-        value={available.data ? relative(available.data.resolvedAt) : undefined}
-        hint={available.data ? dateTime(available.data.resolvedAt) : undefined}
+        value={unread ? t("steward.operations.unavailable") : plan ? relative(plan.resolvedAt) : undefined}
+        detail={unread ? t("steward.updates.status-unreadable") : plan ? dateTime(plan.resolvedAt) : undefined}
+        curve={null}
       />
-      <Stat
+      <SummaryCard
         label={t("steward.updates.next")}
         value={
-          schedule.data?.nextUpdateAt
-            ? relative(schedule.data.nextUpdateAt)
-            : schedule.data
-              ? t("steward.updates.not-scheduled")
+          schedule.isError
+            ? t("steward.operations.unavailable")
+            : schedule.data === undefined
+              ? undefined
+              : next
+                ? relative(next)
+                : t("steward.updates.not-scheduled")
+        }
+        detail={
+          schedule.isError
+            ? t("steward.operations.schedule-unreadable")
+            : next && schedule.data
+              ? `${schedule.data.updateAt} ${schedule.data.zone}`
               : undefined
         }
-        hint={schedule.data?.nextUpdateAt ? `${schedule.data.updateAt} ${schedule.data.zone}` : undefined}
+        curve={null}
       />
     </div>
   )
@@ -278,10 +291,19 @@ function Available() {
   )
 }
 
-/** What a run would note. It has its own panel, because panels are not nested. */
+/**
+ * What the last check noted, in its own panel because panels are not nested. A check that ended clean says nothing
+ * here: Checked carries its time and the table its work.
+ */
 function PlanNotes() {
   const available = useAvailable()
-  if (!available.data || available.data.steps.length === 0) return null
+  const plan = available.data
+  if (!plan || plan.steps.length === 0) return null
+  if (
+    !plan.hasFailures &&
+    plan.steps.every((step) => step.outcome === undefined || step.outcome === "DONE" || step.outcome === "SKIPPED")
+  )
+    return null
   return (
     <Panel title={t("steward.operations.notes")}>
       <RunRail steps={available.data.steps} kind="UPDATE" />

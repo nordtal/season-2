@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon } from "@/components/ui/icons"
@@ -6,13 +6,13 @@ import { cn } from "@/lib/utils"
 
 import type { Icon } from "@/components/ui/icons"
 
-import { alertDetailLines, deduplicateAlerts, formatAlertMessage } from "@/lib/alerts"
+import { alertDetailLines, alertServices, deduplicateAlerts, formatAlertMessage, withServiceTitles } from "@/lib/alerts"
 import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure, Person } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
 import { useAlerts, useJournal, usePeople, type JournalFilter } from "@/lib/queries"
 import { useListReturn } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
-import { choice, message, t, type MessageRef } from "@/lib/texts"
+import { choice, runs, t, type MessageRef, type Typed } from "@/lib/texts"
 import { listSearch, useListState } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
 import { actionIcon } from "@/components/steward/actions"
@@ -20,6 +20,8 @@ import { MessageText } from "@/components/steward/message-text"
 import { Actor, Entity } from "@/components/steward/entity"
 import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
+import { RunResult } from "@/components/steward/run-result"
+import { ENDINGS } from "@/pages/operations"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { AlertsSettings } from "@/components/steward/settings-topics/alerts"
@@ -144,17 +146,15 @@ function JournalServices({ services }: { services: readonly string[] }) {
   )
 }
 
-/** An alert's lines say what it measured. */
+/** An alert's lines say what it measured, its services as links. A sentence that only lists those services drops. */
 function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
-  const older = [
-    ...new Set(alert.measured.filter((measure) => measure.gauge === "OLDER_IMAGE").map((measure) => measure.subject)),
-  ]
+  const services = alertServices(alert)
   const lines = alertDetailLines(
-    older.length === 0 ? alert : { ...alert, detail: alert.detail.filter((line) => line.key !== "alert.older-on") },
+    services.length === 0 ? alert : { ...alert, detail: alert.detail.filter((line) => line.key !== "alert.older-on") },
   )
   return (
     <>
-      <JournalServices services={older} />
+      <JournalServices services={services} />
       {lines.map((line, index) => (
         <p key={index} className="text-sm break-words whitespace-pre-line text-muted-foreground">
           <MessageText text={line} />
@@ -372,35 +372,57 @@ function itemIcon(item: JournalItem) {
 
 const DISCORD_MENTION = /@(\d{17,20})/g
 
-/** Formats a journal message ref with service display names and resolved Discord display names. */
-function formatJournalMessage(ref: MessageRef, people: readonly Person[] | undefined): string {
-  const args = ref.args
-  if (!args) return message(ref)
+const SERVICE_ARGS = new Set(["service", "services"])
+
+const SERVICE_LIST = new Intl.ListFormat(LOCALE, { type: "conjunction" })
+
+/** Returns a journal line's values with each Discord mention named as the roster names that person. */
+function withMentions(args: Record<string, Typed>, people: readonly Person[] | undefined): Record<string, Typed> {
   const byId = people ? new Map(people.map((person) => [person.discordId, person])) : undefined
-  const resolveMentions = (text: string) =>
-    text.replace(DISCORD_MENTION, (full, id: string) => {
-      const found = byId?.get(id)
-      return found?.discordDisplayName ?? found?.discordUsername ?? found?.mcName ?? full
-    })
-  const nextArgs = { ...args }
+  const next = { ...args }
   for (const [key, arg] of Object.entries(args)) {
-    if (arg.kind !== "text") continue
-    if (key === "service") {
-      nextArgs[key] = { kind: "text", value: serviceTitle(arg.value) }
-    } else if (key === "services") {
-      nextArgs[key] = {
-        kind: "text",
-        value: arg.value
-          .split(",")
-          .map((part) => serviceTitle(part.trim()))
-          .join(", "),
-      }
-    } else if (DISCORD_MENTION.test(arg.value)) {
-      DISCORD_MENTION.lastIndex = 0
-      nextArgs[key] = { kind: "text", value: resolveMentions(arg.value) }
+    if (arg.kind !== "text" || SERVICE_ARGS.has(key)) continue
+    next[key] = {
+      kind: "text",
+      value: arg.value.replace(DISCORD_MENTION, (full, id: string) => {
+        const found = byId?.get(id)
+        return found?.discordDisplayName ?? found?.discordUsername ?? found?.mcName ?? full
+      }),
     }
   }
-  return message({ ...ref, args: nextArgs })
+  return next
+}
+
+/** Returns the service keys a `service` or `services` value names: one key, a comma list or a list. */
+function serviceKeys(arg: Typed | undefined): string[] {
+  if (arg?.kind === "text")
+    return arg.value
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => part !== "")
+  if (arg?.kind === "list") return arg.value.flatMap((item) => (item.kind === "text" ? [item.value] : []))
+  return []
+}
+
+/** A journal line with each service it names as a link with the service's icon, and every other value as words. */
+function JournalLine({ line, people }: { line: MessageRef; people: readonly Person[] | undefined }) {
+  const args = withMentions(line.args ?? {}, people)
+  const pieces = runs(line.key, withServiceTitles(args))
+  return pieces.map((piece, index) => {
+    const services = piece.name && SERVICE_ARGS.has(piece.name) ? serviceKeys(args[piece.name]) : []
+    if (services.length === 0) return <MessageText key={index} text={piece.text} />
+    return (
+      <Fragment key={index}>
+        {SERVICE_LIST.formatToParts(services).map((part, at) =>
+          part.type === "element" ? (
+            <Entity key={at} id={part.value} kind="service" className="align-bottom" />
+          ) : (
+            part.value
+          ),
+        )}
+      </Fragment>
+    )
+  })
 }
 
 /** One item: what happened and when, with its facts and actor below. */
@@ -441,17 +463,14 @@ function JournalRow({
           {stamp(item.occurred)}
         </span>
         {run ? <Status domain="run" value={run.status} /> : null}
+        {run?.stage && !ENDINGS.has(run.stage) ? <Status domain="stage" value={run.stage} /> : null}
         {alert ? <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge> : null}
         {alert?.level === "ok" && item.opened ? (
           <span className="text-xs text-muted-foreground tnum">{lasted(item.opened, item.occurred)}</span>
         ) : null}
       </div>
       {run ? <JournalServices services={run.services} /> : null}
-      {run?.why.map((line, index) => (
-        <p key={index} className="text-sm break-words text-muted-foreground">
-          <MessageText text={formatJournalMessage(line, people)} />
-        </p>
-      ))}
+      {run ? <RunResult run={run} className="text-sm text-muted-foreground" /> : null}
       {alert && alert.level !== "ok" ? <AlertLines alert={alert} meters={false} /> : null}
       {entry && (concerns || entry.mcUuid || Object.keys(entry.line.args ?? {}).length > 0) ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -459,7 +478,7 @@ function JournalRow({
           {!concerns && entry.mcUuid ? <Entity id={entry.mcUuid} kind="minecraft" /> : null}
           {Object.keys(entry.line.args ?? {}).length > 0 ? (
             <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
-              <MessageText text={formatJournalMessage(entry.line, people)} />
+              <JournalLine line={entry.line} people={people} />
             </span>
           ) : null}
         </div>

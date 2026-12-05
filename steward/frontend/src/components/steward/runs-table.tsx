@@ -6,15 +6,15 @@ import { ListPagination, ListPosition } from "@/components/steward/list-paginati
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Status, runKind } from "@/components/steward/status"
-import { TERM_ICON } from "@/components/steward/term-icons"
+import { RunResult } from "@/components/steward/run-result"
 import type { Run } from "@/lib/api"
-import { count, dateTime, NO_VALUE } from "@/lib/format"
+import { count, dateTime } from "@/lib/format"
 import { useRunsPage } from "@/lib/queries"
 import { useListReturn } from "@/lib/list-return"
 import { useCursorRecovery, useListState } from "@/lib/list-state"
 import { runPath } from "@/lib/run-path"
 import { span, t } from "@/lib/texts"
-import { CancelButton, ENDINGS, cancellable, runSeconds, savedCount, summaryOf } from "@/pages/operations"
+import { CancelButton, ENDINGS, cancellable, runSeconds } from "@/pages/operations"
 
 const RUNS_PAGE_SIZE = 8
 const RUN_FILTERS = ["kind"] as const
@@ -25,7 +25,7 @@ const backupColumns: Column<Run>[] = [
     head: t("steward.backups.archives"),
     end: true,
     phone: { line: 3, side: "start", labelled: true },
-    render: (run) => (run.kind === "RESTORE" || run.steps.length === 0 ? NO_VALUE : count(savedCount(run))),
+    render: (run) => (run.kind === "RESTORE" || run.steps.length === 0 ? null : count(run.summary.saved)),
   },
 ]
 
@@ -39,19 +39,7 @@ const resultColumn: Column<Run> = {
   head: t("steward.updates.result"),
   grow: true,
   phone: { line: 3, side: "start" },
-  render: (run) =>
-    run.stage === "NOTHING_TO_DO" ? (
-      <span className="flex items-center gap-1.5 text-muted-foreground">
-        <TERM_ICON.nothingToDo className="size-3.5 shrink-0" aria-hidden />
-        {t("steward.operations.nothing-to-do")}
-      </span>
-    ) : (
-      <div className="flex flex-col gap-0.5">
-        {summaryOf(run).map((part, partIndex) => (
-          <span key={partIndex}>{part}</span>
-        ))}
-      </div>
-    ),
+  render: (run) => <RunResult run={run} />,
 }
 
 export function RunsTable({ kinds }: { kinds: readonly string[] }) {

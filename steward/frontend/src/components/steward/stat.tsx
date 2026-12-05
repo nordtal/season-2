@@ -2,6 +2,8 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 import { Skeleton, SkeletonText } from "@/components/ui/skeleton"
+import { AlertDot } from "@/components/steward/status"
+import type { Alert } from "@/lib/api"
 
 /** A number alone, signed, grouped in thousands or with decimals, and nothing else: no word, no unit, no date. */
 const BARE_NUMBER = /^[+\u2212-]?\d+(?:[.,\s]\d{3})*(?:[.,]\d+)?$/u
@@ -84,6 +86,57 @@ export function UsageBar({
         className={cn("h-full rounded-full transition-[width] duration-500 ease-out", tone)}
         style={{ width: `${share}%` }}
       />
+    </div>
+  )
+}
+
+/**
+ * A framed figure: label with optional alert dot, Inter tabular figure at one shared height and baseline, a detail
+ * line, and an optional 28 px slot for a curve, bar or cue, so every card on a grid aligns. Without `value` the figure
+ * waits as a skeleton.
+ */
+export function SummaryCard({
+  label,
+  value,
+  detail,
+  tone,
+  alerts,
+  curve,
+  interactive = false,
+}: {
+  label: string
+  value?: ReactNode
+  detail?: ReactNode
+  tone?: "ok" | "warn" | "down"
+  alerts?: readonly Alert[]
+  curve: ReactNode
+  interactive?: boolean
+}) {
+  const hasAlerts = Boolean(alerts && alerts.length > 0)
+  return (
+    <div
+      data-stat-card=""
+      className={cn(
+        "flex h-full min-w-0 flex-col rounded-lg border border-border bg-card p-3",
+        interactive && "transition-colors group-hover:border-input",
+      )}
+    >
+      <div className="flex h-4 items-center justify-between gap-2">
+        <span className="truncate font-heading text-caption leading-4 font-medium text-muted-foreground">{label}</span>
+        {hasAlerts && alerts ? <AlertDot alerts={alerts} tip /> : null}
+      </div>
+      <span
+        data-stat-figure=""
+        className={cn(
+          "mt-1 h-8 truncate text-figure leading-8 font-semibold tnum",
+          tone === "warn" && "text-warning",
+          tone === "down" && "text-destructive",
+        )}
+      >
+        {value === undefined ? <SkeletonText width="short" className="h-6" /> : value}
+      </span>
+      <span className="mt-0.5 min-h-4 text-caption leading-4 text-muted-foreground">{detail ?? "\u00A0"}</span>
+      {curve ? <div className="mt-2 flex min-h-7 w-full items-end">{curve}</div> : null}
     </div>
   )
 }

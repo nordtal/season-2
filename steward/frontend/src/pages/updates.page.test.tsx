@@ -8,7 +8,7 @@ import { OperationsHub, RunDetailPage, operationsSearch } from "@/pages/operatio
 import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
 import { runPath } from "@/lib/run-path"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { changesOf, configSaved, words } from "@/lib/query-fixtures"
+import { changesOf, configSaved, runSummary, words } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
 import { asInput } from "@/lib/test-elements"
 
@@ -44,6 +44,7 @@ function run(id: number, kind: string) {
     started: "2026-09-24T10:00:00Z",
     finished: "2026-09-24T10:01:00Z",
     steps: [],
+    summary: runSummary(),
   }
 }
 
@@ -374,7 +375,7 @@ describe("UpdatesPage - its own schedule", () => {
     vi.stubGlobal("fetch", backend())
     draw()
 
-    expect(await screen.findByText("not scheduled")).toBeTruthy()
+    expect(await screen.findByText("Not scheduled")).toBeTruthy()
   })
 
   it("says when the next update runs once one is scheduled", async () => {
@@ -394,7 +395,7 @@ describe("UpdatesPage - its own schedule", () => {
     draw()
 
     expect(await screen.findByText("03:30 Europe/Berlin")).toBeTruthy()
-    expect(screen.queryByText("not scheduled")).toBeNull()
+    expect(screen.queryByText("Not scheduled")).toBeNull()
   })
 })
 

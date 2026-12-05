@@ -12,6 +12,7 @@ const run = (status: Run["status"]): Run => ({
   actorKind: "HOST",
   actorId: "",
   steps: [],
+  summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
   requested: "2026-11-16T12:00:00Z",
   scheduledFor: "2026-11-16T13:00:00Z",
   moving: [],

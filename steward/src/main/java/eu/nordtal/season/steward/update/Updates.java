@@ -8,6 +8,7 @@ import eu.nordtal.season.database.update.RunLines;
 import eu.nordtal.season.database.update.RunRecord;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.RunStep;
+import eu.nordtal.season.database.update.RunSummary;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
@@ -304,6 +305,7 @@ public final class Updates {
      * @param scope the services of the run, and empty means the whole network
      * @param moving the services the run stops
      * @param stage {@code null} before the run wrote one
+     * @param summary what the run did, as the Journal shows it too
      */
     public record Run(
             long id,
@@ -320,6 +322,7 @@ public final class Updates {
             @Nullable Instant finished,
             @Nullable RunStage stage,
             List<Step> steps,
+            RunSummary summary,
             @Nullable String restoreArchive,
             @Nullable ActorRef actor) {}
 
@@ -387,6 +390,7 @@ public final class Updates {
                 scope,
                 request.stage(),
                 steps.stream().map(Step::summaryOf).toList(),
+                RunSummary.of(request.status(), steps),
                 null,
                 actor);
     }
@@ -422,6 +426,7 @@ public final class Updates {
                 scope,
                 record.stage(),
                 record.steps().stream().map(Step::of).toList(),
+                RunSummary.of(request.status(), record.steps()),
                 restoreArchive,
                 actor);
     }
@@ -431,6 +436,7 @@ public final class Updates {
             final List<String> scope,
             final @Nullable RunStage stage,
             final List<Step> steps,
+            final RunSummary summary,
             final @Nullable String restoreArchive,
             final ActorRef actor) {
         return new Run(
@@ -448,6 +454,7 @@ public final class Updates {
                 request.finished(),
                 stage,
                 steps,
+                summary,
                 restoreArchive,
                 actor);
     }

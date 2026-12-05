@@ -2,16 +2,17 @@ package eu.nordtal.season.database.journal;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.Jdbis;
-import eu.nordtal.season.database.JournalDetail.FailedStep;
 import eu.nordtal.season.database.alert.AlertBook;
 import eu.nordtal.season.database.alert.AlertType;
 import eu.nordtal.season.database.alert.RaisedAlert;
 import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.audit.AuditEntry;
 import eu.nordtal.season.database.journal.JournalSearch.Term;
+import eu.nordtal.season.database.update.RunStage;
+import eu.nordtal.season.database.update.RunSummary;
+import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateStatus;
-import eu.nordtal.season.messages.MessageRef;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -56,7 +57,7 @@ final class JdbiJournalStream implements JournalStream {
             """;
 
     private static final String RUNS = """
-            SELECT r.id, r.kind, r.status, r.actor_kind, r.actor_id,
+            SELECT r.id, r.kind, r.status, r.stage, r.actor_kind, r.actor_id,
                    ARRAY(SELECT s.service FROM run_service s WHERE s.run = r.id ORDER BY s.service) AS services
             FROM steward_inbox r WHERE r.id = ANY(:ids)
             """;
@@ -64,11 +65,13 @@ final class JdbiJournalStream implements JournalStream {
     private final Jdbi jdbi;
     private final AuditDirectory journal;
     private final AlertBook alerts;
+    private final UpdateDirectory updates;
 
     JdbiJournalStream(final DataSource dataSource) {
         this.jdbi = Jdbis.over(Objects.requireNonNull(dataSource, "dataSource"));
         this.journal = AuditDirectory.using(dataSource);
         this.alerts = AlertBook.using(dataSource);
+        this.updates = UpdateDirectory.using(dataSource);
     }
 
     @Override
@@ -299,11 +302,13 @@ final class JdbiJournalStream implements JournalStream {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        final Map<Long, List<MessageRef>> why = why(ids);
+        final var steps = updates.stepSummariesOf(ids);
         return jdbi.withHandle(handle -> handle.createQuery(RUNS)
                 .bindArray("ids", Long.class, ids)
                 .map((row, context) -> {
                     final long id = row.getLong("id");
+                    final UpdateStatus status = UpdateStatus.fromDatabase(row.getString("status"));
+                    final String stage = row.getString("stage");
                     return new RunWithActor(
                             Actor.of(
                                     Objects.requireNonNull(row.getString("actor_kind"), "actor_kind"),
@@ -311,19 +316,13 @@ final class JdbiJournalStream implements JournalStream {
                             new JournalRun(
                                     id,
                                     UpdateKind.valueOf(row.getString("kind")),
-                                    UpdateStatus.fromDatabase(row.getString("status")),
+                                    status,
+                                    stage == null ? null : RunStage.valueOf(stage),
                                     List.of((String[]) Objects.requireNonNull(row.getArray("services"), "services")
                                             .getArray()),
-                                    why.getOrDefault(id, List.of())));
+                                    RunSummary.of(status, steps.getOrDefault(id, List.of()))));
                 })
                 .collect(Collectors.toMap(run -> run.run().id(), Function.identity())));
-    }
-
-    private Map<Long, List<MessageRef>> why(final List<Long> ids) {
-        return jdbi.withHandle(handle -> FailedStep.of(handle, ids)).entrySet().stream()
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        steps -> steps.getValue().stream().map(FailedStep::line).toList()));
     }
 
     /** One row of the stream before it is read whole: an entry, an alert or a run. */

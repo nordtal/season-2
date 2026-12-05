@@ -1148,6 +1148,7 @@ export type TextArgs = {
   "steward.backups.size": Record<string, never>
   "steward.backups.snapshot": Record<string, never>
   "steward.backups.status": Record<string, never>
+  "steward.backups.status-unreadable": Record<string, never>
   "steward.backups.stop-unverified": Record<string, never>
   "steward.backups.stop-verified": Record<string, never>
   "steward.backups.storage": Record<string, never>
@@ -1158,7 +1159,7 @@ export type TextArgs = {
     used: Arg["text"]
     total: Arg["text"]
   }
-  "steward.backups.storage-unavailable": Record<string, never>
+  "steward.backups.storage-unreadable": Record<string, never>
   "steward.backups.title": Record<string, never>
   "steward.backups.took": Record<string, never>
   "steward.backups.type": Record<string, never>
@@ -2128,19 +2129,21 @@ export type TextArgs = {
   "steward.operations.ask-warning": {
     kind: Arg["choice"]
   }
-  "steward.operations.available": Record<string, never>
   "steward.operations.cancel": Record<string, never>
   "steward.operations.cancelled": {
     run: Arg["number"]
   }
   "steward.operations.cancelled-note": Record<string, never>
+  "steward.operations.changed-artefacts": {
+    count: Arg["number"]
+  }
+  "steward.operations.changed-services": {
+    count: Arg["number"]
+  }
   "steward.operations.duration": Record<string, never>
   "steward.operations.entered": {
     kind: Arg["text"]
     run: Arg["number"]
-  }
-  "steward.operations.failed": {
-    count: Arg["number"]
   }
   "steward.operations.freed": {
     size: Arg["text"]
@@ -2151,15 +2154,27 @@ export type TextArgs = {
   "steward.operations.local-builds": {
     builds: Arg["list"]
   }
-  "steward.operations.moved": {
-    services: Arg["number"]
-    artefacts: Arg["number"]
+  "steward.operations.more-notes": {
+    count: Arg["number"]
   }
+  "steward.operations.more-services": {
+    count: Arg["number"]
+  }
+  "steward.operations.no-archives": Record<string, never>
   "steward.operations.no-change": Record<string, never>
   "steward.operations.no-earlier-than": Record<string, never>
   "steward.operations.not-a-number": Record<string, never>
   "steward.operations.not-cancelled": {
     run: Arg["number"]
+  }
+  "steward.operations.note": {
+    step: Arg["text"]
+    why: Arg["text"]
+  }
+  "steward.operations.note-on": {
+    step: Arg["text"]
+    services: Arg["list"]
+    why: Arg["text"]
   }
   "steward.operations.notes": Record<string, never>
   "steward.operations.nothing-to-do": Record<string, never>
@@ -2190,6 +2205,10 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.operations.saved-nothing": Record<string, never>
+  "steward.operations.saved-safety": {
+    count: Arg["number"]
+  }
+  "steward.operations.schedule-unreadable": Record<string, never>
   "steward.operations.scoped": {
     ask: Arg["text"]
     services: Arg["list"]
@@ -2214,6 +2233,7 @@ export type TextArgs = {
   }
   "steward.operations.still-running": Record<string, never>
   "steward.operations.title": Record<string, never>
+  "steward.operations.unavailable": Record<string, never>
   "steward.operations.under-way": {
     kind: Arg["text"]
     run: Arg["number"]
@@ -3544,6 +3564,7 @@ export type TextArgs = {
   "steward.updates.source-silent": Record<string, never>
   "steward.updates.state": Record<string, never>
   "steward.updates.status": Record<string, never>
+  "steward.updates.status-unreadable": Record<string, never>
   "steward.updates.update-everything": Record<string, never>
   "steward.updates.when": Record<string, never>
 }

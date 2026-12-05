@@ -1,11 +1,16 @@
 import { vi } from "vitest"
 import type { QueryObserverSuccessResult, UseQueryResult } from "@tanstack/react-query"
-import type { NetworkMap } from "@/lib/api"
+import type { NetworkMap, RunSummary } from "@/lib/api"
 import type { MessageRef } from "@/lib/texts"
 
 /** A sentence as Steward passes a service's own words on: the message that shows `text` as it came. */
 export function words(text: string): MessageRef {
   return { key: "steward.said.words", args: { text: { kind: "text", value: text } } }
+}
+
+/** What the server counted for a run that did nothing, with `over` for the facts a test sets. */
+export function runSummary(over: Partial<RunSummary> = {}): RunSummary {
+  return { saved: 0, services: 0, artefacts: 0, notes: [], ...over }
 }
 
 /** A save's reload outcome that applied at once. */

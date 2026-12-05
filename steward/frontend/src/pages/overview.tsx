@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { listSearch, useListState } from "@/lib/list-state"
 import { Link } from "@tanstack/react-router"
-import { cn } from "@/lib/utils"
 
 import {
   alertsForBackups,
@@ -31,10 +30,9 @@ import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { ServiceTable, type ServiceGroup } from "@/components/steward/service-table"
-import { UsageBar } from "@/components/steward/stat"
+import { SummaryCard, UsageBar } from "@/components/steward/stat"
 import {
   AlertCue,
-  AlertDot,
   AlertsUnavailableBadge,
   AlertTooltipContent,
   Hint,
@@ -308,7 +306,7 @@ function MetricRow({ alerts }: { alerts?: readonly Alert[] }) {
         fallbackTotal={host.data?.memoryTotalBytes}
       />
 
-      <OverviewStatCard
+      <SummaryCard
         label={t("steward.service-page.disk")}
         value={
           hostFailed
@@ -351,7 +349,7 @@ function MetricRow({ alerts }: { alerts?: readonly Alert[] }) {
         search={{ tab: "backups" }}
         className="group block min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <OverviewStatCard
+        <SummaryCard
           interactive
           label={t("steward.overview.latest-backup")}
           value={
@@ -432,63 +430,13 @@ function MetricStatCard({
     ) : null
 
   return (
-    <OverviewStatCard
+    <SummaryCard
       label={reading ? t("steward.service-page.reading", { metric: label, at: new Date(reading.at) }) : label}
       value={reading ? format(reading.value) : value}
       detail={detail}
       alerts={alerts}
       curve={curve}
     />
-  )
-}
-
-/**
- * Uniform stat card shape: label with optional alert dot, Inter tabular figure at one shared height/baseline,
- * single-line detail, and an optional 28 px curve/bar slot so every card on the grid aligns identically.
- */
-function OverviewStatCard({
-  label,
-  value,
-  detail,
-  tone,
-  alerts,
-  curve,
-  interactive = false,
-}: {
-  label: string
-  value?: ReactNode
-  detail?: ReactNode
-  tone?: "ok" | "warn" | "down"
-  alerts?: readonly Alert[]
-  curve: ReactNode
-  interactive?: boolean
-}) {
-  const hasAlerts = Boolean(alerts && alerts.length > 0)
-  return (
-    <div
-      data-stat-card=""
-      className={cn(
-        "flex h-full min-w-0 flex-col rounded-lg border border-border bg-card p-3",
-        interactive && "transition-colors group-hover:border-input",
-      )}
-    >
-      <div className="flex h-4 items-center justify-between gap-2">
-        <span className="truncate font-heading text-caption leading-4 font-medium text-muted-foreground">{label}</span>
-        {hasAlerts && alerts ? <AlertDot alerts={alerts} tip /> : null}
-      </div>
-      <span
-        data-stat-figure=""
-        className={cn(
-          "mt-1 h-8 truncate text-figure leading-8 font-semibold tnum",
-          tone === "warn" && "text-warning",
-          tone === "down" && "text-destructive",
-        )}
-      >
-        {value === undefined ? <SkeletonText width="short" className="h-6" /> : value}
-      </span>
-      <span className="mt-0.5 min-h-4 text-caption leading-4 text-muted-foreground">{detail ?? "\u00A0"}</span>
-      {curve ? <div className="mt-2 flex min-h-7 w-full items-end">{curve}</div> : null}
-    </div>
   )
 }
 

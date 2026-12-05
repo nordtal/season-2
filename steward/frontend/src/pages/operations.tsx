@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import type { Run } from "@/lib/api"
-import { dateTime, parseInstant, relative, NO_VALUE } from "@/lib/format"
+import { dateTime, parseInstant, relative } from "@/lib/format"
 import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServices } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { useListBack } from "@/lib/list-return"
@@ -46,36 +46,6 @@ export function cancellable(run: Run, now = new Date()): boolean {
   if (run.status === "PENDING") return true
   const moment = run.status === "RUNNING" && run.kind !== "START" ? parseInstant(run.countdownEnd) : null
   return moment !== null && moment.getTime() > now.getTime()
-}
-
-/** Returns the archives a run saved, counting catalogued archives per step and falling back to finished save steps before the catalogue existed. */
-export function savedCount(run: Run): number {
-  return run.steps.reduce((sum, step) => {
-    if (step.step !== "DUMP_DATABASE" && step.step !== "SAVE_VOLUME") return sum
-    if (step.saved.length > 0) return sum + step.saved.length
-    return step.outcome === "DONE" ? sum + 1 : sum
-  }, 0)
-}
-
-/** Returns what a run did, one fact per line, counted out of its steps. */
-export function summaryOf(run: Run): string[] {
-  if (run.steps.length === 0) return [run.status === "PENDING" ? t("steward.operations.nothing-written") : NO_VALUE]
-  if (run.stage === "NOTHING_TO_DO") return [t("steward.operations.nothing-to-do")]
-
-  const parts: string[] = []
-  const saved = savedCount(run)
-  if (saved > 0) parts.push(t("steward.operations.saved", { count: saved }))
-
-  const moved = run.steps.filter((step) => step.step === "INSTALL" && step.changes.length > 0)
-  if (moved.length > 0) {
-    const artefacts = moved.reduce((sum, step) => sum + step.changes.length, 0)
-    parts.push(t("steward.operations.moved", { services: moved.length, artefacts }))
-  }
-
-  const failed = run.steps.filter((step) => step.outcome === "FAILED")
-  if (failed.length > 0) parts.push(t("steward.operations.failed", { count: failed.length }))
-
-  return parts.length > 0 ? parts : [t("steward.operations.no-change")]
 }
 
 export type Kind = "UPDATE" | "BACKUP" | "RESTART" | "DOWN" | "START"
@@ -301,7 +271,7 @@ function RunDetail({ run, children }: { run?: Run; children?: ReactNode }) {
     <>
       <RunHeader run={run} finished={finished} />
 
-      {run?.kind === "BACKUP" && finished && savedCount(run) === 0 ? (
+      {run?.kind === "BACKUP" && finished && run.summary.saved === 0 ? (
         <Alert variant="destructive">
           <ShieldWarningIcon aria-hidden />
           <AlertTitle>{t("steward.operations.saved-nothing")}</AlertTitle>

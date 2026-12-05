@@ -1,13 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { createContext, use, useEffect, useId, useMemo, useState, type ReactNode } from "react"
+import { createContext, use, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
 import { PINNED } from "@/components/steward/settings-view"
+import { ConflictReview, findConflicts } from "@/components/steward/settings-kit/conflict-review"
 import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { announceSave } from "@/lib/announce-save"
 import { onFieldJump } from "@/lib/field-jump"
 import { markRestartPending } from "@/lib/restart-pending"
@@ -205,6 +207,15 @@ export function SettingsWorkspace({
     return { otherGroups, otherChanges, topicNames, error: firstError }
   }, [embedded, serviceTopics, allDrafts, currentGroupIds, queryClient])
 
+  const [reviewing, setReviewing] = useState(false)
+  const reviewTrigger = useRef<HTMLButtonElement>(null)
+  const documents = new Map(groups.map((group) => [group.id as string, group.document]))
+  const conflicts = findConflicts(
+    [...groups.map((group) => group.id), ...crossTopic.otherGroups.map((item) => item.groupId)],
+    allDrafts,
+    (id) => documents.get(id) ?? queryClient.getQueryData<ConfigDocument>(keys.config(id)),
+  )
+
   const hasCrossTopic = crossTopic.otherChanges > 0
   const totalChanges = draft.changes + crossTopic.otherChanges
 
@@ -358,10 +369,13 @@ export function SettingsWorkspace({
     <div className="flex flex-col gap-8 p-4">{content}</div>
   )
 
-  const blockingError =
-    draft.error ?? (crossTopic.error ? `${crossTopic.error.topicTitle}: ${crossTopic.error.message}` : null)
-  const onJumpToError =
-    draft.errorField !== undefined
+  const conflicted = conflicts.length > 0
+  const blockingError = conflicted
+    ? t("steward.settings-kit.conflict-blocks")
+    : (draft.error ?? (crossTopic.error ? `${crossTopic.error.topicTitle}: ${crossTopic.error.message}` : null))
+  const onJumpToError = conflicted
+    ? () => setReviewing(true)
+    : draft.errorField !== undefined
       ? () => focusField(draft.errorField)
       : crossTopic.error && jumpToTopic
         ? () => jumpToTopic(crossTopic.error!.topicId, crossTopic.error!.controlId)
@@ -383,7 +397,11 @@ export function SettingsWorkspace({
       {hideHeader ? null : (
         <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id={headingId} className="font-heading text-topic font-semibold tracking-tight">
+            <h2
+              id={headingId}
+              tabIndex={-1}
+              className="font-heading text-topic font-semibold tracking-tight outline-none"
+            >
               {title}
             </h2>
             {allRestartRequired ? (
@@ -436,9 +454,23 @@ export function SettingsWorkspace({
         onJumpToSaveErrorTopic={onJumpToSaveErrorTopic}
         onDiscard={discardAll}
         onSave={() => void saveAll()}
+        extraActions={
+          conflicted ? (
+            <Button ref={reviewTrigger} type="button" variant="outline" size="sm" onClick={() => setReviewing(true)}>
+              {t("steward.settings-kit.review-conflict")}
+            </Button>
+          ) : undefined
+        }
         saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
         discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
         className={embedded ? undefined : fill ? "max-lg:sticky max-lg:bottom-0 max-lg:z-20" : PINNED}
+      />
+      <ConflictReview
+        conflicts={conflicts}
+        open={reviewing && conflicted}
+        onOpenChange={setReviewing}
+        triggerRef={reviewTrigger}
+        fallbackFocusId={headingId}
       />
     </section>
   )

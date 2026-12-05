@@ -167,6 +167,13 @@ export function draftRevision(file: string): string | undefined {
   return revisions.get(file)
 }
 
+/** Moves `file`'s draft onto `revision`, once its author decided every entry against that revision. */
+export function rebaseDraft(file: string, revision: string) {
+  if (!drafts.has(file) || revisions.get(file) === revision) return
+  revisions.set(file, revision)
+  changed()
+}
+
 /** Drops each entry of `saved` from `file`'s draft that still holds the saved value, keeping edits typed during a save. */
 export function clearSavedDraft(
   file: string,

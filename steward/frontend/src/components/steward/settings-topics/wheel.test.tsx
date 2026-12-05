@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { WheelSettings } from "@/components/steward/settings-topics/wheel"
 import { backend, changesOf, draw, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import type { GameData } from "@/lib/api"
+import { requestFieldJump } from "@/lib/field-jump"
 import { compound, itemData, stack, text } from "@/lib/item-data-fixtures"
 
 afterEach(resetTopics)
@@ -44,6 +45,21 @@ describe("the Wheel topic", { timeout: 15_000 }, () => {
     const second = await screen.findByRole("option", { name: /Emerald/ })
     await waitFor(() => expect(second.getAttribute("aria-selected")).toBe("true"))
     await waitFor(() => expect(document.activeElement?.id).toBe("smp/wheel:wheel-prizes.1.weight"))
+  })
+
+  it("selects the prize again when a second jump names the field the first one did", async () => {
+    backend({
+      held: { "smp/wheel": { "wheel-prizes": [prize("minecraft:diamond", 3), prize("minecraft:emerald", 5)] } },
+    })
+    draw(<WheelSettings title="Wheel" focus="smp/wheel:wheel-prizes.0.weight" />)
+
+    const first = await screen.findByRole("option", { name: /Diamond/ })
+    const second = await screen.findByRole("option", { name: /Emerald/ })
+    fireEvent.click(second)
+    await waitFor(() => expect(second.getAttribute("aria-selected")).toBe("true"))
+    act(() => requestFieldJump())
+
+    await waitFor(() => expect(first.getAttribute("aria-selected")).toBe("true"))
   })
 
   it("imports a prize from the game with its in-game name and saves its data", async () => {

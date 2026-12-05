@@ -1,4 +1,6 @@
-import { createContext, useContext, useEffect, useEffectEvent } from "react"
+import { createContext, useContext, useEffect, useRef } from "react"
+
+import { onFieldJump } from "@/lib/field-jump"
 
 /** The id of the control a link or a search hit asked the workspace to focus, if any. */
 export const FocusedFieldContext = createContext<string | undefined>(undefined)
@@ -17,9 +19,17 @@ export function recordIndexAt(focus: string | undefined, group: string, list: st
  */
 export function useSelectedRecordAtFocus(group: string, list: string, select: (index: number) => void) {
   const focus = useContext(FocusedFieldContext)
-  const choose = useEffectEvent(select)
+  const latest = useRef(select)
   useEffect(() => {
-    const index = recordIndexAt(focus, group, list)
-    if (index !== undefined) choose(index)
+    latest.current = select
+  })
+  // A link to the control the URL already names changes no focus, so each jump asks again.
+  useEffect(() => {
+    const apply = () => {
+      const index = recordIndexAt(focus, group, list)
+      if (index !== undefined) latest.current(index)
+    }
+    apply()
+    return onFieldJump(apply)
   }, [focus, group, list])
 }

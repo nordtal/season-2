@@ -14,7 +14,7 @@ export function PlaceTrail({ places, className }: { places: ReadonlyArray<string
           key={`${index}-${place}`}
           className={cn(
             "truncate",
-            index === shown.length - 1 ? "min-w-0 text-muted-foreground" : "shrink-0 text-muted-foreground/70",
+            index === shown.length - 1 ? "min-w-0 font-medium text-muted-foreground" : "shrink-0 text-muted-foreground",
           )}
         >
           {place}

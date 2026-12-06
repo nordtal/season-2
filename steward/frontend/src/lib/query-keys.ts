@@ -24,6 +24,9 @@ export const keys = {
   activeRun: ["runs", "active"] as const,
   run: (id: string) => ["run", id] as const,
   available: ["available"] as const,
+  updatePreview: (service?: string) =>
+    service ? (["update-preview", service] as const) : (["update-preview"] as const),
+  updateCheck: (id: string) => ["update-check", id] as const,
   metrics: (subject: string, metric: string, minutes: number) => ["metrics", subject, metric, minutes] as const,
   season: ["season"] as const,
   gate: ["season", "gate"] as const,

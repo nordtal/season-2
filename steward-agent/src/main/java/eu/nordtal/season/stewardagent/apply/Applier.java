@@ -6,6 +6,7 @@ import eu.nordtal.season.internalapi.agent.JarName;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
+import eu.nordtal.season.stewardagent.descriptor.LocalJars;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.Installation;
 import eu.nordtal.season.stewardagent.plan.PluginsApi;
@@ -82,6 +83,15 @@ public final class Applier {
     }
 
     public ApplyResult apply(final UpdatePlan plan) {
+        return apply(plan, Map.of());
+    }
+
+    /**
+     * Applies {@code plan}, verifying that every pinned local jar still holds its approved SHA-256 bytes before moving.
+     *
+     * @param pinnedLocalJars per service, local jar filename to expected lowercase hex SHA-256 digest
+     */
+    public ApplyResult apply(final UpdatePlan plan, final Map<String, Map<String, String>> pinnedLocalJars) {
         final List<ApplyResult.Outcome> outcomes = new ArrayList<>();
         final Path root = Path.of(config.volumesRoot());
 
@@ -99,7 +109,12 @@ public final class Applier {
             final List<UpdatePlan.Retiring> retiring = plan.retiring().stream()
                     .filter(gone -> gone.service().equals(entry.getKey()))
                     .toList();
-            outcomes.addAll(applyService(root, entry.getKey(), entry.getValue(), retiring));
+            outcomes.addAll(applyService(
+                    root,
+                    entry.getKey(),
+                    entry.getValue(),
+                    retiring,
+                    pinnedLocalJars.getOrDefault(entry.getKey(), Map.of())));
         }
 
         outcomes.addAll(fillStandbys(root, byService.keySet()));
@@ -116,7 +131,8 @@ public final class Applier {
             final Path root,
             final String service,
             final List<Change> changes,
-            final List<UpdatePlan.Retiring> retiring) {
+            final List<UpdatePlan.Retiring> retiring,
+            final Map<String, String> pinnedJars) {
         final List<ApplyResult.Outcome> outcomes = new ArrayList<>();
 
         final Change blocked = UpdatePlan.blocker(changes);
@@ -134,9 +150,9 @@ public final class Applier {
 
         markUnsupportedOrUnchanged(service, changes, outcomes);
         final Path volume = root.resolve(service);
-        retiring.forEach(gone -> outcomes.add(retire(volume, gone)));
 
         if (work.isEmpty()) {
+            retiring.forEach(gone -> outcomes.add(retire(volume, gone)));
             return outcomes;
         }
 
@@ -153,9 +169,48 @@ public final class Applier {
             return outcomes;
         }
 
+        final @Nullable String localDrift = verifyPinnedLocalJars(volume, work, pinnedJars);
+        if (localDrift != null) {
+            work.forEach(change -> outcomes.add(
+                    new ApplyResult.Outcome(service, change.artifact(), ApplyResult.Status.FAILED, localDrift)));
+            stagingByDestination.values().forEach(Applier::quietlyDelete);
+            return outcomes;
+        }
+
+        retiring.forEach(gone -> outcomes.add(retire(volume, gone)));
         outcomes.addAll(moveIntoPlace(service, volume, work, staged));
         stagingByDestination.values().forEach(Applier::quietlyDelete);
         return outcomes;
+    }
+
+    /** Verifies every pinned local jar on disk still matches its approved SHA-256 bytes before replacing any file. */
+    private static @Nullable String verifyPinnedLocalJars(
+            final Path volume, final List<Change> work, final Map<String, String> pinnedJars) {
+        if (pinnedJars.isEmpty()) {
+            return null;
+        }
+        for (final Change change : work) {
+            final @Nullable String installed = change.installed();
+            if (installed == null || !pinnedJars.containsKey(installed)) {
+                continue;
+            }
+            final String expected = pinnedJars.get(installed);
+            final Path jarPath = directoryFor(volume, change.artifact()).resolve(installed);
+            if (!Files.isRegularFile(jarPath)) {
+                return "local build " + installed + " disappeared before install; nothing on this server was moved";
+            }
+            try {
+                final String actual = LocalJars.sha256(jarPath);
+                if (!expected.equalsIgnoreCase(actual)) {
+                    return "local build " + installed
+                            + " changed on disk since confirmation; nothing on this server was moved";
+                }
+            } catch (final IOException unreadable) {
+                return "local build " + installed + " could not be verified (" + unreadable.getMessage()
+                        + "); nothing on this server was moved";
+            }
+        }
+        return null;
     }
 
     private static void markServiceBlocked(

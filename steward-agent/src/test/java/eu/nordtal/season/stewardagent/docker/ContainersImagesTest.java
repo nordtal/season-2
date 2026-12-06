@@ -194,12 +194,14 @@ class ContainersImagesTest {
         final ImageResult result = ops.images();
 
         assertEquals(ImageResult.State.OUTDATED, result.state("steward"), result.toString());
+        final String containerImageId = "sha256:" + "1".repeat(64);
         assertEquals(
-                new ImageResult.LocalBuild("ghcr.io/nordtal/minecraft:0.10.4", List.of()),
+                new ImageResult.LocalBuild("ghcr.io/nordtal/minecraft:0.10.4", List.of(), containerImageId, null),
                 result.localBuilds().get("steward"),
                 "a run that remakes it pulls the release's image over the one built here: " + result);
         assertEquals(
-                new ImageResult.LocalBuild("ghcr.io/nordtal/minecraft:0.10.4", List.of("smp-0.17.0.jar")),
+                new ImageResult.LocalBuild(
+                        "ghcr.io/nordtal/minecraft:0.10.4", List.of("smp-0.17.0.jar"), containerImageId, null),
                 result.localBuilds().get("smp"),
                 result.toString());
     }

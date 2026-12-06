@@ -1,9 +1,11 @@
 package eu.nordtal.season.stewardagent;
 
+import eu.nordtal.season.internalapi.InternalServer;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.internalapi.agent.RedeployResult;
 import eu.nordtal.season.internalapi.agent.RuntimeResult;
+import eu.nordtal.season.stewardagent.descriptor.LocalJars;
 import eu.nordtal.season.stewardagent.docker.Containers;
 import eu.nordtal.season.stewardagent.docker.Docker;
 import eu.nordtal.season.stewardagent.docker.DockerException;
@@ -11,6 +13,7 @@ import eu.nordtal.season.stewardagent.run.ContainerOps;
 import eu.nordtal.season.stewardagent.topology.ComposeTopology;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +48,33 @@ final class LocalStack implements ContainerOps {
         this.topology = topology;
         this.compose = compose;
         this.sharedDocker = sharedDocker;
+    }
+
+    static LocalStack of(
+            final InternalServer server,
+            final Compose compose,
+            final Docker docker,
+            final ComposeTopology topology,
+            final AgentApi.Paths paths,
+            final Clock clock) {
+        final LocalJars localJars = new LocalJars(paths.volumesRoot());
+        final Containers.Jars jarReader = new Containers.Jars() {
+            @Override
+            public List<String> localOf(final String service) {
+                return localJars.of(service);
+            }
+
+            @Override
+            public Map<String, String> digestsOf(final String service) {
+                return localJars.digestsOf(service);
+            }
+        };
+        return new LocalStack(
+                docker,
+                new Containers(docker, compose.projectName(), compose::hashes, jarReader, clock),
+                topology,
+                compose,
+                Boolean.parseBoolean(server.setting("SHARED_DOCKER", "false")));
     }
 
     @Override

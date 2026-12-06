@@ -126,6 +126,49 @@ export type RunAsk = {
   replaceLocal?: boolean
   packPublicationId?: number
   packSha1?: string
+  precondition?: string
+}
+
+export type UpdatePreconditionConflict = {
+  error: string
+  code: string
+  conflictReason: UpdatePreconditionConflictReason
+  preview: UpdatePreview
+}
+
+export type UpdatePreview = {
+  scope: string[]
+  evaluatedAt: string
+  resolvedAt: string
+  resolverRevision: string
+  previewRevision?: string
+  seasonTag?: string
+  seasonPrerelease: boolean
+  coverage: UpdatePreviewCoverage
+  hasWork: boolean
+  hasFailures: boolean
+  precondition: string
+  items: UpdatePreviewItem[]
+  changes: AvailableChange[]
+  findings: UpdatePreviewFinding[]
+  steps: PlannedStep[]
+  localReplacements: UpdateLocalReplacement[]
+}
+
+export type UpdateCheckAttempt = {
+  id: string
+  status: UpdateCheckStatus
+  attemptedAt: string
+  completedAt?: string
+  service?: string
+  resolverRevision?: string
+  previewRevision?: string
+  lastUsableResolvedAt?: string
+  error?: string
+}
+
+export type UpdateCheckStart = {
+  service?: string
 }
 
 export type PackStatus = {
@@ -1100,6 +1143,7 @@ export type Topic =
   | "CONTENT"
   | "ANNOUNCEMENTS"
   | "BACKUP_DESTINATIONS"
+  | "UPDATES"
 
 export type GuildEntry = {
   id: string
@@ -1241,6 +1285,74 @@ export type RunChange = {
   to?: string
   image?: ChangeImage
 }
+
+export type UpdatePreconditionConflictReason =
+  | "PLAN_CHANGED"
+  | "LOCAL_REPLACEMENT_CHANGED"
+  | "LOCAL_REPLACEMENT_CONFIRMATION_REQUIRED"
+  | "NO_ELIGIBLE_WORK"
+  | "INVALID_PRECONDITION"
+
+export type UpdatePreviewCoverage = "COMPLETE" | "INCOMPLETE"
+
+export type UpdatePreviewItem = {
+  workKey: string
+  kind: UpdatePreviewWorkKind
+  service?: string
+  artifact: string
+  installed?: string
+  installedDigest?: string
+  proposed?: string
+  proposedFileName?: string
+  proposedDigest?: string
+  disposition: UpdatePreviewDisposition
+  blockingReasons: UpdatePreviewBlockingReason[]
+  localReplacement?: UpdateLocalReplacement
+  lookupStatus?: string
+  reason?: MessageRef
+}
+
+export type AvailableChange = {
+  service?: string
+  artifact: string
+  status: string
+  work: boolean
+  failure: boolean
+  held: boolean
+  installed?: string
+  version?: string
+  fileName?: string
+  reason?: MessageRef
+}
+
+export type UpdatePreviewFinding = {
+  service?: string
+  workKeys: string[]
+  outcome: string
+  reason?: string
+  sourceFailure: boolean
+  message?: MessageRef
+}
+
+export type PlannedStep = {
+  step: string
+  service?: string
+  outcome?: string
+  reason?: string
+  lines: MessageRef[]
+}
+
+export type UpdateLocalReplacement = {
+  targetKind: UpdateLocalTargetKind
+  service: string
+  artifact: string
+  installed: string
+  installedDigest?: string
+  proposed?: string
+  proposedDigest?: string
+}
+
+export type UpdateCheckStatus = "PENDING" | "SUCCEEDED" | "PARTIAL" | "FAILED"
 
 export type PackBuild = {
   id: number
@@ -1869,27 +1981,6 @@ export type PluginHit = {
   fixed: boolean
 }
 
-export type AvailableChange = {
-  service?: string
-  artifact: string
-  status: string
-  work: boolean
-  failure: boolean
-  held: boolean
-  installed?: string
-  version?: string
-  fileName?: string
-  reason?: MessageRef
-}
-
-export type PlannedStep = {
-  step: string
-  service?: string
-  outcome?: string
-  reason?: string
-  lines: MessageRef[]
-}
-
 export type PluginFile = {
   service: string
   plugin: string
@@ -2244,6 +2335,26 @@ export type PackOfferState = "QUEUED" | "CLAIMED" | "SENDING" | "SENT" | "REFUSE
 
 export type ChangeImage = "PULLED" | "KEPT"
 
+export type UpdatePreviewWorkKind =
+  | "ARTIFACT"
+  | "SERVER_JAR"
+  | "RETIRE_PLUGIN"
+  | "IMAGE"
+  | "FOREIGN_IMAGE"
+  | "AGENT_IMAGE"
+  | "RESOURCE_PACK"
+  | "RELEASE"
+
+export type UpdatePreviewDisposition = "READY" | "NEEDS_REPLACEMENT_CONFIRMATION" | "HELD" | "BLOCKED"
+
+export type UpdatePreviewBlockingReason =
+  | "ADMINISTRATIVE_HOLD"
+  | "SIBLING_LOOKUP_FAILURE"
+  | "OLDER_RELEASE"
+  | "REGISTRY_UNAVAILABLE"
+
+export type UpdateLocalTargetKind = "JAR" | "IMAGE"
+
 export type PackBuildState = "BUILDING" | "ACTIVE" | "SUPERSEDED" | "FAILED"
 
 export type PackAttemptState = "QUEUED" | "BUILDING" | "PUBLISHED" | "UNCHANGED" | "FAILED" | "SUPERSEDED"
@@ -2478,6 +2589,8 @@ export type ImageState = "OUTDATED" | "UP_TO_DATE" | "LOCAL" | "UNKNOWN"
 export type LocalBuild = {
   image?: string
   jars: string[]
+  imageId?: string
+  jarDigests?: Record<string, string>
 }
 
 export type Hold = {

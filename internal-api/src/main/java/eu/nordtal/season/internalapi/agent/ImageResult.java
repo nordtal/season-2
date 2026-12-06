@@ -19,24 +19,62 @@ public record ImageResult(
         Map<String, State> services,
         Set<String> unverifiable,
         @Nullable String message,
-        Map<String, LocalBuild> localBuilds) {
+        Map<String, LocalBuild> localBuilds,
+        Map<String, Identity> identities) {
 
     public ImageResult {
         services = Map.copyOf(services);
         unverifiable = Set.copyOf(unverifiable);
         localBuilds = localBuilds == null ? Map.of() : Map.copyOf(localBuilds);
+        identities = identities == null ? Map.of() : Map.copyOf(identities);
     }
+
+    public ImageResult(
+            final boolean reached,
+            final Map<String, State> services,
+            final Set<String> unverifiable,
+            final @Nullable String message,
+            final Map<String, LocalBuild> localBuilds) {
+        this(reached, services, unverifiable, message, localBuilds, Map.of());
+    }
+
+    /**
+     * Observed image identity for one running service container and its registry comparison.
+     *
+     * @param reference image reference the container runs
+     * @param imageId local daemon image ID ({@code sha256:...})
+     * @param remoteDigest registry digest when the registry answered
+     */
+    public record Identity(
+            @Nullable String reference,
+            @Nullable String imageId,
+            @Nullable String remoteDigest) {}
 
     /**
      * What one service runs that was built on this host. The next run that replaces the service overwrites it.
      *
      * @param image the image reference, if the image itself was built here
      * @param jars the jars in its volume whose descriptor says they were built outside a release
+     * @param imageId exact daemon image ID when the image itself was built here
+     * @param jarDigests SHA-256 hex digest per local jar filename when read
      */
-    public record LocalBuild(@Nullable String image, List<String> jars) {
+    public record LocalBuild(
+            @Nullable String image,
+            List<String> jars,
+            @Nullable String imageId,
+            @Nullable Map<String, String> jarDigests) {
 
         public LocalBuild {
             jars = List.copyOf(jars);
+            jarDigests = jarDigests == null ? null : Map.copyOf(jarDigests);
+        }
+
+        public LocalBuild(final @Nullable String image, final List<String> jars) {
+            this(image, jars, null, null);
+        }
+
+        public @Nullable String jarDigest(final String fileName) {
+            return jarDigests == null ? null : jarDigests.get(fileName);
         }
     }
 
@@ -67,7 +105,15 @@ public record ImageResult(
     }
 
     public ImageResult withLocalBuilds(final Map<String, LocalBuild> builds) {
-        return new ImageResult(reached, services, unverifiable, message, builds);
+        return new ImageResult(reached, services, unverifiable, message, builds, identities);
+    }
+
+    public ImageResult withIdentities(final Map<String, Identity> observed) {
+        return new ImageResult(reached, services, unverifiable, message, localBuilds, observed);
+    }
+
+    public @Nullable Identity identity(final String service) {
+        return identities.get(service);
     }
 
     public State state(final String service) {

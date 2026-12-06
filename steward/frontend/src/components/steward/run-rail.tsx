@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { CaretDownIcon, CheckIcon, CircleIcon, CircleNotchIcon, MinusIcon } from "@/components/ui/icons"
 import type { Run } from "@/lib/api"
 import type { RunStage } from "@/lib/api.gen"
@@ -52,12 +52,28 @@ export function Mark({ verdict, className }: { verdict: Verdict; className?: str
 /**
  * A run as its stages, top to bottom: each with its mark, its name and its coarse facts as pills. A stage opens to its steps, one fact per line. A failed or warned stage starts open.
  */
-export function RunRail({ steps, at, kind }: { steps: RailStep[]; at?: RunStage; kind?: Run["kind"] }) {
+export function RunRail({
+  steps,
+  at,
+  kind,
+  revision,
+}: {
+  steps: RailStep[]
+  at?: RunStage
+  kind?: Run["kind"]
+  revision?: string
+}) {
   const stages = stagesOf(steps)
   return (
     <ol className="flex flex-col">
       {stages.map((stage, index) => (
-        <StageRow key={stage.key} stage={stage} at={at} kind={kind} last={index === stages.length - 1} />
+        <StageRow
+          key={revision ? `${revision}:${stage.key}` : stage.key}
+          stage={stage}
+          at={at}
+          kind={kind}
+          last={index === stages.length - 1}
+        />
       ))}
     </ol>
   )
@@ -97,7 +113,15 @@ export function RailStage({
   last: boolean
   children?: ReactNode
 }) {
-  const [open, setOpen] = useState(verdict === "failed" || verdict === "warning")
+  const autoOpen = verdict === "failed" || verdict === "warning"
+  const [open, setOpen] = useState(autoOpen)
+  const prevAutoOpen = useRef(autoOpen)
+  useEffect(() => {
+    if (autoOpen && !prevAutoOpen.current) {
+      setOpen(true)
+    }
+    prevAutoOpen.current = autoOpen
+  }, [autoOpen])
   const planned = verdict === "planned"
 
   return (

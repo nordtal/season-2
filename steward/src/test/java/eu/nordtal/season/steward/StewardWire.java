@@ -89,6 +89,10 @@ public final class StewardWire {
             Updates.ActiveRun.class,
             Updates.Incident.class,
             Updates.Ask.class,
+            Updates.PreconditionConflict.class,
+            AgentWire.UpdatePreview.class,
+            eu.nordtal.season.steward.stack.UpdateChecks.CheckAttempt.class,
+            eu.nordtal.season.steward.stack.UpdateChecks.StartCheck.class,
             eu.nordtal.season.steward.pack.PackApi.PackStatus.class,
             eu.nordtal.season.steward.pack.PackApi.RetryAsk.class,
             eu.nordtal.season.steward.pack.PackApi.RetryQueued.class,
@@ -304,6 +308,31 @@ public final class StewardWire {
             Map.entry(AgentWire.Plugins.class, "ServicePlugins"),
             Map.entry(AgentWire.Resolve.class, "Available"),
             Map.entry(AgentWire.ResolvedChange.class, "AvailableChange"),
+            Map.entry(AgentWire.UpdatePreview.class, "UpdatePreview"),
+            Map.entry(eu.nordtal.season.internalapi.agent.UpdatePreviewWire.Coverage.class, "UpdatePreviewCoverage"),
+            Map.entry(eu.nordtal.season.internalapi.agent.UpdatePreviewWire.WorkKind.class, "UpdatePreviewWorkKind"),
+            Map.entry(
+                    eu.nordtal.season.internalapi.agent.UpdatePreviewWire.Disposition.class,
+                    "UpdatePreviewDisposition"),
+            Map.entry(
+                    eu.nordtal.season.internalapi.agent.UpdatePreviewWire.BlockingReason.class,
+                    "UpdatePreviewBlockingReason"),
+            Map.entry(
+                    eu.nordtal.season.internalapi.agent.UpdatePreviewWire.LocalTargetKind.class,
+                    "UpdateLocalTargetKind"),
+            Map.entry(
+                    eu.nordtal.season.internalapi.agent.UpdatePreviewWire.LocalReplacement.class,
+                    "UpdateLocalReplacement"),
+            Map.entry(eu.nordtal.season.internalapi.agent.UpdatePreviewWire.PreviewItem.class, "UpdatePreviewItem"),
+            Map.entry(
+                    eu.nordtal.season.internalapi.agent.UpdatePreviewWire.PreviewFinding.class, "UpdatePreviewFinding"),
+            Map.entry(
+                    eu.nordtal.season.internalapi.agent.UpdatePreviewWire.PreconditionConflictReason.class,
+                    "UpdatePreconditionConflictReason"),
+            Map.entry(Updates.PreconditionConflict.class, "UpdatePreconditionConflict"),
+            Map.entry(eu.nordtal.season.steward.stack.UpdateChecks.CheckAttempt.class, "UpdateCheckAttempt"),
+            Map.entry(eu.nordtal.season.steward.stack.UpdateChecks.AttemptStatus.class, "UpdateCheckStatus"),
+            Map.entry(eu.nordtal.season.steward.stack.UpdateChecks.StartCheck.class, "UpdateCheckStart"),
             Map.entry(ImageResult.State.class, "ImageState"),
             Map.entry(SettingsDocument.Location.class, "ConfigLocation"),
             Map.entry(SettingsDocument.Document.class, "ConfigDocument"),

@@ -16,7 +16,18 @@ public final class PlanView {
     private PlanView() {}
 
     public static AgentWire.Resolve of(final UpdatePlan plan) {
-        final List<AgentWire.ResolvedChange> changes = plan.changes().stream()
+        return new AgentWire.Resolve(
+                plan.resolvedAt(),
+                plan.seasonTag(),
+                plan.seasonPrerelease(),
+                plan.hasWork(),
+                plan.hasFailures(),
+                changesOf(plan),
+                steps(Work.of(plan)));
+    }
+
+    static List<AgentWire.ResolvedChange> changesOf(final UpdatePlan plan) {
+        return plan.changes().stream()
                 .map(change -> new AgentWire.ResolvedChange(
                         change.service(),
                         change.artifact(),
@@ -31,14 +42,6 @@ public final class PlanView {
                         change.wanted() == null ? null : change.wanted().fileName(),
                         change.reason() == null ? null : wire(change.reason())))
                 .toList();
-        return new AgentWire.Resolve(
-                plan.resolvedAt(),
-                plan.seasonTag(),
-                plan.seasonPrerelease(),
-                plan.hasWork(),
-                plan.hasFailures(),
-                changes,
-                steps(Work.of(plan)));
     }
 
     /** The resolve steps an update run writes for this plan, as the run itself computes them. */

@@ -320,7 +320,7 @@ public final class Web {
         this.authFlow = new AuthFlow(
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
         final PackEligibility packEligibility = packEligibilityOf(data, stack);
-        this.updates = new Updates(data, signedIn, secondFactor::requireStepUp, actors, clock, packEligibility);
+        this.updates = updatesOf(data, signedIn, secondFactor, actors, clock, packEligibility, agent, stack);
         this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility, clock);
         this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
@@ -341,6 +341,26 @@ public final class Web {
     private static PackEligibility packEligibilityOf(final Data data, final StackApi stack) {
         return new PackEligibility(
                 data.publishedPacks(), data.packBuilds(), data.packOffers(), data.updates(), stack::smpRuntime);
+    }
+
+    private static Updates updatesOf(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> signedIn,
+            final SecondFactor secondFactor,
+            final ActorRef.Resolver actors,
+            final Clock clock,
+            final PackEligibility packEligibility,
+            final AgentClient agent,
+            final StackApi stack) {
+        return Updates.forWeb(
+                data,
+                signedIn,
+                secondFactor::requireStepUp,
+                actors,
+                clock,
+                packEligibility,
+                agent,
+                stack::recordFreshPreview);
     }
 
     private static WorldMapApi worldMapOf(
@@ -371,21 +391,6 @@ public final class Web {
 
     private static WebAuthn webAuthnOf(final WebSpec config, final Credentials credentials) {
         return new WebAuthn(config.webauthn().relyingPartyId(), config.publicUrl(), credentials);
-    }
-
-    private DestinationRoutes backupDestinationsOf(
-            final WebSpec config,
-            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
-            final String agentToken,
-            final Data data,
-            final Clock clock) {
-        return backupDestinationsOf(
-                config,
-                webEnvironment,
-                agentToken,
-                data,
-                clock,
-                () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
     }
 
     private PushEndpoints pushEndpointsOf(
@@ -419,8 +424,7 @@ public final class Web {
             final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
             final String agentToken,
             final Data data,
-            final Clock clock,
-            final Runnable onChange) {
+            final Clock clock) {
         final @Nullable SecretBox box = SecretBox.of(webEnvironment.backupKey()).orElse(null);
         return new DestinationRoutes(
                 box == null ? null : new Destinations(data.dataSource(), box),
@@ -437,7 +441,7 @@ public final class Web {
                 data.audit(),
                 ctx -> account(ctx).orElseThrow(),
                 clock,
-                onChange);
+                () -> live.ring(Topic.BACKUP_DESTINATIONS, Topic.JOURNAL));
     }
 
     /** The NPC editor's routes, which preview a draft through the SMP's inbox. */

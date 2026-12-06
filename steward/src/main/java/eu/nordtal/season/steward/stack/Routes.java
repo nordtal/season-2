@@ -278,9 +278,9 @@ public final class Routes {
                 Journaled.as(JournalAction.REMOVE_PLUGIN));
     }
 
-    /** Registers the route that answers what a run would do. It writes nothing. */
+    /** Registers the update preview, check attempt and legacy available routes before /api/updates/{id}. */
     private static void availableRoute(final StackApi api, final JavalinConfig config) {
-        // Javalin matches in registration order, so this precedes /api/updates/{id}, which the web registers.
+        // Javalin matches in registration order, so these precede /api/updates/{id}, which Updates registers.
         config.routes.get(
                 "/api/updates/available",
                 ctx -> {
@@ -295,6 +295,43 @@ public final class Routes {
                     ctx.json(available.get());
                 },
                 Gate.KEY_HELD);
+        config.routes.get(
+                "/api/updates/preview",
+                ctx -> {
+                    final @Nullable String service = api.validatePreviewService(ctx.queryParam("service"));
+                    final UpdateChecks checks = requireUpdateChecks(api);
+                    ctx.json(checks.preview(service));
+                },
+                Gate.KEY_HELD);
+        config.routes.post(
+                "/api/updates/checks",
+                ctx -> {
+                    final UpdateChecks.@Nullable StartCheck body =
+                            ctx.body().isBlank() ? null : ctx.bodyAsClass(UpdateChecks.StartCheck.class);
+                    final @Nullable String raw =
+                            body != null && body.service() != null ? body.service() : ctx.queryParam("service");
+                    final @Nullable String service = api.validatePreviewService(raw);
+                    final UpdateChecks checks = requireUpdateChecks(api);
+                    ctx.status(202).json(checks.startOrJoin(service));
+                },
+                Gate.KEY_HELD,
+                Unjournaled.SHOWN_TO_ONESELF);
+        config.routes.get(
+                "/api/updates/checks/{id}",
+                ctx -> {
+                    final UpdateChecks checks = requireUpdateChecks(api);
+                    final String id = ctx.pathParam("id");
+                    ctx.json(checks.attempt(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noRequest(id))));
+                },
+                Gate.KEY_HELD);
+    }
+
+    private static UpdateChecks requireUpdateChecks(final StackApi api) {
+        final UpdateChecks checks = api.updateChecks;
+        if (checks == null) {
+            throw new RequestRefused(503, StewardTexts.TEXTS.steward().answer().noSources());
+        }
+        return checks;
     }
 
     /**

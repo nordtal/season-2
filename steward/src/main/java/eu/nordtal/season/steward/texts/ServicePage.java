@@ -208,6 +208,15 @@ public interface ServicePage {
     @Name("Held back")
     MessageRef heldBack();
 
+    @Name("Held down")
+    MessageRef heldDown();
+
+    @Name("Replaces local build")
+    MessageRef localBuildReplace();
+
+    @Name("Last checked")
+    MessageRef lastChecked(@Arg("when") @Example("5 minutes ago") String when);
+
     @Name("Update available")
     MessageRef updateAvailable();
 

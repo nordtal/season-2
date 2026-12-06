@@ -154,6 +154,7 @@ export function DataTable<T>({
                     head={column.head}
                     end={column.end}
                     descending={sort?.key === column.sortKey ? sort.descending : undefined}
+                    initialDirection={column.initialDirection}
                     onClick={() =>
                       onSortChange({
                         key: column.sortKey ?? "",
@@ -266,8 +267,9 @@ function CardSortBar<T>({
   sort: Sort | undefined
   onSortChange: (sort: Sort) => void
 }) {
-  const activeKey = sort && columns.some((column) => column.sortKey === sort.key) ? sort.key : columns[0].sortKey
-  const descending = sort?.key === activeKey ? sort.descending : true
+  const activeColumn = columns.find((column) => column.sortKey === sort?.key) ?? columns[0]
+  const activeKey = activeColumn.sortKey
+  const descending = sort?.key === activeKey ? sort.descending : activeColumn.initialDirection !== "asc"
   const directionLabel = descending ? t("steward.table.sort-ascending") : t("steward.table.sort-descending")
   const DirectionIcon = descending ? ArrowDownIcon : ArrowUpIcon
 
@@ -337,14 +339,17 @@ export function SortButton({
   head,
   end,
   descending,
+  initialDirection = "desc",
   onClick,
 }: {
   head: string
   end?: boolean
   descending: boolean | undefined
+  initialDirection?: "asc" | "desc"
   onClick: () => void
 }) {
-  const icons = { Arrow: descending === false ? ArrowUpIcon : ArrowDownIcon }
+  const showUp = descending === false || (descending === undefined && initialDirection === "asc")
+  const icons = { Arrow: showUp ? ArrowUpIcon : ArrowDownIcon }
   const arrow = (
     <icons.Arrow
       aria-hidden

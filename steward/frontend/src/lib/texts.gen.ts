@@ -2398,6 +2398,7 @@ export type TextArgs = {
   "steward.operations.changed-services": {
     count: Arg["number"]
   }
+  "steward.operations.confirm-local-replacements": Record<string, never>
   "steward.operations.duration": Record<string, never>
   "steward.operations.entered": {
     kind: Arg["text"]
@@ -2413,9 +2414,21 @@ export type TextArgs = {
     services: Arg["text"]
   }
   "steward.operations.invalid-runs-page": Record<string, never>
-  "steward.operations.local-builds": {
-    builds: Arg["list"]
+  "steward.operations.local-replacement-digest": {
+    digest: Arg["text"]
   }
+  "steward.operations.local-replacement-image": {
+    service: Arg["text"]
+    installed: Arg["text"]
+    proposed: Arg["text"]
+  }
+  "steward.operations.local-replacement-jar": {
+    service: Arg["text"]
+    installed: Arg["text"]
+    proposed: Arg["text"]
+  }
+  "steward.operations.local-replacement-required": Record<string, never>
+  "steward.operations.local-replacements-heading": Record<string, never>
   "steward.operations.more-notes": {
     count: Arg["number"]
   }
@@ -2426,6 +2439,7 @@ export type TextArgs = {
   "steward.operations.no-archives": Record<string, never>
   "steward.operations.no-change": Record<string, never>
   "steward.operations.no-earlier-than": Record<string, never>
+  "steward.operations.no-eligible-updates-conflict": Record<string, never>
   "steward.operations.no-matching-runs": Record<string, never>
   "steward.operations.not-a-number": Record<string, never>
   "steward.operations.not-cancelled": {
@@ -2447,6 +2461,7 @@ export type TextArgs = {
   "steward.operations.now": {
     kind: Arg["choice"]
   }
+  "steward.operations.plan-changed-conflict": Record<string, never>
   "steward.operations.players-back": {
     count: Arg["number"]
   }
@@ -3255,6 +3270,7 @@ export type TextArgs = {
     group: Arg["choice"]
   }
   "steward.service-page.held-back": Record<string, never>
+  "steward.service-page.held-down": Record<string, never>
   "steward.service-page.hide-charts": Record<string, never>
   "steward.service-page.incident": Record<string, never>
   "steward.service-page.install": {
@@ -3266,12 +3282,16 @@ export type TextArgs = {
   "steward.service-page.jar-version": {
     version: Arg["text"]
   }
+  "steward.service-page.last-checked": {
+    when: Arg["text"]
+  }
   "steward.service-page.last-failed-run": Record<string, never>
   "steward.service-page.last-run": Record<string, never>
   "steward.service-page.line-count": {
     lines: Arg["number"]
   }
   "steward.service-page.lines": Record<string, never>
+  "steward.service-page.local-build-replace": Record<string, never>
   "steward.service-page.log": Record<string, never>
   "steward.service-page.log-gap": Record<string, never>
   "steward.service-page.log-unreachable": Record<string, never>
@@ -4022,22 +4042,40 @@ export type TextArgs = {
   "steward.updates.change": Record<string, never>
   "steward.updates.check-again": Record<string, never>
   "steward.updates.check-again-failed": Record<string, never>
+  "steward.updates.check-incomplete-badge": Record<string, never>
+  "steward.updates.check-incomplete-notice": Record<string, never>
+  "steward.updates.check-warnings-badge": Record<string, never>
+  "steward.updates.check-warnings-notice": Record<string, never>
   "steward.updates.checked": Record<string, never>
+  "steward.updates.container-image": Record<string, never>
+  "steward.updates.held-badge": Record<string, never>
+  "steward.updates.held-count": {
+    count: Arg["number"]
+  }
+  "steward.updates.held-down": Record<string, never>
+  "steward.updates.image-could-not-check": Record<string, never>
+  "steward.updates.image-update-available": Record<string, never>
   "steward.updates.incomplete": Record<string, never>
   "steward.updates.initiated-by": Record<string, never>
   "steward.updates.kind": Record<string, never>
+  "steward.updates.last-successful-check": Record<string, never>
   "steward.updates.more-actions": Record<string, never>
   "steward.updates.next": Record<string, never>
+  "steward.updates.no-eligible-updates": Record<string, never>
   "steward.updates.no-run": Record<string, never>
+  "steward.updates.not-installed": Record<string, never>
   "steward.updates.not-scheduled": Record<string, never>
   "steward.updates.nothing": Record<string, never>
   "steward.updates.nothing-to-install": Record<string, never>
   "steward.updates.plugin": Record<string, never>
+  "steward.updates.preview-unavailable": Record<string, never>
+  "steward.updates.replacement-confirm-badge": Record<string, never>
   "steward.updates.resource-pack": Record<string, never>
   "steward.updates.restart-everything": Record<string, never>
   "steward.updates.result": Record<string, never>
   "steward.updates.run": Record<string, never>
   "steward.updates.service": Record<string, never>
+  "steward.updates.sibling-failed": Record<string, never>
   "steward.updates.source-silent": Record<string, never>
   "steward.updates.state": Record<string, never>
   "steward.updates.status": Record<string, never>

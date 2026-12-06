@@ -120,6 +120,11 @@ public final class StackApi implements AutoCloseable {
     /** The resolve, or {@code null} without sources, which makes the endpoint answer 503. */
     final @Nullable Refreshed<AgentWire.Resolve> available;
 
+    /** Shared update preview cache and check attempts, or {@code null} without sources. */
+    final @Nullable UpdateChecks updateChecks;
+
+    private volatile Runnable updateCheckListener = () -> {};
+
     private static final Duration PACKAGED_CATALOG_TTL = Duration.ofSeconds(30);
 
     final MessagesApi messages;
@@ -225,13 +230,54 @@ public final class StackApi implements AutoCloseable {
         final Executor availableRefresh = scheduler.serial();
         this.available =
                 resolve == null ? null : new Refreshed<>(resolve, AVAILABLE_TTL, availableRefresh, clock::instant);
+        this.updateChecks = resolve == null
+                ? null
+                : new UpdateChecks(agent::planPreview, AVAILABLE_TTL, availableRefresh, clock::instant, () -> {
+                    final Refreshed<AgentWire.Resolve> current = this.available;
+                    if (current != null) {
+                        current.invalidate();
+                    }
+                    this.updateCheckListener.run();
+                });
         this.packProbe = PackProbe.web(Waiting.on(clock));
         this.deadPack = new Refreshed<>(() -> deadPack(publishedPacks), PACK_TTL, driftRefresh, clock::instant);
     }
 
-    /** Marks the cached agent topology stale so the next read refreshes it in the background. */
+    /** Marks the cached agent topology and update previews stale after a run changes stack state. */
     public void invalidateTopology() {
         topology.invalidate();
+        if (updateChecks != null) {
+            updateChecks.invalidateAll();
+        }
+    }
+
+    /** Returns the monotonic update preview version for live stream notifications. */
+    public long updatePreviewVersion() {
+        return updateChecks == null ? 0L : updateChecks.version();
+    }
+
+    /** Records a freshly evaluated preview from a precondition conflict and wakes live update subscribers. */
+    public AgentWire.UpdatePreview recordFreshPreview(
+            final @Nullable String service, final AgentWire.UpdatePreview preview) {
+        return updateChecks == null ? preview : updateChecks.recordFresh(service, preview);
+    }
+
+    /** Validates an optional service query parameter against syntax and compose topology. */
+    @Nullable
+    String validatePreviewService(final @Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        final String trimmed = raw.strip();
+        if (!trimmed.matches("[a-z0-9][a-z0-9-]{0,62}")) {
+            throw new io.javalin.http.BadRequestResponse("\"" + trimmed + "\" is not a service name");
+        }
+        final List<String> known =
+                topology.get().services().stream().map(AgentWire.Service::name).toList();
+        if (!known.isEmpty() && !known.contains(trimmed)) {
+            throw new RequestRefused(404, ANSWER.noService(trimmed));
+        }
+        return trimmed;
     }
 
     /** Returns the players online by service, read fresh. */
@@ -273,12 +319,14 @@ public final class StackApi implements AutoCloseable {
         return documents.preview(ctx);
     }
 
-    /** Registers the topics for the service table, the host, the topology and the settings. */
+    /** Registers the topics for the service table, the host, the topology, updates and the settings. */
     public void watch(final LiveFeed live) {
         live.watch(Topic.SERVICES, this::serviceTable);
         live.watch(Topic.HOST, this::hostNumbers);
         live.watch(Topic.TOPOLOGY, this::network);
         live.watch(Topic.SETTINGS, settings::liveVersions);
+        live.watch(Topic.UPDATES, this::updatePreviewVersion);
+        this.updateCheckListener = () -> live.ring(Topic.UPDATES);
     }
 
     public boolean agentReachable() {

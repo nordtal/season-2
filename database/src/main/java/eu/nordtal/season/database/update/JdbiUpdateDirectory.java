@@ -59,8 +59,19 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
             final @Nullable List<String> services,
             final Actor actor,
             final @Nullable Duration delay) {
+        return submit(request, services, actor, delay, ignored -> {});
+    }
+
+    @Override
+    public UpdateRequest submit(
+            final StewardRequest request,
+            final @Nullable List<String> services,
+            final Actor actor,
+            final @Nullable Duration delay,
+            final java.util.function.LongConsumer beforeCommit) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(beforeCommit, "beforeCommit");
         final List<String> scope = UpdateDirectory.cleaned(services);
         if (request instanceof StewardRequest.RemovePlugin && scope.size() != 1) {
             throw new IllegalArgumentException("a plugin is removed from exactly one server, not " + scope);
@@ -82,6 +93,7 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
                 final long id = inbox.submitWithin(handle, request, actor, Schedule.after(wait))
                         .id();
                 handle.attach(UpdateDao.class).named(id, scope.toArray(String[]::new));
+                beforeCommit.accept(id);
                 return id;
             }));
         } catch (final RuntimeException refused) {

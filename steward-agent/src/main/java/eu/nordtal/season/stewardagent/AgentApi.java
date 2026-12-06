@@ -69,9 +69,21 @@ public final class AgentApi implements AutoCloseable {
         this.topology = new ComposeTopology(definitions, paths.backupSources().toString(), clock);
         this.sampler = new Sampler(docker, host, project, clock, scheduler);
         this.logs = new LogStreams(docker, project, paths.volumesRoot(), clock, scheduler);
+        final LocalJars localJars = new LocalJars(paths.volumesRoot());
+        final Containers.Jars jarReader = new Containers.Jars() {
+            @Override
+            public java.util.List<String> localOf(final String service) {
+                return localJars.of(service);
+            }
+
+            @Override
+            public java.util.Map<String, String> digestsOf(final String service) {
+                return localJars.digestsOf(service);
+            }
+        };
         this.routes = new AgentRoutes(
                 docker,
-                new Containers(docker, project, hashes, new LocalJars(paths.volumesRoot())::of, clock),
+                new Containers(docker, project, hashes, jarReader, clock),
                 new Console(docker, project, topology::consoles, clock),
                 new ProxyStatusReader(docker, project, paths.volumesRoot(), clock),
                 sampler,

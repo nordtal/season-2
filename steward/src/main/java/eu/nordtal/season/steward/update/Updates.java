@@ -16,6 +16,8 @@ import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
+import eu.nordtal.season.internalapi.agent.AgentWire;
+import eu.nordtal.season.internalapi.agent.UpdatePreviewWire;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.steward.QueryLimit;
 import eu.nordtal.season.steward.auth.ActorRef;
@@ -38,7 +40,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,12 +60,47 @@ public final class Updates {
 
     private static final Logger log = LoggerFactory.getLogger(Updates.class);
 
+    /** Verifies, reserves, binds and releases update preconditions with steward-agent. */
+    public interface PreconditionVerifier {
+
+        UpdatePreviewWire.PreconditionResult reserve(UpdatePreviewWire.PreconditionCheck check);
+
+        void bind(String token, long runId);
+
+        void release(String token);
+
+        /** Clears a bound precondition when its queued run is cancelled before execution. */
+        default void clearRun(final long runId) {}
+
+        /** Stores a freshly evaluated conflict preview in Steward's cache and returns the stamped preview. */
+        default AgentWire.UpdatePreview recordFresh(
+                final @Nullable String service, final AgentWire.UpdatePreview preview) {
+            return preview;
+        }
+
+        /** Wires precondition checks to {@code agent} and refreshes Steward's cache through {@code recorder}. */
+        static PreconditionVerifier using(
+                final eu.nordtal.season.internalapi.agent.AgentClient agent,
+                final java.util.function.BiFunction<@Nullable String, AgentWire.UpdatePreview, AgentWire.UpdatePreview>
+                        recorder) {
+            return UpdatePreconditions.using(agent, recorder);
+        }
+    }
+
+    /** Structured 409 conflict response returned when a submitted update precondition no longer matches the plan. */
+    public record PreconditionConflict(
+            String error,
+            String code,
+            UpdatePreviewWire.PreconditionConflictReason conflictReason,
+            AgentWire.UpdatePreview preview) {}
+
     private final Data data;
     private final ActorRef.Resolver actors;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Consumer<Context> stepUp;
     private final Clock clock;
-    private final PackEligibility packEligibility;
+    private final @Nullable PackEligibility packEligibility;
+    private final @Nullable PreconditionVerifier preconditions;
 
     /** @param stepUp refuses a request whose session's step-up has ended, for the kinds that need one */
     public Updates(
@@ -74,17 +110,62 @@ public final class Updates {
             final ActorRef.Resolver actors,
             final Clock clock,
             final PackEligibility packEligibility) {
+        this(data, accounts, stepUp, actors, clock, Objects.requireNonNull(packEligibility, "packEligibility"), null);
+    }
+
+    /** Creates the updates routes with precondition verification and clock for keyset paging. */
+    public Updates(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
+            final Clock clock,
+            final @Nullable PreconditionVerifier preconditions) {
+        this(data, accounts, stepUp, actors, clock, null, preconditions);
+    }
+
+    /** Creates the updates routes wired directly to {@code agent} and a fresh-preview cache recorder. */
+    public static Updates forWeb(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
+            final Clock clock,
+            final PackEligibility packEligibility,
+            final eu.nordtal.season.internalapi.agent.AgentClient agent,
+            final java.util.function.BiFunction<@Nullable String, AgentWire.UpdatePreview, AgentWire.UpdatePreview>
+                    recorder) {
+        return new Updates(
+                data,
+                accounts,
+                stepUp,
+                actors,
+                clock,
+                Objects.requireNonNull(packEligibility, "packEligibility"),
+                PreconditionVerifier.using(agent, recorder));
+    }
+
+    /** Creates the updates routes with pack eligibility, precondition verification and clock for keyset paging. */
+    public Updates(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
+            final Clock clock,
+            final @Nullable PackEligibility packEligibility,
+            final @Nullable PreconditionVerifier preconditions) {
         this.data = data;
         this.actors = actors;
         this.accounts = accounts;
         this.stepUp = stepUp;
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.packEligibility = Objects.requireNonNull(packEligibility, "packEligibility");
+        this.packEligibility = packEligibility;
+        this.preconditions = preconditions;
     }
 
     public void list(final Context ctx) {
-        final @Nullable String paginate = blankToNull(ctx.queryParam("paginate"));
-        final @Nullable String rawBefore = blankToNull(ctx.queryParam("before"));
+        final @Nullable String paginate = RunParams.blankToNull(ctx.queryParam("paginate"));
+        final @Nullable String rawBefore = RunParams.blankToNull(ctx.queryParam("before"));
         if (paginate != null) {
             if (!"keyset".equals(paginate)) {
                 throw new BadRequestResponse("paginate must be keyset.");
@@ -95,26 +176,17 @@ public final class Updates {
             listKeyset(ctx);
             return;
         }
-        if (rawBefore != null && hasKeysetParams(ctx)) {
+        if (rawBefore != null && RunParams.hasKeysetParams(ctx)) {
             throw new BadRequestResponse(
                     "before cannot be combined with keyset pagination, sorting, search or filters.");
         }
         listLegacy(ctx, rawBefore);
     }
 
-    private static boolean hasKeysetParams(final Context ctx) {
-        return blankToNull(ctx.queryParam("after")) != null
-                || blankToNull(ctx.queryParam("sort")) != null
-                || blankToNull(ctx.queryParam("dir")) != null
-                || blankToNull(ctx.queryParam("q")) != null
-                || blankToNull(ctx.queryParam("status")) != null
-                || blankToNull(ctx.queryParam("service")) != null;
-    }
-
     private void listLegacy(final Context ctx, final @Nullable String rawBefore) {
         final int limit = QueryLimit.of(ctx, 20, 200);
-        final Set<UpdateKind> kinds = parseKinds(ctx.queryParams("kind"));
-        final @Nullable Long before = parseBefore(rawBefore);
+        final Set<UpdateKind> kinds = RunParams.parseKinds(ctx.queryParams("kind"));
+        final @Nullable Long before = RunParams.parseBefore(rawBefore);
         final String search = ctx.queryParamAsClass("q", String.class).getOrDefault("");
         final boolean ascending = "asc".equals(ctx.queryParam("dir"));
         final List<UpdateRequest> fetched = data.updates().searchRuns(kinds, before, search, ascending, limit + 1);
@@ -150,14 +222,14 @@ public final class Updates {
 
     private void listKeyset(final Context ctx) {
         final int limit = QueryLimit.of(ctx, 20, 200);
-        final @Nullable UpdateKind kind = parseSingleKind(ctx.queryParams("kind"));
-        final @Nullable UpdateStatus status = parseSingleStatus(ctx.queryParams("status"));
-        final @Nullable String service = parseSingleService(ctx.queryParams("service"));
-        final RunQuery.Sort sort = parseSort(ctx.queryParam("sort"));
-        final boolean ascending = parseDirection(ctx.queryParam("dir"));
+        final @Nullable UpdateKind kind = RunParams.parseSingleKind(ctx.queryParams("kind"));
+        final @Nullable UpdateStatus status = RunParams.parseSingleStatus(ctx.queryParams("status"));
+        final @Nullable String service = RunParams.parseSingleService(ctx.queryParams("service"));
+        final RunQuery.Sort sort = RunParams.parseSort(ctx.queryParam("sort"));
+        final boolean ascending = RunParams.parseDirection(ctx.queryParam("dir"));
         final String q =
                 ctx.queryParamAsClass("q", String.class).getOrDefault("").trim();
-        final @Nullable String rawAfter = blankToNull(ctx.queryParam("after"));
+        final @Nullable String rawAfter = RunParams.blankToNull(ctx.queryParam("after"));
         final RunCursor.@Nullable Decoded decoded =
                 rawAfter == null ? null : RunCursor.decode(rawAfter, sort, ascending, q, kind, status, service, limit);
         final @Nullable Instant asOf = sort == RunQuery.Sort.DURATION
@@ -200,107 +272,6 @@ public final class Updates {
                         page.steps().getOrDefault(run.id(), List.of()),
                         packOffers.get(run.id())))
                 .toList());
-    }
-
-    private static @Nullable String blankToNull(final @Nullable String value) {
-        if (value == null) {
-            return null;
-        }
-        final String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static @Nullable String singleValue(final List<String> raw, final String name) {
-        final List<String> values =
-                raw.stream().map(Updates::blankToNull).filter(Objects::nonNull).toList();
-        if (values.isEmpty()) {
-            return null;
-        }
-        if (values.size() > 1 || values.getFirst().contains(",")) {
-            throw new BadRequestResponse(name + " accepts a single value in keyset mode.");
-        }
-        return values.getFirst();
-    }
-
-    private static @Nullable UpdateKind parseSingleKind(final List<String> raw) {
-        final @Nullable String value = singleValue(raw, "kind");
-        if (value == null) {
-            return null;
-        }
-        try {
-            return UpdateKind.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (final IllegalArgumentException unknown) {
-            throw new BadRequestResponse(value + " is not a kind of run.");
-        }
-    }
-
-    private static @Nullable UpdateStatus parseSingleStatus(final List<String> raw) {
-        final @Nullable String value = singleValue(raw, "status");
-        if (value == null) {
-            return null;
-        }
-        try {
-            return UpdateStatus.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (final IllegalArgumentException unknown) {
-            throw new BadRequestResponse(value + " is not a run status.");
-        }
-    }
-
-    private static @Nullable String parseSingleService(final List<String> raw) {
-        return singleValue(raw, "service");
-    }
-
-    private static RunQuery.Sort parseSort(final @Nullable String raw) {
-        final @Nullable String value = blankToNull(raw);
-        if (value == null) {
-            return RunQuery.Sort.WHEN;
-        }
-        return RunQuery.Sort.fromWire(value)
-                .orElseThrow(() -> new BadRequestResponse(value + " is not a valid runs sort key."));
-    }
-
-    private static boolean parseDirection(final @Nullable String raw) {
-        final @Nullable String value = blankToNull(raw);
-        if (value == null || "desc".equalsIgnoreCase(value)) {
-            return false;
-        }
-        if ("asc".equalsIgnoreCase(value)) {
-            return true;
-        }
-        throw new BadRequestResponse(value + " is not a valid sort direction.");
-    }
-
-    private static Set<UpdateKind> parseKinds(final List<String> raw) {
-        final Set<UpdateKind> parsed = EnumSet.noneOf(UpdateKind.class);
-        for (final String param : raw) {
-            for (final String token : param.split(",", -1)) {
-                final String trimmed = token.trim();
-                if (trimmed.isEmpty()) {
-                    continue;
-                }
-                try {
-                    parsed.add(UpdateKind.valueOf(trimmed.toUpperCase(Locale.ROOT)));
-                } catch (final IllegalArgumentException unknown) {
-                    throw new BadRequestResponse(trimmed + " is not a kind of run");
-                }
-            }
-        }
-        return parsed;
-    }
-
-    private static @Nullable Long parseBefore(final @Nullable String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            final long value = Long.parseLong(raw.trim());
-            if (value <= 0) {
-                throw new BadRequestResponse("before must be a positive run id");
-            }
-            return value;
-        } catch (final NumberFormatException malformed) {
-            throw new BadRequestResponse(raw + " is not a run id");
-        }
     }
 
     public void active(final Context ctx) {
@@ -405,44 +376,19 @@ public final class Updates {
     /** Writes a request row for a run. Kinds that need a step-up require one. It touches no container. */
     public void ask(final Context ctx) {
         final Ask ask = ctx.bodyAsClass(Ask.class);
-        if (ask == null || ask.kind() == null) {
-            throw new BadRequestResponse("kind is UPDATE, BACKUP, RESTART, DOWN, START, RECREATE, DEPLOY or LIVE_SWAP");
-        }
-        final UpdateKind kind;
-        try {
-            kind = UpdateKind.valueOf(ask.kind().trim().toUpperCase(java.util.Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestResponse(ask.kind() + " is not a kind of run");
-        }
-        if (kind == UpdateKind.SWITCH_MODE) {
-            throw new BadRequestResponse("a mode switch is asked for at /api/season/switch");
-        }
+        final UpdateKind kind = parseAskKind(ask);
         if (needsStepUp(kind, ask.services())) {
             stepUp.accept(ctx);
         }
-        if ((kind == UpdateKind.DOWN || kind == UpdateKind.RECREATE)
-                && (ask.services() == null || ask.services().isEmpty())) {
-            throw new BadRequestResponse("a " + kind + " has to name the services it is for");
-        }
+        validateAsk(kind, ask);
         final DiscordAuth.Account who = accounts.apply(ctx);
         final Duration delay = ask.delaySeconds() == null || ask.delaySeconds() <= 0
                 ? Duration.ZERO
                 : Duration.ofSeconds(ask.delaySeconds());
         final boolean replaceLocal = Boolean.TRUE.equals(ask.replaceLocal());
-        if (replaceLocal && kind != UpdateKind.UPDATE) {
-            throw new BadRequestResponse("replaceLocal is for an UPDATE only, the one run that replaces a build");
-        }
-        final UpdateRequest written;
-        if (kind == UpdateKind.LIVE_SWAP) {
-            written = submitLiveSwap(ask, who.actor(), delay);
-        } else {
-            try {
-                written = replaceLocal
-                        ? data.updates().submit(new StewardRequest.Update(true), ask.services(), who.actor(), delay)
-                        : data.updates().submit(kind, who.actor(), delay, ask.services());
-            } catch (final IllegalArgumentException named) {
-                throw new BadRequestResponse(named.getMessage());
-            }
+        final UpdateRequest written = submitAsk(ctx, kind, ask, who.actor(), delay, replaceLocal);
+        if (written == null) {
+            return;
         }
         log.info(
                 "run submitted: actor=\"{}\" kind={} request={} services=\"{}\"",
@@ -460,20 +406,72 @@ public final class Updates {
                         written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), packOffer));
     }
 
+    private static UpdateKind parseAskKind(final @Nullable Ask ask) {
+        if (ask == null || ask.kind() == null) {
+            throw new BadRequestResponse("kind is UPDATE, BACKUP, RESTART, DOWN, START, RECREATE, DEPLOY or LIVE_SWAP");
+        }
+        final UpdateKind kind;
+        try {
+            kind = UpdateKind.valueOf(ask.kind().trim().toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException e) {
+            throw new BadRequestResponse(ask.kind() + " is not a kind of run");
+        }
+        if (kind == UpdateKind.SWITCH_MODE) {
+            throw new BadRequestResponse("a mode switch is asked for at /api/season/switch");
+        }
+        return kind;
+    }
+
+    private static void validateAsk(final UpdateKind kind, final Ask ask) {
+        if ((kind == UpdateKind.DOWN || kind == UpdateKind.RECREATE)
+                && (ask.services() == null || ask.services().isEmpty())) {
+            throw new BadRequestResponse("a " + kind + " has to name the services it is for");
+        }
+        if (Boolean.TRUE.equals(ask.replaceLocal()) && kind != UpdateKind.UPDATE) {
+            throw new BadRequestResponse("replaceLocal is for an UPDATE only, the one run that replaces a build");
+        }
+        if (ask.precondition() != null && kind != UpdateKind.UPDATE) {
+            throw new BadRequestResponse("precondition is for an UPDATE only");
+        }
+        if (ask.precondition() != null && ask.precondition().isBlank()) {
+            throw new BadRequestResponse("precondition must not be blank");
+        }
+    }
+
+    private @Nullable UpdateRequest submitAsk(
+            final Context ctx,
+            final UpdateKind kind,
+            final Ask ask,
+            final Actor actor,
+            final Duration delay,
+            final boolean replaceLocal) {
+        if (kind == UpdateKind.LIVE_SWAP) {
+            return submitLiveSwap(ask, actor, delay);
+        }
+        final @Nullable String reservationToken = UpdatePreconditions.reserveOrConflict(
+                preconditions, ctx, ask.precondition(), ask.services(), replaceLocal, actor);
+        if (ask.precondition() != null && reservationToken == null) {
+            return null;
+        }
+        return UpdatePreconditions.submitRun(
+                data.updates(), preconditions, kind, ask.services(), replaceLocal, actor, delay, reservationToken);
+    }
+
     private UpdateRequest submitLiveSwap(final Ask ask, final Actor actor, final Duration delay) {
         if (ask.packPublicationId() == null
                 || ask.packSha1() == null
                 || ask.packSha1().isBlank()) {
             throw new BadRequestResponse("LIVE_SWAP requires packPublicationId and packSha1");
         }
-        final Optional<PublishedPack> current = packEligibility.mainPublication();
+        final PackEligibility eligibility = Objects.requireNonNull(packEligibility, "packEligibility");
+        final Optional<PublishedPack> current = eligibility.mainPublication();
         if (current.isPresent()
                 && current.get().publicationId() != null
                 && (!ask.packPublicationId().equals(current.get().publicationId())
                         || !ask.packSha1().equalsIgnoreCase(current.get().sha1()))) {
             throw new RequestRefused(409, ANSWER.packChanged(), "PACK_CHANGED", false);
         }
-        final PackEligibility.ActionEligibility check = packEligibility.apply();
+        final PackEligibility.ActionEligibility check = eligibility.apply();
         if (!check.eligible() || current.isEmpty() || current.get().publicationId() == null) {
             final GameTexts.PackBlockReason reason = check.reasons().isEmpty()
                     ? GameTexts.PackBlockReason.NO_PUBLISHED_PACK
@@ -507,6 +505,9 @@ public final class Updates {
                 id == null ? data.updates().cancelCountdown() : data.updates().cancelCountdown(id);
         if (cancelled.isEmpty()) {
             throw new RequestRefused(409, ANSWER.tooLate());
+        }
+        if (cancelled.get().kind() == UpdateKind.UPDATE) {
+            UpdatePreconditions.clearRun(preconditions, cancelled.get().id());
         }
         Journaling.line(
                 ctx,
@@ -722,6 +723,7 @@ public final class Updates {
      * @param replaceLocal for an update, true confirms that the update replaces builds made on the host
      * @param packPublicationId for a live swap, exact published main pack publication id approved by the admin
      * @param packSha1 for a live swap, exact published main pack SHA-1 approved by the admin
+     * @param precondition for an update, opaque reviewed plan precondition revalidated before enqueue and execution
      */
     public record Ask(
             @Nullable String kind,
@@ -729,14 +731,15 @@ public final class Updates {
             @Nullable List<String> services,
             @Nullable Boolean replaceLocal,
             @Nullable Long packPublicationId,
-            @Nullable String packSha1) {
+            @Nullable String packSha1,
+            @Nullable String precondition) {
 
         public Ask(
                 final @Nullable String kind,
                 final @Nullable Long delaySeconds,
                 final @Nullable List<String> services,
                 final @Nullable Boolean replaceLocal) {
-            this(kind, delaySeconds, services, replaceLocal, null, null);
+            this(kind, delaySeconds, services, replaceLocal, null, null, null);
         }
     }
 

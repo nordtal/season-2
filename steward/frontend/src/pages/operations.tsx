@@ -1,16 +1,27 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
-import type { Run } from "@/lib/api"
+import type { Run, UpdateLocalReplacement, UpdatePreconditionConflict, UpdatePreviewItem } from "@/lib/api"
 import { dateTime, parseInstant, relative } from "@/lib/format"
-import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServices } from "@/lib/queries"
+import {
+  preconditionConflictOf,
+  useAskForRun,
+  useCancelRun,
+  useRetryRun,
+  useRun,
+  useServices,
+  useUpdatePreview,
+} from "@/lib/queries"
+import { keys } from "@/lib/query-keys"
 import { lockedTriggerProps, useRunLock } from "@/lib/run-lock"
 import { useListBack } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
+import { shortHexDigest } from "@/lib/update-preview"
 import { useNow } from "@/lib/use-now"
 import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -25,6 +36,7 @@ import { Empty, Loading, QueryState, Skeleton, SkeletonText } from "@/components
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 
 /**
  * The vocabulary of a run, shared by Updates, Backups and a service's page. A run is a row in Steward's inbox and never a call to a container.
@@ -91,6 +103,47 @@ export const ASKS: Record<Kind, typeof TERM_ICON.recreate> = {
   START: TERM_ICON.start,
 }
 
+function previewItemLabel(item: UpdatePreviewItem): string {
+  const isImage = item.kind === "IMAGE" || item.kind === "FOREIGN_IMAGE" || item.kind === "AGENT_IMAGE"
+  const subject = isImage
+    ? t("steward.updates.container-image")
+    : item.artifact === "resource-pack"
+      ? t("steward.updates.resource-pack")
+      : item.kind === "RELEASE"
+        ? t("steward.operations.network")
+        : item.artifact
+  return item.service ? `${serviceTitle(item.service)} ${subject}` : subject
+}
+
+function replacementLine(entry: UpdateLocalReplacement): string {
+  const installed =
+    entry.targetKind === "IMAGE" ? (shortHexDigest(entry.installed) ?? entry.installed) : entry.installed
+  const proposed = entry.proposed ?? t("steward.updates.image-update-available")
+  return entry.targetKind === "IMAGE"
+    ? t("steward.operations.local-replacement-image", {
+        service: serviceTitle(entry.service),
+        installed,
+        proposed,
+      })
+    : t("steward.operations.local-replacement-jar", {
+        service: serviceTitle(entry.service),
+        installed,
+        proposed,
+      })
+}
+
+function conflictSentence(conflict: UpdatePreconditionConflict): string {
+  switch (conflict.conflictReason) {
+    case "NO_ELIGIBLE_WORK":
+      return t("steward.operations.no-eligible-updates-conflict")
+    case "LOCAL_REPLACEMENT_CONFIRMATION_REQUIRED":
+    case "LOCAL_REPLACEMENT_CHANGED":
+      return t("steward.operations.local-replacement-required")
+    default:
+      return conflict.error || t("steward.operations.plan-changed-conflict")
+  }
+}
+
 /**
  * One button and one confirmation: the action now, or Cancel. Every run stops servers, so the dialog names what will happen in at most two short lines.
  */
@@ -102,6 +155,8 @@ export function AskButton({
   size,
   labelClassName,
   className,
+  disabled = false,
+  disabledReason,
   open,
   onOpenChange,
   trigger = true,
@@ -116,55 +171,94 @@ export function AskButton({
   /** Hides the word below a breakpoint. The button keeps it as its accessible name. */
   labelClassName?: string
   className?: string
+  disabled?: boolean
+  disabledReason?: string
   /** So the service page's ⋯ menu opens the same confirmation. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
   /** `false` draws the dialog alone. */
   trigger?: boolean
 }) {
+  const client = useQueryClient()
   const ask = useAskForRun()
   const lock = useRunLock()
+  const confirmId = useId()
   const Icon = ASKS[kind]
   const title = t("steward.operations.ask", { kind: choice(kind) })
   const warning = t("steward.operations.ask-warning", { kind: choice(kind) })
   const scoped = services !== undefined && services.length > 0
+  const singleService = services?.length === 1 ? services[0] : undefined
   const serviceNames = services?.map(serviceTitle) ?? []
-  const table = useServices(kind === "UPDATE")
-  const available = useAvailable()
-  const pendingUpdates =
-    kind === "UPDATE" && Array.isArray(available.data?.changes)
-      ? available.data.changes.filter(
-          (change) => change.work && (!scoped || (change.service !== undefined && services.includes(change.service))),
+  const preview = useUpdatePreview(singleService, kind === "UPDATE")
+  const [confirmedPrecondition, setConfirmedPrecondition] = useState<string | null>(null)
+
+  const precondition = preview.data?.precondition
+  const replaceConfirmed = precondition !== undefined && confirmedPrecondition === precondition
+
+  const eligibleUpdates =
+    kind === "UPDATE" && Array.isArray(preview.data?.items)
+      ? preview.data.items.filter(
+          (item) =>
+            (item.disposition === "READY" || item.disposition === "NEEDS_REPLACEMENT_CONFIRMATION") &&
+            (!scoped || (item.service !== undefined && services.includes(item.service))),
         )
       : undefined
-  const localBuilds =
-    kind === "UPDATE"
-      ? (table.data?.services ?? [])
-          .filter((row) => row.localBuild && (!scoped || services.includes(row.service)))
-          .map((row) =>
-            row.localBuild?.jars.length
-              ? `${serviceTitle(row.service)} (${row.localBuild.jars.join(", ")})`
-              : serviceTitle(row.service),
-          )
+  const localReplacements =
+    kind === "UPDATE" && Array.isArray(preview.data?.localReplacements)
+      ? preview.data.localReplacements.filter((entry) => !scoped || services.includes(entry.service))
       : []
+  const needsConfirmation = localReplacements.length > 0
+  const triggerDisabled = ask.isPending || disabled
+  const triggerTip = lock.locked ? lock.title : disabledReason
+  const actionDisabled =
+    (kind === "UPDATE" && preview.data === undefined) ||
+    (kind === "UPDATE" && needsConfirmation && !replaceConfirmed) ||
+    (kind === "UPDATE" && preview.data !== undefined && eligibleUpdates !== undefined && eligibleUpdates.length === 0)
 
-  const submit = () =>
-    ask
-      .mutateAsync({ kind, services, ...(localBuilds.length > 0 ? { replaceLocal: true } : {}) })
-      .then((run) => toast.success(t("steward.operations.entered", { kind: runKind(kind), run: run.id })))
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) setConfirmedPrecondition(null)
+    onOpenChange?.(nextOpen)
+  }
+
+  const submit = async () => {
+    try {
+      const run = await ask.mutateAsync({
+        kind,
+        services,
+        ...(kind === "UPDATE" && precondition ? { precondition } : {}),
+        ...(needsConfirmation && replaceConfirmed ? { replaceLocal: true } : {}),
+      })
+      toast.success(t("steward.operations.entered", { kind: runKind(kind), run: run.id }))
+    } catch (error) {
+      const conflict = preconditionConflictOf(error)
+      if (conflict) {
+        const cacheable = !scoped || singleService !== undefined
+        if (cacheable) {
+          client.setQueryData(keys.updatePreview(singleService), conflict.preview)
+        }
+        void client.invalidateQueries({
+          predicate: (query) =>
+            query.queryKey[0] === "update-preview" && (!cacheable || query.queryKey[1] !== singleService),
+        })
+        setConfirmedPrecondition(null)
+        throw new Error(conflictSentence(conflict), { cause: error })
+      }
+      throw error
+    }
+  }
 
   return (
     <AskThenAct
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       trigger={
         trigger ? (
-          <Hint tip={lock.title}>
+          <Hint tip={triggerTip}>
             <Button
               type="button"
               variant={variant}
               size={size}
-              disabled={ask.isPending}
+              disabled={triggerDisabled}
               aria-label={labelClassName ? (label ?? runKind(kind)) : undefined}
               {...lockedTriggerProps(lock.locked, className)}
             >
@@ -177,6 +271,7 @@ export function AskButton({
       title={scoped ? t("steward.operations.scoped", { ask: title, services: serviceNames }) : title}
       action={t("steward.operations.now", { kind: choice(kind) })}
       destructive={kind === "RESTART" || kind === "DOWN"}
+      disabled={actionDisabled}
       ariaDisabled={lock.locked}
       act={submit}
     >
@@ -192,25 +287,56 @@ export function AskButton({
           {warning}
         </p>
       ) : null}
-      {pendingUpdates !== undefined ? (
+      {kind === "UPDATE" && preview.data === undefined ? (
         <p className="text-sm text-muted-foreground">
-          {pendingUpdates.length > 0
+          {preview.isError ? t("steward.updates.status-unreadable") : t("steward.updates.preview-unavailable")}
+        </p>
+      ) : null}
+      {eligibleUpdates !== undefined ? (
+        <p className="text-sm text-muted-foreground">
+          {eligibleUpdates.length > 0
             ? t("steward.operations.update-summary", {
-                count: pendingUpdates.length,
-                artefacts: pendingUpdates
-                  .map((change) =>
-                    change.service ? `${serviceTitle(change.service)} ${change.artifact}` : change.artifact,
-                  )
-                  .join(", "),
+                count: eligibleUpdates.length,
+                artefacts: eligibleUpdates.map(previewItemLabel).join(", "),
               })
             : t("steward.operations.update-none-pending")}
         </p>
       ) : null}
-      {localBuilds.length > 0 ? (
-        <p className="flex items-start gap-2 text-sm text-warning">
-          <TERM_ICON.localBuild className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {t("steward.operations.local-builds", { builds: localBuilds })}
-        </p>
+      {needsConfirmation ? (
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
+          <div className="flex items-start gap-2 text-sm font-medium text-warning">
+            <TERM_ICON.localBuild className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{t("steward.operations.local-replacements-heading")}</span>
+          </div>
+          <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+            {localReplacements.map((entry) => {
+              const digest = shortHexDigest(entry.installedDigest)
+              return (
+                <li
+                  key={`${entry.targetKind}:${entry.service}:${entry.artifact}:${entry.installed}`}
+                  className="flex flex-col gap-0.5"
+                >
+                  <span className="text-foreground">{replacementLine(entry)}</span>
+                  {digest ? (
+                    <span className="font-mono text-caption text-muted-foreground">
+                      {t("steward.operations.local-replacement-digest", { digest })}
+                    </span>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+          <div className="flex items-center gap-2 pt-1">
+            <Switch
+              id={confirmId}
+              checked={replaceConfirmed}
+              onCheckedChange={(checked) => setConfirmedPrecondition(checked ? (precondition ?? null) : null)}
+            />
+            <label htmlFor={confirmId} className="cursor-pointer text-sm text-foreground">
+              {t("steward.operations.confirm-local-replacements")}
+            </label>
+          </div>
+        </div>
       ) : null}
     </AskThenAct>
   )

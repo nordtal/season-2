@@ -203,6 +203,49 @@ public final class AgentClient {
         return Json.decode(http.get(AgentWire.PLAN, PLAN_WITHIN), AgentWire.Resolve.class);
     }
 
+    /** Evaluates the read-only update preview for whole-stack scope or one validated service. */
+    public AgentWire.UpdatePreview planPreview(final @Nullable String service) {
+        final String query = service == null || service.isBlank() ? "" : "?service=" + encode(service);
+        return Json.decode(http.get(AgentWire.PLAN_PREVIEW + query, PLAN_WITHIN), AgentWire.UpdatePreview.class);
+    }
+
+    /** Evaluates the read-only update preview for a list of services, empty for whole-stack scope. */
+    public AgentWire.UpdatePreview planPreview(final List<String> scope) {
+        if (scope.isEmpty()) {
+            return planPreview((String) null);
+        }
+        final StringBuilder query = new StringBuilder();
+        for (int i = 0; i < scope.size(); i++) {
+            query.append(i == 0 ? "?service=" : "&service=").append(encode(scope.get(i)));
+        }
+        return Json.decode(http.get(AgentWire.PLAN_PREVIEW + query, PLAN_WITHIN), AgentWire.UpdatePreview.class);
+    }
+
+    /** Verifies a reviewed precondition against a fresh plan and reserves it before enqueue. */
+    public UpdatePreviewWire.PreconditionResult reservePrecondition(final UpdatePreviewWire.PreconditionCheck check) {
+        return Json.decode(
+                http.post(AgentWire.PLAN_PRECONDITIONS, Json.encode(check), PLAN_WITHIN),
+                UpdatePreviewWire.PreconditionResult.class);
+    }
+
+    /** Binds a previously reserved precondition token to its enqueued run id. */
+    public void bindPrecondition(final String token, final long runId) {
+        final String path = AgentWire.PLAN_PRECONDITION_BIND
+                .replace("{token}", encode(token))
+                .replace("{runId}", Long.toString(runId));
+        http.post(path, "{}");
+    }
+
+    /** Releases a precondition reservation when enqueue failed before creating a run. */
+    public void releasePrecondition(final String token) {
+        http.post(AgentWire.of(AgentWire.PLAN_PRECONDITION_RELEASE, encode(token)), "{}");
+    }
+
+    /** Clears a bound precondition for a run cancelled before execution. */
+    public void clearPreconditionRun(final long runId) {
+        http.post(AgentWire.PLAN_PRECONDITION_CLEAR_RUN.replace("{runId}", Long.toString(runId)), "{}");
+    }
+
     public AgentWire.Plugins plugins(final String service) {
         return Json.decode(http.get(AgentWire.of(AgentWire.PLUGINS, encode(service))), AgentWire.Plugins.class);
     }

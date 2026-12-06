@@ -14,6 +14,7 @@ import { DotsThreeIcon } from "@/components/ui/icons"
 export type RowAction = {
   key: string
   label: string
+  detail?: string
   icon?: ReactNode
   onSelect: () => void
   destructive?: boolean
@@ -96,7 +97,12 @@ function ActionItem({ action, destructive }: { action: RowAction; destructive?: 
     >
       <span className="inline-flex items-center gap-2">
         {action.icon}
-        <span>{action.label}</span>
+        <span className="flex min-w-0 flex-col">
+          <span>{action.label}</span>
+          {!showReason && action.detail ? (
+            <span className="text-caption text-muted-foreground">{action.detail}</span>
+          ) : null}
+        </span>
       </span>
       {showReason ? <span className="text-xs font-normal text-muted-foreground">{action.disabledReason}</span> : null}
     </DropdownMenuItem>

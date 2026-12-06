@@ -28,13 +28,17 @@ export function captureBlockedBy(readiness: CaptureReadiness | undefined): strin
 
 /** Shared start button for any in-game capture mode. */
 export function CaptureStartButton({
+  ref,
   label,
+  ariaLabel,
   disabled,
   busy = false,
   icon,
   onStart,
 }: {
+  ref?: React.Ref<HTMLButtonElement>
   label: string
+  ariaLabel?: string
   disabled: boolean
   busy?: boolean
   icon?: ReactNode
@@ -42,8 +46,10 @@ export function CaptureStartButton({
 }) {
   return (
     <Button
+      ref={ref}
       type="button"
       variant="outline"
+      aria-label={ariaLabel}
       disabled={disabled}
       aria-busy={busy || undefined}
       className="max-sm:w-full"

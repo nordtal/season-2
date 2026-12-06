@@ -256,19 +256,29 @@ export type EditAreas = {
   world: string
   heights: boolean
   shapes: AreaShape[]
+  purpose?: string
+  mode?: string
+  requestId?: string
 }
 
 export type AreaDraft = {
   step: Step
   name?: string
+  draftId?: string
+  opId?: string
+  expectedRevision?: number
 }
 
 export type EditSpawnExceptions = {
   entries: SpawnExceptionBlock[]
+  requestId?: string
 }
 
 export type SpawnExceptionDraft = {
   step: SpawnExceptionDraftStep
+  draftId?: string
+  opId?: string
+  expectedRevision?: number
 }
 
 export type NpcView = {
@@ -989,6 +999,10 @@ export type RecoveryDownload = {
   text: string
 }
 
+export type WorldMapStatus = {
+  worlds: WorldTerrain[]
+}
+
 export type AlertType = "service" | "backup" | "disk" | "memory" | "drift" | "pack" | "run" | "payment" | "bot"
 
 export type AlertChannel = "push" | "discord"
@@ -1224,7 +1238,7 @@ export type AreaShape = {
   top: number
 }
 
-export type Step = "ADD" | "READ" | "CLOSE"
+export type Step = "OPEN" | "ADD" | "READ" | "CLOSE"
 
 export type SpawnExceptionBlock = {
   world: string
@@ -1236,7 +1250,7 @@ export type SpawnExceptionBlock = {
   defaultOpen: boolean
 }
 
-export type SpawnExceptionDraftStep = "READ" | "CLOSE"
+export type SpawnExceptionDraftStep = "OPEN" | "READ" | "CLOSE"
 
 export type Npc = {
   id: string
@@ -1844,6 +1858,19 @@ export type BackupRepository = {
   recoveryDownloadedAt?: string
 }
 
+export type WorldTerrain = {
+  world: string
+  state: TerrainState
+  generation?: string
+  sourceAt?: string
+  renderedAt?: string
+  lastAttempt?: TerrainAttempt
+  nextExpectedAt?: string
+  bounds?: TerrainBounds
+  tileSize: number
+  blocksPerPixel: number
+}
+
 export type StepUpLength = "QUARTER_HOUR" | "ONE_HOUR" | "SIX_HOURS"
 
 export type Measure = {
@@ -2260,6 +2287,22 @@ export type BlockParameter = {
   kind: string
   example: string
   choices?: string[]
+}
+
+export type TerrainState = "ready" | "pending" | "stale" | "unsupported"
+
+export type TerrainAttempt = {
+  startedAt: string
+  endedAt?: string
+  ok: boolean
+  reason?: string
+}
+
+export type TerrainBounds = {
+  minX: number
+  maxX: number
+  minZ: number
+  maxZ: number
 }
 
 export type Gauge =

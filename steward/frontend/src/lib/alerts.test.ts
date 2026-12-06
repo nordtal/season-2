@@ -186,14 +186,25 @@ describe("navigation and entity filters", () => {
     expect(alertsForNavEntry("network", [makeAlert()], groups, services)).toHaveLength(0)
   })
 
-  it("matches service and pack alerts without a dead bot branch", () => {
+  it("matches service, pack and targeted map alerts without a dead bot branch", () => {
     const hg = makeAlert({ subject: "hunger-games" })
     const pack = makeAlert({ type: "pack", subject: "resource pack", path: "/network" })
     const measured = makeAlert({ subject: "stack", measured: [{ gauge: "CONTAINER_STATE", subject: "smp" }] })
-    expect(alertsForService("hunger-games", [hg, pack, measured])).toEqual([hg])
-    expect(alertsForService("proxy", [hg, pack, measured])).toEqual([pack])
-    expect(alertsForService("smp", [hg, pack, measured])).toEqual([measured])
-    expect(alertsForService("discord-bot", [hg, pack])).toEqual([])
+    const mapFailed = makeAlert({
+      type: "service",
+      level: "warn",
+      subject: "steward-agent",
+      title: { key: "alert.map-render-failed", args: {} },
+      detail: [{ key: "alert.map-render-failed-detail", args: { reason: { kind: "text", value: "timeout" } } }],
+      measured: [],
+      path: "/services/steward-agent",
+      target: { kind: "service", id: "steward-agent" },
+    })
+    expect(alertsForService("hunger-games", [hg, pack, measured, mapFailed])).toEqual([hg])
+    expect(alertsForService("proxy", [hg, pack, measured, mapFailed])).toEqual([pack])
+    expect(alertsForService("smp", [hg, pack, measured, mapFailed])).toEqual([measured])
+    expect(alertsForService("steward-agent", [hg, pack, measured, mapFailed])).toEqual([mapFailed])
+    expect(alertsForService("discord-bot", [hg, pack, mapFailed])).toEqual([])
   })
 
   it("filters backup alerts by local, offsite and all scopes", () => {

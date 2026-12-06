@@ -165,6 +165,31 @@ class MapPackTest {
         assertEquals("x1/9", MapRender.path("x", 19));
         assertEquals("z0", MapRender.path("z", 0));
         assertEquals("x-1/2", MapRender.path("x", -12));
+        assertEquals(
+                java.util.Optional.of(new MapRender.TileCoord(19, 0)), MapRender.parseTilePath(Path.of("x1/9/z0.png")));
+        assertEquals(
+                java.util.Optional.of(new MapRender.TileCoord(-12, 3)),
+                MapRender.parseTilePath(Path.of("x-1/2/z3.png")));
+        assertEquals(java.util.Optional.empty(), MapRender.parseTilePath(Path.of("x01/z0.png")));
+    }
+
+    @Test
+    void colourPlaneExtractionWrites500By500AndDetectsPlayAreaCoverage() throws IOException {
+        tile(19, 0, (x, z) -> x < 484 ? 0xFF228833 : 0, (x, z) -> 64);
+        final Path nativeTile = tiles.resolve("1/x1/9/z0.png");
+        final Path colourOut = tiles.resolve("colour/1/19/0.png");
+
+        assertTrue(MapRender.extractColourPlane(nativeTile, colourOut, 19, 0, MapArea.PLAY));
+
+        final BufferedImage plane = ImageIO.read(colourOut.toFile());
+        assertEquals(MapRender.TILE, plane.getWidth());
+        assertEquals(MapRender.TILE, plane.getHeight());
+        assertEquals(0xFF228833, plane.getRGB(0, 0));
+        assertEquals(0, plane.getRGB(499, 0) >>> 24);
+
+        tile(20, 0, (x, z) -> 0xFF228833, (x, z) -> 64);
+        final Path outOfPlay = tiles.resolve("1/x2/0/z0.png");
+        assertFalse(MapRender.extractColourPlane(outOfPlay, tiles.resolve("colour/1/20/0.png"), 20, 0, MapArea.PLAY));
     }
 
     @Test

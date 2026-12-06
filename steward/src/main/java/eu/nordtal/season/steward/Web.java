@@ -70,6 +70,7 @@ import eu.nordtal.season.steward.live.LaunchBell;
 import eu.nordtal.season.steward.live.LiveFeed;
 import eu.nordtal.season.steward.live.LiveVersions;
 import eu.nordtal.season.steward.live.Topic;
+import eu.nordtal.season.steward.map.WorldMapApi;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.metric.Metrics;
 import eu.nordtal.season.steward.npc.NpcApi;
@@ -185,6 +186,9 @@ public final class Web {
     /** The game data of the servers, which the pickers draw from. */
     private final GameDataRoutes gameData;
 
+    /** Shared terrain metadata and tiles published by steward-agent. */
+    private final WorldMapApi worldMap;
+
     /** The servers' command trees, which the console suggests from. */
     private final ConsoleCommands consoleCommands;
 
@@ -250,6 +254,36 @@ public final class Web {
             final Supplier<Languages> languages,
             final Clock clock,
             final Scheduler scheduler) {
+        this(
+                config,
+                webEnvironment,
+                systemEnvironment,
+                thresholds,
+                discord,
+                stack,
+                agent,
+                agentToken,
+                data,
+                languages,
+                WorldMapApi.defaultDir(),
+                clock,
+                scheduler);
+    }
+
+    public Web(
+            final WebSpec config,
+            final eu.nordtal.season.steward.config.WebEnvironmentSpec webEnvironment,
+            final Settings.SystemEnvironment systemEnvironment,
+            final Supplier<Thresholds> thresholds,
+            final DiscordAuth discord,
+            final StackApi stack,
+            final AgentClient agent,
+            final String agentToken,
+            final Data data,
+            final Supplier<Languages> languages,
+            final java.nio.file.Path mapTilesDir,
+            final Clock clock,
+            final Scheduler scheduler) {
         this.config = config;
         this.scheduler = scheduler;
         this.alertLane = scheduler.serial();
@@ -278,6 +312,7 @@ public final class Web {
         this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(config, data, stack, clock);
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
+        this.worldMap = worldMapOf(mapTilesDir, data, gameData, clock);
         this.npcs =
                 npcsOf(data, actors, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages(), gameData);
         this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
@@ -302,10 +337,22 @@ public final class Web {
                 wireAlerts(config, webEnvironment, thresholds, stack, data, localPushSubscriptions, clock);
         this.alertMonitor = wiring.monitor();
         this.alertRouter = wiring.router();
-        this.alerts = new AlertRoutes(this::requireSession, wiring.monitor(), wiring.preferences(), actors);
+        this.alerts = new AlertRoutes(
+                this::requireSession, wiring.monitor(), wiring.preferences(), actors, worldMap::failedRenderReason);
         this.push = pushEndpointsOf(config, webEnvironment, localPushSubscriptions, wiring);
         watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
+    }
+
+    private static WorldMapApi worldMapOf(
+            final java.nio.file.Path mapTilesDir, final Data data, final GameDataRoutes gameData, final Clock clock) {
+        final eu.nordtal.season.database.setting.SettingStore settingStore =
+                eu.nordtal.season.database.setting.SettingStore.using(data.dataSource());
+        return new WorldMapApi(
+                mapTilesDir,
+                () -> WorldMapApi.readConfiguredWorlds(settingStore),
+                () -> gameData.read().worlds().getOrDefault("smp", List.of()),
+                clock);
     }
 
     private static WebAuthn webAuthnOf(final WebSpec config, final Credentials credentials) {
@@ -533,6 +580,7 @@ public final class Web {
             updates.register(cfg);
             pack.register(cfg);
             GameRoutes.register(cfg, commands, games, inventories, announcements, gameData, consoleCommands, editorial);
+            worldMap.register(cfg);
             npcs.register(cfg, editorial);
             registerPreviewRoutes(cfg);
             guild.register(cfg);

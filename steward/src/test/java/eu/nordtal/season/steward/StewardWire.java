@@ -50,6 +50,7 @@ import eu.nordtal.season.steward.game.ConsoleCommands;
 import eu.nordtal.season.steward.game.GameActions;
 import eu.nordtal.season.steward.game.GameDataRoutes;
 import eu.nordtal.season.steward.game.Inventories;
+import eu.nordtal.season.steward.map.WorldMapApi;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.messages.MessagesApi;
 import eu.nordtal.season.steward.messages.TranslationBlocksApi;
@@ -210,7 +211,8 @@ public final class StewardWire {
             DestinationRoutes.BackupDestinations.class,
             DestinationRoutes.GoogleStart.class,
             DestinationRoutes.SeriesChoice.class,
-            DestinationRoutes.RecoveryDownload.class);
+            DestinationRoutes.RecoveryDownload.class,
+            WorldMapApi.WorldMapStatus.class);
 
     public static final Map<Class<?>, String> NAMES = Map.ofEntries(
             Map.entry(Metrics.Curve.class, "Metrics"),

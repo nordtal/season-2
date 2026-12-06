@@ -72,6 +72,7 @@
   --mark-wash: color-mix(in oklab, var(--mark) 8%, transparent);
 
   --border: #343434;
+  --border-strong: #6b6b6b;
   --input: #4e4e4e;
   /* The focus ring is blue because focus promises an action. */
   --ring: var(--brand);
@@ -148,6 +149,7 @@
   --color-overlay: var(--overlay);
   --color-mark: var(--mark);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
@@ -198,6 +200,8 @@
   --container-person: 24rem;
   /* The width of a location row's own box from which its aligned columns fit without cramping label or world. */
   --container-location: 43rem;
+  /* Minimum container width for the side-by-side map split (25rem form + 1.5rem gap + 28rem map). */
+  --container-map-split: 54.5rem;
 
   /* The height of a list that scrolls inside a page, a dialog or a drawer. */
   --spacing-list: 60svh;
@@ -214,6 +218,10 @@
 
   /* Docked inspector panel width. */
   --spacing-inspector: 25rem;
+  /* Minimum map width in the unified map split and desktop expanded map dialog inset dimensions. */
+  --spacing-min-map: 28rem;
+  --spacing-map-dialog-w: calc(100vw - 2rem);
+  --spacing-map-dialog-h: calc(100dvh - 2rem);
 
   /* The NPC dialogue workspace: full viewport below the editor head, docked inspector and step card widths. */
   --spacing-npc-canvas: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem);
@@ -541,4 +549,9 @@
 /* One location summary row: label, world, X, Y, Z, facing and actions, so sibling rows line up. */
 @utility grid-cols-location {
   grid-template-columns: minmax(0, 2.5fr) minmax(0, 2fr) repeat(3, 5rem) 8rem 7rem;
+}
+
+/* One polygon corner row: index/drag handle, X field with inline revert, Z field with inline revert, and row menu. */
+@utility grid-cols-corners {
+  grid-template-columns: 2.25rem minmax(0, 1fr) minmax(0, 1fr) 2rem;
 }

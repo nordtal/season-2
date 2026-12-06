@@ -55,6 +55,10 @@ export type TextArgs = {
   "alert.link-refused": Record<string, never>
   "alert.lock-not-kept": Record<string, never>
   "alert.lock-without-channel": Record<string, never>
+  "alert.map-render-failed": Record<string, never>
+  "alert.map-render-failed-detail": {
+    reason: Arg["text"]
+  }
   "alert.memory": Record<string, never>
   "alert.memory-use": {
     percent: Arg["number"]
@@ -1347,7 +1351,7 @@ export type TextArgs = {
   }
   "steward.game.active": Record<string, never>
   "steward.game.advancement": Record<string, never>
-  "steward.game.area": Record<string, never>
+  "steward.game.apply-to-draft": Record<string, never>
   "steward.game.area-draft-failed": Record<string, never>
   "steward.game.area-near-edge": {
     name: Arg["text"]
@@ -1356,6 +1360,9 @@ export type TextArgs = {
   }
   "steward.game.area-numbered": {
     index: Arg["number"]
+  }
+  "steward.game.area-purpose": {
+    purpose: Arg["choice"]
   }
   "steward.game.area-world": Record<string, never>
   "steward.game.attribute": {
@@ -1378,7 +1385,11 @@ export type TextArgs = {
   }
   "steward.game.cancel-take-in": Record<string, never>
   "steward.game.cancel-take-position": Record<string, never>
+  "steward.game.capture-mode": {
+    mode: Arg["choice"]
+  }
   "steward.game.capture-waiting": Record<string, never>
+  "steward.game.close-game-draft": Record<string, never>
   "steward.game.complete": Record<string, never>
   "steward.game.complete-ask": {
     name: Arg["text"]
@@ -1395,13 +1406,15 @@ export type TextArgs = {
     index: Arg["number"]
   }
   "steward.game.counting-down": Record<string, never>
+  "steward.game.create-area-action": Record<string, never>
   "steward.game.custom-model-data": {
     values: Arg["text"]
   }
   "steward.game.damaged": {
     damage: Arg["number"]
   }
-  "steward.game.discard-areas": Record<string, never>
+  "steward.game.discard-capture": Record<string, never>
+  "steward.game.discard-game-draft": Record<string, never>
   "steward.game.done-at": {
     at: Arg["text"]
   }
@@ -1410,10 +1423,57 @@ export type TextArgs = {
     colour: Arg["text"]
   }
   "steward.game.edit-areas": Record<string, never>
+  "steward.game.edit-collection-in-game": {
+    collection: Arg["text"]
+  }
   "steward.game.editing-areas": Record<string, never>
   "steward.game.enchantment": {
     name: Arg["text"]
     level: Arg["text"]
+  }
+  "steward.game.game-draft-applied": Record<string, never>
+  "steward.game.game-draft-busy": {
+    mode: Arg["text"]
+  }
+  "steward.game.game-draft-changed": Record<string, never>
+  "steward.game.game-draft-close-confirm-body": {
+    world: Arg["text"]
+  }
+  "steward.game.game-draft-close-confirm-title": Record<string, never>
+  "steward.game.game-draft-close-failed": Record<string, never>
+  "steward.game.game-draft-discard-page-body": Record<string, never>
+  "steward.game.game-draft-discard-page-confirm": Record<string, never>
+  "steward.game.game-draft-discard-page-title": Record<string, never>
+  "steward.game.game-draft-ended": Record<string, never>
+  "steward.game.game-draft-hotbar-full": Record<string, never>
+  "steward.game.game-draft-locked": Record<string, never>
+  "steward.game.game-draft-open-topic": {
+    topic: Arg["text"]
+  }
+  "steward.game.game-draft-other-purpose": {
+    purpose: Arg["text"]
+    world: Arg["text"]
+  }
+  "steward.game.game-draft-other-tab": {
+    world: Arg["text"]
+  }
+  "steward.game.game-draft-read-failed": Record<string, never>
+  "steward.game.game-draft-retry": Record<string, never>
+  "steward.game.game-draft-seed-changed": Record<string, never>
+  "steward.game.game-draft-still-open": Record<string, never>
+  "steward.game.game-draft-unidentified": {
+    world: Arg["text"]
+  }
+  "steward.game.game-draft-unloaded-world": {
+    world: Arg["text"]
+  }
+  "steward.game.game-draft-wrong-world": {
+    playerWorld: Arg["text"]
+    world: Arg["text"]
+  }
+  "steward.game.game-draft-wrong-world-existing": {
+    playerWorld: Arg["text"]
+    world: Arg["text"]
   }
   "steward.game.item": Record<string, never>
   "steward.game.item-model": {
@@ -1442,7 +1502,12 @@ export type TextArgs = {
   "steward.game.move-up": {
     name: Arg["text"]
   }
+  "steward.game.new-area-in-game": Record<string, never>
+  "steward.game.new-collection-area-in-game": {
+    collection: Arg["text"]
+  }
   "steward.game.new-polygon": Record<string, never>
+  "steward.game.no-areas-in-world": Record<string, never>
   "steward.game.no-awards": Record<string, never>
   "steward.game.no-kits": Record<string, never>
   "steward.game.no-loadout": Record<string, never>
@@ -1488,7 +1553,6 @@ export type TextArgs = {
   "steward.game.reset-track": Record<string, never>
   "steward.game.round": Record<string, never>
   "steward.game.running": Record<string, never>
-  "steward.game.save-areas": Record<string, never>
   "steward.game.season-sum": Record<string, never>
   "steward.game.select-spawn-exceptions": Record<string, never>
   "steward.game.selecting-spawn-exceptions": Record<string, never>
@@ -1500,8 +1564,13 @@ export type TextArgs = {
   "steward.game.side-south": Record<string, never>
   "steward.game.side-top": Record<string, never>
   "steward.game.side-west": Record<string, never>
+  "steward.game.spawn-exceptions-areas-changed": Record<string, never>
   "steward.game.spawn-exceptions-capture-failed": Record<string, never>
   "steward.game.spawn-exceptions-capture-timeout": Record<string, never>
+  "steward.game.spawn-exceptions-locked": Record<string, never>
+  "steward.game.spawn-exceptions-not-applied": Record<string, never>
+  "steward.game.spawn-exceptions-reload-failed": Record<string, never>
+  "steward.game.spawn-exceptions-save-areas-first": Record<string, never>
   "steward.game.spins-awarded": {
     total: Arg["number"]
   }
@@ -3187,9 +3256,7 @@ export type TextArgs = {
     world: Arg["text"]
   }
   "steward.settings-kit.border-vanilla": Record<string, never>
-  "steward.settings-kit.border-wall": {
-    world: Arg["text"]
-  }
+  "steward.settings-kit.border-wall-prefix": Record<string, never>
   "steward.settings-kit.bunq-polling": Record<string, never>
   "steward.settings-kit.chip-removed": {
     name: Arg["text"]
@@ -3200,6 +3267,22 @@ export type TextArgs = {
   "steward.settings-kit.conflict-latest": Record<string, never>
   "steward.settings-kit.conflict-note": Record<string, never>
   "steward.settings-kit.conflict-title": Record<string, never>
+  "steward.settings-kit.corner-moved": Record<string, never>
+  "steward.settings-kit.corner-new": {
+    index: Arg["number"]
+  }
+  "steward.settings-kit.corner-restore": {
+    index: Arg["number"]
+  }
+  "steward.settings-kit.corner-revert": {
+    index: Arg["number"]
+    axis: Arg["text"]
+    value: Arg["text"]
+  }
+  "steward.settings-kit.corner-revert-area": Record<string, never>
+  "steward.settings-kit.corner-was": {
+    index: Arg["number"]
+  }
   "steward.settings-kit.default-on-save": Record<string, never>
   "steward.settings-kit.discard-edit": {
     setting: Arg["text"]
@@ -3308,14 +3391,51 @@ export type TextArgs = {
     service: Arg["text"]
   }
   "steward.settings-kit.onboarding-language-choice": Record<string, never>
+  "steward.settings-kit.plan-close": Record<string, never>
+  "steward.settings-kit.plan-close-hint": Record<string, never>
   "steward.settings-kit.plan-corner": {
     index: Arg["number"]
     area: Arg["text"]
     x: Arg["number"]
     z: Arg["number"]
   }
+  "steward.settings-kit.plan-exception-at": {
+    label: Arg["text"]
+    y: Arg["number"]
+  }
+  "steward.settings-kit.plan-exception-stack": {
+    count: Arg["number"]
+    x: Arg["number"]
+    z: Arg["number"]
+  }
+  "steward.settings-kit.plan-expand": Record<string, never>
   "steward.settings-kit.plan-fit": Record<string, never>
+  "steward.settings-kit.plan-layer-failed": {
+    layer: Arg["text"]
+  }
+  "steward.settings-kit.plan-layer-protected-areas": Record<string, never>
+  "steward.settings-kit.plan-layer-saved": Record<string, never>
+  "steward.settings-kit.plan-layer-spawn-exceptions": Record<string, never>
+  "steward.settings-kit.plan-layer-spawn-point": Record<string, never>
+  "steward.settings-kit.plan-layer-start-border": Record<string, never>
+  "steward.settings-kit.plan-layers": Record<string, never>
+  "steward.settings-kit.plan-select-area-hint": Record<string, never>
+  "steward.settings-kit.plan-start-border-hint": {
+    diameter: Arg["number"]
+    x: Arg["number"]
+    z: Arg["number"]
+  }
+  "steward.settings-kit.plan-terrain-failed": Record<string, never>
+  "steward.settings-kit.plan-terrain-from": {
+    date: Arg["text"]
+  }
+  "steward.settings-kit.plan-terrain-pending": Record<string, never>
+  "steward.settings-kit.plan-terrain-retry": Record<string, never>
+  "steward.settings-kit.plan-terrain-unavailable": Record<string, never>
   "steward.settings-kit.plan-view": Record<string, never>
+  "steward.settings-kit.plan-world-draft-dot": {
+    world: Arg["text"]
+  }
   "steward.settings-kit.plan-zoom-in": Record<string, never>
   "steward.settings-kit.plan-zoom-out": Record<string, never>
   "steward.settings-kit.position": Record<string, never>

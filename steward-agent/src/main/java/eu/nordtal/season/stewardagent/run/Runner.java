@@ -63,6 +63,9 @@ public final class Runner implements RequestRunner {
     /** Whether the database already holds this release's migrations before a run's migrate step. */
     final BooleanSupplier schemaCurrent;
 
+    /** Invoked after a verified backup finishes restarting servers, outside the stop window. */
+    final Runnable afterBackup;
+
     /**
      * Builds the pack from this agent's image now, unless the active pack is already drawn from it.
      */
@@ -208,7 +211,8 @@ public final class Runner implements RequestRunner {
                 removal,
                 false,
                 PackBuild.NONE,
-                () -> true);
+                () -> true,
+                () -> {});
     }
 
     private Runner(
@@ -224,10 +228,12 @@ public final class Runner implements RequestRunner {
             final PluginRemoval removal,
             final boolean oneShot,
             final PackBuild pack,
-            final BooleanSupplier schemaCurrent) {
+            final BooleanSupplier schemaCurrent,
+            final Runnable afterBackup) {
         this.oneShot = oneShot;
         this.pack = pack;
         this.schemaCurrent = Objects.requireNonNull(schemaCurrent, "schemaCurrent");
+        this.afterBackup = Objects.requireNonNull(afterBackup, "afterBackup");
         this.plugins = plugins;
         this.removal = removal;
         this.config = config;
@@ -254,7 +260,8 @@ public final class Runner implements RequestRunner {
                 removal,
                 true,
                 pack,
-                schemaCurrent);
+                schemaCurrent,
+                afterBackup);
     }
 
     /** Returns this runner building the pack with {@code builds} before an update's countdown. */
@@ -280,7 +287,27 @@ public final class Runner implements RequestRunner {
                 removal,
                 oneShot,
                 builds,
-                schemaCurrent);
+                schemaCurrent,
+                afterBackup);
+    }
+
+    /** Returns this runner calling {@code hook} after a verified backup finishes restarting servers. */
+    public Runner afterBackup(final Runnable hook) {
+        return new Runner(
+                config,
+                backupConfig,
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal,
+                oneShot,
+                pack,
+                schemaCurrent,
+                hook);
     }
 
     @Override

@@ -492,6 +492,8 @@ services:
     volumes:
       # Its own secrets, read by the entrypoint from secrets.env, as steward-bunq's are.
       - ${NORDTAL_SECRETS_DIR:?set NORDTAL_SECRETS_DIR in .env - the directory of each service's own secrets, deploy/nordtal.sh writes it}/steward:/app/secrets:ro
+      # Shared terrain tiles published by steward-agent; Steward only serves them read-only.
+      - ${MAP_TILES:-${NORDTAL_DIR:?the installation directory, an absolute path - deploy/nordtal.sh writes it}/map-tiles}:/map-tiles:ro
     logging: *logging
 
   # migrate: the one process that applies the schema, from steward-agent's image. It creates every
@@ -575,11 +577,13 @@ services:
       NORDTAL_STEWARD_AGENT_MOJANG_ASSETS: ${NORDTAL_MOJANG_ASSETS:-false}
       # The address Caddy serves the built packs under, without a trailing slash; the proxy's pack address starts with it.
       NORDTAL_STEWARD_AGENT_PACK_BASE_URL: ${PACK_BASE_URL:-https://${PACK_HOST:-pack.nordtal.eu}}
+      # The SMP overworld folder name inside verified backup archives.
+      NORDTAL_SMP_WORLDS_WORLD_NORDTAL: ${SMP_LEVEL_NAME:-nordtal}
     volumes:
       # The packs the agent builds, as <sha1>.zip; Caddy serves them read-only.
       - ${PACK_DIR:-${NORDTAL_DIR:?the installation directory, an absolute path - deploy/nordtal.sh writes it}/pack}:/pack
-      # BlueMap's tiles of the play world; each night the agent draws the map pack from them.
-      - ${MAP_TILES:-${NORDTAL_DIR:?the installation directory, an absolute path - deploy/nordtal.sh writes it}/map-tiles}:/map-tiles:ro
+      # Shared terrain generations and manifest owned by steward-agent; Steward reads them read-only.
+      - ${MAP_TILES:-${NORDTAL_DIR:?the installation directory, an absolute path - deploy/nordtal.sh writes it}/map-tiles}:/map-tiles
       # `:ro` cannot restrict the API behind the socket.
       - /var/run/docker.sock:/var/run/docker.sock
       # A directory, not the file: a file bind would keep the pre-rotation inode.

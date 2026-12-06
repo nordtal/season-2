@@ -35,6 +35,8 @@ import eu.nordtal.season.stewardagent.docker.Containers;
 import eu.nordtal.season.stewardagent.docker.Docker;
 import eu.nordtal.season.stewardagent.docker.DockerSocket;
 import eu.nordtal.season.stewardagent.gamedata.GameAssets;
+import eu.nordtal.season.stewardagent.map.BlueMapRenderer;
+import eu.nordtal.season.stewardagent.map.TerrainStore;
 import eu.nordtal.season.stewardagent.pack.MapPacks;
 import eu.nordtal.season.stewardagent.pack.PackBuilds;
 import eu.nordtal.season.stewardagent.plugin.PluginDirectory;
@@ -459,16 +461,9 @@ public final class StewardAgent {
             final Optional<PackBuilds> pack = packBuilds(server, database, settingStore, scheduler, clock);
             final DocumentStore documents = DocumentStore.using(database.dataSource());
             pack.ifPresent(builds -> builds.start(documents));
-            mapPacks(server, database, settingStore, scheduler, clock).ifPresent(MapPacks::start);
-            if (runs.get().bootstrap()) {
-                Bootstrap.installMissing(
-                        runs.get(),
-                        environment,
-                        database,
-                        api.topology()::read,
-                        clock,
-                        services -> handOver(compose, services));
-            }
+            final TerrainStore terrain =
+                    startTerrainAndMaps(server, paths, project, database, settingStore, scheduler, clock);
+            maybeBootstrap(runs.get(), environment, database, api, clock, compose);
             if (!Readiness.onDefaultPath(clock, log::warn).keepBeating(scheduler)) {
                 log.error("readiness marker not written");
             }
@@ -484,7 +479,8 @@ public final class StewardAgent {
                             environment,
                             updates,
                             runRoutes.removal())
-                    .buildingPack(packBefore(pack, documents));
+                    .buildingPack(packBefore(pack, documents))
+                    .afterBackup(terrain::triggerAfterBackup);
             // Before the first run, so no run starts from two game servers.
             runner.restInactive();
             serveLoop(
@@ -578,9 +574,64 @@ public final class StewardAgent {
         }
     }
 
+    private static void maybeBootstrap(
+            final RunSpec runSpec,
+            final AgentEnvironmentSpec environment,
+            final Database database,
+            final AgentApi api,
+            final Clock clock,
+            final Compose compose) {
+        if (!runSpec.bootstrap()) {
+            return;
+        }
+        Bootstrap.installMissing(
+                runSpec, environment, database, api.topology()::read, clock, services -> handOver(compose, services));
+    }
+
+    private static TerrainStore startTerrainAndMaps(
+            final InternalServer server,
+            final AgentApi.Paths paths,
+            final String project,
+            final Database database,
+            final SettingStore settingStore,
+            final Scheduler scheduler,
+            final Clock clock) {
+        final TerrainStore terrain = terrainStore(server, paths, project, scheduler, clock);
+        final Optional<MapPacks> maps = mapPacks(server, terrain, database, settingStore, scheduler, clock);
+        maps.ifPresent(builds -> {
+            terrain.onPublished(builds::build);
+            builds.start();
+        });
+        terrain.start();
+        return terrain;
+    }
+
+    private static TerrainStore terrainStore(
+            final InternalServer server,
+            final AgentApi.Paths paths,
+            final String project,
+            final Scheduler scheduler,
+            final Clock clock) {
+        final Path mapsDir = Path.of(server.setting("MAP_TILES", "/map-tiles"));
+        final String cliJar = server.setting("BLUEMAP_CLI_JAR", "/app/bluemap-cli.jar");
+        final String renderConf = server.setting("BLUEMAP_RENDER_CONF", "/app/bluemap/render.conf");
+        final String configuredWorld = System.getenv("NORDTAL_SMP_WORLDS_WORLD_NORDTAL");
+        final String overworld =
+                configuredWorld == null || configuredWorld.isBlank() ? "nordtal" : configuredWorld.strip();
+        return new TerrainStore(
+                mapsDir,
+                paths.backups(),
+                project,
+                () -> overworld,
+                BlueMapRenderer.cli(Path.of(cliJar), Path.of(renderConf)),
+                scheduler,
+                clock);
+    }
+
     /** Returns the nightly map builds, or empty when the shelf cannot be used. */
     private static Optional<MapPacks> mapPacks(
             final InternalServer server,
+            final TerrainStore terrain,
             final Database database,
             final SettingStore settings,
             final Scheduler scheduler,
@@ -589,8 +640,8 @@ public final class StewardAgent {
         try {
             final ZoneId zone = NetworkSettings.zone(
                     DatabaseSettings.current(settings, AgentSettings.SERVICE, NetworkSettings.LANGUAGE_AND_TIME));
-            return Optional.of(MapPacks.fromTiles(
-                    Path.of(server.setting("MAP_TILES", "/map-tiles")),
+            return Optional.of(MapPacks.fromTerrain(
+                    terrain,
                     eu.nordtal.season.database.pack.PublishedPackStore.using(database.dataSource()),
                     shelf,
                     server.setting("PACK_BASE_URL", "https://pack.nordtal.eu"),

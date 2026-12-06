@@ -47,6 +47,9 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 - `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
+- `map-split` is the container width from which Border and Spawn place the form beside the map (`inspector`,
+  `gap-6` and `min-map`). `map-dialog-w` and `map-dialog-h` size the expanded map dialog above a phone.
+  `grid-cols-corners` aligns corner rows (index and drag handle, X, Z and actions).
 - `console-page` is the height of a service's Console page, so its log scrolls inside and the command input stays
   in view.
 - `translations-workspace`, `translations-list` and `translations-preview` size the three-pane `Workspace` of Translations and Announcements.
@@ -68,6 +71,7 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - `sidebar` aliases `frame`, `card` and `muted` alias `background`, and `secondary` and `accent` alias
   `control`. No fifth surface tone exists. Cards separate from the page and each other by a 1 px `border`.
 - Every hairline (`border` on page and cards, and `sidebar-border` on the frame) measures at least 1.5:1.
+  `border-strong` draws high-contrast map outlines over terrain tiles.
 - A control edge (`input`) measures at least 1.8:1 on `control` and 2.2:1 on page and cards.
 - A nested surface's radius is the outer radius less the space between them, never more. `rounded-inherit`
   gives a scrolling viewport its box's radius.

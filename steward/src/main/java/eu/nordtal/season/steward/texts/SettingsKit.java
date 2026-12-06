@@ -199,6 +199,94 @@ public interface SettingsKit {
             @Arg("x") @Example("120") int x,
             @Arg("z") @Example("-340") int z);
 
+    @Name("Plan expand")
+    MessageRef planExpand();
+
+    @Name("Plan close")
+    MessageRef planClose();
+
+    @Name("Plan close hint")
+    MessageRef planCloseHint();
+
+    @Name("Plan select area hint")
+    MessageRef planSelectAreaHint();
+
+    @Name("Plan layers")
+    MessageRef planLayers();
+
+    @Name("Plan layer saved")
+    MessageRef planLayerSaved();
+
+    @Name("Plan layer start border")
+    MessageRef planLayerStartBorder();
+
+    @Name("Plan layer spawn point")
+    MessageRef planLayerSpawnPoint();
+
+    @Name("Plan layer protected areas")
+    MessageRef planLayerProtectedAreas();
+
+    @Name("Plan layer spawn exceptions")
+    MessageRef planLayerSpawnExceptions();
+
+    @Name("Plan layer failed")
+    MessageRef planLayerFailed(@Arg("layer") @Example("Protected areas") String layer);
+
+    @Name("Plan start border hint")
+    MessageRef planStartBorderHint(
+            @Arg("diameter") @Example("1000") int diameter,
+            @Arg("x") @Example("0") int x,
+            @Arg("z") @Example("0") int z);
+
+    @Name("Plan terrain from")
+    MessageRef planTerrainFrom(@Arg("date") @Example("13 Nov, 05:48") String date);
+
+    @Name("Plan terrain pending")
+    MessageRef planTerrainPending();
+
+    @Name("Plan terrain failed")
+    MessageRef planTerrainFailed();
+
+    @Name("Plan terrain unavailable")
+    MessageRef planTerrainUnavailable();
+
+    @Name("Plan terrain retry")
+    MessageRef planTerrainRetry();
+
+    @Name("Plan exception stack")
+    MessageRef planExceptionStack(
+            @Arg("count") @Example("2") int count, @Arg("x") @Example("10") int x, @Arg("z") @Example("20") int z);
+
+    @Name("Plan exception at")
+    MessageRef planExceptionAt(@Arg("label") @Example("Front door") String label, @Arg("y") @Example("64") int y);
+
+    @Name("Plan world draft dot")
+    MessageRef planWorldDraftDot(@Arg("world") @Example("nordtal") String world);
+
+    @Name("Corner revert")
+    MessageRef cornerRevert(
+            @Arg("index") @Example("2") int index,
+            @Arg("axis") @Example("X") String axis,
+            @Arg("value") @Example("3920") String value);
+
+    @Name("Corner moved")
+    MessageRef cornerMoved();
+
+    @Name("Corner was")
+    MessageRef cornerWas(@Arg("index") @Example("2") int index);
+
+    @Name("Corner restore")
+    MessageRef cornerRestore(@Arg("index") @Example("3") int index);
+
+    @Name("Corner new")
+    MessageRef cornerNew(@Arg("index") @Example("4") int index);
+
+    @Name("Corner revert area")
+    MessageRef cornerRevertArea();
+
+    @Name("Border wall prefix")
+    MessageRef borderWallPrefix();
+
     @Name("Unit aura")
     MessageRef unitAura();
 
@@ -274,9 +362,6 @@ public interface SettingsKit {
 
     @Name("Border vanilla")
     MessageRef borderVanilla();
-
-    @Name("Border wall")
-    MessageRef borderWall(@Arg("world") @Example("nordtal") String world);
 
     @Name("Border plan")
     MessageRef borderPlan(@Arg("world") @Example("nordtal") String world);

@@ -5,6 +5,7 @@ import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
 import eu.nordtal.season.settings.PackState;
 import eu.nordtal.season.stewardagent.apply.PackWriter;
+import eu.nordtal.season.stewardagent.map.TerrainStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +16,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,7 +39,8 @@ public final class MapPacks {
      */
     static final Duration SOON = Duration.ofMinutes(1);
 
-    private final Path tiles;
+    private final @Nullable Path tiles;
+    private final @Nullable TerrainStore terrain;
     private final PublishedPackStore packs;
     private final PackShelf shelf;
     private final MapZipper zipper;
@@ -60,7 +63,34 @@ public final class MapPacks {
             final Scheduler scheduler,
             final ZoneId zone,
             final Clock clock) {
-        this.tiles = Objects.requireNonNull(tiles, "tiles");
+        this(Objects.requireNonNull(tiles, "tiles"), null, packs, shelf, zipper, baseUrl, scheduler, zone, clock);
+    }
+
+    /** Creates the map-pack publisher reading the active terrain generation under {@code terrain}'s lock. */
+    MapPacks(
+            final TerrainStore terrain,
+            final PublishedPackStore packs,
+            final PackShelf shelf,
+            final MapZipper zipper,
+            final String baseUrl,
+            final Scheduler scheduler,
+            final ZoneId zone,
+            final Clock clock) {
+        this(null, Objects.requireNonNull(terrain, "terrain"), packs, shelf, zipper, baseUrl, scheduler, zone, clock);
+    }
+
+    private MapPacks(
+            final @Nullable Path tiles,
+            final @Nullable TerrainStore terrain,
+            final PublishedPackStore packs,
+            final PackShelf shelf,
+            final MapZipper zipper,
+            final String baseUrl,
+            final Scheduler scheduler,
+            final ZoneId zone,
+            final Clock clock) {
+        this.tiles = tiles;
+        this.terrain = terrain;
         this.packs = Objects.requireNonNull(packs, "packs");
         this.shelf = Objects.requireNonNull(shelf, "shelf");
         this.zipper = Objects.requireNonNull(zipper, "zipper");
@@ -87,6 +117,32 @@ public final class MapPacks {
         Files.createDirectories(shelf);
         return new MapPacks(
                 tiles,
+                packs,
+                new PackShelf(shelf, PackBuilds.KEEP, clock),
+                new ChildZipper(TIMEOUT),
+                baseUrl,
+                scheduler,
+                zone,
+                clock);
+    }
+
+    /**
+     * Returns the map builds backed by the shared {@link TerrainStore}.
+     *
+     * @param zone the network's zone, which {@link #AT} is in
+     */
+    public static MapPacks fromTerrain(
+            final TerrainStore terrain,
+            final PublishedPackStore packs,
+            final Path shelf,
+            final String baseUrl,
+            final Scheduler scheduler,
+            final ZoneId zone,
+            final Clock clock)
+            throws IOException {
+        Files.createDirectories(shelf);
+        return new MapPacks(
+                terrain,
                 packs,
                 new PackShelf(shelf, PackBuilds.KEEP, clock),
                 new ChildZipper(TIMEOUT),
@@ -126,29 +182,43 @@ public final class MapPacks {
      *
      * @return {@code true} if a new map pack was set
      */
-    boolean build() {
-        if (!Files.isDirectory(tiles.resolve("1"))) {
-            log.info("map tiles missing, map build skipped: path={}", tiles);
+    public boolean build() {
+        if (terrain != null) {
+            return terrain.withActiveTiles(active -> buildFrom(active.tilesDir(), active.generation()))
+                    .orElseGet(() -> {
+                        log.info("map tiles missing, map build skipped");
+                        return false;
+                    });
+        }
+        return buildFrom(Objects.requireNonNull(tiles), null);
+    }
+
+    private boolean buildFrom(final Path tilesDir, final @Nullable String generation) {
+        if (!Files.isDirectory(tilesDir.resolve("1"))) {
+            log.info("map tiles missing, map build skipped: path={} generation={}", tilesDir, generation);
             return false;
         }
         Path work = null;
         try {
             work = shelf.workspace();
             final Path zip = work.resolve("map.zip");
-            zipper.map(tiles, zip);
+            zipper.map(tilesDir, zip);
             final byte[] bytes = Files.readAllBytes(zip);
             final String sha1 = ReproducibleZip.sha1(bytes);
             if (sha1.equals(PackState.readMap(packs).sha1()) && shelf.has(sha1)) {
-                log.info("map unchanged, map pack kept: sha1={}", sha1);
+                log.info("map unchanged, map pack kept: sha1={} generation={}", sha1, generation);
                 return false;
             }
             shelf.put(zip, sha1);
             PackWriter.writeMap(packs, PackShelf.url(baseUrl, sha1), sha1);
-            log.info("map pack built: sha1={} bytes={}", sha1, bytes.length);
+            log.info("map pack built: sha1={} bytes={} generation={}", sha1, bytes.length, generation);
             shelf.prune(packs, sha1);
             return true;
         } catch (final IOException | RuntimeException failure) {
-            log.warn("map pack build failed, active map pack kept: cause={}", failure.getMessage());
+            log.warn(
+                    "map pack build failed, active map pack kept: generation={} cause={}",
+                    generation,
+                    failure.getMessage());
             return false;
         } finally {
             if (work != null) {

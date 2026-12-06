@@ -1,24 +1,53 @@
-import { PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useEffect, useRef, type ReactNode } from "react"
+import { LayoutIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
+import { DraftDot } from "@/components/steward/draft-dot"
 import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { ListRow } from "@/components/steward/list-row"
 import { Segmented } from "@/components/steward/segmented"
-import { NumberBox } from "@/components/steward/settings-kit/fields"
-import { ListEditor } from "@/components/steward/settings-kit/list-editor"
+import {
+  CornersEditor,
+  type AreaCornersConfig,
+  type CornerKeyActions,
+} from "@/components/steward/settings-kit/corners-editor"
 import {
   PlanView,
+  TerrainStatusBar,
   type PlanCircle,
+  type PlanExceptionMarker,
   type PlanMarker,
   type PlanPoint,
   type PlanPolygon,
   type PlanSelection,
+  type PlanSquare,
+  type PlanViewProps,
 } from "@/components/steward/settings-kit/plan-view"
 import { Hint } from "@/components/steward/status"
+import { TERM_ICON } from "@/components/steward/term-icons"
+import { WorldIcon } from "@/components/steward/world-icon"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Switch } from "@/components/ui/switch"
+import type { WorldTerrain } from "@/lib/api"
 import { t } from "@/lib/texts"
+
+export type { AreaCornersConfig }
+
+/** A toggleable read-only or reference layer shown in the map's Layers popover. */
+export type PlanLayerOption = {
+  id: string
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+  /** Marks layers backed by saved values of another settings group. */
+  saved?: boolean
+  /** Marks a context layer whose backing query failed. */
+  error?: boolean
+  onRetry?: () => void
+}
 
 /** A square around `centre` for a newly created area, sized from the shown plan extent. */
 export function starterCorners(centre: PlanPoint, shown: PlanPoint[], minReach = 32): PlanPoint[] {
@@ -34,24 +63,6 @@ export function starterCorners(centre: PlanPoint, shown: PlanPoint[], minReach =
     { x: cx + reach, z: cz + reach },
     { x: cx - reach, z: cz + reach },
   ]
-}
-
-export type AreaCornersConfig = {
-  id: string
-  label: string
-  explanation?: string
-  changed?: boolean
-  error?: string
-  rows: PlanPoint[]
-  disabled: boolean
-  xHeader?: string
-  zHeader?: string
-  cornerId: (index: number, axis: "x" | "z") => string
-  cornerError: (index: number, axis: "x" | "z") => string | undefined
-  onCornerChange: (index: number, axis: "x" | "z", value: number) => void
-  onCornerProblem: (index: number, axis: "x" | "z", problem: string | null) => void
-  onChange: (corners: PlanPoint[]) => void
-  onStart: () => void
 }
 
 export type SelectedAreaConfig = {
@@ -73,6 +84,8 @@ export type AreaGroupConfig = {
   areas: { id: string; label: string; cornerCount: number }[]
   addLabel?: string
   onAdd: () => void
+  /** Optional in-game editor controls rendered directly under this area group (used by Duels). */
+  footer?: ReactNode
   /** Wraps the area list rows and add button in a Field with explanation and error state. */
   field?: {
     id: string
@@ -84,26 +97,41 @@ export type AreaGroupConfig = {
 }
 
 export type ListsSectionConfig = {
-  title: string
+  title: ReactNode
   actions?: ReactNode
   before?: ReactNode
   empty?: ReactNode
 }
 
 /**
- * Shared 2D area plan editor for Border, Spawn and Duels: world tabs, interactive SVG plan, area lists,
- * selected-area inspector with standardized corner reorder/duplicate/add/remove, and in-game capture controls.
+ * Shared 2D area plan editor for Border, Spawn and Duels: container-queried split layout (left ScrollArea form and
+ * right terrain map) or stacked layout, WorldIcon world tabs, Layers popover, interactive terrain map, area lists,
+ * selected-area inspector with per-axis corner undo, and in-game capture controls.
  */
 export function AreaPlanEditor({
   layout = "section",
   worlds,
   activeWorld,
+  draftWorld = null,
+  hasUnsavedChanges = false,
   onWorldChange,
   worldActions,
   planLabel,
   circles = [],
+  squares = [],
   polygons,
   markers = [],
+  contextPolygons = [],
+  contextMarkers = [],
+  exceptionMarkers = [],
+  onSelectException,
+  fitPoints,
+  terrain = null,
+  terrainLoading = false,
+  terrainError = false,
+  onRetryTerrain,
+  createBackdrop,
+  layers = [],
   selection,
   planDisabled = false,
   onSelect,
@@ -113,21 +141,39 @@ export function AreaPlanEditor({
   belowPlan,
   areaGroups,
   selectedArea,
+  inspectorBefore,
   inspectorBetween,
   inspectorBeforeLists,
   inspectorAfterLists,
+  inspectorAfter,
   listsSection,
   inGameEditor,
 }: {
-  layout?: "fill" | "section"
+  layout?: "split" | "fill" | "section"
   worlds: string[]
   activeWorld: string
+  /** World currently held by an open in-game draft; marks its switcher option with DraftDot. */
+  draftWorld?: string | null
+  /** Marks the expanded map top strip with DraftDot while the page draft holds unsaved changes. */
+  hasUnsavedChanges?: boolean
   onWorldChange: (world: string) => void
   worldActions?: ReactNode
   planLabel: string
   circles?: PlanCircle[]
+  squares?: PlanSquare[]
   polygons: PlanPolygon[]
   markers?: PlanMarker[]
+  contextPolygons?: PlanPolygon[]
+  contextMarkers?: PlanMarker[]
+  exceptionMarkers?: PlanExceptionMarker[]
+  onSelectException?: (id: string) => void
+  fitPoints?: PlanPoint[]
+  terrain?: WorldTerrain | null
+  terrainLoading?: boolean
+  terrainError?: boolean
+  onRetryTerrain?: () => void
+  createBackdrop?: PlanViewProps["createBackdrop"]
+  layers?: PlanLayerOption[]
   selection: PlanSelection
   planDisabled?: boolean
   onSelect: (selection: PlanSelection) => void
@@ -137,20 +183,27 @@ export function AreaPlanEditor({
   belowPlan?: ReactNode
   areaGroups: AreaGroupConfig[]
   selectedArea: SelectedAreaConfig | null
+  /** Optional content rendered at the top of the left inspector column. */
+  inspectorBefore?: ReactNode
   /** Optional section rendered between the selected area inspector and the area list (used by Border). */
   inspectorBetween?: ReactNode
   /** Optional content rendered directly above the area lists (e.g. world enable switch or empty state). */
   inspectorBeforeLists?: ReactNode
   /** Optional content rendered below the area lists and before in-game editor controls. */
   inspectorAfterLists?: ReactNode
+  /** Optional content rendered at the bottom of the left inspector column (e.g. Spawn point and exceptions). */
+  inspectorAfter?: ReactNode
   /** Wraps the area lists and in-game editor in a titled FormSection or empty state. */
   listsSection?: ListsSectionConfig
   inGameEditor?: ReactNode
 }) {
   const inspector = useRef<HTMLDivElement>(null)
   const focusSelected = useRef(false)
+  const cornerKeyActionsRef = useRef<CornerKeyActions | null>(null)
   const selectedId = selection?.polygon ?? null
   const focusTargetId = selectedArea?.focusId
+  const [dirtyCorners, setDirtyCorners] = useState<ReadonlySet<number>>(() => new Set())
+  const split = layout === "split" || layout === "fill"
 
   useEffect(() => {
     if (selectedId === null) return
@@ -173,17 +226,117 @@ export function AreaPlanEditor({
     onSelect({ polygon: id })
   }
 
+  const worldSwitcher =
+    worlds.length > 0 ? (
+      <Segmented
+        ariaLabel={t("steward.game.area-world")}
+        value={activeWorld}
+        options={worlds.map((world) => {
+          const label = (
+            <span className="inline-flex items-center gap-1.5">
+              <WorldIcon world={world} />
+              <span className="font-mono">{world}</span>
+              {draftWorld === world ? (
+                <DraftDot label={t("steward.settings-kit.plan-world-draft-dot", { world })} />
+              ) : null}
+            </span>
+          )
+          return { value: world, label, compactLabel: label }
+        })}
+        onChange={onWorldChange}
+      />
+    ) : null
+
+  const layersPopover =
+    layers.length > 0 ? (
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" size="sm">
+            <LayoutIcon aria-hidden />
+            {t("steward.settings-kit.plan-layers")}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-72 p-3">
+          <div className="flex flex-col gap-2.5">
+            {layers.map((layer) => (
+              <div key={layer.id} className="flex flex-col gap-1">
+                <label className="flex cursor-pointer items-center justify-between gap-2 text-label">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate">{layer.label}</span>
+                    {layer.saved ? (
+                      <Badge variant="secondary" className="text-caption font-normal">
+                        {t("steward.settings-kit.plan-layer-saved")}
+                      </Badge>
+                    ) : null}
+                  </span>
+                  <Switch
+                    size="sm"
+                    checked={layer.checked && !layer.error}
+                    disabled={layer.error}
+                    onCheckedChange={layer.onChange}
+                  />
+                </label>
+                {layer.error ? (
+                  <div className="flex items-center justify-between gap-2 text-caption text-warning">
+                    <span className="inline-flex items-center gap-1">
+                      <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+                      {t("steward.settings-kit.plan-layer-failed", { layer: layer.label })}
+                    </span>
+                    {layer.onRetry ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-caption"
+                        onClick={layer.onRetry}
+                      >
+                        {t("steward.settings-kit.plan-terrain-retry")}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
+    ) : null
+
+  const failedLayers = layers.filter((layer) => layer.error)
+
   const worldBar = (
-    <div className="flex shrink-0 flex-wrap items-center gap-2">
-      {worlds.length > 0 ? (
-        <Segmented
-          ariaLabel={t("steward.game.area-world")}
-          value={activeWorld}
-          options={worlds.map((world) => ({ value: world, label: world }))}
-          onChange={onWorldChange}
-        />
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {worldSwitcher}
+        {worldActions}
+        <TerrainStatusBar terrain={terrain} loading={terrainLoading} error={terrainError} onRetry={onRetryTerrain} />
+        {failedLayers.map((layer) => (
+          <div key={layer.id} className="inline-flex items-center gap-1.5 text-caption text-warning">
+            <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+            <span>{t("steward.settings-kit.plan-layer-failed", { layer: layer.label })}</span>
+            {layer.onRetry ? (
+              <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-caption" onClick={layer.onRetry}>
+                {t("steward.settings-kit.plan-terrain-retry")}
+              </Button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      {layersPopover ? <div className="flex shrink-0 items-center gap-2">{layersPopover}</div> : null}
+    </div>
+  )
+
+  const expandHeader = (
+    <div className="flex flex-wrap items-center gap-2">
+      {worldSwitcher}
+      {layersPopover}
+      {hasUnsavedChanges ? (
+        <Hint tip={t("steward.settings-kit.unsaved-change")}>
+          <span className="inline-flex items-center">
+            <DraftDot label={t("steward.settings-kit.unsaved-change")} />
+          </span>
+        </Hint>
       ) : null}
-      {worldActions}
     </div>
   )
 
@@ -192,19 +345,41 @@ export function AreaPlanEditor({
       key={activeWorld}
       label={planLabel}
       circles={circles}
+      squares={squares}
       polygons={polygons}
       markers={markers}
+      contextPolygons={contextPolygons}
+      contextMarkers={contextMarkers}
+      exceptionMarkers={exceptionMarkers}
+      onSelectException={onSelectException}
+      dirtyCorners={selectedArea ? dirtyCorners : undefined}
+      fitPoints={fitPoints}
+      terrain={terrain}
+      terrainError={terrainError}
+      onRetryTerrain={onRetryTerrain}
+      createBackdrop={createBackdrop}
+      expandHeader={expandHeader}
       selection={selection}
       disabled={planDisabled}
       onSelect={onSelect}
       onMoveCorner={onMoveCorner}
-      onInsertCorner={onInsertCorner}
-      onRemoveCorner={onRemoveCorner}
+      onInsertCorner={(polygon, after, at) => {
+        if (selectedArea && selectedArea.id === polygon) {
+          cornerKeyActionsRef.current?.insertAt(after + 1)
+        }
+        onInsertCorner(polygon, after, at)
+      }}
+      onRemoveCorner={(polygon, corner) => {
+        if (selectedArea && selectedArea.id === polygon && selectedArea.corners.rows.length > 3) {
+          cornerKeyActionsRef.current?.removeAt(corner)
+        }
+        onRemoveCorner(polygon, corner)
+      }}
     />
   )
 
   const selectedBlock = selectedArea ? (
-    layout === "fill" ? (
+    split ? (
       <FormSection
         title={selectedArea.title}
         columns={1}
@@ -218,9 +393,10 @@ export function AreaPlanEditor({
       >
         {selectedArea.fields}
         <CornersEditor
-          corners={selectedArea.corners}
+          corners={{ ...selectedArea.corners, onDirtyIndicesChange: setDirtyCorners }}
           selected={selection?.corner}
           onSelect={(corner) => onSelect({ polygon: selectedArea.id, corner })}
+          keyActionsRef={cornerKeyActionsRef}
         />
       </FormSection>
     ) : (
@@ -235,9 +411,10 @@ export function AreaPlanEditor({
         </div>
         {selectedArea.fields}
         <CornersEditor
-          corners={selectedArea.corners}
+          corners={{ ...selectedArea.corners, onDirtyIndicesChange: setDirtyCorners }}
           selected={selection?.corner}
           onSelect={(corner) => onSelect({ polygon: selectedArea.id, corner })}
+          keyActionsRef={cornerKeyActionsRef}
         />
       </div>
     )
@@ -256,7 +433,7 @@ export function AreaPlanEditor({
             {entry.label}
           </ListRow>
         ))}
-        {layout === "fill" ? (
+        {split ? (
           <Button
             type="button"
             variant="outline"
@@ -272,7 +449,7 @@ export function AreaPlanEditor({
       </div>
     )
 
-    if (layout === "fill") {
+    if (split) {
       return (
         <div key={group.id} className="flex flex-col gap-2">
           {group.field ? (
@@ -290,12 +467,13 @@ export function AreaPlanEditor({
           ) : (
             rows
           )}
+          {group.footer}
         </div>
       )
     }
 
     return (
-      <div key={group.id} className="flex flex-col gap-1.5">
+      <div key={group.id} className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-label font-medium">{group.title}</span>
           <Button type="button" variant="outline" size="sm" disabled={group.disabled} onClick={group.onAdd}>
@@ -304,11 +482,12 @@ export function AreaPlanEditor({
           </Button>
         </div>
         {rows}
+        {group.footer}
       </div>
     )
   })
 
-  if (layout === "fill") {
+  if (split) {
     const listsBlock = (
       <>
         {inspectorBeforeLists}
@@ -330,23 +509,29 @@ export function AreaPlanEditor({
       listsBlock
     )
     return (
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="flex min-h-96 min-w-0 flex-1 flex-col">
-          <div className="border-b border-border px-4 py-2">{worldBar}</div>
-          {plan}
-          {belowPlan}
-        </div>
-        <div
-          ref={inspector}
-          className="flex min-h-0 shrink-0 border-t border-border bg-card lg:w-80 lg:border-t-0 lg:border-l 2xl:w-inspector"
-        >
-          <ScrollArea className="min-h-0 flex-1">
-            <div className="flex flex-col gap-6 p-4">
-              {selectedBlock}
-              {inspectorBetween}
-              {sectionContent}
+      <div className="@container flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col @map-split:flex-row @map-split:gap-6">
+          <div
+            ref={inspector}
+            className="order-2 flex min-h-0 shrink-0 border-t border-border bg-card @map-split:order-1 @map-split:w-inspector @map-split:border-t-0 @map-split:border-r"
+          >
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="flex flex-col gap-6 p-4">
+                {inspectorBefore}
+                {selectedBlock}
+                {inspectorBetween}
+                {sectionContent}
+                {inspectorAfter}
+              </div>
+            </ScrollArea>
+          </div>
+          <div className="order-1 flex min-w-0 flex-1 flex-col @map-split:order-2 @map-split:min-w-min-map">
+            <div className="border-b border-border px-4 py-2">{worldBar}</div>
+            <div className="flex h-72 min-w-0 flex-col sm:h-80 @map-split:h-auto @map-split:min-h-80 @map-split:flex-1">
+              {plan}
             </div>
-          </ScrollArea>
+            {belowPlan}
+          </div>
         </div>
       </div>
     )
@@ -355,107 +540,22 @@ export function AreaPlanEditor({
   return (
     <div className="flex flex-col gap-3">
       {worldBar}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-h-80 flex-col overflow-clip rounded-md border border-border">
+      <div className="flex flex-col gap-4">
+        <div className="flex h-72 flex-col overflow-clip rounded-md border border-border sm:h-80">
           {plan}
           {belowPlan}
         </div>
         <div ref={inspector} className="flex flex-col gap-4 rounded-md border border-border p-3">
+          {inspectorBefore}
           {inspectorBeforeLists}
           {groupLists}
           {selectedBlock}
           {inspectorAfterLists}
           {inGameEditor ? <div className="border-t border-border pt-3">{inGameEditor}</div> : null}
+          {inspectorAfter}
         </div>
       </div>
     </div>
-  )
-}
-
-function CornersEditor({
-  corners,
-  selected,
-  onSelect,
-}: {
-  corners: AreaCornersConfig
-  selected: number | undefined
-  onSelect: (corner: number) => void
-}) {
-  const addCorner = () => {
-    const list = corners.rows
-    if (list.length === 0) {
-      corners.onStart()
-      return
-    }
-    const last = list[list.length - 1]
-    const first = list[0]
-    const next = { x: Math.round((last.x + first.x) / 2), z: Math.round((last.z + first.z) / 2) }
-    corners.onChange([...list, next])
-    onSelect(list.length)
-  }
-
-  const column = (axis: "x" | "z") => ({
-    key: axis,
-    header: axis === "x" ? (corners.xHeader ?? "X") : (corners.zHeader ?? "Z"),
-    track: "minmax(0,1fr)",
-    render: (corner: PlanPoint, index: number) => (
-      <NumberBox
-        id={corners.cornerId(index, axis)}
-        aria-label={t("steward.settings-kit.border-corner-axis", { index: index + 1, axis: axis.toUpperCase() })}
-        aria-invalid={corners.cornerError(index, axis) !== undefined}
-        value={corner[axis]}
-        whole
-        disabled={corners.disabled}
-        onChange={(value) => corners.onCornerChange(index, axis, value)}
-        onProblem={(problem) => corners.onCornerProblem(index, axis, problem)}
-      />
-    ),
-  })
-
-  return (
-    <Field label={corners.label} explanation={corners.explanation} changed={corners.changed} error={corners.error}>
-      <div className="flex flex-col gap-2">
-        <ListEditor
-          id={corners.id}
-          label={corners.label}
-          rows={corners.rows}
-          rowKey={(_, index) => String(index)}
-          rowName={(_, index) => t("steward.game.corner", { index: index + 1 })}
-          disabled={corners.disabled}
-          empty={t("steward.settings-kit.border-no-corners")}
-          emptyAction={
-            <Button type="button" variant="outline" size="sm" disabled={corners.disabled} onClick={corners.onStart}>
-              <PlusIcon aria-hidden />
-              {t("steward.settings-kit.border-add-corners")}
-            </Button>
-          }
-          selected={selected}
-          onSelect={onSelect}
-          columns={[column("x"), column("z")]}
-          onMove={(from, to) =>
-            corners.onChange(corners.rows.toSpliced(from, 1).toSpliced(to, 0, corners.rows[from] ?? { x: 0, z: 0 }))
-          }
-          onDuplicate={(index) =>
-            corners.onChange(corners.rows.toSpliced(index + 1, 0, corners.rows[index] ?? { x: 0, z: 0 }))
-          }
-          onRemove={corners.rows.length > 3 ? (index) => corners.onChange(corners.rows.toSpliced(index, 1)) : undefined}
-          compactActions
-        />
-        {corners.rows.length > 0 ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="self-start"
-            disabled={corners.disabled}
-            onClick={addCorner}
-          >
-            <PlusIcon aria-hidden />
-            {t("steward.settings.add")}
-          </Button>
-        ) : null}
-      </div>
-    </Field>
   )
 }
 

@@ -1,6 +1,7 @@
 package eu.nordtal.season.steward.alert;
 
 import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.database.AdminTexts;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.alert.AlertChannel;
@@ -18,10 +19,13 @@ import io.javalin.config.JavalinConfig;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /** Serves {@code /api/alerts}: the current alerts and the channel preferences of the admin. */
@@ -31,16 +35,27 @@ public final class AlertRoutes {
     private final AlertMonitor monitor;
     private final AlertPreferences preferences;
     private final ActorRef.Resolver actors;
+    private final Supplier<Optional<String>> failedMapRender;
 
     public AlertRoutes(
             final Function<Context, Sessions.Session> sessions,
             final AlertMonitor monitor,
             final AlertPreferences preferences,
             final ActorRef.Resolver actors) {
+        this(sessions, monitor, preferences, actors, Optional::empty);
+    }
+
+    public AlertRoutes(
+            final Function<Context, Sessions.Session> sessions,
+            final AlertMonitor monitor,
+            final AlertPreferences preferences,
+            final ActorRef.Resolver actors,
+            final Supplier<Optional<String>> failedMapRender) {
         this.sessions = sessions;
         this.monitor = monitor;
         this.preferences = preferences;
         this.actors = actors;
+        this.failedMapRender = failedMapRender;
     }
 
     public void current(final Context ctx) {
@@ -100,13 +115,27 @@ public final class AlertRoutes {
     public Alerts read() {
         final AlertMonitor.Snapshot now = monitor.snapshot();
         final Function<Actor, ActorRef> resolve = actors.forPage();
-        return new Alerts(
-                now.checkedAt(),
-                now.unreadable(),
-                now.level(),
-                now.alerts().stream()
-                        .map(alert -> CurrentAlert.of(alert, ActorRef.unnamed(Actor.STEWARD), resolve))
-                        .toList());
+        final List<CurrentAlert> current = new ArrayList<>(now.alerts().stream()
+                .map(alert -> CurrentAlert.of(alert, ActorRef.unnamed(Actor.STEWARD), resolve))
+                .toList());
+        Alert.Level level = now.level();
+        final Optional<String> mapFailure = failedMapRender.get();
+        if (mapFailure.isPresent()) {
+            current.add(new CurrentAlert(
+                    AlertType.SERVICE,
+                    Alert.Level.WARN,
+                    "steward-agent",
+                    AdminTexts.TEXTS.alert().mapRenderFailed(),
+                    List.of(AdminTexts.TEXTS.alert().mapRenderFailedDetail(mapFailure.get())),
+                    List.of(),
+                    "/services/steward-agent",
+                    new Alert.Target(Alert.Target.Kind.SERVICE, "steward-agent"),
+                    ActorRef.unnamed(Actor.STEWARD)));
+            if (level == Alert.Level.OK) {
+                level = Alert.Level.WARN;
+            }
+        }
+        return new Alerts(now.checkedAt(), now.unreadable(), level, List.copyOf(current));
     }
 
     public void preferences(final Context ctx) {

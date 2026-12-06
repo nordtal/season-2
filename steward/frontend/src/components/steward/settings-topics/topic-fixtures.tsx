@@ -17,7 +17,7 @@ export function json(body: unknown, status = 200): Response {
 }
 
 const GROUPS = "/api/setting-groups/"
-export const OPEN = "Your draft is open in the game. Only you see it until you save or discard it."
+export const OPEN = "Game draft open in"
 
 export function backend({
   held = {},
@@ -116,11 +116,45 @@ export function backend({
         if (service) return json(service)
       }
       if (url === "/api/smp/capture") return json({ taker: "READY" })
-      if (url === "/api/smp/area-editor") return run({ status: "DONE" })
+      if (url === "/api/smp/world-map") {
+        return json({
+          worlds: [
+            {
+              world: "nordtal",
+              state: "pending",
+              generation: null,
+              sourceAt: null,
+              renderedAt: null,
+              lastAttempt: null,
+              nextExpectedAt: null,
+              bounds: null,
+              tileSize: 500,
+              blocksPerPixel: 1,
+            },
+          ],
+        })
+      }
+      if (url === "/api/smp/area-editor") {
+        const raw: unknown = JSON.parse(init?.body ?? "{}")
+        const req = isJsonObject(raw) ? raw : {}
+        return run({
+          status: "DONE",
+          answer: {
+            status: "ok",
+            draftId: "draft-1",
+            purpose: typeof req.purpose === "string" ? req.purpose : "border",
+            mode: typeof req.mode === "string" ? req.mode : "edit",
+            world: typeof req.world === "string" ? req.world : "nordtal",
+            heights: false,
+            revision: 1,
+            shapes: Array.isArray(req.shapes) ? req.shapes : [],
+          },
+        })
+      }
       if (url === "/api/smp/area-draft") {
         const step: unknown = JSON.parse(init?.body ?? "null")
         const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
-        if (!reads) return run({ status: "DONE" })
+        if (!reads) return run({ status: "DONE", answer: { status: "ok" } })
         return run(draft ? { status: "DONE", answer: draft } : { status: "REFUSED", reason: "NO_AREA_DRAFT" })
       }
       if (url === "/glyphs/manifest.json" && glyphs) return json(glyphs)
@@ -130,14 +164,21 @@ export function backend({
         return new Response(null, { status: 204 })
       }
       if (url === "/api/smp/take-in" && takeIn) return run({ status: "DONE", answer: takeIn })
-      if (url === "/api/smp/spawn-exceptions-editor") return run({ status: "DONE" })
+      if (url === "/api/smp/spawn-exceptions-editor") {
+        const raw: unknown = JSON.parse(init?.body ?? "{}")
+        const entries = isJsonObject(raw) && Array.isArray(raw.entries) ? raw.entries : []
+        return run({
+          status: "DONE",
+          answer: { status: "ok", draftId: "exc-1", revision: 1, entries },
+        })
+      }
       if (url === "/api/smp/spawn-exceptions-draft") {
         const step: unknown = JSON.parse(init?.body ?? "null")
         const reads = typeof step === "object" && step !== null && "step" in step && step.step === "READ"
-        if (!reads) return run({ status: "DONE" })
+        if (!reads) return run({ status: "DONE", answer: { status: "ok" } })
         return run(
           exceptionDraft
-            ? { status: "DONE", answer: { entries: exceptionDraft } }
+            ? { status: "DONE", answer: { status: "ok", draftId: "exc-1", revision: 1, entries: exceptionDraft } }
             : { status: "REFUSED", reason: "NO_SPAWN_EXCEPTION_DRAFT" },
         )
       }
@@ -193,6 +234,7 @@ export function changesOf(puts: { group: string; body: unknown }[], group: strin
 /** Unmounts the topic, drops every draft it left and restores `fetch`. */
 export function resetTopics() {
   cleanup()
+  window.sessionStorage.clear()
   for (const id of GROUP_IDS) {
     clearDraft(id)
     clearDraft(entryFile(id))

@@ -1,5 +1,5 @@
 import { TrashIcon } from "@/components/ui/icons"
-import { useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { FormSection } from "@/components/steward/form-section"
@@ -7,27 +7,46 @@ import {
   AreaEditorPanel,
   EDGE_MARGIN,
   edgeDistance,
+  mergeInGameShapes,
   type LiveDraft,
 } from "@/components/steward/game-groups/border-editor"
 import { AddPicker } from "@/components/steward/game-groups/parts"
-import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
-import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
+import {
+  AreaPlanEditor,
+  starterCorners,
+  type PlanLayerOption,
+} from "@/components/steward/settings-kit/area-plan-editor"
+import { savedBorderCornersAt } from "@/components/steward/settings-kit/corner-keys"
 import { NumberSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import {
   extentOf,
-  type PlanCircle,
+  type PlanMarker,
   type PlanPoint,
   type PlanPolygon,
   type PlanSelection,
+  type PlanSquare,
 } from "@/components/steward/settings-kit/plan-view"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint } from "@/components/steward/status"
+import { WorldIcon } from "@/components/steward/world-icon"
 import { Button } from "@/components/ui/button"
+import {
+  ResponsiveAlertDialog,
+  ResponsiveAlertDialogCancel,
+  ResponsiveAlertDialogContent,
+  ResponsiveAlertDialogDescription,
+  ResponsiveAlertDialogFooter,
+  ResponsiveAlertDialogHeader,
+  ResponsiveAlertDialogTitle,
+} from "@/components/ui/responsive-dialog"
 import type { ConfigReference } from "@/lib/api"
-import { fieldId } from "@/lib/setting-groups"
-import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
+import { useConfig } from "@/lib/queries-settings"
+import { useWorldMap, worldTerrainOf } from "@/lib/queries-world-map"
+import { fieldId, holdsGroup, sameJson, settingGroup, valuesOf } from "@/lib/setting-groups"
 import { t } from "@/lib/texts"
+import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 
 type Walls = SettingGroupState<"smp/custom-border">
 type World = Walls["values"]["worlds"][number]
@@ -42,17 +61,106 @@ const DIAMETERS = [
   ["world-end", "end-border-diameter"],
 ] as const
 
+type BorderLayerState = { spawnPoint: boolean; protectedAreas: boolean }
+
+function layerStorageKey(world: string): string {
+  return `steward.map-layers.v1:border:${world}`
+}
+
+function readBorderLayers(world: string): BorderLayerState {
+  try {
+    const raw = window.sessionStorage.getItem(layerStorageKey(world))
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw)
+      if (typeof parsed === "object" && parsed !== null) {
+        return {
+          spawnPoint: "spawnPoint" in parsed && typeof parsed.spawnPoint === "boolean" ? parsed.spawnPoint : true,
+          protectedAreas:
+            "protectedAreas" in parsed && typeof parsed.protectedAreas === "boolean" ? parsed.protectedAreas : true,
+        }
+      }
+    }
+  } catch {
+    // Ignore storage read errors.
+  }
+  return { spawnPoint: true, protectedAreas: true }
+}
+
+function writeBorderLayers(world: string, next: BorderLayerState): void {
+  try {
+    window.sessionStorage.setItem(layerStorageKey(world), JSON.stringify(next))
+  } catch {
+    // Ignore storage write errors.
+  }
+}
+
 /**
- * The vanilla border and the wall of the custom border in one drawing per world: the border as a circle around its
- * centre, each area as a polygon whose corners move on the plan, and the numbers of the selection beside it.
+ * The vanilla border and the wall of the custom border in one drawing per world: the start border as a square around
+ * its centre, each custom border area as an editable polygon over terrain, and saved Spawn context layers.
  */
 export function BorderSettings({ title, focus }: TopicViewProps) {
   const border = useSettingGroup("smp/border")
   const walls = useSettingGroup("smp/custom-border")
   const names = useSettingGroup("smp/worlds")
+  const [lockedWorld, setLockedWorld] = useState<string | null>(null)
+  const [discardPrompt, setDiscardPrompt] = useState<(() => void) | null>(null)
+
+  const beforeDiscard = useCallback(
+    (proceed: () => void) => {
+      if (lockedWorld === null) return true
+      const currentPolygons = walls.get("worlds").find((entry) => entry.world === lockedWorld)?.polygons ?? []
+      const rawSaved = walls.savedValue("worlds")
+      const savedWorlds = Array.isArray(rawSaved) ? rawSaved : []
+      const savedEntry = savedWorlds.find(
+        (entry) => typeof entry === "object" && entry !== null && "world" in entry && entry.world === lockedWorld,
+      )
+      const savedPolygons =
+        typeof savedEntry === "object" &&
+        savedEntry !== null &&
+        "polygons" in savedEntry &&
+        Array.isArray(savedEntry.polygons)
+          ? savedEntry.polygons
+          : []
+      if (sameJson(currentPolygons, savedPolygons)) return true
+      setDiscardPrompt(() => proceed)
+      return false
+    },
+    [lockedWorld, walls],
+  )
+
   return (
-    <SettingsWorkspace title={title} groups={[border, walls]} focus={focus} fill>
-      <Border border={border} walls={walls} names={names.values} />
+    <SettingsWorkspace title={title} groups={[border, walls]} focus={focus} fill beforeDiscard={beforeDiscard}>
+      <Border
+        border={border}
+        walls={walls}
+        names={names.values}
+        lockedWorld={lockedWorld}
+        onLockChange={setLockedWorld}
+      />
+      <ResponsiveAlertDialog open={discardPrompt !== null} onOpenChange={(open) => !open && setDiscardPrompt(null)}>
+        <ResponsiveAlertDialogContent>
+          <ResponsiveAlertDialogHeader>
+            <ResponsiveAlertDialogTitle>{t("steward.game.game-draft-discard-page-title")}</ResponsiveAlertDialogTitle>
+            <ResponsiveAlertDialogDescription>
+              {t("steward.game.game-draft-discard-page-body")}
+            </ResponsiveAlertDialogDescription>
+          </ResponsiveAlertDialogHeader>
+          <ResponsiveAlertDialogFooter>
+            <ResponsiveAlertDialogCancel>{t("steward.form.cancel")}</ResponsiveAlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                const run = discardPrompt
+                setDiscardPrompt(null)
+                run?.()
+              }}
+            >
+              {t("steward.game.game-draft-discard-page-confirm")}
+            </Button>
+          </ResponsiveAlertDialogFooter>
+        </ResponsiveAlertDialogContent>
+      </ResponsiveAlertDialog>
     </SettingsWorkspace>
   )
 }
@@ -61,38 +169,131 @@ function Border({
   border,
   walls,
   names,
+  lockedWorld,
+  onLockChange,
 }: {
   border: SettingGroupState<"smp/border">
   walls: Walls
   names: SettingGroupState<"smp/worlds">["values"]
+  lockedWorld: string | null
+  onLockChange: (world: string | null) => void
 }) {
   const worlds = walls.get("worlds")
+  const worldMap = useWorldMap()
+  const spawnConfig = useConfig("smp/spawn")
+
   const [chosen, choose] = useState<string | null>(null)
-  const [selection, select] = useState<PlanSelection>(null)
+  const [selectionsByWorld, setSelectionsByWorld] = useState<Record<string, PlanSelection>>({})
+  const [layersByWorld, setLayersByWorld] = useState<Record<string, BorderLayerState>>({})
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null)
+  const [importTokens, setImportTokens] = useState<Record<string, number>>({})
+  const importSeq = useRef(0)
+
   const at = Math.max(
-    worlds.findIndex((world) => world.world === (chosen ?? worlds[0]?.world)),
+    worlds.findIndex((entry) => entry.world === (chosen ?? worlds[0]?.world)),
     0,
   )
   const world = worlds[at]
+  const activeWorldName = world?.world ?? ""
+  const selection = selectionsByWorld[activeWorldName] ?? null
+  const select = (next: PlanSelection) => setSelectionsByWorld((prev) => ({ ...prev, [activeWorldName]: next }))
+
   useSelectedRecordAtFocus(walls.id, "worlds", (index) => {
     const named = worlds[index]?.world
     if (named === undefined) return
-    if (named !== world?.world) select(null)
     choose(named)
   })
+
   const areas = world?.polygons ?? []
+  const rawSavedWorlds = walls.savedValue("worlds")
   const area = selection === null ? null : Number(selection.polygon)
   const centre = border.values["border-centre"]
 
-  const bound = DIAMETERS.find(([name]) => names[name] === world?.world)?.[1]
-  const circles: PlanCircle[] =
-    bound === undefined ? [] : [{ id: bound, label: border.node(bound).label, centre, diameter: border.get(bound) }]
+  const layerState = layersByWorld[activeWorldName] ?? readBorderLayers(activeWorldName)
+  const setLayer = (patch: Partial<BorderLayerState>) => {
+    const next = { ...layerState, ...patch }
+    writeBorderLayers(activeWorldName, next)
+    setLayersByWorld((prev) => ({ ...prev, [activeWorldName]: next }))
+  }
+
+  const savedSpawnValues = useMemo(() => {
+    if (!spawnConfig.data) return null
+    const parsed = valuesOf(settingGroup("smp/spawn"), spawnConfig.data)
+    return holdsGroup("smp/spawn", parsed) ? parsed : null
+  }, [spawnConfig.data])
+
+  const boundEntry = DIAMETERS.find(([name]) => names[name] === world?.world)
+  const bound = boundEntry?.[1]
+  // SMP centres Nether and End vanilla borders at (0, 0); only Nordtal uses border-centre.
+  const borderCentre = boundEntry?.[0] === "world-nordtal" ? centre : { x: 0, z: 0 }
+  const squares: PlanSquare[] =
+    bound === undefined
+      ? []
+      : [
+          {
+            id: bound,
+            label: border.node(bound).label,
+            centre: borderCentre,
+            diameter: border.get(bound),
+            hint: t("steward.settings-kit.plan-start-border-hint", {
+              diameter: border.get(bound),
+              x: borderCentre.x,
+              z: borderCentre.z,
+            }),
+          },
+        ]
+
   const polygons: PlanPolygon[] = areas.map((polygon, index) => ({
     id: String(index),
     label: polygon.name || t("steward.game.area-numbered", { index: index + 1 }),
     corners: polygon.corners,
   }))
+
+  const contextMarkers: PlanMarker[] =
+    !spawnConfig.isError &&
+    layerState.spawnPoint &&
+    savedSpawnValues &&
+    savedSpawnValues["nordtal-spawn"].world === activeWorldName
+      ? [
+          {
+            id: "context-spawn",
+            label: t("steward.settings-kit.spawn-marker"),
+            at: { x: savedSpawnValues["nordtal-spawn"].x, z: savedSpawnValues["nordtal-spawn"].z },
+          },
+        ]
+      : []
+
+  const contextPolygons: PlanPolygon[] =
+    !spawnConfig.isError && layerState.protectedAreas && savedSpawnValues
+      ? savedSpawnValues["protected-areas"]
+          .filter((entry) => entry.world === activeWorldName)
+          .map((entry, index) => ({
+            id: `context-spawn-area-${index}`,
+            label: entry.name || t("steward.game.area-numbered", { index: index + 1 }),
+            corners: entry.corners,
+          }))
+      : []
+
+  const layers: PlanLayerOption[] = [
+    {
+      id: "spawn-point",
+      label: t("steward.settings-kit.plan-layer-spawn-point"),
+      checked: layerState.spawnPoint,
+      saved: true,
+      error: spawnConfig.isError,
+      onRetry: () => void spawnConfig.refetch(),
+      onChange: (checked) => setLayer({ spawnPoint: checked }),
+    },
+    {
+      id: "protected-areas",
+      label: t("steward.settings-kit.plan-layer-protected-areas"),
+      checked: layerState.protectedAreas,
+      saved: true,
+      error: spawnConfig.isError,
+      onRetry: () => void spawnConfig.refetch(),
+      onChange: (checked) => setLayer({ protectedAreas: checked }),
+    },
+  ]
 
   const writeAreas = (next: Area[]) => walls.write(`worlds.${at}.polygons`, next)
   const writeCorners = (polygon: number, corners: PlanPoint[]) =>
@@ -121,20 +322,21 @@ function Border({
     except: [...(reference.except ?? []), ...worlds.map((w) => w.world)],
   }
   const wallsDisabled = !walls.writable || walls.environmentOverridden("worlds")
+  const areasLocked = wallsDisabled || lockedWorld === activeWorldName
   const selectedEntry = area !== null ? areas[area] : undefined
   const selectedTitle =
     selectedEntry && area !== null ? selectedEntry.name || t("steward.game.area-numbered", { index: area + 1 }) : ""
   const cornersPath = area !== null ? `worlds.${at}.polygons.${area}.corners` : ""
+  const terrain = worldTerrainOf(worldMap.data, activeWorldName)
 
   return (
     <AreaPlanEditor
-      layout="fill"
+      layout="split"
       worlds={worlds.map((entry) => entry.world)}
-      activeWorld={world?.world ?? ""}
-      onWorldChange={(next) => {
-        choose(next)
-        select(null)
-      }}
+      activeWorld={activeWorldName}
+      draftWorld={liveDraft?.world ?? null}
+      hasUnsavedChanges={border.changes + walls.changes > 0}
+      onWorldChange={(next) => choose(next)}
       worldActions={
         <AddPicker
           id={`${fieldId(walls.id, "worlds")}-add`}
@@ -144,20 +346,25 @@ function Border({
           onPick={(name) => {
             if (worlds.some((entry) => entry.world === name)) {
               choose(name)
-              select(null)
               return
             }
             walls.write("worlds", [...worlds, { ...walls.node("worlds").defaults, world: name, polygons: [] }])
             choose(name)
-            select(null)
           }}
         />
       }
-      planLabel={t("steward.settings-kit.border-plan", { world: world?.world ?? "" })}
-      circles={circles}
+      planLabel={t("steward.settings-kit.border-plan", { world: activeWorldName })}
+      squares={squares}
       polygons={polygons}
+      contextPolygons={contextPolygons}
+      contextMarkers={contextMarkers}
+      terrain={terrain}
+      terrainLoading={worldMap.isLoading}
+      terrainError={worldMap.isError}
+      onRetryTerrain={() => void worldMap.refetch()}
+      layers={layers}
       selection={selection}
-      planDisabled={wallsDisabled}
+      planDisabled={areasLocked}
       onSelect={select}
       onMoveCorner={(polygon, corner, to) =>
         writeCorners(
@@ -188,22 +395,33 @@ function Border({
           ? {
               id: String(area),
               title: selectedTitle,
-              disabled: wallsDisabled,
+              disabled: areasLocked,
               focusId: fieldId(walls.id, `worlds.${at}.polygons.${area}.name`),
               removeLabel: t("steward.form.remove-named", { name: selectedTitle }),
               onRemove: () => {
                 writeAreas(areas.filter((_, index) => index !== area))
                 select(null)
               },
-              fields: <TextSetting group={walls} path={`worlds.${at}.polygons.${area}.name`} width="full" />,
+              fields: (
+                <TextSetting
+                  group={walls}
+                  path={`worlds.${at}.polygons.${area}.name`}
+                  disabled={areasLocked}
+                  width="full"
+                />
+              ),
               corners: {
                 id: fieldId(walls.id, cornersPath),
+                scopeKey: `border:${activeWorldName}:${area}`,
+                revision: walls.document?.revision ?? null,
+                savedRows: savedBorderCornersAt(rawSavedWorlds, activeWorldName, area),
+                importToken: importTokens[`${activeWorldName}:${area}`] ?? 0,
                 label: walls.node("worlds.polygons.corners").label,
                 explanation: walls.node("worlds.polygons.corners").explanation || undefined,
                 changed: walls.differs(cornersPath),
                 error: walls.errorAt(cornersPath),
                 rows: selectedEntry.corners,
-                disabled: wallsDisabled,
+                disabled: areasLocked,
                 xHeader: walls.node("worlds.polygons.corners.x").label,
                 zHeader: walls.node("worlds.polygons.corners.z").label,
                 cornerId: (index, axis) => fieldId(walls.id, `${cornersPath}.${index}.${axis}`),
@@ -211,7 +429,7 @@ function Border({
                 onCornerChange: (index, axis, value) => walls.write(`${cornersPath}.${index}.${axis}`, value),
                 onCornerProblem: (index, axis, problem) => walls.unread(`${cornersPath}.${index}.${axis}`, problem),
                 onChange: (corners) => writeCorners(area, corners),
-                onStart: () => writeCorners(area, starterCorners(centre, extentOf(circles, polygons, []))),
+                onStart: () => writeCorners(area, starterCorners(borderCentre, extentOf([], polygons, [], squares))),
               },
             }
           : null
@@ -223,6 +441,7 @@ function Border({
           <NumberSetting
             group={border}
             path="start-border-diameter"
+            labelIcon={<WorldIcon role="nordtal" />}
             width="full"
             className="sm:col-span-2"
             unit={t("steward.settings-kit.unit-blocks")}
@@ -230,6 +449,7 @@ function Border({
           <NumberSetting
             group={border}
             path="nether-border-diameter"
+            labelIcon={<WorldIcon role="nether" />}
             width="full"
             className="sm:col-span-2"
             unit={t("steward.settings-kit.unit-blocks")}
@@ -237,6 +457,7 @@ function Border({
           <NumberSetting
             group={border}
             path="end-border-diameter"
+            labelIcon={<WorldIcon role="end" />}
             width="full"
             className="sm:col-span-2"
             unit={t("steward.settings-kit.unit-blocks")}
@@ -254,11 +475,17 @@ function Border({
         world === undefined
           ? { title: "", empty: <EmptyState title={t("steward.settings-kit.border-no-worlds")} /> }
           : {
-              title: t("steward.settings-kit.border-wall", { world: world.world }),
+              title: (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>{t("steward.settings-kit.border-wall-prefix")}</span>
+                  <WorldIcon world={world.world} />
+                  <span className="font-mono">{world.world}</span>
+                </span>
+              ),
               actions: (
                 <RemoveAction
                   label={t("steward.form.remove-named", { name: world.world })}
-                  disabled={wallsDisabled}
+                  disabled={areasLocked}
                   onClick={() => {
                     walls.write(
                       "worlds",
@@ -279,7 +506,7 @@ function Border({
               {
                 id: "polygons",
                 title: walls.node("worlds.polygons").label,
-                disabled: wallsDisabled,
+                disabled: areasLocked,
                 areas: areas.map((polygon, index) => ({
                   id: String(index),
                   label: polygon.name || t("steward.game.area-numbered", { index: index + 1 }),
@@ -287,7 +514,10 @@ function Border({
                 })),
                 addLabel: t("steward.settings-kit.border-add-area"),
                 onAdd: () => {
-                  writeAreas([...areas, { name: "", corners: starterCorners(centre, extentOf(circles, polygons, [])) }])
+                  writeAreas([
+                    ...areas,
+                    { name: "", corners: starterCorners(borderCentre, extentOf([], polygons, [], squares)) },
+                  ])
                   select({ polygon: String(areas.length) })
                 },
                 field: {
@@ -303,15 +533,49 @@ function Border({
       inGameEditor={
         world === undefined ? null : (
           <AreaEditorPanel
-            worlds={[world.world]}
-            shapesForWorld={() => areas.map((polygon) => ({ ...polygon, bottom: 0, top: 0 }))}
+            purpose="smp/custom-border/areas"
+            world={world.world}
+            shapesForWorld={(targetWorld) => {
+              const target = worlds.find((entry) => entry.world === targetWorld)
+              return (target?.polygons ?? []).map((polygon) => ({ ...polygon, bottom: 0, top: 0 }))
+            }}
+            slotsForWorld={(targetWorld) => {
+              const target = worlds.find((entry) => entry.world === targetWorld)
+              return (target?.polygons ?? []).map((_, idx) => idx)
+            }}
             heights={false}
             disabled={wallsDisabled}
+            hasUnsavedChanges={border.changes + walls.changes > 0}
             liveDraft={liveDraft}
             onDraftChange={setLiveDraft}
-            onSave={(_, shapes, done) => {
-              writeAreas(shapes.map((shape) => ({ name: shape.name, corners: shape.corners })))
-              done()
+            onLockChange={onLockChange}
+            onApply={(targetWorld, shapes, mode, slots) => {
+              const targetIdx = worlds.findIndex((entry) => entry.world === targetWorld)
+              if (targetIdx < 0) return () => {}
+              const previous = structuredClone(worlds[targetIdx].polygons)
+              const { next, firstAffectedIndex } = mergeInGameShapes(
+                previous,
+                slots,
+                targetWorld,
+                mode,
+                shapes,
+                () => targetWorld,
+                (shape) => ({ name: shape.name, corners: shape.corners }),
+              )
+              walls.write(`worlds.${targetIdx}.polygons`, next)
+              const token = ++importSeq.current
+              setImportTokens((prev) => {
+                const updated = { ...prev }
+                for (let i = 0; i < next.length; i++) updated[`${targetWorld}:${i}`] = token
+                return updated
+              })
+              if (next[firstAffectedIndex] !== undefined) {
+                setSelectionsByWorld((prev) => ({
+                  ...prev,
+                  [targetWorld]: { polygon: String(firstAffectedIndex) },
+                }))
+              }
+              return () => walls.write(`worlds.${targetIdx}.polygons`, previous)
             }}
           />
         )

@@ -25,10 +25,12 @@ import eu.nordtal.season.database.inbox.SpawnExceptionBlock;
 import eu.nordtal.season.database.inbox.TakeInPurpose;
 import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.online.OnlinePlayer;
+import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.spec.Display;
+import eu.nordtal.season.settings.ProtectedAreasFingerprint;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.messages.MessagesApi;
@@ -266,32 +268,65 @@ public final class CommandApi {
         return "smp:" + ask(who, data.smp(), new SmpRequest.TakePosition(player, block));
     }
 
-    /** What Edit in the game asks for: the world, whether areas have heights, and the shapes the draft starts with. */
-    public record EditAreas(String world, boolean heights, List<AreaShape> shapes) {}
+    /** What Edit in the game asks for: world, heights, shapes, purpose, mode and idempotency key. */
+    public record EditAreas(
+            String world,
+            boolean heights,
+            List<AreaShape> shapes,
+            @Nullable String purpose,
+            @Nullable String mode,
+            @Nullable String requestId) {
 
-    /** What a step of the admin's draft asks for: the step, and the name of a shape that New polygon adds. */
+        /** Convenience constructor defaulting purpose to border and mode to edit. */
+        public EditAreas(final String world, final boolean heights, final List<AreaShape> shapes) {
+            this(world, heights, shapes, "smp/custom-border/areas", "edit", null);
+        }
+    }
+
+    /** What a step of the admin's draft asks for: step, name for ADD, draft ID, op ID and expected revision. */
     public record AreaDraft(
-            SmpRequest.AreaDraft.Step step, @Nullable String name) {}
+            SmpRequest.AreaDraft.Step step,
+            @Nullable String name,
+            @Nullable String draftId,
+            @Nullable String opId,
+            @Nullable Long expectedRevision) {
 
-    /** Writes the request that gives the admin's player the area editor with a draft, and returns its name. */
+        /** Convenience constructor for steps without protocol metadata. */
+        public AreaDraft(final SmpRequest.AreaDraft.Step step, final @Nullable String name) {
+            this(step, name, null, null, null);
+        }
+    }
+
+    /** Writes the request that opens an ID-bound area editor session for the admin's player, and returns its name. */
     public String editAreas(final Context ctx) {
         final EditAreas edit = editAreasOf(ctx.body());
         final DiscordAuth.Account who = accounts.apply(ctx);
         final PlayerId player = onSmp(DiscordId.of(who.id()));
+        final String purpose = edit.purpose() == null ? "smp/custom-border/areas" : edit.purpose();
+        final String mode = edit.mode() == null ? "edit" : edit.mode();
         return "smp:"
-                + ask(who, data.smp(), new SmpRequest.EditAreas(player, edit.world(), edit.heights(), edit.shapes()));
+                + ask(
+                        who,
+                        data.smp(),
+                        SmpRequest.AreaDraft.open(
+                                player, edit.requestId(), purpose, mode, edit.world(), edit.heights(), edit.shapes()));
     }
 
     /**
      * Writes the request for a step of the admin's draft and returns its name.
-     * The answer carries the shapes the draft holds after the step.
+     * The answer carries the protocol status, metadata, revision and shapes after the step.
      */
     public String areaDraft(final Context ctx) {
         final AreaDraft step = areaDraftOf(ctx.body());
         final DiscordAuth.Account who = accounts.apply(ctx);
         final PlayerId player = onSmp(DiscordId.of(who.id()));
         final String name = step.name() == null ? "" : step.name().strip();
-        return "smp:" + ask(who, data.smp(), new SmpRequest.AreaDraft(player, step.step(), name));
+        return "smp:"
+                + ask(
+                        who,
+                        data.smp(),
+                        SmpRequest.AreaDraft.step(
+                                player, step.step(), name, step.draftId(), step.opId(), step.expectedRevision()));
     }
 
     /** The most shapes and corners a draft carries, far above any border region a world needs. */
@@ -299,7 +334,7 @@ public final class CommandApi {
 
     static final int MOST_CORNERS = 512;
 
-    /** Reads what Edit in the game asks for; anything unreadable or larger than a draft holds is refused. */
+    /** Reads what Edit in the game asks for; anything unreadable, mismatched or oversized is refused. */
     static EditAreas editAreasOf(final String body) {
         final EditAreas edit;
         try {
@@ -310,6 +345,25 @@ public final class CommandApi {
         if (edit == null || edit.world() == null || edit.world().isBlank() || edit.shapes() == null) {
             throw new BadRequestResponse("an area edit names a world and its shapes");
         }
+        final String purpose = edit.purpose() == null || edit.purpose().isBlank()
+                ? "smp/custom-border/areas"
+                : edit.purpose().strip();
+        final Boolean expectedHeights = expectedHeightsForPurpose(purpose);
+        if (expectedHeights == null) {
+            throw new BadRequestResponse("an area edit names a known purpose");
+        }
+        if (edit.heights() != expectedHeights) {
+            throw new BadRequestResponse("area edit heights must match its purpose");
+        }
+        final String mode = edit.mode() == null || edit.mode().isBlank()
+                ? "edit"
+                : edit.mode().strip();
+        if (!"edit".equals(mode) && !"create".equals(mode)) {
+            throw new BadRequestResponse("an area edit mode is edit or create");
+        }
+        if ("create".equals(mode) && !edit.shapes().isEmpty()) {
+            throw new BadRequestResponse("a create-mode area edit starts with no shapes");
+        }
         if (edit.shapes().size() > MOST_SHAPES
                 || edit.shapes().stream()
                         .anyMatch(shape -> shape == null
@@ -319,7 +373,19 @@ public final class CommandApi {
                                 || shape.corners().stream().anyMatch(Objects::isNull))) {
             throw new BadRequestResponse("an area edit holds at most " + MOST_SHAPES + " shapes of named corners");
         }
-        return new EditAreas(edit.world(), edit.heights(), List.copyOf(edit.shapes()));
+        final @Nullable String reqId =
+                edit.requestId() == null || edit.requestId().isBlank()
+                        ? null
+                        : edit.requestId().strip();
+        return new EditAreas(edit.world().strip(), edit.heights(), List.copyOf(edit.shapes()), purpose, mode, reqId);
+    }
+
+    private static @Nullable Boolean expectedHeightsForPurpose(final String purpose) {
+        return switch (purpose) {
+            case "smp/custom-border/areas" -> Boolean.FALSE;
+            case "smp/spawn/protected-areas", "smp/duels/negotiation-areas", "smp/duels/arenas" -> Boolean.TRUE;
+            default -> null;
+        };
     }
 
     /** Reads a step of the admin's draft; anything unreadable is refused. */
@@ -330,7 +396,7 @@ public final class CommandApi {
         } catch (final RuntimeException unreadable) {
             throw new BadRequestResponse("an area draft step names ADD, READ or CLOSE");
         }
-        if (step == null || step.step() == null) {
+        if (step == null || step.step() == null || step.step() == SmpRequest.AreaDraft.Step.OPEN) {
             throw new BadRequestResponse("an area draft step names ADD, READ or CLOSE");
         }
         if (step.step() == SmpRequest.AreaDraft.Step.ADD
@@ -340,18 +406,40 @@ public final class CommandApi {
         return step;
     }
 
-    /** What Select in the game asks for on spawn exceptions: the initial selected blocks. */
-    public record EditSpawnExceptions(List<SpawnExceptionBlock> entries) {}
+    /** What Select in the game asks for on spawn exceptions: initial entries and idempotency key. */
+    public record EditSpawnExceptions(
+            List<SpawnExceptionBlock> entries, @Nullable String requestId) {
 
-    /** What a step of the admin's spawn exception draft asks for: READ or CLOSE. */
-    public record SpawnExceptionDraft(SmpRequest.SpawnExceptionDraft.Step step) {}
+        /** Convenience constructor without an idempotency key. */
+        public EditSpawnExceptions(final List<SpawnExceptionBlock> entries) {
+            this(entries, null);
+        }
+    }
 
-    /** Writes the request that starts spawn exception capture for the admin's player, and returns its name. */
+    /** What a step of the admin's spawn exception draft asks for: READ or CLOSE, draft ID, op ID and revision. */
+    public record SpawnExceptionDraft(
+            SmpRequest.SpawnExceptionDraft.Step step,
+            @Nullable String draftId,
+            @Nullable String opId,
+            @Nullable Long expectedRevision) {
+
+        /** Convenience constructor for steps without protocol metadata. */
+        public SpawnExceptionDraft(final SmpRequest.SpawnExceptionDraft.Step step) {
+            this(step, null, null, null);
+        }
+    }
+
+    /** Writes the request that starts an ID-bound spawn exception capture gated by saved protected areas. */
     public String editSpawnExceptions(final Context ctx) {
         final EditSpawnExceptions edit = editSpawnExceptionsOf(ctx.body());
         final DiscordAuth.Account who = accounts.apply(ctx);
         final PlayerId player = onSmp(DiscordId.of(who.id()));
-        return "smp:" + ask(who, data.smp(), new SmpRequest.EditSpawnExceptions(player, edit.entries()));
+        final String fingerprint = savedProtectedAreasFingerprint();
+        return "smp:"
+                + ask(
+                        who,
+                        data.smp(),
+                        SmpRequest.SpawnExceptionDraft.open(player, edit.requestId(), fingerprint, edit.entries()));
     }
 
     /** Writes the request to read or close the admin's spawn exception capture draft, and returns its name. */
@@ -359,7 +447,28 @@ public final class CommandApi {
         final SpawnExceptionDraft step = spawnExceptionDraftOf(ctx.body());
         final DiscordAuth.Account who = accounts.apply(ctx);
         final PlayerId player = onSmp(DiscordId.of(who.id()));
-        return "smp:" + ask(who, data.smp(), new SmpRequest.SpawnExceptionDraft(player, step.step()));
+        return "smp:"
+                + ask(
+                        who,
+                        data.smp(),
+                        SmpRequest.SpawnExceptionDraft.step(
+                                player, step.step(), step.draftId(), step.opId(), step.expectedRevision()));
+    }
+
+    private String savedProtectedAreasFingerprint() {
+        final SettingStore store = SettingStore.using(data.dataSource());
+        return store.group("smp", "spawn")
+                .map(group -> {
+                    final JsonObject tree =
+                            JsonParser.parseString(group.defaults()).getAsJsonObject();
+                    for (final SettingStore.Value value : store.overrides(List.of("smp"))) {
+                        if ("spawn".equals(value.group())) {
+                            tree.add(value.path(), JsonParser.parseString(value.value()));
+                        }
+                    }
+                    return ProtectedAreasFingerprint.fromJson(tree.get("protected-areas"));
+                })
+                .orElse("");
     }
 
     /** The most spawn exception entries a capture draft carries. */
@@ -384,7 +493,11 @@ public final class CommandApi {
                         || entry.facing() == null)) {
             throw new BadRequestResponse("every spawn exception entry names world, kind and facing");
         }
-        return new EditSpawnExceptions(List.copyOf(edit.entries()));
+        final @Nullable String reqId =
+                edit.requestId() == null || edit.requestId().isBlank()
+                        ? null
+                        : edit.requestId().strip();
+        return new EditSpawnExceptions(List.copyOf(edit.entries()), reqId);
     }
 
     static SpawnExceptionDraft spawnExceptionDraftOf(final String body) {
@@ -394,7 +507,7 @@ public final class CommandApi {
         } catch (final RuntimeException unreadable) {
             throw new BadRequestResponse("a spawn exception draft step names READ or CLOSE");
         }
-        if (step == null || step.step() == null) {
+        if (step == null || step.step() == null || step.step() == SmpRequest.SpawnExceptionDraft.Step.OPEN) {
             throw new BadRequestResponse("a spawn exception draft step names READ or CLOSE");
         }
         return step;

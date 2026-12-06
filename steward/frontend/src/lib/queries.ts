@@ -19,9 +19,6 @@ import {
   type StepUpLength,
   type Backup,
   type BackupSummary,
-  type SmpTrack,
-  type MilestonesEditorView,
-  type HungerGamesRound,
   type KeyRegistered,
   type KeyRenamed,
   type KeyRemoved,
@@ -60,7 +57,6 @@ import type { CreationOptionsJson } from "@/lib/webauthn"
 import { SECOND, keys } from "@/lib/query-keys"
 import { t } from "@/lib/texts"
 import { retryUnless404 } from "@/lib/queries-settings"
-import { askUntilDone } from "@/lib/queries-commands"
 
 /** One hook per endpoint. A hook's live topics are decided here and not at the call site. */
 
@@ -536,54 +532,6 @@ export function useMetrics(subject: string, metric: string, minutes: number, ena
   })
 }
 
-export function useSmpTrack() {
-  return useQuery({
-    queryKey: keys.smpTrack,
-    queryFn: () => api<SmpTrack>("/api/smp/track"),
-    ...live("GAMES"),
-  })
-}
-
-export function useMilestonesEditor() {
-  return useQuery({
-    queryKey: keys.milestonesEditor,
-    queryFn: () => api<MilestonesEditorView>("/api/smp/milestones-editor"),
-    ...live("GAMES", "SETTINGS", "CONTENT"),
-  })
-}
-
-export function useHungerGamesRound() {
-  return useQuery({
-    queryKey: keys.hungerGamesRound,
-    queryFn: () => api<HungerGamesRound>("/api/hunger-games/round"),
-    ...live("GAMES"),
-  })
-}
-
-/** Steward stamps the reset and answers at once. The SMP applies it when it next looks, which the track's `resetPending` says. */
-export function useResetTrack() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (reason: string) => api<SmpTrack>("/api/smp/track/reset", { method: "POST", body: { reason } }),
-    onSuccess: (track) => {
-      client.setQueryData(keys.smpTrack, track)
-      void client.invalidateQueries({ queryKey: keys.milestonesEditor })
-      void client.invalidateQueries({ queryKey: ["journal"] })
-    },
-  })
-}
-
-/** Pends until the server has done the request, and fails with its reason in words otherwise. */
-export function useGameAction() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ path, body }: { path: string; body: unknown }) => askUntilDone(client, path, body),
-    onSettled: () => {
-      void client.invalidateQueries({ queryKey: ["journal"] })
-    },
-  })
-}
-
 /**
  * The guild's channels. Fresh for five minutes with no refetch on focus, so a page with eleven pickers sends one request.
  */
@@ -803,4 +751,5 @@ export * from "@/lib/queries-alerts"
 export * from "@/lib/queries-backups"
 export * from "@/lib/queries-season"
 export * from "@/lib/queries-commands"
+export * from "@/lib/queries-game"
 export * from "@/lib/queries-settings"

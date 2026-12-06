@@ -18,7 +18,7 @@ public interface BlueMapRenderer {
     String PINNED_VERSION = "5.30";
 
     /** Timeout for a full world render before killing the child and its descendants. */
-    Duration RENDER_TIMEOUT = Duration.ofMinutes(90);
+    Duration RENDER_TIMEOUT = Duration.ofHours(3);
 
     /** Renders BlueMap low-resolution tiles from {@code worldDir} into {@code tilesOut} (with {@code 1/} below it). */
     void render(Path worldDir, Path tilesOut, Duration timeout) throws IOException, InterruptedException;
@@ -51,7 +51,7 @@ public interface BlueMapRenderer {
             Files.createDirectories(mapsDir);
             Files.createDirectories(webroot);
             writeConfigs(configDir, mapsDir, webroot, worldDir, renderConf);
-            runCli(cliJar, configDir, workDir.resolve("bluemap.log"), timeout);
+            runCli(cliJar, workDir, configDir, workDir.resolve("bluemap.log"), timeout);
             final Path renderedTiles = webroot.resolve("maps")
                     .resolve(TerrainManifest.BLUEMAP_MAP_ID)
                     .resolve("tiles");
@@ -65,19 +65,28 @@ public interface BlueMapRenderer {
     static void writeConfigs(
             final Path configDir, final Path mapsDir, final Path webroot, final Path worldDir, final Path renderConf)
             throws IOException {
+        final Path storagesDir = configDir.resolve("storages");
+        Files.createDirectories(storagesDir);
+        final String webrootPath = webroot.toAbsolutePath().toString().replace("\\", "/");
+        final String mapsStorageRoot =
+                webroot.resolve("maps").toAbsolutePath().toString().replace("\\", "/");
+        final int renderThreads = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         final String core = String.join(
                 "\n",
                 "accept-download: true",
-                "render-thread-count: 2",
+                "render-thread-count: " + renderThreads,
                 "metrics: false",
-                "data: \"" + configDir.resolve("data").toString().replace("\\", "/") + "\"",
+                "data: \""
+                        + configDir.resolve("data").toAbsolutePath().toString().replace("\\", "/") + "\"",
                 "");
-        final String webserver = String.join(
-                "\n", "enabled: false", "webroot: \"" + webroot.toString().replace("\\", "/") + "\"", "");
+        final String webserver = String.join("\n", "enabled: false", "webroot: \"" + webrootPath + "\"", "");
+        final String webapp = String.join("\n", "enabled: false", "webroot: \"" + webrootPath + "\"", "");
+        final String fileStorage =
+                String.join("\n", "storage-type: file", "root: \"" + mapsStorageRoot + "\"", "compression: gzip", "");
         final String renderDefaults = Files.readString(renderConf, StandardCharsets.UTF_8);
         final String map = String.join(
                         "\n",
-                        "world: \"" + worldDir.toString().replace("\\", "/") + "\"",
+                        "world: \"" + worldDir.toAbsolutePath().toString().replace("\\", "/") + "\"",
                         "dimension: \"minecraft:overworld\"",
                         "name: \"Nordtal\"",
                         "sorting: 0",
@@ -85,10 +94,13 @@ public interface BlueMapRenderer {
                 + renderDefaults;
         Files.writeString(configDir.resolve("core.conf"), core, StandardCharsets.UTF_8);
         Files.writeString(configDir.resolve("webserver.conf"), webserver, StandardCharsets.UTF_8);
+        Files.writeString(configDir.resolve("webapp.conf"), webapp, StandardCharsets.UTF_8);
+        Files.writeString(storagesDir.resolve("file.conf"), fileStorage, StandardCharsets.UTF_8);
         Files.writeString(mapsDir.resolve(TerrainManifest.BLUEMAP_MAP_ID + ".conf"), map, StandardCharsets.UTF_8);
     }
 
-    private static void runCli(final Path cliJar, final Path configDir, final Path logFile, final Duration timeout)
+    private static void runCli(
+            final Path cliJar, final Path workDir, final Path configDir, final Path logFile, final Duration timeout)
             throws IOException, InterruptedException {
         final List<String> command = List.of(
                 "nice",
@@ -97,17 +109,18 @@ public interface BlueMapRenderer {
                 ProcessHandle.current().info().command().orElse("java"),
                 "-Xmx1536m",
                 "-jar",
-                cliJar.toString(),
+                cliJar.toAbsolutePath().toString(),
                 "-c",
-                configDir.toString(),
+                configDir.toAbsolutePath().toString(),
                 "-r");
-        runProcess(command, logFile, timeout);
+        runProcess(command, workDir, logFile, timeout);
     }
 
-    /** Runs a render subprocess with output redirected to {@code logFile} so large logs never block on a pipe. */
-    static void runProcess(final List<String> command, final Path logFile, final Duration timeout)
+    /** Runs a render subprocess inside {@code workDir} with output redirected to {@code logFile}. */
+    static void runProcess(final List<String> command, final Path workDir, final Path logFile, final Duration timeout)
             throws IOException, InterruptedException {
         final Process child = new ProcessBuilder(command)
+                .directory(workDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.to(logFile.toFile()))
                 .start();

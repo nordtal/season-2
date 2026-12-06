@@ -96,10 +96,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -122,9 +118,6 @@ import org.slf4j.LoggerFactory;
 
 /** The start and stop that every Nordtal Paper plugin shares. A failed start stops the server. */
 public abstract class NordtalPlugin extends JavaPlugin {
-
-    /** How long a settings check waits for the main thread to list the worlds. */
-    private static final long WORLDS_WAIT_SECONDS = 5;
 
     private Clock clock = NetworkTime.clock();
 
@@ -650,17 +643,10 @@ public abstract class NordtalPlugin extends JavaPlugin {
     }
 
     private Set<String> worldNames() {
-        final CompletableFuture<Set<String>> names = CompletableFuture.supplyAsync(
+        return WorldNames.read(
+                getServer()::isPrimaryThread,
                 () -> getServer().getWorlds().stream().map(World::getName).collect(Collectors.toUnmodifiableSet()),
                 PaperScheduler.of(this).mainThread());
-        try {
-            return names.get(WORLDS_WAIT_SECONDS, TimeUnit.SECONDS);
-        } catch (final ExecutionException | TimeoutException failed) {
-            throw new IllegalStateException("the worlds could not be listed", failed);
-        } catch (final InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
     }
 
     /** Refuses with the setting and the rule, which Steward words, and logs the check's own sentence. */

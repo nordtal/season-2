@@ -214,14 +214,26 @@ class TerrainStoreTest {
         final String written = Files.readString(mapsConfDir.resolve("nordtal.conf"), StandardCharsets.UTF_8);
         assertTrue(written.contains("ignore-missing-light-data: false"));
         assertTrue(written.contains("enable-hires: false"));
+        final String storageConf =
+                Files.readString(configDir.resolve("storages").resolve("file.conf"), StandardCharsets.UTF_8);
+        assertTrue(storageConf.contains("storage-type: file"));
+        assertTrue(storageConf.contains(
+                "root: \"" + webroot.resolve("maps").toAbsolutePath().toString().replace("\\", "/") + "\""));
+        final String webappConf = Files.readString(configDir.resolve("webapp.conf"), StandardCharsets.UTF_8);
+        assertTrue(webappConf.contains("enabled: false"));
 
-        // Child printing > 256 KB to stdout and stderr must finish promptly without pipe deadlock.
+        // Child runs inside workDir and printing > 256 KB to stdout and stderr must finish without pipe deadlock.
         final Path logFile = workDir.resolve("bluemap.log");
         BlueMapRenderer.runProcess(
-                java.util.List.of("sh", "-c", "yes 'bluemap progress line 0123456789' | head -c 300000; echo err >&2"),
+                java.util.List.of(
+                        "sh", "-c", "pwd; yes 'bluemap progress line 0123456789' | head -c 300000; echo err >&2"),
+                workDir,
                 logFile,
                 Duration.ofSeconds(10));
         assertTrue(Files.size(logFile) >= 300_000L);
+        assertEquals(
+                workDir.toRealPath().toString(),
+                Files.readAllLines(logFile, StandardCharsets.UTF_8).getFirst());
     }
 
     @Test

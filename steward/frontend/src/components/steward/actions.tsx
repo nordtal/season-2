@@ -67,6 +67,8 @@ const KIND_ICON: Record<string, Icon> = {
   CANCEL_RUN: TERM_ICON.cancel,
   RUN_FAILED: TERM_ICON.failed,
   ANNOUNCE: TERM_ICON.announcement,
+  REMOVE_ANNOUNCEMENT: TERM_ICON.announcement,
+  DELETE_STRAY_ANNOUNCEMENT: TERM_ICON.announcement,
   COMPLETE_OBJECTIVE: TERM_ICON.target,
   UNLOCK_MILESTONE: TERM_ICON.milestone,
   RESET_TRACK: TERM_ICON.milestone,

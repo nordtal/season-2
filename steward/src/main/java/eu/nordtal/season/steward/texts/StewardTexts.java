@@ -253,6 +253,15 @@ public interface StewardTexts {
             @Name("Announcement language not configured")
             MessageRef announcementLanguage(@Arg("language") @Example("fr") String language);
 
+            @Name("Announcement language already sending")
+            MessageRef announcementSending();
+
+            @Name("Announcement delivery already claimed")
+            MessageRef announcementDeliveryStarted();
+
+            @Name("Announcement removal consequences changed")
+            MessageRef announcementConsequencesChanged();
+
             @Name("Invalid configuration file")
             MessageRef invalidConfigFile(
                     @Arg("format") @Example("YAML") String format,

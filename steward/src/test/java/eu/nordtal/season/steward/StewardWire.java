@@ -43,6 +43,7 @@ import eu.nordtal.season.steward.auth.Profile;
 import eu.nordtal.season.steward.auth.SecondFactor;
 import eu.nordtal.season.steward.auth.WebAuthn;
 import eu.nordtal.season.steward.backup.DestinationRoutes;
+import eu.nordtal.season.steward.game.AnnouncementDeliveryApi;
 import eu.nordtal.season.steward.game.Announcements;
 import eu.nordtal.season.steward.game.CommandApi;
 import eu.nordtal.season.steward.game.ConsoleCommands;
@@ -124,6 +125,7 @@ public final class StewardWire {
             NpcMenu.class,
             Announcements.AnnouncementsAsked.class,
             Announcements.AnnouncementList.class,
+            Announcements.AnnouncementView.class,
             Announcements.AnnouncementDraft.class,
             Announcements.AnnouncementCreated.class,
             Announcements.AnnouncementTemplateView.class,
@@ -131,6 +133,11 @@ public final class StewardWire {
             Announcements.AnnouncementTemplateCreated.class,
             Announcements.AnnouncementSchedule.class,
             Announcements.AnnouncementTestRequest.class,
+            AnnouncementDeliveryApi.AnnouncementSendRequest.class,
+            AnnouncementDeliveryApi.AnnouncementCancelRequest.class,
+            AnnouncementDeliveryApi.AnnouncementCancelled.class,
+            AnnouncementDeliveryApi.AnnouncementRemoval.class,
+            AnnouncementDeliveryApi.AnnouncementRemovalDrift.class,
             AccessApi.Body.class,
             AccessApi.Settled.class,
             AccessApi.CancelledPayment.class,
@@ -228,6 +235,17 @@ public final class StewardWire {
             Map.entry(eu.nordtal.season.database.journal.JournalSearch.Term.Kind.class, "TermKind"),
             Map.entry(Actor.Kind.class, "ActorKind"),
             Map.entry(eu.nordtal.season.database.inbox.BotRequest.DeliveryError.class, "DeliveryError"),
+            Map.entry(eu.nordtal.season.database.announce.AnnouncementPost.State.class, "AnnouncementPostState"),
+            Map.entry(
+                    eu.nordtal.season.database.announce.AnnouncementPost.AttemptResult.class,
+                    "AnnouncementAttemptResult"),
+            Map.entry(eu.nordtal.season.database.announce.AnnouncementPost.Lock.class, "AnnouncementLock"),
+            Map.entry(
+                    eu.nordtal.season.database.announce.AnnouncementPost.Consequence.class,
+                    "AnnouncementRemovalConsequenceKind"),
+            Map.entry(
+                    eu.nordtal.season.database.announce.AnnouncementPost.RemovalConsequence.class,
+                    "AnnouncementRemovalConsequence"),
             Map.entry(Updates.Step.class, "RunStep"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Kind.class, "StepKind"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Outcome.class, "StepOutcome"),

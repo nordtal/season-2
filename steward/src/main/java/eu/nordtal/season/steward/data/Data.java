@@ -1,6 +1,7 @@
 package eu.nordtal.season.steward.data;
 
 import eu.nordtal.season.database.access.AccessDirectory;
+import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.HungerGamesRequest;
@@ -36,6 +37,7 @@ public final class Data {
     private final Inbox<SmpRequest> smp;
     private final Inbox<HungerGamesRequest> hungerGames;
     private final Inbox<BotRequest> bot;
+    private final AnnouncementBook announcements;
 
     public Data(final Database database, final Clock clock) {
         this.database = database;
@@ -51,6 +53,7 @@ public final class Data {
         this.smp = Inbox.over(database.dataSource(), SmpRequest.TABLE);
         this.hungerGames = Inbox.over(database.dataSource(), HungerGamesRequest.TABLE);
         this.bot = Inbox.over(database.dataSource(), BotRequest.TABLE);
+        this.announcements = AnnouncementBook.using(database.dataSource());
     }
 
     /** Returns whether PostgreSQL answers a trivial query within the pool's timeout. */
@@ -113,5 +116,9 @@ public final class Data {
 
     public Inbox<BotRequest> bot() {
         return bot;
+    }
+
+    public AnnouncementBook announcements() {
+        return announcements;
     }
 }

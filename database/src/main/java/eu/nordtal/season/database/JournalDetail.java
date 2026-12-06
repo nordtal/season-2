@@ -50,6 +50,10 @@ public sealed interface JournalDetail {
         return null;
     }
 
+    default @Nullable Long announcement() {
+        return null;
+    }
+
     /** Returns the member the entry is about, for an alert whose detail names one. */
     default @Nullable DiscordId member() {
         return null;
@@ -492,23 +496,9 @@ public sealed interface JournalDetail {
         }
     }
 
-    record Announced(List<String> languages) implements JournalDetail {
-        public Announced {
-            languages = List.copyOf(languages);
-        }
-
-        @Override
-        public MessageRef line() {
-            return TEXTS.journal().announce(languages);
-        }
-
-        @Override
-        public void insert(final Handle handle, final UUID entry) {
-            for (int position = 0; position < languages.size(); position++) {
-                row(handle, "journal_language", entry, "position", position, "language", languages.get(position));
-            }
-        }
-    }
+    /** The values of an announcement send, removal or stray deletion, in {@link AnnouncementDetail}. */
+    sealed interface Announcement extends JournalDetail
+            permits AnnouncementDetail.Announced, AnnouncementDetail.Removed, AnnouncementDetail.StrayDeleted {}
 
     record ObjectiveCompleted(String objective) implements JournalDetail {
         @Override

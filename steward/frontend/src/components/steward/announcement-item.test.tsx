@@ -193,9 +193,9 @@ describe("announcement edits that meet other changes", () => {
     draw(<Announcements />)
 
     const article = await screen.findByRole("article", { name: "Maintenance" })
-    expect(within(article).getByRole("status").textContent).toBe("Updating on Discord in Deutsch …")
+    expect(within(article).getByRole("status").textContent).toBe("Updating on Discord in Deutsch")
     expect(
-      within(article).getByText("Updating on Discord in Deutsch …", { selector: "[data-slot=status-badge] *" }),
+      within(article).getByText("Updating on Discord in Deutsch", { selector: "[data-slot=status-badge] *" }),
     ).toBeTruthy()
     const editButton = asButton(within(article).getByRole("button", { name: /Edit posted announcement/ }))
     expect(editButton.disabled).toBe(false)
@@ -490,5 +490,211 @@ describe("announcement edits that meet other changes", () => {
       expect(within(ask).getByText(/Deutsch in #announcements-de, English in #announcements/)).toBeTruthy(),
     )
     expect(calls).toEqual([])
+  })
+
+  it("does not report a same-language edit when switching to another announcement while a private test runs", async () => {
+    const first = draft(4, text("First draft", "Erster Entwurf"), { en: "222" })
+    const second = draft(8, text("Different announcement", "Anderer Entwurf"), { en: "222" })
+    backend({ drafts: [first, second], sent: [] })
+    const fetchDefault = globalThis.fetch
+    const command = deferredResponse()
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) === "/api/commands/bot:6") return command.promise
+      return fetchDefault(input, init)
+    })
+    const success = vi.spyOn(toast, "success").mockImplementation(() => "")
+    draw(<Announcements />)
+
+    const tester = await screen.findByRole("button", { name: "Send to me in Discord" })
+    await waitFor(() => expect(asButton(tester).disabled).toBe(false))
+    fireEvent.click(tester)
+
+    // Switch to another announcement before the test finishes.
+    fireEvent.click(screen.getByRole("button", { name: /Different announcement/ }))
+    await screen.findByRole("article", { name: "Different announcement" })
+
+    command.resolve(json(200, { id: "bot:6", status: "DONE", answer: { language: "en", revision: first.changed } }))
+
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(`Sent saved draft from ${dateTime(first.changed)} to you on Discord.`),
+    )
+    success.mockRestore()
+  })
+
+  it("locks a sending language, keeps open language channels editable, and cancels queued sends", async () => {
+    const partial: AnnouncementView = {
+      ...draft(4, text("Launch", "Start"), { en: "222", de: "111" }),
+      targets: [
+        { language: "en", channel: "222", delivery: "SENDING", editing: false, lock: "QUEUED", postId: 11 },
+        { language: "de", channel: "111", delivery: "UNSENT", editing: false },
+      ],
+    }
+    const calls = backend({ drafts: [partial], sent: [] })
+    const success = vi.spyOn(toast, "success").mockImplementation(() => "")
+    draw(<Announcements />)
+
+    const article = await screen.findByRole("article", { name: "Launch" })
+    expect(within(article).getByText("Waiting for the Discord bot.")).toBeTruthy()
+    expect(asButton(await within(article).findByRole("button", { name: "English channel" })).disabled).toBe(true)
+    const deChannel = asButton(within(article).getByRole("button", { name: "Deutsch channel" }))
+    expect(deChannel.disabled).toBe(false)
+
+    // Edit the open language channel and save while English stays locked.
+    fireEvent.click(deChannel)
+    fireEvent.click(await screen.findByRole("option", { name: "none" }))
+    fireEvent.click(within(article).getByRole("button", { name: "Save" }))
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "PUT",
+        url: "/api/announcements/4",
+        body: { document: text("Launch", "Start"), channels: { en: "222" } },
+      }),
+    )
+
+    // Cancel the queued English send.
+    fireEvent.click(within(article).getByRole("button", { name: "Cancel sending" }))
+    const dialog = await screen.findByRole("alertdialog", { name: "Cancel sending?" })
+    expect(within(dialog).getByRole("button", { name: "Keep waiting" })).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel sending" }))
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "POST",
+        url: "/api/announcements/4/cancel",
+        body: { languages: ["en"] },
+      }),
+    )
+    await waitFor(() => expect(success).toHaveBeenCalledWith("Sending cancelled"))
+    success.mockRestore()
+  })
+
+  it("shows Sending paused and the channel blocker message when delivery is blocked", async () => {
+    const blocked: AnnouncementView = {
+      ...draft(4, text("Paused", "Pausiert"), { en: "222" }),
+      targets: [
+        {
+          language: "en",
+          channel: "222",
+          delivery: "SENDING",
+          editing: false,
+          lock: "BLOCKED",
+          lastError: "MISSING_PERMISSIONS",
+          reasonChannel: "222",
+          postId: 12,
+        },
+      ],
+    }
+    backend({ drafts: [blocked], sent: [] })
+    draw(<Announcements />)
+
+    const article = await screen.findByRole("article", { name: "Paused" })
+    expect(
+      await within(article).findByText("The bot needs permissions in #announcements to finish sending."),
+    ).toBeTruthy()
+    expect(within(article).getAllByText("Sending paused").length).toBeGreaterThan(0)
+  })
+
+  it("shows per-language removal consequences and refreshes in place on 409 drift", async () => {
+    const planned: AnnouncementView = {
+      ...draft(7, text("Planned", "Geplant"), { en: "222", de: "111" }),
+      scheduledAt: "2030-01-01T10:00:00Z",
+      removalConsequences: [
+        { language: "de", channel: "111", consequence: "CANCEL_SCHEDULE" },
+        { language: "en", channel: "222", consequence: "CANCEL_SCHEDULE" },
+      ],
+    }
+    backend({ drafts: [planned], sent: [] })
+    const fetchDefault = globalThis.fetch
+    const deleteRequests: Array<{ ifMatch: string; body: unknown }> = []
+    let driftOnce = true
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) === "/api/announcements/7" && init?.method === "DELETE") {
+        deleteRequests.push({
+          ifMatch: new Headers(init.headers).get("If-Match") ?? "",
+          body: typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+        })
+        if (driftOnce) {
+          driftOnce = false
+          return Promise.resolve(
+            json(409, {
+              code: "consequencesChanged",
+              message: { key: "steward.announcements.remove-consequences-changed", args: {} },
+              changed: "2026-11-01T10:05:00Z",
+              consequences: [
+                { language: "de", channel: "111", consequence: "CANCEL_QUEUED" },
+                { language: "en", channel: "222", consequence: "KEEP_IN_FLIGHT" },
+              ],
+            }),
+          )
+        }
+        return Promise.resolve(json(204, undefined))
+      }
+      return fetchDefault(input, init)
+    })
+    draw(<Announcements />)
+
+    const article = await screen.findByRole("article", { name: "Planned" })
+    fireEvent.click(within(article).getByRole("button", { name: "Delete draft" }))
+
+    const dialog = await screen.findByRole("dialog", { name: "Delete this draft?" })
+    expect(await within(dialog).findByText("The scheduled English send in #announcements is cancelled.")).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete draft" }))
+
+    expect(
+      await within(dialog).findByText("Delivery state changed. Review the updated effects before deleting this draft."),
+    ).toBeTruthy()
+    expect(within(dialog).getByText("English in #announcements is already sending and keeps its receipt.")).toBeTruthy()
+    expect(within(dialog).getByText("The queued Deutsch send in #announcements-de is cancelled.")).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete draft" }))
+    await waitFor(() => expect(deleteRequests).toHaveLength(2))
+    expect(deleteRequests[1]).toEqual({
+      ifMatch: "2026-11-01T10:05:00Z",
+      body: {
+        consequences: [
+          { language: "de", channel: "111", consequence: "CANCEL_QUEUED" },
+          { language: "en", channel: "222", consequence: "KEEP_IN_FLIGHT" },
+        ],
+      },
+    })
+  })
+
+  it("opens a removed announcement receipt via GET /api/announcements/{id}", async () => {
+    const removedReceipt: AnnouncementView = {
+      ...sent(42, text("Removed notice", "Entfernte Nachricht"), ["de"]),
+      removed: "2026-11-02T12:00:00Z",
+      posts: [
+        {
+          id: 91,
+          language: "en",
+          channel: "222",
+          state: "POSTED",
+          messageId: "msg-en",
+          created: "2026-11-02T11:55:00Z",
+          settled: "2026-11-02T11:55:02Z",
+          legacy: false,
+          attempts: [],
+        },
+        {
+          id: 92,
+          language: "de",
+          channel: "111",
+          state: "ABSENT",
+          reason: "MISSING_PERMISSIONS",
+          created: "2026-11-02T11:55:00Z",
+          settled: "2026-11-02T11:55:05Z",
+          legacy: false,
+          attempts: [],
+        },
+      ],
+    }
+    backend({ drafts: [], sent: [], receipts: { 42: removedReceipt } })
+    draw(<Announcements selected={{ kind: "announcement", id: 42 }} onSelect={() => {}} />)
+
+    const article = await screen.findByRole("article", { name: "Removed notice" })
+    expect(within(article).getByText("Removed")).toBeTruthy()
+    expect(within(article).getByRole("region", { name: "Delivery receipts" })).toBeTruthy()
+    expect(within(article).getByText("The bot was missing permissions in this channel.")).toBeTruthy()
+    const jump = within(article).getByRole("link", { name: "Open the English message in Discord" })
+    expect(jump.getAttribute("href")).toBe("https://discord.com/channels/999999/222/msg-en")
   })
 })

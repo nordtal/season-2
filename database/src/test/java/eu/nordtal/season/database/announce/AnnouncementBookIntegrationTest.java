@@ -68,22 +68,23 @@ class AnnouncementBookIntegrationTest {
 
         final AnnouncementBook.Sent sent = steward.send(id, ADMIN, WITHIN).orElseThrow();
         assertEquals(List.of("de", "en"), sent.languages());
-        assertFalse(steward.change(id, HELLO, channels("en", "222")), "a sent announcement no longer changes as draft");
-        assertFalse(steward.delete(id), "a sent announcement stays");
+        assertEquals(2, sent.requests().size());
+        assertFalse(steward.change(id, HELLO, channels("en", "222")), "locked open-post channels cannot be dropped");
+        assertTrue(steward.change(id, HELLO, null, null).isPresent(), "draft text remains saveable while sending");
+        assertFalse(steward.delete(id), "an announcement with posts requires confirmed consequences");
         assertEquals(
                 List.of(AnnouncementBook.Delivery.SENDING, AnnouncementBook.Delivery.SENDING),
                 deliveries(steward.find(id).orElseThrow()));
 
         final Inbox<BotRequest> bot = Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
-        final Request<BotRequest> claimed = bot.claim().orElseThrow();
-        assertEquals(sent.request().orElseThrow(), claimed.id());
-        assertEquals(
-                new BotRequest.PostAnnouncement(
-                        id,
-                        List.of(
-                                new BotRequest.PostAnnouncement.Target("de", "333"),
-                                new BotRequest.PostAnnouncement.Target("en", "222"))),
-                claimed.payload());
+        final Request<BotRequest> first = bot.claim().orElseThrow();
+        final Request<BotRequest> second = bot.claim().orElseThrow();
+        assertEquals(sent.requests().get("de"), first.id());
+        assertEquals(sent.requests().get("en"), second.id());
+        final List<AnnouncementPost.Post> posts = steward.posts(id);
+        assertEquals(2, posts.size());
+        assertEquals(new BotRequest.PostAnnouncementLanguage(posts.get(0).id()), first.payload());
+        assertEquals(new BotRequest.PostAnnouncementLanguage(posts.get(1).id()), second.payload());
     }
 
     @Test
@@ -91,19 +92,24 @@ class AnnouncementBookIntegrationTest {
         final TestDatabase database = TestDatabase.fresh();
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
         final AnnouncementBook asBot = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         final Inbox<BotRequest> bot = Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
         final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
-        final long request =
-                steward.send(id, ADMIN, WITHIN).orElseThrow().request().orElseThrow();
-        assertEquals(request, bot.claim().orElseThrow().id());
+        final AnnouncementBook.Sent sent = steward.send(id, ADMIN, WITHIN).orElseThrow();
+        final Request<BotRequest> deReq = bot.claim().orElseThrow();
+        final Request<BotRequest> enReq = bot.claim().orElseThrow();
+        final long dePost = ((BotRequest.PostAnnouncementLanguage) deReq.payload()).post();
+        final long enPost = ((BotRequest.PostAnnouncementLanguage) enReq.payload()).post();
 
-        final List<BotRequest.PostAnnouncement.Posted> results = List.of(
-                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
-                new BotRequest.PostAnnouncement.Posted("en", true, "9900112233", null));
-        bot.settle(request, Outcome.done(new BotRequest.PostAnnouncement.Answer(results)));
-        asBot.posted(id, results);
+        assertTrue(botPosts.refuseWithoutIo(dePost, deReq.id(), BotRequest.DeliveryError.MISSING_PERMISSIONS));
+        bot.settle(deReq.id(), Outcome.done(null));
+        final long attemptId = botPosts.claimAttempt(enPost, enReq.id(), java.util.UUID.randomUUID(), "1000")
+                .orElseThrow();
+        assertTrue(botPosts.completePosted(enPost, attemptId, "9900112233"));
+        bot.settle(enReq.id(), Outcome.done(null));
 
         final AnnouncementBook.Announcement afterPost = steward.find(id).orElseThrow();
+        assertNotNull(afterPost.sent(), "first confirmed Discord post sets sent");
         assertEquals(
                 List.of(AnnouncementBook.Delivery.NOT_POSTED, AnnouncementBook.Delivery.POSTED), deliveries(afterPost));
         assertEquals(
@@ -111,6 +117,7 @@ class AnnouncementBookIntegrationTest {
                 afterPost.targets().get(0).lastError());
         assertEquals("9900112233", afterPost.targets().get(1).discordMessageId());
         assertNull(afterPost.targets().get(1).lastError());
+        assertEquals(sent.requests().size(), 2);
 
         final AnnouncementBook.Sent edited =
                 steward.editSent(id, BYE, ADMIN, WITHIN).orElseThrow();
@@ -145,21 +152,25 @@ class AnnouncementBookIntegrationTest {
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
         final var botSource = database.dataSourceAs(DatabaseRole.DISCORD_BOT);
         final AnnouncementBook asBot = AnnouncementBook.using(botSource);
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(botSource);
         final Inbox<BotRequest> bot = Inbox.over(botSource, BotRequest.TABLE);
         final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
-        final AnnouncementBook.Sent sent = steward.send(id, ADMIN, WITHIN, null, false, row -> {
+        final var _ = steward.send(id, ADMIN, WITHIN, null, false, row -> {
                     assertEquals(HELLO, row.document());
                     return new AnnouncementBook.DeliveryDraft(
                             "original", Map.of("de", "{\"content\":\"Hallo\"}", "en", "{\"content\":\"Hello\"}"));
                 })
                 .orElseThrow();
-        final long request = sent.request().orElseThrow();
-        assertEquals(request, bot.claim().orElseThrow().id());
-        final List<BotRequest.PostAnnouncement.Posted> results = List.of(
-                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
-                new BotRequest.PostAnnouncement.Posted("en", true, "9900112233", null));
-        asBot.posted(id, results);
-        bot.settle(request, Outcome.done(new BotRequest.PostAnnouncement.Answer(results)));
+        final Request<BotRequest> deReq = bot.claim().orElseThrow();
+        final Request<BotRequest> enReq = bot.claim().orElseThrow();
+        final long dePost = ((BotRequest.PostAnnouncementLanguage) deReq.payload()).post();
+        final long enPost = ((BotRequest.PostAnnouncementLanguage) enReq.payload()).post();
+        assertTrue(botPosts.refuseWithoutIo(dePost, deReq.id(), BotRequest.DeliveryError.MISSING_PERMISSIONS));
+        bot.settle(deReq.id(), Outcome.done(null));
+        final long attemptId = botPosts.claimAttempt(enPost, enReq.id(), java.util.UUID.randomUUID(), "1000")
+                .orElseThrow();
+        assertTrue(botPosts.completePosted(enPost, attemptId, "9900112233"));
+        bot.settle(enReq.id(), Outcome.done(null));
         assertEquals("original", asBot.delivery(id).orElseThrow().source());
 
         assertEquals(

@@ -113,7 +113,6 @@ class DatabaseRoleIntegrationTest {
                 mayNot(
                         DatabaseRole.DISCORD_BOT,
                         "INSERT INTO bot_inbox (kind, payload, actor_kind) VALUES ('REVOKE', '{}', 'HOST')"),
-                mayNot(DatabaseRole.STEWARD, "UPDATE bot_inbox SET status = 'DONE' WHERE false"),
                 may(
                         DatabaseRole.SMP,
                         "INSERT INTO bot_inbox (kind, actor_kind) VALUES ('POST_ANNOUNCEMENT', 'STEWARD')"),
@@ -126,6 +125,7 @@ class DatabaseRoleIntegrationTest {
         }
         cases.addAll(journal());
         cases.addAll(botPreviewPayload());
+        cases.addAll(announcementPosts());
         cases.addAll(serverInboxes());
         cases.addAll(npcs());
         cases.addAll(bankInbox());
@@ -150,6 +150,53 @@ class DatabaseRoleIntegrationTest {
                 mayNot(DatabaseRole.DISCORD_BOT, "UPDATE bot_preview_payload SET payload = '{}' WHERE false"),
                 mayNot(DatabaseRole.STEWARD, "DELETE FROM bot_preview_payload WHERE false"),
                 mayNot(DatabaseRole.DISCORD_BOT, "DELETE FROM bot_preview_payload WHERE false"));
+    }
+
+    /** Steward queues announcement posts; the bot records attempts and outcomes. Nobody deletes posts. */
+    private static List<Case> announcementPosts() {
+        final String insertPost = "INSERT INTO announcement_post (announcement, language, channel, state, legacy)"
+                + " SELECT 0, 'en', '1', 'PENDING', true WHERE false";
+        final String insertAttempt = "INSERT INTO announcement_post_attempt (post, holder, history_floor)"
+                + " SELECT 0, gen_random_uuid(), '1' WHERE false";
+        final String insertLangRequest = "INSERT INTO bot_post_announcement_language (request, post) VALUES (0, 0)";
+        return List.of(
+                may(DatabaseRole.STEWARD, insertPost),
+                may(DatabaseRole.DISCORD_BOT, insertPost),
+                mayNot(DatabaseRole.SMP, insertPost),
+                may(DatabaseRole.STEWARD, "UPDATE announcement_post SET state = 'ABSENT', settled = now() WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE announcement_post SET message_id = '1' WHERE false"),
+                may(
+                        DatabaseRole.DISCORD_BOT,
+                        "UPDATE announcement_post SET state = 'POSTED', message_id = '1', settled = now() WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "UPDATE announcement_post SET request = NULL WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "DELETE FROM announcement_post WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "DELETE FROM announcement_post WHERE false"),
+                may(
+                        DatabaseRole.DISCORD_BOT,
+                        "INSERT INTO announcement_channel (announcement, language, channel)"
+                                + " SELECT 0, 'en', '1' WHERE false"
+                                + " ON CONFLICT (announcement, language) DO UPDATE SET channel = EXCLUDED.channel"),
+                may(DatabaseRole.DISCORD_BOT, insertAttempt),
+                may(
+                        DatabaseRole.DISCORD_BOT,
+                        "UPDATE announcement_post_attempt SET finished = now(), result = 'POSTED' WHERE false"),
+                mayNot(DatabaseRole.STEWARD, insertAttempt),
+                mayNot(DatabaseRole.STEWARD, "UPDATE announcement_post_attempt SET finished = now() WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "DELETE FROM announcement_post_attempt WHERE false"),
+                may(DatabaseRole.STEWARD, insertLangRequest),
+                mayNot(DatabaseRole.DISCORD_BOT, insertLangRequest),
+                may(DatabaseRole.STEWARD, "UPDATE bot_inbox SET status = 'CANCELLED', finished = now() WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE bot_inbox SET started = now() WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE bot_inbox SET kind = 'REVOKE' WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE bot_inbox SET outcome = '{}' WHERE false"),
+                may(DatabaseRole.DISCORD_BOT, "SELECT count(*) FROM bot_post_announcement_language"),
+                may(DatabaseRole.DISCORD_BOT, "UPDATE announcement SET sent = coalesce(sent, now()) WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "UPDATE announcement SET document = '{}' WHERE false"),
+                may(
+                        DatabaseRole.DISCORD_BOT,
+                        "INSERT INTO journal_stray_announcement (entry, channel, channel_name, message_id)"
+                                + " SELECT gen_random_uuid(), '1', 'announcements', '2' WHERE false"),
+                mayNot(DatabaseRole.SMP, "SELECT count(*) FROM journal_stray_announcement"));
     }
 
     /** Prism runs inside smp and makes its own tables and functions in its schema, and nowhere else. */

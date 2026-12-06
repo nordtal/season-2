@@ -360,6 +360,29 @@ public final class Inbox<P> {
     }
 
     /**
+     * Withdraws an unclaimed request in the caller's transaction, touching only {@code status} and {@code finished}.
+     *
+     * @return the cancelled row, or empty if it was already claimed or settled
+     */
+    public Optional<Request<P>> cancelWithin(final Handle handle, final long id) {
+        Objects.requireNonNull(handle, "handle");
+        return handle.createQuery("""
+                        WITH moved AS (
+                            UPDATE <table>
+                            SET status = 'CANCELLED', finished = now()
+                            WHERE id = :id AND status = 'PENDING'
+                            RETURNING *
+                        )
+                        SELECT moved.*, pg_notify(:channel, '') AS notified FROM moved
+                        """)
+                .define("table", table.name())
+                .bind("id", id)
+                .bind("channel", table.channel().sqlName())
+                .map(mapper(handle))
+                .findOne();
+    }
+
+    /**
      * Withdraws a request that is pending or still running, such as one its consumer left open.
      *
      * @return the cancelled row, or empty if it was settled

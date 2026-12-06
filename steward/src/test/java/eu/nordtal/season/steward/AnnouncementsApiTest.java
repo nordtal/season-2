@@ -10,6 +10,7 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.announce.AnnouncementBook;
+import eu.nordtal.season.database.announce.AnnouncementPosts;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
@@ -88,6 +89,31 @@ class AnnouncementsApiTest extends WebTestSupport {
         return GSON.fromJson(get("/api/commands/" + ids.get(tag).getAsString()).body(), JsonObject.class);
     }
 
+    private static void settleBotSend(
+            final JsonObject ids, final String refusedLang, final String postedLang, final String messageId) {
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(WebFixture.postgres.dataSource());
+        final Inbox<BotRequest> botInbox = Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE);
+        final long refusedReq =
+                Long.parseLong(ids.get(refusedLang).getAsString().split(":", -1)[1]);
+        final long postedReq = Long.parseLong(ids.get(postedLang).getAsString().split(":", -1)[1]);
+        botInbox.drain(request -> {
+            if (request.payload() instanceof final BotRequest.PostAnnouncementLanguage lang) {
+                if (request.id() == refusedReq) {
+                    botPosts.refuseWithoutIo(lang.post(), request.id(), BotRequest.DeliveryError.MISSING_PERMISSIONS);
+                    return Outcome.done(null);
+                }
+                if (request.id() == postedReq) {
+                    final long attempt = botPosts.claimAttempt(
+                                    lang.post(), request.id(), java.util.UUID.randomUUID(), "100")
+                            .orElseThrow();
+                    botPosts.completePosted(lang.post(), attempt, messageId);
+                    return Outcome.done(null);
+                }
+            }
+            return Outcome.failed(null);
+        });
+    }
+
     @Test
     void aDraftWithAMalformedChannelOrUnconfiguredLanguageIsRefused() throws Exception {
         final long before = count("SELECT count(*) FROM announcement");
@@ -145,19 +171,10 @@ class AnnouncementsApiTest extends WebTestSupport {
         final JsonObject ids = GSON.fromJson(sent.body(), JsonObject.class).getAsJsonObject("ids");
         assertEquals(2, ids.size(), sent.body());
         assertEquals("PENDING", line(ids, "en").get("status").getAsString());
-        assertEquals(List.of("de SENDING", "en SENDING"), deliveries(find("sent", id)));
-        assertEquals(409, change("DELETE", id, "", "").statusCode(), "a sent announcement stays");
+        assertEquals(List.of("de SENDING", "en SENDING"), deliveries(find("drafts", id)));
 
-        // Stands in for the bot: posts English with message id and fails German with reason.
-        final long asked = Long.parseLong(ids.get("en").getAsString().replaceAll("\\D", ""));
-        final List<BotRequest.PostAnnouncement.Posted> results = List.of(
-                new BotRequest.PostAnnouncement.Posted("de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS),
-                new BotRequest.PostAnnouncement.Posted("en", true, "987654321", null));
-        Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE)
-                .drain(request -> request.id() == asked
-                        ? Outcome.done(new BotRequest.PostAnnouncement.Answer(results))
-                        : Outcome.failed(null));
-        book().posted(id, results);
+        // Stands in for the bot: posts English with message id and refuses German without I/O.
+        settleBotSend(ids, "de", "en", "987654321");
         assertEquals("DONE", line(ids, "en").get("status").getAsString());
         assertFalse(line(ids, "en").has("result"));
         final JsonObject german = line(ids, "de");
@@ -166,20 +183,32 @@ class AnnouncementsApiTest extends WebTestSupport {
                 "steward.said.not-announced",
                 german.getAsJsonObject("result").get("key").getAsString());
         assertEquals(List.of("de NOT_POSTED", "en POSTED"), deliveries(find("sent", id)));
+        assertEquals(409, change("DELETE", id, "", "").statusCode(), "a sent announcement stays");
 
-        final Map<String, String> moved = new LinkedHashMap<>(bothChannels());
-        moved.put("de", "333");
+        final Map<String, String> movedPosted = new LinkedHashMap<>(bothChannels());
+        movedPosted.put("en", "333");
         assertEquals(
                 409,
-                change("PUT", id, "", draftJson(UPDATED, moved)).statusCode(),
-                "a sent announcement keeps its approved channels");
-        final AnnouncementBook.Sent edited = book().editSent(
-                        id,
-                        UPDATED,
-                        eu.nordtal.season.common.id.Actor.STEWARD,
-                        eu.nordtal.season.database.inbox.Schedule.within(java.time.Duration.ofMinutes(1)))
-                .orElseThrow();
-        assertEquals(List.of("en"), edited.languages());
+                change("PUT", id, "", draftJson(UPDATED, movedPosted)).statusCode(),
+                "a posted language keeps its channel");
+        final Map<String, String> movedOpen = new LinkedHashMap<>(bothChannels());
+        movedOpen.put("de", "333");
+        assertEquals(
+                204,
+                change("PUT", id, "", draftJson(UPDATED, movedOpen)).statusCode(),
+                "an open language allows a channel fix before retry");
+        final Map<String, String> movedOpenOnEdit = new LinkedHashMap<>(bothChannels());
+        movedOpenOnEdit.put("de", "444");
+        final HttpResponse<String> editedViaHttp = change("POST", id, "/edit", draftJson(UPDATED, movedOpenOnEdit));
+        assertEquals(202, editedViaHttp.statusCode(), editedViaHttp.body());
+        assertEquals(
+                "444",
+                book().find(id).orElseThrow().targets().stream()
+                        .filter(target -> target.language().equals("de"))
+                        .findFirst()
+                        .orElseThrow()
+                        .channel(),
+                "POST /edit must persist open-language channel overrides instead of dropping them");
 
         final HttpResponse<String> retried = change("POST", id, "/send", "");
         assertEquals(202, retried.statusCode(), retried.body());
@@ -189,6 +218,95 @@ class AnnouncementsApiTest extends WebTestSupport {
                         .getAsJsonObject("ids")
                         .keySet()),
                 "the retry posts German alone");
+    }
+
+    @Test
+    void cancelPerLanguageAndSafeRemovalKeepReceiptsReadableAndDetectConsequenceDrift() throws Exception {
+        sql("UPDATE bot_inbox SET status = 'CANCELLED', finished = now() WHERE status = 'PENDING'");
+        final long id = book().create(HELLO, bothChannels());
+        final HttpResponse<String> sent = change("POST", id, "/send", "");
+        assertEquals(202, sent.statusCode(), sent.body());
+        final long deRequestId = Long.parseLong(GSON.fromJson(sent.body(), JsonObject.class)
+                .getAsJsonObject("ids")
+                .get("de")
+                .getAsString()
+                .split(":", -1)[1]);
+
+        // Cancel English while both are queued.
+        final HttpResponse<String> cancelled = change("POST", id, "/cancel", "{\"languages\":[\"en\"]}");
+        assertEquals(200, cancelled.statusCode(), cancelled.body());
+        assertEquals(
+                List.of("en"),
+                GSON.fromJson(cancelled.body(), JsonObject.class).getAsJsonArray("cancelled").asList().stream()
+                        .map(com.google.gson.JsonElement::getAsString)
+                        .toList());
+
+        // Snapshot removal consequences while German is still QUEUED.
+        final JsonObject beforeClaim = find("drafts", id);
+        final String staleDeleteBody = "{\"consequences\":" + beforeClaim.getAsJsonArray("removalConsequences") + "}";
+
+        // Bot claims German and moves it IN_FLIGHT -> cancelling German now returns 409, DELETE returns 409 drift.
+        claimPostInFlight(deRequestId);
+
+        assertEquals(
+                409, change("POST", id, "/cancel", "{\"languages\":[\"de\"]}").statusCode());
+        assertEquals(
+                409,
+                change("POST", id, "/cancel", "").statusCode(),
+                "empty cancel body must also conflict when an open post is already claimed");
+
+        final HttpResponse<String> drifted = change("DELETE", id, "", staleDeleteBody);
+        assertEquals(409, drifted.statusCode(), drifted.body());
+        final JsonObject driftBody = GSON.fromJson(drifted.body(), JsonObject.class);
+        assertEquals("consequencesChanged", driftBody.get("code").getAsString());
+        final JsonObject firstDrift =
+                driftBody.getAsJsonArray("consequences").get(0).getAsJsonObject();
+        assertEquals("KEEP_IN_FLIGHT", firstDrift.get("consequence").getAsString());
+
+        // Confirming the refreshed consequences removes the draft and keeps receipts readable on GET /id.
+        final String freshDeleteBody = "{\"consequences\":" + driftBody.getAsJsonArray("consequences") + "}";
+        final HttpResponse<String> removed = mutate(
+                "DELETE",
+                "/api/announcements/" + id,
+                freshDeleteBody,
+                driftBody.get("changed").getAsString());
+        assertEquals(204, removed.statusCode(), removed.body());
+
+        final HttpResponse<String> receiptResp = get("/api/announcements/" + id);
+        assertEquals(200, receiptResp.statusCode(), receiptResp.body());
+        final JsonObject receipt = GSON.fromJson(receiptResp.body(), JsonObject.class);
+        assertTrue(receipt.has("removed"), receiptResp.body());
+        assertEquals(2, receipt.getAsJsonArray("posts").size(), receiptResp.body());
+    }
+
+    private static void claimPostInFlight(final long expectedRequestId) {
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(WebFixture.postgres.dataSource());
+        final Inbox<BotRequest> botInbox = Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE);
+        final var claimed = botInbox.claim().orElseThrow();
+        assertEquals(expectedRequestId, claimed.id(), "bot must claim this test's German request");
+        final long postId = ((BotRequest.PostAnnouncementLanguage) claimed.payload()).post();
+        assertTrue(botPosts.claimAttempt(postId, claimed.id(), java.util.UUID.randomUUID(), "100")
+                .isPresent());
+    }
+
+    @Test
+    void partialSendOnScheduledDraftReturns409AndKeepsSchedule() throws Exception {
+        final long id = book().create(HELLO, bothChannels());
+        final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        try {
+            assertEquals(
+                    204,
+                    change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                            .statusCode());
+            final HttpResponse<String> refused = change("POST", id, "/send", "{\"languages\":[\"en\"]}");
+            assertEquals(409, refused.statusCode(), refused.body());
+            assertTrue(refused.body().contains("This announcement is scheduled."), refused.body());
+            assertEquals(
+                    future.toString(), find("drafts", id).get("scheduledAt").getAsString());
+        } finally {
+            change("PUT", id, "/schedule", "{\"scheduledAt\": null}");
+            change("DELETE", id, "", "");
+        }
     }
 
     @Test
@@ -424,14 +542,18 @@ class AnnouncementsApiTest extends WebTestSupport {
                 .getAsJsonObject("ids")
                 .get("en")
                 .getAsString()
-                .replaceAll("\\D", ""));
-        final List<BotRequest.PostAnnouncement.Posted> results =
-                List.of(new BotRequest.PostAnnouncement.Posted("en", true, "987654321", null));
-        Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE)
-                .drain(request -> request.id() == asked
-                        ? Outcome.done(new BotRequest.PostAnnouncement.Answer(results))
-                        : Outcome.failed(null));
-        book().posted(id, results);
+                .split(":", -1)[1]);
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(WebFixture.postgres.dataSource());
+        Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE).drain(request -> {
+            if (request.id() == asked && request.payload() instanceof final BotRequest.PostAnnouncementLanguage lang) {
+                final long attempt = botPosts.claimAttempt(
+                                lang.post(), request.id(), java.util.UUID.randomUUID(), "100")
+                        .orElseThrow();
+                botPosts.completePosted(lang.post(), attempt, "987654321");
+                return Outcome.done(null);
+            }
+            return Outcome.failed(null);
+        });
 
         final HttpResponse<String> edited = change("POST", id, "/edit", draftJson(UPDATED, Map.of("en", "222")));
         assertEquals(202, edited.statusCode(), edited.body());
@@ -626,10 +748,11 @@ class AnnouncementsApiTest extends WebTestSupport {
                     Clock.fixed(now, ZoneOffset.UTC),
                     notifications::incrementAndGet);
 
-            final long inboxBefore = count("SELECT count(*) FROM bot_inbox WHERE kind = 'POST_ANNOUNCEMENT'");
+            final long inboxBefore = count("SELECT count(*) FROM bot_inbox WHERE kind = 'POST_ANNOUNCEMENT_LANGUAGE'");
             assertEquals(1, announcements.dispatchScheduled());
             assertEquals(1, notifications.get());
-            assertEquals(inboxBefore + 1, count("SELECT count(*) FROM bot_inbox WHERE kind = 'POST_ANNOUNCEMENT'"));
+            assertEquals(
+                    inboxBefore + 2, count("SELECT count(*) FROM bot_inbox WHERE kind = 'POST_ANNOUNCEMENT_LANGUAGE'"));
 
             final AnnouncementBook.Announcement revokedAfter =
                     book().find(revokedDraft).orElseThrow();
@@ -638,10 +761,17 @@ class AnnouncementsApiTest extends WebTestSupport {
 
             final AnnouncementBook.Announcement activeAfter =
                     book().find(activeDraft).orElseThrow();
-            assertTrue(activeAfter.sent() != null, "active admin announcement must be dispatched");
+            assertEquals(null, activeAfter.sent(), "sent stays null until Discord confirms a post");
+            assertEquals(null, activeAfter.scheduledAt(), "dispatch consumes the schedule");
+            assertEquals(
+                    List.of(AnnouncementBook.Delivery.SENDING, AnnouncementBook.Delivery.SENDING),
+                    activeAfter.targets().stream()
+                            .map(AnnouncementBook.Target::delivery)
+                            .toList());
         } finally {
-            sql("DELETE FROM bot_inbox WHERE id IN (SELECT request FROM bot_post_announcement"
-                    + " WHERE announcement IN (" + revokedDraft + ", " + activeDraft + "))");
+            sql("DELETE FROM bot_inbox WHERE id IN (SELECT request FROM announcement_post" + " WHERE announcement IN ("
+                    + revokedDraft + ", " + activeDraft + "))");
+            sql("DELETE FROM announcement_post WHERE announcement IN (" + revokedDraft + ", " + activeDraft + ")");
             sql("DELETE FROM announcement WHERE id IN (" + revokedDraft + ", " + activeDraft + ")");
             sql("DELETE FROM discord_user WHERE discord_id = '" + revokedId + "'");
         }

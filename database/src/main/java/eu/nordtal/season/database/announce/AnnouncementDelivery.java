@@ -1,5 +1,6 @@
 package eu.nordtal.season.database.announce;
 
+import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.messages.document.Document;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,25 +42,36 @@ final class AnnouncementDelivery {
             final Handle handle,
             final AnnouncementBook.Announcement announcement,
             final AnnouncementBook.@Nullable DeliveryDraft draft) {
+        return pinTargets(handle, announcement.id(), announcement.targets(), draft);
+    }
+
+    static @Nullable Long pinTargets(
+            final Handle handle,
+            final long announcementId,
+            final List<AnnouncementBook.Target> targets,
+            final AnnouncementBook.@Nullable DeliveryDraft draft) {
         if (draft == null) {
             return null;
         }
         final long revision = handle.createQuery("""
                         INSERT INTO announcement_delivery_revision (announcement, source) VALUES (:id, :source)
                         RETURNING id""")
-                .bind("id", announcement.id())
+                .bind("id", announcementId)
                 .bind("source", draft.source())
                 .mapTo(Long.class)
                 .one();
-        for (final AnnouncementBook.Target target : announcement.targets()) {
-            handle.createUpdate("""
-                            INSERT INTO announcement_delivery_target (revision, language, channel, payload)
-                            VALUES (:revision, :language, :channel, CAST(:payload AS jsonb))""")
-                    .bind("revision", revision)
-                    .bind("language", target.language())
-                    .bind("channel", target.channel())
-                    .bind("payload", Objects.requireNonNull(draft.payloads().get(target.language())))
-                    .execute();
+        for (final AnnouncementBook.Target target : targets) {
+            final @Nullable String payload = draft.payloads().get(target.language());
+            if (payload != null) {
+                handle.createUpdate("""
+                                INSERT INTO announcement_delivery_target (revision, language, channel, payload)
+                                VALUES (:revision, :language, :channel, CAST(:payload AS jsonb))""")
+                        .bind("revision", revision)
+                        .bind("language", target.language())
+                        .bind("channel", target.channel())
+                        .bind("payload", payload)
+                        .execute();
+            }
         }
         return revision;
     }
@@ -78,7 +90,31 @@ final class AnnouncementDelivery {
                 announcement.scheduledBy(),
                 announcement.targets(),
                 null,
-                announcement.sourceTemplate());
+                announcement.sourceTemplate(),
+                announcement.removed());
         return pin(handle, updated, freeze.apply(updated));
+    }
+
+    /** Returns whether {@code existing} already stores identical source, channels and payloads for {@code targets}. */
+    static boolean matches(
+            final AnnouncementBook.FrozenDelivery existing,
+            final List<AnnouncementBook.Target> targets,
+            final AnnouncementBook.DeliveryDraft draft) {
+        if (!Objects.equals(existing.source(), draft.source())) {
+            return false;
+        }
+        for (final AnnouncementBook.Target target : targets) {
+            final Optional<AnnouncementBook.FrozenTarget> frozen = existing.targets().stream()
+                    .filter(each -> each.language().equals(target.language()))
+                    .findFirst();
+            final @Nullable String wanted = draft.payloads().get(target.language());
+            if (frozen.isEmpty()
+                    || !frozen.get().channel().equals(target.channel())
+                    || wanted == null
+                    || !Json.tree(frozen.get().payload()).equals(Json.tree(wanted))) {
+                return false;
+            }
+        }
+        return true;
     }
 }

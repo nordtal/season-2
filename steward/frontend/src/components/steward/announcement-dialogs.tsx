@@ -1,10 +1,17 @@
 import { useId, useState } from "react"
 
-import type { Document } from "@/lib/api"
+import {
+  ApiError,
+  type AnnouncementRemoval,
+  type AnnouncementRemovalConsequence,
+  type AnnouncementRemovalDrift,
+  type Document,
+} from "@/lib/api"
 import { notify } from "@/lib/notify"
 import { dateTime, relative } from "@/lib/format"
-import { useCreateAnnouncementTemplate } from "@/lib/queries"
-import { t } from "@/lib/texts"
+import { languageName } from "@/lib/language-names"
+import { useCreateAnnouncementTemplate, useDeleteAnnouncement, useGuildChannels } from "@/lib/queries"
+import { choice, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { Failure } from "@/components/steward/query-state"
 import { localInput } from "@/components/steward/router/router-dialogs"
@@ -192,6 +199,126 @@ export function SaveTemplateDialog({
             </Button>
           </ResponsiveDialogFooter>
         </form>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
+  )
+}
+
+function isRemovalDrift(error: unknown): error is ApiError & { body: AnnouncementRemovalDrift } {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    typeof error.body === "object" &&
+    error.body !== null &&
+    error.body.code === "consequencesChanged" &&
+    Array.isArray(error.body.consequences) &&
+    typeof error.body.changed === "string"
+  )
+}
+
+/** Confirmation dialog showing per-language removal consequences and refreshing in place on 409 drift. */
+export function RemoveAnnouncementDialog({
+  open,
+  onOpenChange,
+  id,
+  revision,
+  scheduledAt,
+  consequences = [],
+  onRemoved,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  id: number
+  revision: string
+  scheduledAt?: string
+  consequences?: AnnouncementRemovalConsequence[]
+  onRemoved: () => void
+}) {
+  const remove = useDeleteAnnouncement()
+  const guild = useGuildChannels()
+  const [seen, setSeen] = useState(open)
+  const [plan, setPlan] = useState<{
+    revision: string
+    scheduledAt?: string
+    consequences: AnnouncementRemovalConsequence[]
+    drifted: boolean
+  }>({ revision, scheduledAt, consequences, drifted: false })
+
+  if (seen !== open) {
+    setSeen(open)
+    if (open) {
+      remove.reset()
+      setPlan({ revision, scheduledAt, consequences, drifted: false })
+    }
+  }
+
+  const channelName = (channelId: string) =>
+    `#${guild.data?.entries.find((entry) => entry.id === channelId)?.name ?? channelId}`
+
+  const handleConfirm = async () => {
+    const removal: AnnouncementRemoval = {
+      ...(plan.scheduledAt ? { scheduledAt: plan.scheduledAt } : {}),
+      consequences: plan.consequences,
+    }
+    try {
+      await remove.mutateAsync({ id, revision: plan.revision, removal })
+      onOpenChange(false)
+      onRemoved()
+    } catch (error) {
+      if (isRemovalDrift(error)) {
+        setPlan({
+          revision: error.body.changed,
+          scheduledAt: error.body.scheduledAt,
+          consequences: error.body.consequences,
+          drifted: true,
+        })
+      }
+    }
+  }
+
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent className="sm:max-w-md">
+        <ResponsiveDialogHeader>
+          <ResponsiveDialogTitle>{t("steward.announcements.remove-ask")}</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="sr-only">
+            {t("steward.announcements.delete")}
+          </ResponsiveDialogDescription>
+        </ResponsiveDialogHeader>
+        <div className="flex flex-col gap-3 py-2">
+          {plan.drifted ? (
+            <p role="alert" className="text-caption text-warning">
+              {t("steward.announcements.remove-consequences-changed")}
+            </p>
+          ) : null}
+          {plan.scheduledAt ? (
+            <p className="text-label text-foreground">
+              {t("steward.announcements.remove-scheduled", { time: dateTime(plan.scheduledAt) })}
+            </p>
+          ) : null}
+          {plan.consequences.length > 0 ? (
+            <ul className="flex flex-col gap-1.5 text-label text-muted-foreground">
+              {plan.consequences.map((item) => (
+                <li key={item.language}>
+                  {t("steward.announcements.remove-consequence", {
+                    consequence: choice(item.consequence),
+                    language: languageName(item.language),
+                    channel: channelName(item.channel),
+                  })}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {remove.error && !isRemovalDrift(remove.error) ? <Failure error={remove.error} write /> : null}
+        </div>
+        <ResponsiveDialogFooter className="gap-2">
+          <Button type="button" variant="outline" disabled={remove.isPending} onClick={() => onOpenChange(false)}>
+            {t("steward.form.cancel")}
+          </Button>
+          <Button type="button" variant="destructive" disabled={remove.isPending} onClick={() => void handleConfirm()}>
+            {t("steward.announcements.delete")}
+          </Button>
+        </ResponsiveDialogFooter>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   )

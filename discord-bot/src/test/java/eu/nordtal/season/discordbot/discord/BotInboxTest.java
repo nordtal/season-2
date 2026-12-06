@@ -63,6 +63,10 @@ class BotInboxTest {
                         .map(target -> new BotRequest.PostAnnouncement.Posted(target.language(), true, "777", null))
                         .toList());
             },
+            (requestId, post) -> {
+                carriedOut.add("post language " + requestId + " post=" + post.post());
+                return post.post() == 99L ? Outcome.open() : Outcome.done(null);
+            },
             announcement -> {
                 carriedOut.add("edit announcement " + announcement.announcement());
                 return new BotRequest.EditAnnouncement.Answer(announcement.targets().stream()
@@ -210,6 +214,18 @@ class BotInboxTest {
                 new BotRequest.EditAnnouncement.Answer(
                         List.of(new BotRequest.EditAnnouncement.Edited("de", true, null))),
                 edited);
+
+        final Outcome synced = subject.handle(row(new BotRequest.PostAnnouncementLanguage(12L), Actor.person(ADMIN)));
+        final Outcome async = subject.handle(row(new BotRequest.PostAnnouncementLanguage(99L), Actor.person(ADMIN)));
+        assertEquals(Outcome.done(null), synced);
+        assertEquals(Outcome.open(), async);
+        assertEquals(
+                List.of(
+                        "post announcement 5",
+                        "edit announcement 5",
+                        "post language 1 post=12",
+                        "post language 1 post=99"),
+                carriedOut);
     }
 
     @Test

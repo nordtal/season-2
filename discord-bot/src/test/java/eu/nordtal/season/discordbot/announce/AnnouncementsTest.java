@@ -118,4 +118,49 @@ class AnnouncementsTest {
             assertFalse(packaged.containsKey(name), name);
         }
     }
+
+    @Test
+    void jdaChannelsScopesLookupsAndDispatchToConfiguredGuild() {
+        final net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel foreignChannel =
+                (net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel) Proxy.newProxyInstance(
+                        net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel.class
+                                .getClassLoader(),
+                        new Class<?>[] {net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel.class
+                        },
+                        (_, method, _) -> switch (method.getName()) {
+                            case "getName" -> "foreign-news";
+                            case "getId" -> "999";
+                            default -> null;
+                        });
+        final net.dv8tion.jda.api.entities.Guild configuredGuild =
+                (net.dv8tion.jda.api.entities.Guild) Proxy.newProxyInstance(
+                        net.dv8tion.jda.api.entities.Guild.class.getClassLoader(),
+                        new Class<?>[] {net.dv8tion.jda.api.entities.Guild.class},
+                        (_, method, _) -> switch (method.getName()) {
+                            case "getGuildChannelById" -> null;
+                            case "getId" -> "1";
+                            default -> null;
+                        });
+        final net.dv8tion.jda.api.JDA fakeJda = (net.dv8tion.jda.api.JDA) Proxy.newProxyInstance(
+                net.dv8tion.jda.api.JDA.class.getClassLoader(),
+                new Class<?>[] {net.dv8tion.jda.api.JDA.class},
+                (_, method, args) -> switch (method.getName()) {
+                    case "getStatus" -> net.dv8tion.jda.api.JDA.Status.CONNECTED;
+                    case "getGuildById" -> "1".equals(String.valueOf(args[0])) ? configuredGuild : null;
+                    case "getGuildChannelById", "getChannelById" -> foreignChannel;
+                    case "getGuilds" -> List.of(configuredGuild);
+                    default -> null;
+                });
+
+        final Announcements.Channels scoped = Announcements.Channels.of(fakeJda, "1");
+        assertEquals(
+                Optional.of(eu.nordtal.season.database.inbox.BotRequest.DeliveryError.CHANNEL_NOT_FOUND),
+                scoped.checkDispatch("999"),
+                "channel from a foreign guild must be refused as CHANNEL_NOT_FOUND");
+        assertTrue(scoped.name("999").isEmpty(), "foreign guild channel name must not resolve");
+        assertTrue(
+                scoped.sendAsync("999", MessageCreateData.fromContent("hi"), "n", 1000L)
+                        .isCompletedExceptionally(),
+                "sendAsync must refuse channels outside the configured guild");
+    }
 }

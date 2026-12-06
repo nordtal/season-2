@@ -63,10 +63,10 @@ class AnnouncementsTest {
                         new BotRequest.EditAnnouncement.Edited("en", true, null),
                         new BotRequest.EditAnnouncement.Edited(
                                 "de", false, BotRequest.DeliveryError.MESSAGE_NOT_FOUND)))) {
-            assertEquals(InboxStatus.FAILED, Announcements.status(row, "de"));
+            assertEquals(InboxStatus.FAILED, AnnouncementDeliveryApi.status(row, "de", null));
             assertEquals(
                     StewardTexts.TEXTS.steward().said().notAnnounced("Deutsch"),
-                    Announcements.result(row, "de").orElseThrow());
+                    AnnouncementDeliveryApi.result(row, "de", null).orElseThrow());
         }
     }
 
@@ -75,8 +75,8 @@ class AnnouncementsTest {
         for (final Request<BotRequest> row : List.of(
                 draft(new BotRequest.PostAnnouncement.Posted("en", true, "9002", null)),
                 edited(new BotRequest.EditAnnouncement.Edited("en", true, null)))) {
-            assertEquals(InboxStatus.DONE, Announcements.status(row, "en"));
-            assertTrue(Announcements.result(row, "en").isEmpty());
+            assertEquals(InboxStatus.DONE, AnnouncementDeliveryApi.status(row, "en", null));
+            assertTrue(AnnouncementDeliveryApi.result(row, "en", null).isEmpty());
         }
     }
 }

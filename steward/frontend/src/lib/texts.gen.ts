@@ -381,6 +381,10 @@ export type TextArgs = {
     service: Arg["text"]
     command: Arg["text"]
   }
+  "journal.delete-stray-announcement": {
+    title: Arg["text"]
+    channel: Arg["text"]
+  }
   "journal.disconnect-backup-account": {
     email: Arg["text"]
   }
@@ -423,6 +427,10 @@ export type TextArgs = {
   "journal.link-codes-exhausted": Record<string, never>
   "journal.register-key": {
     label: Arg["text"]
+  }
+  "journal.remove-announcement": {
+    languages: Arg["list"]
+    count: Arg["number"]
   }
   "journal.remove-authenticator": {
     keys: Arg["number"]
@@ -675,6 +683,12 @@ export type TextArgs = {
   "steward.announcements.ask": Record<string, never>
   "steward.announcements.base-template": Record<string, never>
   "steward.announcements.base-template-note": Record<string, never>
+  "steward.announcements.blocker": {
+    error: Arg["choice"]
+    channel: Arg["text"]
+  }
+  "steward.announcements.cancel-sending": Record<string, never>
+  "steward.announcements.cancel-sending-ask": Record<string, never>
   "steward.announcements.changed": {
     time: Arg["text"]
   }
@@ -721,6 +735,7 @@ export type TextArgs = {
     languages: Arg["text"]
   }
   "steward.announcements.empty": Record<string, never>
+  "steward.announcements.keep-waiting": Record<string, never>
   "steward.announcements.no-channel": Record<string, never>
   "steward.announcements.no-drafts": Record<string, never>
   "steward.announcements.no-match": Record<string, never>
@@ -733,6 +748,13 @@ export type TextArgs = {
     language: Arg["text"]
   }
   "steward.announcements.open-in-discord": Record<string, never>
+  "steward.announcements.open-in-discord-language": {
+    language: Arg["text"]
+  }
+  "steward.announcements.open-receipt": Record<string, never>
+  "steward.announcements.post-state": {
+    state: Arg["choice"]
+  }
   "steward.announcements.posted": {
     language: Arg["text"]
   }
@@ -743,6 +765,21 @@ export type TextArgs = {
   "steward.announcements.preview-approved": Record<string, never>
   "steward.announcements.preview-posted": Record<string, never>
   "steward.announcements.preview-source": Record<string, never>
+  "steward.announcements.receipts-heading": Record<string, never>
+  "steward.announcements.remove-ask": Record<string, never>
+  "steward.announcements.remove-consequence": {
+    consequence: Arg["choice"]
+    language: Arg["text"]
+    channel: Arg["text"]
+  }
+  "steward.announcements.remove-consequences-changed": Record<string, never>
+  "steward.announcements.remove-scheduled": {
+    time: Arg["text"]
+  }
+  "steward.announcements.removed-at": {
+    time: Arg["text"]
+  }
+  "steward.announcements.removed-badge": Record<string, never>
   "steward.announcements.reschedule": Record<string, never>
   "steward.announcements.retry": {
     languages: Arg["text"]
@@ -760,6 +797,9 @@ export type TextArgs = {
   "steward.announcements.search": Record<string, never>
   "steward.announcements.send": Record<string, never>
   "steward.announcements.send-short": Record<string, never>
+  "steward.announcements.sending": Record<string, never>
+  "steward.announcements.sending-cancelled": Record<string, never>
+  "steward.announcements.sending-paused": Record<string, never>
   "steward.announcements.sent": Record<string, never>
   "steward.announcements.sent-at": {
     time: Arg["text"]
@@ -793,11 +833,15 @@ export type TextArgs = {
   }
   "steward.announcements.updated-discord": Record<string, never>
   "steward.announcements.use-template": Record<string, never>
+  "steward.announcements.waiting-bot": Record<string, never>
+  "steward.announcements.waiting-discord": Record<string, never>
   "steward.announcements.where": {
     channels: Arg["text"]
   }
   "steward.answer.agent-unconfigured": Record<string, never>
   "steward.answer.already-admin": Record<string, never>
+  "steward.answer.announcement-consequences-changed": Record<string, never>
+  "steward.answer.announcement-delivery-started": Record<string, never>
   "steward.answer.announcement-language": {
     language: Arg["text"]
   }
@@ -807,6 +851,7 @@ export type TextArgs = {
   "steward.answer.announcement-not-editable": Record<string, never>
   "steward.answer.announcement-schedule-past": Record<string, never>
   "steward.answer.announcement-scheduled": Record<string, never>
+  "steward.answer.announcement-sending": Record<string, never>
   "steward.answer.announcement-sent": Record<string, never>
   "steward.answer.answer-unreadable": Record<string, never>
   "steward.answer.artwork-refused": {

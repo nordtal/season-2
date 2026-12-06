@@ -9,13 +9,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+import net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel;
 import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.exceptions.InsufficientPermissionException;
 import net.dv8tion.jda.api.requests.ErrorResponse;
@@ -33,6 +40,14 @@ public final class Announcements {
                     StoredDocuments.NAMESPACE, "announcement", "Announcements")
             .titled("New announcement");
 
+    /** Permissions required on a target channel before the bot posts an announcement. */
+    public static final List<Permission> REQUIRED_PERMISSIONS = List.of(
+            Permission.VIEW_CHANNEL,
+            Permission.MESSAGE_SEND,
+            Permission.MESSAGE_EMBED_LINKS,
+            Permission.MESSAGE_ATTACH_FILES,
+            Permission.MESSAGE_HISTORY);
+
     private static final Duration POST_TIMEOUT = Duration.ofSeconds(15);
 
     /** Outcome of posting or editing one announcement message in Discord. */
@@ -47,24 +62,32 @@ public final class Announcements {
         }
     }
 
-    private final Channels channels;
-    private final java.util.function.Supplier<GuildLanguages> languages;
-    private final Logger log;
+    /** Classification of a failed Discord message create: definitive 4xx refusal versus ambiguous error. */
+    public record CreateFailure(boolean refused, BotRequest.DeliveryError error) {
 
-    public Announcements(final JDA jda, final GuildLanguages languages, final Logger log) {
-        this(Channels.of(jda), () -> languages, log);
+        public CreateFailure {
+            Objects.requireNonNull(error, "error");
+        }
     }
 
-    public Announcements(final JDA jda, final java.util.function.Supplier<GuildLanguages> languages, final Logger log) {
-        this(Channels.of(jda), languages, log);
+    private final Channels channels;
+    private final Supplier<GuildLanguages> languages;
+    private final Logger log;
+
+    public Announcements(final JDA jda, final String guildId, final GuildLanguages languages, final Logger log) {
+        this(Channels.of(jda, guildId), () -> languages, log);
+    }
+
+    public Announcements(
+            final JDA jda, final String guildId, final Supplier<GuildLanguages> languages, final Logger log) {
+        this(Channels.of(jda, guildId), languages, log);
     }
 
     Announcements(final Channels channels, final GuildLanguages languages, final Logger log) {
         this(channels, () -> languages, log);
     }
 
-    Announcements(
-            final Channels channels, final java.util.function.Supplier<GuildLanguages> languages, final Logger log) {
+    Announcements(final Channels channels, final Supplier<GuildLanguages> languages, final Logger log) {
         this.channels = Objects.requireNonNull(channels, "channels");
         this.languages = Objects.requireNonNull(languages, "languages");
         this.log = Objects.requireNonNull(log, "log");
@@ -120,6 +143,17 @@ public final class Announcements {
         }
     }
 
+    /** Checks live JDA cache for channel availability, postable type and required permissions with zero REST I/O. */
+    public Optional<BotRequest.DeliveryError> checkDispatch(final String channelId) {
+        return channels.checkDispatch(channelId);
+    }
+
+    /** Submits an async Discord message create with an explicit nonce and REST deadline. */
+    public CompletableFuture<String> sendAsync(
+            final String channelId, final MessageCreateData message, final String nonce, final long deadlineMillis) {
+        return channels.sendAsync(channelId, message, nonce, deadlineMillis);
+    }
+
     /** Edits an existing Discord message in place and returns success or the error reason. */
     public Delivery edit(
             final String channelId, final String messageId, final String languageTag, final MessageCreateData message) {
@@ -151,6 +185,44 @@ public final class Announcements {
                     reason);
             return Delivery.failed(reason);
         }
+    }
+
+    /** Classifies a Discord create failure into a definitive 4xx refusal or an ambiguous failure. */
+    public static CreateFailure classifyCreateFailure(final Throwable failure) {
+        Throwable cause = failure;
+        while ((cause instanceof CompletionException || cause instanceof ExecutionException)
+                && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        if (cause instanceof TimeoutException) {
+            return new CreateFailure(false, BotRequest.DeliveryError.TIMED_OUT);
+        }
+        if (cause instanceof InterruptedException) {
+            return new CreateFailure(false, BotRequest.DeliveryError.REQUEST_INTERRUPTED);
+        }
+        if (cause instanceof InsufficientPermissionException) {
+            return new CreateFailure(true, BotRequest.DeliveryError.MISSING_PERMISSIONS);
+        }
+        if (cause instanceof ErrorResponseException response) {
+            final ErrorResponse code = response.getErrorResponse();
+            if (code == ErrorResponse.UNKNOWN_CHANNEL) {
+                return new CreateFailure(true, BotRequest.DeliveryError.CHANNEL_GONE);
+            }
+            if (code == ErrorResponse.MISSING_ACCESS || code == ErrorResponse.MISSING_PERMISSIONS) {
+                return new CreateFailure(true, BotRequest.DeliveryError.MISSING_PERMISSIONS);
+            }
+            final int status = response.getResponse() == null ? 0 : response.getResponse().code;
+            if (status >= 400 && status < 500) {
+                return new CreateFailure(true, BotRequest.DeliveryError.DISCORD_REJECTED);
+            }
+            if (status >= 500) {
+                return new CreateFailure(false, BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            return response.getErrorCode() > 0
+                    ? new CreateFailure(true, BotRequest.DeliveryError.DISCORD_REJECTED)
+                    : new CreateFailure(false, BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+        }
+        return new CreateFailure(false, BotRequest.DeliveryError.DELIVERY_FAILED);
     }
 
     private static BotRequest.DeliveryError reasonOf(final Exception failure) {
@@ -187,38 +259,114 @@ public final class Announcements {
         void edit(String channelId, String messageId, MessageEditData message)
                 throws InterruptedException, ExecutionException, TimeoutException;
 
-        static Channels of(final JDA jda) {
-            return new Channels() {
-                @Override
-                public Optional<String> name(final String channelId) {
-                    return Optional.ofNullable(jda.getChannelById(MessageChannel.class, channelId))
-                            .map(MessageChannel::getName);
-                }
+        default Optional<BotRequest.DeliveryError> checkDispatch(final String channelId) {
+            return name(channelId).isPresent()
+                    ? Optional.empty()
+                    : Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
+        }
 
-                @Override
-                public String send(final String channelId, final MessageCreateData message)
-                        throws InterruptedException, ExecutionException, TimeoutException {
-                    final MessageChannel channel = jda.getChannelById(MessageChannel.class, channelId);
-                    if (channel == null) {
-                        throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
-                    }
-                    final Message posted =
-                            channel.sendMessage(message).submit().get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-                    return posted.getId();
-                }
+        default CompletableFuture<String> sendAsync(
+                final String channelId,
+                final MessageCreateData message,
+                final String nonce,
+                final long deadlineMillis) {
+            try {
+                return CompletableFuture.completedFuture(send(channelId, message));
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return CompletableFuture.failedFuture(interrupted);
+            } catch (final ExecutionException | TimeoutException | RuntimeException failure) {
+                return CompletableFuture.failedFuture(failure);
+            }
+        }
 
-                @Override
-                public void edit(final String channelId, final String messageId, final MessageEditData message)
-                        throws InterruptedException, ExecutionException, TimeoutException {
-                    final MessageChannel channel = jda.getChannelById(MessageChannel.class, channelId);
-                    if (channel == null) {
-                        throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
-                    }
-                    channel.editMessageById(messageId, message)
-                            .submit()
-                            .get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-                }
-            };
+        static Channels of(final JDA jda, final String guildId) {
+            return new JdaChannels(jda, guildId);
+        }
+    }
+
+    private static final class JdaChannels implements Channels {
+
+        private final JDA jda;
+        private final String guildId;
+
+        private JdaChannels(final JDA jda, final String guildId) {
+            this.jda = Objects.requireNonNull(jda, "jda");
+            this.guildId = Objects.requireNonNull(guildId, "guildId");
+        }
+
+        private @Nullable GuildChannel channelInGuild(final String channelId) {
+            final Guild guild = jda.getGuildById(guildId);
+            return guild == null ? null : guild.getGuildChannelById(channelId);
+        }
+
+        @Override
+        public Optional<String> name(final String channelId) {
+            return channelInGuild(channelId) instanceof final MessageChannel channel
+                    ? Optional.of(channel.getName())
+                    : Optional.empty();
+        }
+
+        @Override
+        public Optional<BotRequest.DeliveryError> checkDispatch(final String channelId) {
+            if (jda.getStatus() != JDA.Status.CONNECTED) {
+                return Optional.of(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            final Guild guild = jda.getGuildById(guildId);
+            if (guild == null) {
+                return Optional.of(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            final GuildChannel channel = guild.getGuildChannelById(channelId);
+            if (channel == null) {
+                return Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
+            }
+            if (!(channel instanceof StandardGuildMessageChannel postable)) {
+                return Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_POSTABLE);
+            }
+            if (!guild.getSelfMember().hasPermission(postable, REQUIRED_PERMISSIONS)) {
+                return Optional.of(BotRequest.DeliveryError.MISSING_PERMISSIONS);
+            }
+            return Optional.empty();
+        }
+
+        @Override
+        public String send(final String channelId, final MessageCreateData message)
+                throws InterruptedException, ExecutionException, TimeoutException {
+            if (!(channelInGuild(channelId) instanceof final MessageChannel channel)) {
+                throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
+            }
+            final Message posted =
+                    channel.sendMessage(message).submit().get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+            return posted.getId();
+        }
+
+        @Override
+        public CompletableFuture<String> sendAsync(
+                final String channelId,
+                final MessageCreateData message,
+                final String nonce,
+                final long deadlineMillis) {
+            if (!(channelInGuild(channelId) instanceof final StandardGuildMessageChannel channel)) {
+                return CompletableFuture.failedFuture(new IllegalStateException("channel " + channelId + " is gone"));
+            }
+            try {
+                return channel.sendMessage(message)
+                        .setNonce(nonce)
+                        .deadline(deadlineMillis)
+                        .submit()
+                        .thenApply(Message::getId);
+            } catch (final RuntimeException syncFailure) {
+                return CompletableFuture.failedFuture(syncFailure);
+            }
+        }
+
+        @Override
+        public void edit(final String channelId, final String messageId, final MessageEditData message)
+                throws InterruptedException, ExecutionException, TimeoutException {
+            if (!(channelInGuild(channelId) instanceof final MessageChannel channel)) {
+                throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
+            }
+            channel.editMessageById(messageId, message).submit().get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         }
     }
 

@@ -98,6 +98,8 @@ public enum JournalKind {
                 JournalAction.ADD_PLUGIN,
                 JournalAction.REMOVE_PLUGIN,
                 JournalAction.ANNOUNCE,
+                JournalAction.REMOVE_ANNOUNCEMENT,
+                JournalAction.DELETE_STRAY_ANNOUNCEMENT,
                 JournalAction.COMPLETE_OBJECTIVE,
                 JournalAction.UNLOCK_MILESTONE,
                 JournalAction.START_GAME,

@@ -39,6 +39,8 @@ const LIST: AnnouncementList = {
       document: { parts: [{ type: "TEXT", lines: [{ text: { en: "Summer launch", de: "Sommerstart" } }] }] },
       changed: "2026-11-30T10:00:00Z",
       targets: [],
+      posts: [],
+      removalConsequences: [],
     },
   ],
   sent: [],
@@ -125,6 +127,8 @@ describe("a delivered announcement", () => {
         changed: "2026-11-30T10:00:00Z",
         sent: "2026-11-30T10:05:00Z",
         targets: [{ language: "en", channel: "222", delivery: "POSTED", discordMessageId: "m", editing: false }],
+        posts: [],
+        removalConsequences: [],
       },
     ]
     try {

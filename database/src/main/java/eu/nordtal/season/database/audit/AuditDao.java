@@ -14,7 +14,7 @@ interface AuditDao {
     /** Selects every entry with the values of its family, which {@link AuditEntryMapper} reads. */
     String ENTRIES = """
             SELECT e.id, e.occurred, e.action, e.actor_kind, e.actor_id, e.subject, e.mc_uuid, e.service, e.run,
-                   e.payment, p.reference, p.days AS ordered, p.matched_cents, p.matched_by,
+                   e.payment, e.announcement, p.reference, p.days AS ordered, p.matched_cents, p.matched_by,
                    r.kind AS run_kind,
                    ARRAY(SELECT s.service FROM run_service s WHERE s.run = r.id AND s.named ORDER BY s.service)
                        AS run_services,
@@ -32,6 +32,8 @@ interface AuditDao {
                    sm.reason AS mode_reason,
                    ARRAY(SELECT l.language FROM journal_language l WHERE l.entry = e.id ORDER BY l.position)
                        AS languages,
+                   ann.document::text AS announcement_document,
+                   sa.channel AS stray_channel, sa.channel_name AS stray_channel_name, sa.message_id AS stray_message_id,
                    ARRAY(SELECT a.discord_id FROM journal_admin_below a WHERE a.entry = e.id ORDER BY a.position)
                        AS below
             FROM journal_entry e
@@ -63,6 +65,8 @@ interface AuditDao {
                      LEFT JOIN journal_season_launch sl ON sl.entry = e.id
                      LEFT JOIN journal_maintenance mn ON mn.entry = e.id
                      LEFT JOIN journal_season_mode sm ON sm.entry = e.id
+                     LEFT JOIN announcement ann ON ann.id = e.announcement
+                     LEFT JOIN journal_stray_announcement sa ON sa.entry = e.id
             """;
 
     /**

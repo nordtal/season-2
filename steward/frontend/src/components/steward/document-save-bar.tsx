@@ -109,9 +109,9 @@ export function DocumentSendButton({
   /** Skips live-document validation when the request sends an already approved payload. */
   frozen?: boolean
 }) {
-  const latest = useRef({ draft, language })
+  const latest = useRef({ draft, language, path: request?.path })
   useEffect(() => {
-    latest.current = { draft, language }
+    latest.current = { draft, language, path: request?.path }
   })
   const validation = useDocumentValidation(view.declaration, draft, language, !frozen)
   const refused = validation.problems?.some((problem) => problem.error)
@@ -129,6 +129,7 @@ export function DocumentSendButton({
         disabled={validation.checking || validation.failed || refused || send.isPending}
         onClick={() => {
           const startedSnapshot = languageSnapshot(draft, language)
+          const startedPath = request?.path
           send.mutate(
             request ?? {
               path: "/api/document-preview",
@@ -144,10 +145,9 @@ export function DocumentSendButton({
                     : tested.revision !== undefined
                       ? t("steward.announcements.test-sent-saved", { time: dateTime(tested.revision) })
                       : t("steward.announcements.test-sent-unsaved")
-                const editedSameLanguage = !same(
-                  startedSnapshot,
-                  languageSnapshot(latest.current.draft, tested.language),
-                )
+                const editedSameLanguage =
+                  latest.current.path === startedPath &&
+                  !same(startedSnapshot, languageSnapshot(latest.current.draft, tested.language))
                 const description = editedSameLanguage
                   ? t("steward.announcements.test-edited-since", { language: languageName(tested.language) })
                   : undefined

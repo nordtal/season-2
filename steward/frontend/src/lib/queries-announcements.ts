@@ -2,12 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
   api,
+  type AnnouncementCancelRequest,
+  type AnnouncementCancelled,
   type AnnouncementCreated,
   type AnnouncementDraft,
   type AnnouncementList,
+  type AnnouncementRemoval,
   type AnnouncementSchedule,
+  type AnnouncementSendRequest,
   type AnnouncementTemplateCreated,
   type AnnouncementTemplateDraft,
+  type AnnouncementView,
   type AnnouncementsAsked,
 } from "@/lib/api"
 import { live } from "@/lib/live"
@@ -21,6 +26,17 @@ export function useAnnouncements(enabled = true) {
     queryFn: () => api<AnnouncementList>("/api/announcements"),
     ...live("ANNOUNCEMENTS", "REQUESTS", "CONTENT"),
     enabled,
+  })
+}
+
+/** One announcement by id, including its delivery receipts after removal. */
+export function useAnnouncementReceipt(id: number | undefined, enabled = true) {
+  return useQuery({
+    queryKey: keys.announcement(id ?? 0),
+    queryFn: () => api<AnnouncementView>(`/api/announcements/${id}`),
+    ...live("ANNOUNCEMENTS", "REQUESTS", "CONTENT"),
+    enabled: enabled && id !== undefined,
+    retry: false,
   })
 }
 
@@ -85,10 +101,33 @@ export function useEditSentAnnouncement() {
   })
 }
 
-export function useDeleteAnnouncement() {
-  return useAnnouncementWrite(({ id, revision }: AnnouncementRevision) =>
-    api<void>(`/api/announcements/${id}`, { method: "DELETE", headers: ifMatch(revision) }),
+/** Withdraws unclaimed queued per-language sends before the Discord bot claims them. */
+export function useCancelAnnouncement() {
+  return useAnnouncementWrite(({ id, revision, languages }: AnnouncementRevision & AnnouncementCancelRequest) =>
+    api<AnnouncementCancelled>(`/api/announcements/${id}/cancel`, {
+      method: "POST",
+      body: languages && languages.length > 0 ? { languages } : undefined,
+      headers: ifMatch(revision),
+    }),
   )
+}
+
+/** Removes an announcement draft after confirming its per-language consequences. */
+export function useDeleteAnnouncement() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, revision, removal }: AnnouncementRevision & { removal?: AnnouncementRemoval }) =>
+      api<void>(`/api/announcements/${id}`, {
+        method: "DELETE",
+        body: removal,
+        headers: ifMatch(revision),
+      }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.announcements })
+      void client.invalidateQueries({ queryKey: keys.translationBlocks })
+      void client.invalidateQueries({ queryKey: ["journal"] })
+    },
+  })
 }
 
 export function useDuplicateAnnouncement() {
@@ -133,22 +172,18 @@ export function useDeleteAnnouncementTemplate() {
 }
 
 /**
- * Sends an announcement, or posts again the languages a send could not post, and waits until the bot answered each.
- * It fails with the reason of the first language the bot did not post.
+ * Queues an announcement send, or posts open languages again, and resolves as soon as Steward accepts the request.
+ * Per-language delivery outcomes and failures arrive through live announcement queries.
  */
 export function useSendAnnouncement() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, revision }: AnnouncementRevision) => {
-      const asked = await api<AnnouncementsAsked>(`/api/announcements/${id}/send`, {
+    mutationFn: async ({ id, revision, languages }: AnnouncementRevision & AnnouncementSendRequest) =>
+      api<AnnouncementsAsked>(`/api/announcements/${id}/send`, {
         method: "POST",
+        body: languages && languages.length > 0 ? { languages } : undefined,
         headers: ifMatch(revision),
-      })
-      void client.invalidateQueries({ queryKey: keys.announcements })
-      const runs = await Promise.allSettled(Object.values(asked.ids).map((line) => doneRun(client, line)))
-      const failed = runs.find((run) => run.status === "rejected")
-      if (failed) throw failed.reason
-    },
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.announcements })
       void client.invalidateQueries({ queryKey: keys.translationBlocks })

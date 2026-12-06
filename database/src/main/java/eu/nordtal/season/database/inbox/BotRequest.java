@@ -22,6 +22,7 @@ public sealed interface BotRequest {
                     Unlink.class,
                     SetPlaytime.class,
                     PostAnnouncement.class,
+                    PostAnnouncementLanguage.class,
                     EditAnnouncement.class,
                     PreviewMessage.class,
                     PreviewDocument.class,
@@ -158,16 +159,38 @@ public sealed interface BotRequest {
         }
     }
 
+    /**
+     * Posts one language of an approved announcement, identified by its {@code announcement_post} row.
+     *
+     * @param post the {@code announcement_post.id} whose frozen target and marker identity are delivered
+     */
+    record PostAnnouncementLanguage(long post) implements BotRequest {
+
+        public PostAnnouncementLanguage {
+            if (post <= 0) {
+                throw new IllegalArgumentException("post id must be positive, got " + post);
+            }
+        }
+    }
+
     /** Structured reason why posting or editing one announcement target failed. */
     enum DeliveryError {
         ANNOUNCEMENT_MISSING,
         RENDER_FAILED,
         CHANNEL_NOT_FOUND,
+        CHANNEL_GONE,
+        CHANNEL_NOT_POSTABLE,
         MISSING_PERMISSIONS,
         MESSAGE_NOT_FOUND,
         TIMED_OUT,
         DISCORD_REJECTED,
-        DELIVERY_FAILED
+        DISCORD_UNAVAILABLE,
+        DELIVERY_FAILED,
+        REQUEST_CANCELLED,
+        REQUEST_EXPIRED,
+        REQUEST_INTERRUPTED,
+        HISTORY_TOO_LONG,
+        LEGACY_UNVERIFIABLE
     }
 
     /**

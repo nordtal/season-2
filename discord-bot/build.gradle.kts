@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.gson)
 
     implementation(libs.jda)
+    implementation(libs.okhttp)
 
     // No bunq SDK here: the key and the patched BunqRequestBuilder live only in :steward-bunq.
 

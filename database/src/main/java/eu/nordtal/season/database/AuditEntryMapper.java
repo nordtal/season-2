@@ -3,11 +3,13 @@ package eu.nordtal.season.database;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.season.SeasonMode;
+import eu.nordtal.season.database.AnnouncementDetail.Announced;
+import eu.nordtal.season.database.AnnouncementDetail.Removed;
+import eu.nordtal.season.database.AnnouncementDetail.StrayDeleted;
 import eu.nordtal.season.database.JournalDetail.AccessGranted;
 import eu.nordtal.season.database.JournalDetail.AccessRevoked;
 import eu.nordtal.season.database.JournalDetail.AdminRevoked;
 import eu.nordtal.season.database.JournalDetail.AlertPreferenceSet;
-import eu.nordtal.season.database.JournalDetail.Announced;
 import eu.nordtal.season.database.JournalDetail.AuraSet;
 import eu.nordtal.season.database.JournalDetail.AuthenticatorRemoved;
 import eu.nordtal.season.database.JournalDetail.AuthenticatorUsed;
@@ -73,7 +75,8 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                 DiscordId.ofNullable(rs.getString("subject")),
                 rs.getObject("mc_uuid", UUID.class),
                 JournalDetail.line(action, detail(action, rs)),
-                rs.getObject("inventory_removal", UUID.class));
+                rs.getObject("inventory_removal", UUID.class),
+                rs.getObject("announcement", Long.class));
     }
 
     // An alert throws: the journal's queries leave alerts out, which the alert book reads.
@@ -89,7 +92,12 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                     SETTLE,
                     CANCEL_PAYMENT,
                     REVOKE_ADMIN -> person(action, rs);
-            case ANNOUNCE, COMPLETE_OBJECTIVE, UNLOCK_MILESTONE, RESET_TRACK -> season(action, rs);
+            case ANNOUNCE,
+                    REMOVE_ANNOUNCEMENT,
+                    DELETE_STRAY_ANNOUNCEMENT,
+                    COMPLETE_OBJECTIVE,
+                    UNLOCK_MILESTONE,
+                    RESET_TRACK -> season(action, rs);
             case SET_LAUNCH_DATE, LAUNCH_NOW, CLOSE_SEASON, SET_MAINTENANCE, SWITCH_MODE -> launch(action, rs);
             case REGISTER_KEY,
                     RENAME_KEY,
@@ -113,26 +121,7 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
             case WEB_PUSH_UNSUBSCRIBE, START_GAME, OPEN_INVENTORY, LINK_CODES_EXHAUSTED, SAVE_NPC, REMOVE_NPC -> null;
             case CONNECT_BACKUP_ACCOUNT, DISCONNECT_BACKUP_ACCOUNT, CHOOSE_BACKUP_ACCOUNT, DOWNLOAD_RECOVERY_FILE ->
                 backupDestination(action, rs);
-            case SERVICE_DOWN,
-                    BACKUP_STALE,
-                    DISK_FULL,
-                    MEMORY_FULL,
-                    IMAGE_DRIFT,
-                    PACK_DEAD,
-                    RUN_FAILED,
-                    PAYMENT_NEEDS_LOOK,
-                    LINK_REFUSED,
-                    LINK_FAILED,
-                    PURCHASE_FAILED,
-                    DM_NOT_DELIVERED,
-                    ROLE_NOT_CHANGED,
-                    ROLE_AMBIGUOUS,
-                    ROLE_NOT_CREATED,
-                    LOCK_NOT_KEPT,
-                    LOCK_WITHOUT_CHANNEL,
-                    START_CHANNEL_HIDDEN,
-                    LANGUAGE_NOT_KEPT,
-                    CHANNEL_SEEN -> throw new IllegalArgumentException(action + " is an alert");
+            default -> throw new IllegalArgumentException(action + " is an alert");
         };
     }
 
@@ -192,7 +181,26 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
 
     private static @Nullable JournalDetail season(final JournalAction action, final ResultSet rs) throws SQLException {
         return switch (action) {
-            case ANNOUNCE -> new Announced(strings(rs.getArray("languages")));
+            case ANNOUNCE -> new Announced(rs.getObject("announcement", Long.class), strings(rs.getArray("languages")));
+            case REMOVE_ANNOUNCEMENT ->
+                new Removed(rs.getObject("announcement", Long.class), strings(rs.getArray("languages")));
+            case DELETE_STRAY_ANNOUNCEMENT -> {
+                final String channel = rs.getString("stray_channel");
+                final String messageId = rs.getString("stray_message_id");
+                if (channel == null || messageId == null) {
+                    yield null;
+                }
+                final @Nullable String rawDocument = rs.getString("announcement_document");
+                final String title = rawDocument == null
+                        ? AnnouncementDetail.UNTITLED
+                        : AnnouncementDetail.titleOf(eu.nordtal.season.messages.document.Document.decode(rawDocument));
+                yield new StrayDeleted(
+                        rs.getObject("announcement", Long.class),
+                        title,
+                        channel,
+                        rs.getString("stray_channel_name"),
+                        messageId);
+            }
             case COMPLETE_OBJECTIVE -> {
                 final String objective = rs.getString("objective");
                 yield objective == null ? null : new ObjectiveCompleted(objective);

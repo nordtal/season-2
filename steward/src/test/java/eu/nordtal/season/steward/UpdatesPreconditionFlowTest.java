@@ -191,6 +191,7 @@ class UpdatesPreconditionFlowTest extends WebTestSupport {
                 ctx -> admin,
                 ctx -> {},
                 new ActorRef.Resolver(new Sessions(data.dataSource(), java.time.Duration.ofDays(1)), data.access()),
+                eu.nordtal.season.common.time.NetworkTime.clock(),
                 verifier);
         return Javalin.create(cfg -> {
                     cfg.jsonMapper(new io.javalin.json.JavalinGson(WireJson.gson(), true));

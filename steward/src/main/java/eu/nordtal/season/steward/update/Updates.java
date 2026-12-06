@@ -114,16 +114,6 @@ public final class Updates {
         this(data, accounts, stepUp, actors, clock, Objects.requireNonNull(packEligibility, "packEligibility"), null);
     }
 
-    /** Creates the updates routes with precondition verification before enqueueing Web UI update runs. */
-    public Updates(
-            final Data data,
-            final Function<Context, DiscordAuth.Account> accounts,
-            final Consumer<Context> stepUp,
-            final ActorRef.Resolver actors,
-            final @Nullable PreconditionVerifier preconditions) {
-        this(data, accounts, stepUp, actors, Clock.systemUTC(), null, preconditions);
-    }
-
     /** Creates the updates routes with precondition verification and clock for keyset paging. */
     public Updates(
             final Data data,

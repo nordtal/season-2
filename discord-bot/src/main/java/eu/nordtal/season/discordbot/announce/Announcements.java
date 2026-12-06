@@ -3,8 +3,10 @@ package eu.nordtal.season.discordbot.announce;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.discordbot.StoredDocuments;
 import eu.nordtal.season.discordbot.config.GuildLanguages;
+import eu.nordtal.season.discordrendering.FrozenMessage;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -67,6 +69,31 @@ public final class Announcements {
 
         public CreateFailure {
             Objects.requireNonNull(error, "error");
+        }
+    }
+
+    /** Result returned by Discord on a successful PATCH of an existing message. */
+    public record EditOutcome(String messageId, @Nullable Instant discordEditedAt, String contentFingerprint) {
+
+        public EditOutcome {
+            Objects.requireNonNull(messageId, "messageId");
+            Objects.requireNonNull(contentFingerprint, "contentFingerprint");
+        }
+    }
+
+    /** Classification of a failed Discord PATCH: deleted target (10008), definitive refusal or ambiguous error. */
+    public record EditFailure(Kind kind, BotRequest.DeliveryError error) {
+
+        public EditFailure {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(error, "error");
+        }
+
+        /** Whether the PATCH failure proves the original message is deleted, refused or ambiguous. */
+        public enum Kind {
+            DELETED_TARGET,
+            REFUSED,
+            AMBIGUOUS
         }
     }
 
@@ -148,10 +175,24 @@ public final class Announcements {
         return channels.checkDispatch(channelId);
     }
 
+    /** Checks live JDA cache before a PATCH for channel availability and edit permissions with zero REST I/O. */
+    public Optional<BotRequest.DeliveryError> checkEditDispatch(final String channelId, final boolean hasFiles) {
+        return channels.checkEditDispatch(channelId, hasFiles);
+    }
+
     /** Submits an async Discord message create with an explicit nonce and REST deadline. */
     public CompletableFuture<String> sendAsync(
             final String channelId, final MessageCreateData message, final String nonce, final long deadlineMillis) {
         return channels.sendAsync(channelId, message, nonce, deadlineMillis);
+    }
+
+    /** Submits an async Discord message edit with an explicit REST deadline and returns the observed message. */
+    public CompletableFuture<EditOutcome> editAsync(
+            final String channelId,
+            final String messageId,
+            final MessageCreateData message,
+            final long deadlineMillis) {
+        return channels.editAsync(channelId, messageId, MessageEditData.fromCreateData(message), deadlineMillis);
     }
 
     /** Edits an existing Discord message in place and returns success or the error reason. */
@@ -225,6 +266,22 @@ public final class Announcements {
         return new CreateFailure(false, BotRequest.DeliveryError.DELIVERY_FAILED);
     }
 
+    /** Classifies a Discord PATCH failure into deleted target (10008/10003), refusal or ambiguous failure. */
+    public static EditFailure classifyEditFailure(final Throwable failure) {
+        Throwable cause = failure;
+        while ((cause instanceof CompletionException || cause instanceof ExecutionException)
+                && cause.getCause() != null) {
+            cause = cause.getCause();
+        }
+        if (cause instanceof ErrorResponseException response
+                && (response.getErrorResponse() == ErrorResponse.UNKNOWN_MESSAGE
+                        || response.getErrorResponse() == ErrorResponse.UNKNOWN_CHANNEL)) {
+            return new EditFailure(EditFailure.Kind.DELETED_TARGET, BotRequest.DeliveryError.MESSAGE_NOT_FOUND);
+        }
+        final CreateFailure base = classifyCreateFailure(cause);
+        return new EditFailure(base.refused() ? EditFailure.Kind.REFUSED : EditFailure.Kind.AMBIGUOUS, base.error());
+    }
+
     private static BotRequest.DeliveryError reasonOf(final Exception failure) {
         if (failure instanceof TimeoutException) {
             return BotRequest.DeliveryError.TIMED_OUT;
@@ -265,6 +322,12 @@ public final class Announcements {
                     : Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
         }
 
+        default Optional<BotRequest.DeliveryError> checkEditDispatch(final String channelId, final boolean hasFiles) {
+            return name(channelId).isPresent()
+                    ? Optional.empty()
+                    : Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
+        }
+
         default CompletableFuture<String> sendAsync(
                 final String channelId,
                 final MessageCreateData message,
@@ -272,6 +335,22 @@ public final class Announcements {
                 final long deadlineMillis) {
             try {
                 return CompletableFuture.completedFuture(send(channelId, message));
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return CompletableFuture.failedFuture(interrupted);
+            } catch (final ExecutionException | TimeoutException | RuntimeException failure) {
+                return CompletableFuture.failedFuture(failure);
+            }
+        }
+
+        default CompletableFuture<EditOutcome> editAsync(
+                final String channelId,
+                final String messageId,
+                final MessageEditData message,
+                final long deadlineMillis) {
+            try {
+                edit(channelId, messageId, message);
+                return CompletableFuture.completedFuture(new EditOutcome(messageId, null, ""));
             } catch (final InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return CompletableFuture.failedFuture(interrupted);
@@ -361,12 +440,61 @@ public final class Announcements {
         }
 
         @Override
+        public Optional<BotRequest.DeliveryError> checkEditDispatch(final String channelId, final boolean hasFiles) {
+            if (jda.getStatus() != JDA.Status.CONNECTED) {
+                return Optional.of(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            final Guild guild = jda.getGuildById(guildId);
+            if (guild == null) {
+                return Optional.of(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            final GuildChannel channel = guild.getGuildChannelById(channelId);
+            if (channel == null) {
+                return Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
+            }
+            if (!(channel instanceof StandardGuildMessageChannel postable)) {
+                return Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_POSTABLE);
+            }
+            final List<Permission> needed = hasFiles
+                    ? List.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_EMBED_LINKS, Permission.MESSAGE_ATTACH_FILES)
+                    : List.of(Permission.VIEW_CHANNEL, Permission.MESSAGE_EMBED_LINKS);
+            if (!guild.getSelfMember().hasPermission(postable, needed)) {
+                return Optional.of(BotRequest.DeliveryError.MISSING_PERMISSIONS);
+            }
+            return Optional.empty();
+        }
+
+        @Override
         public void edit(final String channelId, final String messageId, final MessageEditData message)
                 throws InterruptedException, ExecutionException, TimeoutException {
             if (!(channelInGuild(channelId) instanceof final MessageChannel channel)) {
                 throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
             }
             channel.editMessageById(messageId, message).submit().get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        }
+
+        @Override
+        public CompletableFuture<EditOutcome> editAsync(
+                final String channelId,
+                final String messageId,
+                final MessageEditData message,
+                final long deadlineMillis) {
+            if (!(channelInGuild(channelId) instanceof final StandardGuildMessageChannel channel)) {
+                return CompletableFuture.failedFuture(new IllegalStateException("channel " + channelId + " is gone"));
+            }
+            try {
+                return channel.editMessageById(messageId, message)
+                        .deadline(deadlineMillis)
+                        .submit()
+                        .thenApply(edited -> new EditOutcome(
+                                edited.getId(),
+                                edited.getTimeEdited() == null
+                                        ? null
+                                        : edited.getTimeEdited().toInstant(),
+                                FrozenMessage.contentFingerprint(edited.getContentRaw(), edited.getComponents())));
+            } catch (final RuntimeException syncFailure) {
+                return CompletableFuture.failedFuture(syncFailure);
+            }
         }
     }
 

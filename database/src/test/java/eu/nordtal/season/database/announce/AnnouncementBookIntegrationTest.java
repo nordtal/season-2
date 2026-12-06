@@ -91,7 +91,6 @@ class AnnouncementBookIntegrationTest {
     void postedRecordsMessageIdsAndErrorsAndEditSentDispatchesEditAnnouncement() {
         final TestDatabase database = TestDatabase.fresh();
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
-        final AnnouncementBook asBot = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         final Inbox<BotRequest> bot = Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
         final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
@@ -122,22 +121,23 @@ class AnnouncementBookIntegrationTest {
         final AnnouncementBook.Sent edited =
                 steward.editSent(id, BYE, ADMIN, WITHIN).orElseThrow();
         assertEquals(List.of("en"), edited.languages());
-        assertTrue(
-                steward.find(id).orElseThrow().targets().get(1).editing(),
-                "the queued edit shows before the bot claims it");
-        assertFalse(
-                steward.find(id).orElseThrow().targets().get(0).editing(),
-                "a language without a message is not edited");
+        assertTrue(steward.find(id).orElseThrow().targets().get(1).editing(), "queued edit shows before claim");
+        assertFalse(steward.find(id).orElseThrow().targets().get(0).editing(), "unposted language is not edited");
         final Request<BotRequest> editReq = bot.claim().orElseThrow();
+        final Long pinnedRevision = steward.edits(id).getFirst().revision();
+        assertNotNull(pinnedRevision, "editSent pins an immutable delivery revision");
         assertEquals(
                 new BotRequest.EditAnnouncement(
-                        id, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9900112233"))),
+                        id, pinnedRevision, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9900112233"))),
                 editReq.payload());
 
-        final List<BotRequest.EditAnnouncement.Edited> editOutcomes =
-                List.of(new BotRequest.EditAnnouncement.Edited("en", true, null));
+        final AnnouncementEdits botEdits = AnnouncementEdits.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final long editId = botEdits.claimEdit(editReq.id(), "en", java.util.UUID.randomUUID())
+                .orElseThrow();
+        final Instant now = Instant.now();
+        assertTrue(botEdits.completeApplied(editId, now, now, now, pinnedRevision));
+        final var editOutcomes = List.of(new BotRequest.EditAnnouncement.Edited("en", true, null));
         bot.settle(editReq.id(), Outcome.done(new BotRequest.EditAnnouncement.Answer(editOutcomes)));
-        asBot.edited(id, editOutcomes);
 
         final AnnouncementBook.Announcement afterEdit = steward.find(id).orElseThrow();
         assertEquals(BYE, afterEdit.document());
@@ -184,7 +184,12 @@ class AnnouncementBookIntegrationTest {
                 .orElseThrow();
 
         assertEquals(List.of("de"), retry.languages());
-        final AnnouncementBook.FrozenDelivery delivery = asBot.delivery(id).orElseThrow();
+        final AnnouncementPost.Post deRetryPost = steward.posts(id).stream()
+                .filter(post -> post.language().equals("de") && post.state() == AnnouncementPost.State.PENDING)
+                .findFirst()
+                .orElseThrow();
+        final AnnouncementBook.FrozenDelivery delivery =
+                asBot.deliveryRevision(deRetryPost.revision()).orElseThrow();
         assertEquals("edited", delivery.source());
         final AnnouncementBook.FrozenTarget target = delivery.targets().getFirst();
         assertEquals("de", target.language());

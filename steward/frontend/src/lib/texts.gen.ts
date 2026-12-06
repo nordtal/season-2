@@ -721,16 +721,29 @@ export type TextArgs = {
     name: Arg["text"]
   }
   "steward.announcements.deleted": Record<string, never>
+  "steward.announcements.deleted-in-discord": Record<string, never>
+  "steward.announcements.deleted-in-discord-note": Record<string, never>
+  "steward.announcements.deleted-in-discord-update-blocked": Record<string, never>
   "steward.announcements.delivery-error": {
     error: Arg["choice"]
   }
   "steward.announcements.delivery-frozen": Record<string, never>
   "steward.announcements.delivery-source-changed": Record<string, never>
+  "steward.announcements.discord-edited-at": {
+    time: Arg["text"]
+  }
   "steward.announcements.draft": Record<string, never>
   "steward.announcements.drafts": Record<string, never>
   "steward.announcements.duplicate": Record<string, never>
   "steward.announcements.duplicated": Record<string, never>
+  "steward.announcements.edit-receipts-heading": Record<string, never>
+  "steward.announcements.edit-revision": {
+    revision: Arg["number"]
+  }
   "steward.announcements.edit-sent": Record<string, never>
+  "steward.announcements.edit-state": {
+    state: Arg["choice"]
+  }
   "steward.announcements.edit-unavailable": Record<string, never>
   "steward.announcements.edited-at": {
     time: Arg["text"]
@@ -739,7 +752,12 @@ export type TextArgs = {
     languages: Arg["text"]
   }
   "steward.announcements.empty": Record<string, never>
+  "steward.announcements.inspect-discord": Record<string, never>
+  "steward.announcements.inspect-requested": Record<string, never>
   "steward.announcements.keep-waiting": Record<string, never>
+  "steward.announcements.latest-approved": {
+    revision: Arg["number"]
+  }
   "steward.announcements.no-channel": Record<string, never>
   "steward.announcements.no-drafts": Record<string, never>
   "steward.announcements.no-match": Record<string, never>
@@ -751,6 +769,18 @@ export type TextArgs = {
   "steward.announcements.not-posted": {
     language: Arg["text"]
   }
+  "steward.announcements.observed-at": {
+    time: Arg["text"]
+  }
+  "steward.announcements.observed-differs": Record<string, never>
+  "steward.announcements.observed-revision": {
+    revision: Arg["number"]
+  }
+  "steward.announcements.observed-uncertain": Record<string, never>
+  "steward.announcements.observed-uncertain-at": {
+    time: Arg["text"]
+  }
+  "steward.announcements.observed-unknown-revision": Record<string, never>
   "steward.announcements.open-in-discord": Record<string, never>
   "steward.announcements.open-in-discord-language": {
     language: Arg["text"]
@@ -767,6 +797,7 @@ export type TextArgs = {
     language: Arg["text"]
   }
   "steward.announcements.preview-approved": Record<string, never>
+  "steward.announcements.preview-observed": Record<string, never>
   "steward.announcements.preview-posted": Record<string, never>
   "steward.announcements.preview-source": Record<string, never>
   "steward.announcements.receipts-heading": Record<string, never>
@@ -828,14 +859,14 @@ export type TextArgs = {
   "steward.announcements.untitled": Record<string, never>
   "steward.announcements.update-ask": Record<string, never>
   "steward.announcements.update-discord": Record<string, never>
-  "steward.announcements.update-target": {
+  "steward.announcements.update-state-changed": Record<string, never>
+  "steward.announcements.update-target-id": {
     language: Arg["text"]
     channel: Arg["text"]
+    messageId: Arg["text"]
   }
-  "steward.announcements.update-where": {
-    targets: Arg["text"]
-  }
-  "steward.announcements.updated-discord": Record<string, never>
+  "steward.announcements.update-unresolved-ack": Record<string, never>
+  "steward.announcements.update-unresolved-warning": Record<string, never>
   "steward.announcements.use-template": Record<string, never>
   "steward.announcements.waiting-bot": Record<string, never>
   "steward.announcements.waiting-discord": Record<string, never>
@@ -845,7 +876,11 @@ export type TextArgs = {
   "steward.answer.agent-unconfigured": Record<string, never>
   "steward.answer.already-admin": Record<string, never>
   "steward.answer.announcement-consequences-changed": Record<string, never>
+  "steward.answer.announcement-deleted-in-discord": Record<string, never>
   "steward.answer.announcement-delivery-started": Record<string, never>
+  "steward.answer.announcement-edit-acknowledgement-required": Record<string, never>
+  "steward.answer.announcement-edit-state-changed": Record<string, never>
+  "steward.answer.announcement-edit-targets-changed": Record<string, never>
   "steward.answer.announcement-language": {
     language: Arg["text"]
   }
@@ -3080,12 +3115,18 @@ export type TextArgs = {
   "steward.router.without-access-count": {
     count: Arg["number"]
   }
+  "steward.said.announcement-deleted": {
+    language: Arg["text"]
+  }
   "steward.said.channels-not-published": Record<string, never>
   "steward.said.guild-not-listed": Record<string, never>
   "steward.said.guild-roles-not-listed": Record<string, never>
   "steward.said.message": Record<string, never>
   "steward.said.no-guild-id": Record<string, never>
   "steward.said.not-announced": {
+    language: Arg["text"]
+  }
+  "steward.said.not-edited": {
     language: Arg["text"]
   }
   "steward.said.roles-not-published": Record<string, never>

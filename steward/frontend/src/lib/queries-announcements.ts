@@ -6,6 +6,8 @@ import {
   type AnnouncementCancelled,
   type AnnouncementCreated,
   type AnnouncementDraft,
+  type AnnouncementEditRequest,
+  type AnnouncementInspectRequest,
   type AnnouncementList,
   type AnnouncementRemoval,
   type AnnouncementSchedule,
@@ -16,7 +18,6 @@ import {
   type AnnouncementsAsked,
 } from "@/lib/api"
 import { live } from "@/lib/live"
-import { doneRun } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 
 /** The drafts, sent announcements, saved templates, default channels and inline template document. */
@@ -79,24 +80,37 @@ export function useSaveAnnouncement() {
   })
 }
 
-/** Edits a sent announcement in place on Discord (202) and awaits every channel edit. */
+/**
+ * Approves an immutable live PATCH on Discord (202) and resolves immediately so editing, testing and concurrent
+ * approvals stay responsive while outcomes arrive over the live topic.
+ */
 export function useEditSentAnnouncement() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, draft, revision }: AnnouncementRevision & { draft: AnnouncementDraft }) => {
-      const asked = await api<AnnouncementsAsked>(`/api/announcements/${id}/edit`, {
+    mutationFn: async ({ id, request, revision }: AnnouncementRevision & { request: AnnouncementEditRequest }) =>
+      api<AnnouncementsAsked>(`/api/announcements/${id}/edit`, {
         method: "POST",
-        body: draft,
+        body: request,
         headers: ifMatch(revision),
-      })
-      void client.invalidateQueries({ queryKey: keys.announcements })
-      const runs = await Promise.allSettled(Object.values(asked.ids).map((line) => doneRun(client, line)))
-      const failed = runs.find((run) => run.status === "rejected")
-      if (failed) throw failed.reason
-    },
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.announcements })
       void client.invalidateQueries({ queryKey: ["journal"] })
+    },
+  })
+}
+
+/** Requests a fresh Discord readback on posted targets of an announcement (202). */
+export function useInspectAnnouncement() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, languages }: { id: number } & AnnouncementInspectRequest) =>
+      api<void>(`/api/announcements/${id}/inspect`, {
+        method: "POST",
+        body: languages && languages.length > 0 ? { languages } : undefined,
+      }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: keys.announcements })
     },
   })
 }

@@ -64,6 +64,7 @@ class JournaledRoutesTest extends WebFixture {
             Map.entry("POST /api/pack/build", Unjournaled.RETRY),
             Map.entry("POST /api/message-changes", Unjournaled.SHOWN_TO_ONESELF),
             Map.entry("POST /api/announcements/{id}/test", Unjournaled.SHOWN_TO_ONESELF),
+            Map.entry("POST /api/announcements/{id}/inspect", Unjournaled.SHOWN_TO_ONESELF),
             Map.entry("POST /api/document-preview", Unjournaled.SHOWN_TO_ONESELF),
             Map.entry("POST /api/npc-preview", Unjournaled.SHOWN_TO_ONESELF),
             Map.entry("POST /api/npc-text/measure", Unjournaled.SHOWN_TO_ONESELF),

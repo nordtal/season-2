@@ -2,6 +2,7 @@ package eu.nordtal.season.discordbot.announce;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,9 +10,9 @@ import eu.nordtal.season.common.language.Languages;
 import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.announce.AnnouncementPost;
 import eu.nordtal.season.database.inbox.BotRequest;
+import eu.nordtal.season.database.inbox.Outcome;
 import eu.nordtal.season.discordbot.config.GuildLanguages;
 import eu.nordtal.season.discordrendering.FrozenMessage;
-import eu.nordtal.season.messages.document.Document;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Duration;
@@ -32,9 +33,6 @@ import org.slf4j.Logger;
 
 class AdminAnnouncementsTest {
 
-    private static final Document HELLO = Document.decode("""
-            {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello", "de": "Hallo"}}]}]}""");
-
     /** The channels of the guild the bot can see, and the one Discord refuses a post or edit in. */
     private static final Map<String, String> GUILD = Map.of("111", "ankuendigungen", "222", "news", "444", "closed");
 
@@ -48,7 +46,7 @@ class AdminAnnouncementsTest {
     private final List<String> sent = new ArrayList<>();
     private final List<String> editedMessages = new ArrayList<>();
     private final List<MessageEditData> editedPayloads = new ArrayList<>();
-    private final List<BotRequest.EditAnnouncement.Edited> notedEdited = new ArrayList<>();
+    private final List<String> editStoreEvents = new ArrayList<>();
 
     private final Announcements channels = new Announcements(
             new Announcements.Channels() {
@@ -80,32 +78,24 @@ class AdminAnnouncementsTest {
                     List.of(new GuildLanguages.Language("en", "", "", "", "", "222")), new Languages(List.of("en"))),
             LOG);
 
-    private AdminAnnouncements subject(final Optional<Document> document) {
-        return new AdminAnnouncements(
-                id -> document,
-                (drawn, language) -> MessageCreateData.fromContent(
-                        language + " " + drawn.parts().size()),
+    @Test
+    void legacyBatchPostAnnouncementIsRefusedWithoutAnyDiscordCall() {
+        final AdminAnnouncements service = new AdminAnnouncements(
                 channels,
-                (id, results) -> notedEdited.addAll(results),
                 LOG,
                 _ -> Optional.empty(),
-                _ -> Optional.empty(),
+                null,
                 null,
                 UUID.randomUUID(),
                 FIXED,
                 Duration.ofSeconds(1),
                 Runnable::run,
                 (_, _) -> {});
-    }
-
-    @Test
-    void legacyBatchPostAnnouncementIsRefusedWithoutAnyDiscordCall() {
-        final BotRequest.PostAnnouncement.Answer answer = subject(Optional.of(HELLO))
-                .post(new BotRequest.PostAnnouncement(
-                        7,
-                        List.of(
-                                new BotRequest.PostAnnouncement.Target("de", "111"),
-                                new BotRequest.PostAnnouncement.Target("en", "222"))));
+        final BotRequest.PostAnnouncement.Answer answer = service.post(new BotRequest.PostAnnouncement(
+                7,
+                List.of(
+                        new BotRequest.PostAnnouncement.Target("de", "111"),
+                        new BotRequest.PostAnnouncement.Target("en", "222"))));
 
         assertEquals(List.of(), sent, "legacy batch POST_ANNOUNCEMENT must never call Discord");
         assertEquals(2, answer.targets().size());
@@ -114,47 +104,69 @@ class AdminAnnouncementsTest {
         assertEquals(
                 BotRequest.DeliveryError.REQUEST_CANCELLED,
                 answer.targets().get(0).error());
-        assertFalse(answer.targets().get(1).posted());
-        assertEquals(
-                BotRequest.DeliveryError.REQUEST_CANCELLED,
-                answer.targets().get(1).error());
     }
 
     @Test
-    void editingUsesTheApprovedFrozenPayloadAndPreservesDeliveryMarker() {
-        final var approval = new AnnouncementBook.FrozenDelivery(
-                "approved-edit",
-                List.of(new AnnouncementBook.FrozenTarget(
-                        "en", "222", "{\"components\":[{\"type\":10,\"content\":\"Edited from approval\"}]}")));
-        final AdminAnnouncements.PostStore markerStore = markerStore(42L);
+    void legacyRevisionlessEditAnnouncementIsRefusedWithoutCallingDiscord() {
         final AdminAnnouncements service = new AdminAnnouncements(
-                _ -> {
-                    throw new AssertionError("An approved edit must not read the draft");
-                },
-                (_, _) -> {
-                    throw new AssertionError("An approved edit must not render again");
-                },
                 channels,
-                (_, results) -> notedEdited.addAll(results),
                 LOG,
-                _ -> Optional.of(approval),
                 _ -> Optional.empty(),
-                markerStore,
+                null,
+                null,
+                UUID.randomUUID(),
+                FIXED,
+                Duration.ofSeconds(1),
+                Runnable::run,
+                (_, _) -> {});
+        final Outcome outcome = service.edit(
+                99L,
+                new BotRequest.EditAnnouncement(
+                        7, null, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9002"))));
+
+        assertEquals(List.of(), editedMessages, "revisionless edit must never call Discord");
+        final var done = assertInstanceOf(Outcome.Done.class, outcome);
+        final var answer = assertInstanceOf(BotRequest.EditAnnouncement.Answer.class, done.answer());
+        assertFalse(answer.targets().getFirst().edited());
+        assertEquals(
+                BotRequest.DeliveryError.REQUEST_CANCELLED,
+                answer.targets().getFirst().error());
+    }
+
+    @Test
+    void editingUsesThePinnedImmutableRevisionAndPreservesDeliveryMarker() {
+        final var revB = new AnnouncementBook.FrozenDelivery(
+                "approved-edit-b",
+                List.of(new AnnouncementBook.FrozenTarget(
+                        "en", "222", "{\"components\":[{\"type\":10,\"content\":\"Edited from revision B\"}]}")));
+        final AdminAnnouncements service = new AdminAnnouncements(
+                channels,
+                LOG,
+                _ -> Optional.empty(),
+                markerStore(42L),
+                stubEditStore(Map.of(55L, revB)),
                 UUID.randomUUID(),
                 FIXED,
                 Duration.ofSeconds(1),
                 Runnable::run,
                 (_, _) -> {});
 
-        final BotRequest.EditAnnouncement.Answer answer = service.edit(new BotRequest.EditAnnouncement(
-                7, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9002"))));
-        assertEquals(1, notedEdited.size());
+        final Outcome outcome = service.edit(
+                10L,
+                new BotRequest.EditAnnouncement(
+                        7, 55L, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9002"))));
+        final var done = assertInstanceOf(Outcome.Done.class, outcome);
+        final var answer = assertInstanceOf(BotRequest.EditAnnouncement.Answer.class, done.answer());
         assertTrue(answer.targets().getFirst().edited());
         assertNull(answer.targets().getFirst().error());
         assertEquals(1, editedPayloads.size());
         assertTrue(
                 editedPayloads.getFirst().toData().toString().contains("\"id\":" + AnnouncementPost.markerOf(42L)),
                 "edit preserves the Components V2 delivery marker");
+        assertTrue(
+                editedPayloads.getFirst().toData().toString().contains("Edited from revision B"),
+                "edit uses the pinned immutable revision payload");
+        assertEquals(List.of("claim:10:en", "applied:100:55"), editStoreEvents);
     }
 
     @Test
@@ -178,23 +190,50 @@ class AdminAnnouncementsTest {
         }
     }
 
-    @Test
-    void editingASentAnnouncementCallsEditMessageByIdAndRecordsOutcome() {
-        final BotRequest.EditAnnouncement.Answer answer = subject(Optional.of(HELLO))
-                .edit(new BotRequest.EditAnnouncement(
-                        7,
-                        List.of(
-                                new BotRequest.EditAnnouncement.Target("de", "444", "9001"),
-                                new BotRequest.EditAnnouncement.Target("en", "222", "9002"))));
+    private AdminAnnouncements.EditStore stubEditStore(final Map<Long, AnnouncementBook.FrozenDelivery> revisions) {
+        return new AdminAnnouncements.EditStore() {
+            @Override
+            public Optional<AnnouncementBook.FrozenDelivery> deliveryRevision(final long revision) {
+                return Optional.ofNullable(revisions.get(revision));
+            }
 
-        assertEquals(List.of("222/9002: en 1"), editedMessages);
-        assertEquals(2, notedEdited.size());
-        assertFalse(answer.targets().get(0).edited());
-        assertEquals(
-                BotRequest.DeliveryError.DELIVERY_FAILED,
-                answer.targets().get(0).error());
-        assertTrue(answer.targets().get(1).edited());
-        assertNull(answer.targets().get(1).error());
+            @Override
+            public Optional<Long> claimEdit(final long requestId, final String language, final UUID holder) {
+                editStoreEvents.add("claim:" + requestId + ":" + language);
+                return Optional.of(100L);
+            }
+
+            @Override
+            public boolean completeApplied(
+                    final long editId,
+                    final Instant discordEditedAt,
+                    final Instant observedStarted,
+                    final Instant observedAt,
+                    final Long observedRevision) {
+                editStoreEvents.add("applied:" + editId + ":" + observedRevision);
+                return true;
+            }
+
+            @Override
+            public boolean completeDeletedTarget(
+                    final long editId, final Instant observedStarted, final Instant observedAt) {
+                editStoreEvents.add("deleted:" + editId);
+                return true;
+            }
+
+            @Override
+            public boolean completeFailed(final long editId, final BotRequest.DeliveryError error) {
+                editStoreEvents.add("failed:" + editId + ":" + error);
+                return true;
+            }
+
+            @Override
+            public boolean completeAmbiguous(
+                    final long editId, final BotRequest.DeliveryError error, final Instant observedAt) {
+                editStoreEvents.add("ambiguous:" + editId + ":" + error);
+                return true;
+            }
+        };
     }
 
     private static AdminAnnouncements.PostStore markerStore(final long postId) {

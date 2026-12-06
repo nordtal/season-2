@@ -2,21 +2,32 @@ import { useId, useState } from "react"
 
 import {
   ApiError,
+  type AnnouncementEditConflict,
+  type AnnouncementEditRequest,
   type AnnouncementRemoval,
   type AnnouncementRemovalConsequence,
   type AnnouncementRemovalDrift,
+  type AnnouncementUnresolvedEdit,
   type Document,
+  type EditAcknowledgement,
+  type EditTargetExpectation,
 } from "@/lib/api"
 import { notify } from "@/lib/notify"
 import { dateTime, relative } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
-import { useCreateAnnouncementTemplate, useDeleteAnnouncement, useGuildChannels } from "@/lib/queries"
+import {
+  useCreateAnnouncementTemplate,
+  useDeleteAnnouncement,
+  useEditSentAnnouncement,
+  useGuildChannels,
+} from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { Failure } from "@/components/steward/query-state"
 import { localInput } from "@/components/steward/router/router-dialogs"
 import { zone } from "@/components/steward/router/router-dialogs"
 import { Parts } from "@/components/steward/router/router-parts"
+import { StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -317,6 +328,194 @@ export function RemoveAnnouncementDialog({
           </Button>
           <Button type="button" variant="destructive" disabled={remove.isPending} onClick={() => void handleConfirm()}>
             {t("steward.announcements.delete")}
+          </Button>
+        </ResponsiveDialogFooter>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
+  )
+}
+
+function isEditConflict(error: unknown): error is ApiError & { body: AnnouncementEditConflict } {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    typeof error.body === "object" &&
+    error.body !== null &&
+    (error.body.code === "editAcknowledgementRequired" ||
+      error.body.code === "targetsChanged" ||
+      error.body.code === "editStateChanged") &&
+    Array.isArray(error.body.currentTargets) &&
+    Array.isArray(error.body.unresolvedEdits) &&
+    typeof error.body.changed === "string"
+  )
+}
+
+function nextApprovalKey(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `edit-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * Confirmation dialog for an explicit live Discord PATCH.
+ * Binds original channels and message ids, requires explicit acknowledgement of unresolved earlier updates, keeps one
+ * approvalKey across transport retries and refreshes in place on 409 state drift.
+ */
+export function UpdateDiscordDialog({
+  open,
+  onOpenChange,
+  id,
+  revision,
+  document,
+  channels,
+  targets,
+  unresolvedEdits,
+  onAccepted,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  id: number
+  revision: string
+  document: Document
+  channels: Record<string, string>
+  targets: EditTargetExpectation[]
+  unresolvedEdits: AnnouncementUnresolvedEdit[]
+  onAccepted: () => void
+}) {
+  const edit = useEditSentAnnouncement()
+  const guild = useGuildChannels()
+  const ackId = useId()
+  const [seen, setSeen] = useState(open)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const [plan, setPlan] = useState<{
+    revision: string
+    targets: EditTargetExpectation[]
+    unresolvedEdits: AnnouncementUnresolvedEdit[]
+    approvalKey: string
+    drifted: boolean
+  }>(() => ({ revision, targets, unresolvedEdits, approvalKey: nextApprovalKey(), drifted: false }))
+
+  if (seen !== open) {
+    setSeen(open)
+    if (open) {
+      edit.reset()
+      setAcknowledged(false)
+      setPlan({ revision, targets, unresolvedEdits, approvalKey: nextApprovalKey(), drifted: false })
+    }
+  }
+
+  const channelName = (channelId: string) =>
+    `#${guild.data?.entries.find((entry) => entry.id === channelId)?.name ?? channelId}`
+
+  const targetLanguages = new Set(plan.targets.map((target) => target.language))
+  const relevantUnresolved = plan.unresolvedEdits.filter((item) => targetLanguages.has(item.language))
+  const needsAck = relevantUnresolved.length > 0
+  const canConfirm = plan.targets.length > 0 && (!needsAck || acknowledged) && !edit.isPending
+
+  const handleConfirm = async () => {
+    const acknowledgements: Record<string, EditAcknowledgement> = {}
+    if (acknowledged) {
+      for (const item of relevantUnresolved) {
+        acknowledgements[item.language] = { editId: item.id, state: item.state }
+      }
+    }
+    const request: AnnouncementEditRequest = {
+      document,
+      channels,
+      approvalKey: plan.approvalKey,
+      expectedTargets: plan.targets,
+      ...(Object.keys(acknowledgements).length > 0 ? { acknowledgements } : {}),
+    }
+    try {
+      await edit.mutateAsync({ id, revision: plan.revision, request })
+      onOpenChange(false)
+      onAccepted()
+    } catch (error) {
+      if (isEditConflict(error)) {
+        setAcknowledged(false)
+        setPlan({
+          revision: error.body.changed,
+          targets: error.body.currentTargets,
+          unresolvedEdits: error.body.unresolvedEdits,
+          approvalKey: nextApprovalKey(),
+          drifted: true,
+        })
+      }
+    }
+  }
+
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent className="sm:max-w-md">
+        <ResponsiveDialogHeader>
+          <ResponsiveDialogTitle>{t("steward.announcements.update-ask")}</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription className="sr-only">
+            {t("steward.announcements.update-discord")}
+          </ResponsiveDialogDescription>
+        </ResponsiveDialogHeader>
+        <div className="flex flex-col gap-3 py-2">
+          {plan.drifted ? (
+            <p role="alert" className="text-caption text-warning">
+              {t("steward.announcements.update-state-changed")}
+            </p>
+          ) : null}
+          {plan.targets.length > 0 ? (
+            <ul className="flex flex-col gap-1.5 text-label text-foreground">
+              {plan.targets.map((target) => (
+                <li key={target.language} className="min-w-0 break-words">
+                  {t("steward.announcements.update-target-id", {
+                    language: languageName(target.language),
+                    channel: channelName(target.channel),
+                    messageId: target.messageId,
+                  })}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p role="alert" className="text-caption text-warning">
+              {t("steward.announcements.deleted-in-discord-update-blocked")}
+            </p>
+          )}
+          {needsAck ? (
+            <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+              <p role="alert" className="text-caption text-warning">
+                {t("steward.announcements.update-unresolved-warning")}
+              </p>
+              <ul className="flex flex-col gap-1 text-caption text-muted-foreground">
+                {relevantUnresolved.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-foreground">{languageName(item.language)}</span>
+                    <span>{channelName(item.channel)}</span>
+                    <StatusBadge tone="warn">
+                      {t("steward.announcements.edit-state", { state: choice(item.state) })}
+                    </StatusBadge>
+                    <span className="tabular-nums">
+                      {t("steward.announcements.edit-revision", { revision: item.revision })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <label htmlFor={ackId} className="flex min-h-control cursor-pointer items-center gap-2 text-label">
+                <input
+                  id={ackId}
+                  type="checkbox"
+                  checked={acknowledged}
+                  disabled={edit.isPending}
+                  onChange={(event) => setAcknowledged(event.target.checked)}
+                  className="size-4 shrink-0 rounded-sm accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <span>{t("steward.announcements.update-unresolved-ack")}</span>
+              </label>
+            </div>
+          ) : null}
+          {edit.error && !isEditConflict(edit.error) ? <Failure error={edit.error} write /> : null}
+        </div>
+        <ResponsiveDialogFooter className="gap-2">
+          <Button type="button" variant="outline" disabled={edit.isPending} onClick={() => onOpenChange(false)}>
+            {t("steward.form.cancel")}
+          </Button>
+          <Button type="button" disabled={!canConfirm} onClick={() => void handleConfirm()}>
+            {t("steward.announcements.update-discord")}
           </Button>
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>

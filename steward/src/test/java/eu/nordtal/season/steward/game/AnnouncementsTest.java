@@ -54,20 +54,30 @@ class AnnouncementsTest {
 
     @Test
     void aLineTheBotDidNotPostOrEditFailedWithItsReasonNamingTheLanguage() {
-        for (final Request<BotRequest> row : List.of(
-                draft(
-                        new BotRequest.PostAnnouncement.Posted("en", true, "9002", null),
-                        new BotRequest.PostAnnouncement.Posted(
-                                "de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS)),
-                edited(
-                        new BotRequest.EditAnnouncement.Edited("en", true, null),
-                        new BotRequest.EditAnnouncement.Edited(
-                                "de", false, BotRequest.DeliveryError.MESSAGE_NOT_FOUND)))) {
-            assertEquals(InboxStatus.FAILED, AnnouncementDeliveryApi.status(row, "de", null));
-            assertEquals(
-                    StewardTexts.TEXTS.steward().said().notAnnounced("Deutsch"),
-                    AnnouncementDeliveryApi.result(row, "de", null).orElseThrow());
-        }
+        final Request<BotRequest> postRow = draft(
+                new BotRequest.PostAnnouncement.Posted("en", true, "9002", null),
+                new BotRequest.PostAnnouncement.Posted(
+                        "de", false, null, BotRequest.DeliveryError.MISSING_PERMISSIONS));
+        assertEquals(InboxStatus.FAILED, AnnouncementDeliveryApi.status(postRow, "de", null));
+        assertEquals(
+                StewardTexts.TEXTS.steward().said().notAnnounced("Deutsch"),
+                AnnouncementDeliveryApi.result(postRow, "de", null).orElseThrow());
+
+        final Request<BotRequest> deletedEditRow = edited(
+                new BotRequest.EditAnnouncement.Edited("en", true, null),
+                new BotRequest.EditAnnouncement.Edited("de", false, BotRequest.DeliveryError.MESSAGE_NOT_FOUND));
+        assertEquals(InboxStatus.FAILED, AnnouncementDeliveryApi.status(deletedEditRow, "de", null));
+        assertEquals(
+                StewardTexts.TEXTS.steward().said().announcementDeleted("Deutsch"),
+                AnnouncementDeliveryApi.result(deletedEditRow, "de", null).orElseThrow());
+
+        final Request<BotRequest> refusedEditRow = edited(
+                new BotRequest.EditAnnouncement.Edited("en", true, null),
+                new BotRequest.EditAnnouncement.Edited("de", false, BotRequest.DeliveryError.MISSING_PERMISSIONS));
+        assertEquals(InboxStatus.FAILED, AnnouncementDeliveryApi.status(refusedEditRow, "de", null));
+        assertEquals(
+                StewardTexts.TEXTS.steward().said().notEdited("Deutsch"),
+                AnnouncementDeliveryApi.result(refusedEditRow, "de", null).orElseThrow());
     }
 
     @Test

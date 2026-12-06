@@ -186,9 +186,19 @@ describe("announcement edits that meet other changes", () => {
     )
   })
 
-  it("shows a live edit that still waits for the bot, allows draft editing and holds back Update on Discord", async () => {
+  it("shows a live edit that still waits for the bot, allows draft saving and opens explicit acknowledgement for Update on Discord", async () => {
     const waiting = sent(2, text("Maintenance", "Maintenance DE"))
-    waiting.targets = waiting.targets.map((target) => ({ ...target, editing: target.language === "de" }))
+    waiting.targets = waiting.targets.map((target) =>
+      target.language === "de"
+        ? {
+            ...target,
+            editing: true,
+            unresolvedEditId: 7,
+            unresolvedEditState: "PENDING",
+            unresolvedEditRevision: 11,
+          }
+        : target,
+    )
     const calls = backend({ drafts: [], sent: [waiting] })
     draw(<Announcements />)
 
@@ -206,7 +216,7 @@ describe("announcement edits that meet other changes", () => {
         revision: waiting.changed,
       }),
     )
-    expect(asButton(await within(article).findByRole("button", { name: "Update on Discord" })).disabled).toBe(true)
+    expect(asButton(await within(article).findByRole("button", { name: "Update on Discord" })).disabled).toBe(false)
     expect(asButton(within(article).getByRole("button", { name: "Save" })).disabled).toBe(false)
 
     // Ctrl+S saves the draft even while a Discord update is in flight, without opening live edit confirmation.
@@ -218,7 +228,7 @@ describe("announcement edits that meet other changes", () => {
         body: { document: text("Maintenance draft", "Maintenance DE"), channels: { de: "111", en: "222" } },
       }),
     )
-    expect(screen.queryByRole("alertdialog")).toBeNull()
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("allows editing and saving a draft on a sent announcement without posted Discord message ids", async () => {
@@ -472,7 +482,7 @@ describe("announcement edits that meet other changes", () => {
     success.mockRestore()
   })
 
-  it("asks before a live edit and names each language and channel it changes", async () => {
+  it("asks before a live edit and names each language, channel and message id it changes", async () => {
     const calls = backend({ drafts: [], sent: [sent(2, text("Maintenance", "Maintenance DE"))] })
     draw(<Announcements />)
     const article = await screen.findByRole("article", { name: "Maintenance" })
@@ -485,10 +495,11 @@ describe("announcement edits that meet other changes", () => {
     )
     fireEvent.click(await within(article).findByRole("button", { name: "Update on Discord" }))
 
-    const ask = await screen.findByRole("alertdialog", { name: "Update this announcement on Discord?" })
-    await waitFor(() =>
-      expect(within(ask).getByText(/Deutsch in #announcements-de, English in #announcements/)).toBeTruthy(),
-    )
+    const ask = await screen.findByRole("dialog", { name: "Update this announcement on Discord?" })
+    await waitFor(() => {
+      expect(within(ask).getByText("Deutsch in #announcements-de, message msg-de")).toBeTruthy()
+      expect(within(ask).getByText("English in #announcements, message msg-en")).toBeTruthy()
+    })
     expect(calls).toEqual([])
   })
 
@@ -525,8 +536,16 @@ describe("announcement edits that meet other changes", () => {
     const partial: AnnouncementView = {
       ...draft(4, text("Launch", "Start"), { en: "222", de: "111" }),
       targets: [
-        { language: "en", channel: "222", delivery: "SENDING", editing: false, lock: "QUEUED", postId: 11 },
-        { language: "de", channel: "111", delivery: "UNSENT", editing: false },
+        {
+          language: "en",
+          channel: "222",
+          delivery: "SENDING",
+          editing: false,
+          lock: "QUEUED",
+          postId: 11,
+          readbackRequested: false,
+        },
+        { language: "de", channel: "111", delivery: "UNSENT", editing: false, readbackRequested: false },
       ],
     }
     const calls = backend({ drafts: [partial], sent: [] })
@@ -580,6 +599,7 @@ describe("announcement edits that meet other changes", () => {
           lastError: "MISSING_PERMISSIONS",
           reasonChannel: "222",
           postId: 12,
+          readbackRequested: false,
         },
       ],
     }

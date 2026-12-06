@@ -62,8 +62,10 @@ export function draft(id: number, document: Document, channels: Record<string, s
       channel,
       delivery: "UNSENT",
       editing: false,
+      readbackRequested: false,
     })),
     posts: [],
+    edits: [],
     removalConsequences: Object.entries(channels).map(([language, channel]) => ({
       language,
       channel,
@@ -84,8 +86,10 @@ export function sent(id: number, document: Document, notPosted: string[] = []): 
       delivery: notPosted.includes(language) ? "NOT_POSTED" : "POSTED",
       discordMessageId: notPosted.includes(language) ? undefined : `msg-${language}`,
       editing: false,
+      readbackRequested: false,
     })),
     posts: [],
+    edits: [],
     removalConsequences: [],
   }
 }
@@ -131,6 +135,9 @@ export function backend(
       if (/^\/api\/announcements\/\d+\/cancel$/.test(url)) return json(200, { cancelled: ["en"] })
       if (/^\/api\/announcements\/\d+$/.test(url)) return json(204, undefined)
       if (/^\/api\/announcements\/\d+\/send$/.test(url)) return json(202, { ids: { de: "announce:5:de" } })
+      if (/^\/api\/announcements\/\d+\/edit$/.test(url))
+        return json(202, { ids: { de: "announce:7:de", en: "announce:8:en" } })
+      if (/^\/api\/announcements\/\d+\/inspect$/.test(url)) return json(202, undefined)
       if (/^\/api\/announcements\/\d+\/test$/.test(url)) return json(202, { id: "bot:6", status: "PENDING" })
       if (/^\/api\/announcement-templates\/\d+$/.test(url)) return json(204, undefined)
       if (url.startsWith("/api/commands/")) return json(200, { id: "announce:5:de", status: "DONE" })

@@ -23,7 +23,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
     private final AccessChanges effects;
     private final Function<BotRequest.PostAnnouncement, BotRequest.PostAnnouncement.Answer> adminAnnouncement;
     private final BiFunction<Long, BotRequest.PostAnnouncementLanguage, Outcome> postAnnouncementLanguage;
-    private final Function<BotRequest.EditAnnouncement, BotRequest.EditAnnouncement.Answer> editAnnouncement;
+    private final BiFunction<Long, BotRequest.EditAnnouncement, Outcome> editAnnouncement;
     private final Predicate<BotRequest.PostAlert> alert;
     private final Consumer<BotRequest.PaymentBooked> paid;
     private final Predicate<BotRequest.PreviewMessage> preview;
@@ -44,7 +44,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
             final AccessChanges effects,
             final Function<BotRequest.PostAnnouncement, BotRequest.PostAnnouncement.Answer> adminAnnouncement,
             final BiFunction<Long, BotRequest.PostAnnouncementLanguage, Outcome> postAnnouncementLanguage,
-            final Function<BotRequest.EditAnnouncement, BotRequest.EditAnnouncement.Answer> editAnnouncement,
+            final BiFunction<Long, BotRequest.EditAnnouncement, Outcome> editAnnouncement,
             final Predicate<BotRequest.PostAlert> alert,
             final Consumer<BotRequest.PaymentBooked> paid,
             final Predicate<BotRequest.PreviewMessage> preview,
@@ -81,7 +81,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
             }
             case BotRequest.PostAnnouncement announcement -> Outcome.done(adminAnnouncement.apply(announcement));
             case BotRequest.PostAnnouncementLanguage post -> postAnnouncementLanguage.apply(request.id(), post);
-            case BotRequest.EditAnnouncement announcement -> Outcome.done(editAnnouncement.apply(announcement));
+            case BotRequest.EditAnnouncement announcement -> editAnnouncement.apply(request.id(), announcement);
             case BotRequest.PostAlert posted -> Outcome.done(Map.of("posted", String.valueOf(alert.test(posted))));
             // Steward words the refusal.
             case BotRequest.PreviewMessage previewed ->

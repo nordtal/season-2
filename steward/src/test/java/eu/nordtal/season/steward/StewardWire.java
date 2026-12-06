@@ -140,6 +140,9 @@ public final class StewardWire {
             AnnouncementDeliveryApi.AnnouncementCancelled.class,
             AnnouncementDeliveryApi.AnnouncementRemoval.class,
             AnnouncementDeliveryApi.AnnouncementRemovalDrift.class,
+            AnnouncementDeliveryApi.AnnouncementEditRequest.class,
+            AnnouncementDeliveryApi.AnnouncementEditConflict.class,
+            AnnouncementDeliveryApi.AnnouncementInspectRequest.class,
             AccessApi.Body.class,
             AccessApi.Settled.class,
             AccessApi.CancelledPayment.class,
@@ -250,6 +253,13 @@ public final class StewardWire {
             Map.entry(
                     eu.nordtal.season.database.announce.AnnouncementPost.RemovalConsequence.class,
                     "AnnouncementRemovalConsequence"),
+            Map.entry(eu.nordtal.season.database.announce.AnnouncementEdit.State.class, "AnnouncementEditState"),
+            Map.entry(
+                    eu.nordtal.season.database.announce.AnnouncementEdit.ObservedState.class,
+                    "AnnouncementObservedState"),
+            Map.entry(
+                    eu.nordtal.season.database.announce.AnnouncementEdit.UnresolvedEdit.class,
+                    "AnnouncementUnresolvedEdit"),
             Map.entry(Updates.Step.class, "RunStep"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Kind.class, "StepKind"),
             Map.entry(eu.nordtal.season.database.update.RunStep.Outcome.class, "StepOutcome"),

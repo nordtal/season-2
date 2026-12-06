@@ -196,9 +196,15 @@ public sealed interface BotRequest {
     /**
      * Edits a sent admin announcement in place in each Discord channel that has a stored message id.
      *
-     * @param announcement the announcement whose updated document is drawn
+     * @param announcement the announcement being updated
+     * @param revision the pinned {@code announcement_delivery_revision.id} for this PATCH, or null on legacy rows
      */
-    record EditAnnouncement(long announcement, List<EditAnnouncement.Target> targets) implements BotRequest {
+    record EditAnnouncement(long announcement, @Nullable Long revision, List<EditAnnouncement.Target> targets)
+            implements BotRequest {
+
+        public EditAnnouncement(final long announcement, final List<EditAnnouncement.Target> targets) {
+            this(announcement, null, targets);
+        }
 
         public EditAnnouncement {
             targets = List.copyOf(targets);

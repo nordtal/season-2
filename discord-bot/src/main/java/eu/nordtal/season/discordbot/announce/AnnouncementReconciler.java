@@ -69,26 +69,39 @@ public final class AnnouncementReconciler {
     private final History history;
     private final Clock clock;
     private final Logger log;
+    private final @Nullable AnnouncementEditReconciler editReconciler;
     private final Map<Long, Integer> blockerSteps = new HashMap<>();
 
     public AnnouncementReconciler(
             final AnnouncementPosts posts, final History history, final Clock clock, final Logger log) {
+        this(posts, null, history, clock, log);
+    }
+
+    public AnnouncementReconciler(
+            final AnnouncementPosts posts,
+            final @Nullable AnnouncementEditReconciler editReconciler,
+            final History history,
+            final Clock clock,
+            final Logger log) {
         this.posts = Objects.requireNonNull(posts, "posts");
+        this.editReconciler = editReconciler;
         this.history = Objects.requireNonNull(history, "history");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.log = Objects.requireNonNull(log, "log");
     }
 
-    /** Settles unclaimed inbox outcomes, recovers stale in-flight attempts and scans due posts. */
+    /** Settles unclaimed inbox outcomes, recovers stale in-flight attempts, scans due posts and reads back edits. */
     public void reconcile() {
         posts.settleRequests();
         posts.recoverStaleInFlight(clock.instant().minus(STALE_IN_FLIGHT));
-        final Optional<String> selfId = history.selfUserId();
-        if (selfId.isEmpty()) {
-            return;
+        if (history.selfUserId().isPresent()) {
+            final String selfId = history.selfUserId().get();
+            for (final AnnouncementPost.Post post : posts.dueForReconcile()) {
+                reconcileOne(post, selfId);
+            }
         }
-        for (final AnnouncementPost.Post post : posts.dueForReconcile()) {
-            reconcileOne(post, selfId.get());
+        if (editReconciler != null) {
+            editReconciler.reconcile();
         }
     }
 
@@ -379,6 +392,15 @@ public final class AnnouncementReconciler {
             record Failed(BotRequest.DeliveryError error) implements PageResult {}
         }
 
+        /** Result of fetching a single posted message for independent Discord readback. */
+        sealed interface ReadMessageResult {
+            record Present(@Nullable Instant editedAt, String contentFingerprint) implements ReadMessageResult {}
+
+            record Deleted() implements ReadMessageResult {}
+
+            record Failed(BotRequest.DeliveryError error) implements ReadMessageResult {}
+        }
+
         Optional<String> selfUserId();
 
         PageResult pageAfter(String channelId, String afterSnowflake, int limit);
@@ -387,6 +409,10 @@ public final class AnnouncementReconciler {
 
         default MessagePresence checkMessage(final String channelId, final String messageId) {
             return MessagePresence.EXISTS;
+        }
+
+        default ReadMessageResult readMessage(final String channelId, final String messageId) {
+            return new ReadMessageResult.Failed(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
         }
 
         default Optional<String> channelName(final String channelId) {
@@ -524,6 +550,65 @@ public final class AnnouncementReconciler {
                 }
                 return MessagePresence.UNKNOWN;
             }
+        }
+
+        @Override
+        public ReadMessageResult readMessage(final String channelId, final String messageId) {
+            if (jda.getStatus() != JDA.Status.CONNECTED) {
+                return new ReadMessageResult.Failed(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            final Guild guild = jda.getGuildById(guildId);
+            if (guild == null) {
+                return new ReadMessageResult.Failed(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            final GuildChannel cached = guild.getGuildChannelById(channelId);
+            if (cached == null) {
+                return verifyChannelByRest(channelId) instanceof PageResult.ChannelGone
+                        ? new ReadMessageResult.Deleted()
+                        : new ReadMessageResult.Failed(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            if (!(cached instanceof StandardGuildMessageChannel channel)) {
+                return new ReadMessageResult.Failed(BotRequest.DeliveryError.CHANNEL_NOT_POSTABLE);
+            }
+            if (!guild.getSelfMember().hasPermission(channel, Permission.VIEW_CHANNEL, Permission.MESSAGE_HISTORY)) {
+                return new ReadMessageResult.Failed(BotRequest.DeliveryError.MISSING_PERMISSIONS);
+            }
+            try {
+                final Message msg =
+                        channel.retrieveMessageById(messageId).submit().get(REST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+                return new ReadMessageResult.Present(
+                        msg.getTimeEdited() == null ? null : msg.getTimeEdited().toInstant(),
+                        FrozenMessage.contentFingerprint(msg.getContentRaw(), msg.getComponents()));
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return new ReadMessageResult.Failed(BotRequest.DeliveryError.REQUEST_INTERRUPTED);
+            } catch (final TimeoutException timedOut) {
+                return new ReadMessageResult.Failed(BotRequest.DeliveryError.TIMED_OUT);
+            } catch (final ExecutionException failed) {
+                return mapReadFailure(failed);
+            }
+        }
+
+        private static ReadMessageResult mapReadFailure(final ExecutionException failed) {
+            final Throwable cause = failed.getCause() != null ? failed.getCause() : failed;
+            if (cause instanceof InsufficientPermissionException) {
+                return new ReadMessageResult.Failed(BotRequest.DeliveryError.MISSING_PERMISSIONS);
+            }
+            if (cause instanceof ErrorResponseException err) {
+                if (err.getErrorResponse() == ErrorResponse.UNKNOWN_MESSAGE
+                        || err.getErrorResponse() == ErrorResponse.UNKNOWN_CHANNEL) {
+                    return new ReadMessageResult.Deleted();
+                }
+                if (err.getErrorResponse() == ErrorResponse.MISSING_ACCESS
+                        || err.getErrorResponse() == ErrorResponse.MISSING_PERMISSIONS) {
+                    return new ReadMessageResult.Failed(BotRequest.DeliveryError.MISSING_PERMISSIONS);
+                }
+                final int status = err.getResponse() == null ? 0 : err.getResponse().code;
+                return status >= 500
+                        ? new ReadMessageResult.Failed(BotRequest.DeliveryError.DISCORD_UNAVAILABLE)
+                        : new ReadMessageResult.Failed(BotRequest.DeliveryError.DISCORD_REJECTED);
+            }
+            return new ReadMessageResult.Failed(BotRequest.DeliveryError.DELIVERY_FAILED);
         }
 
         @Override

@@ -15,6 +15,36 @@ final class AnnouncementDelivery {
 
     private AnnouncementDelivery() {}
 
+    /** Reads the frozen payloads of every requested revision id, indexed by revision id. */
+    static java.util.Map<Long, AnnouncementBook.FrozenDelivery> readMany(
+            final Handle handle, final java.util.Set<Long> ids) {
+        if (ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        final java.util.Map<Long, String> sources = new java.util.LinkedHashMap<>();
+        final java.util.Map<Long, List<AnnouncementBook.FrozenTarget>> targets = new java.util.LinkedHashMap<>();
+        handle.createQuery("""
+                        SELECT r.id, r.source, t.language, t.channel, t.payload::text AS payload
+                        FROM announcement_delivery_revision r
+                        JOIN announcement_delivery_target t ON t.revision = r.id
+                        WHERE r.id = ANY(:ids)
+                        ORDER BY r.id, t.language""")
+                .bindArray("ids", Long.class, List.copyOf(ids))
+                .map((rs, _) -> {
+                    final long revId = rs.getLong("id");
+                    sources.putIfAbsent(revId, rs.getString("source"));
+                    targets.computeIfAbsent(revId, _ -> new ArrayList<>())
+                            .add(new AnnouncementBook.FrozenTarget(
+                                    rs.getString("language"), rs.getString("channel"), rs.getString("payload")));
+                    return revId;
+                })
+                .list();
+        final java.util.Map<Long, AnnouncementBook.FrozenDelivery> result = new java.util.LinkedHashMap<>();
+        targets.forEach((revId, list) -> result.put(
+                revId, new AnnouncementBook.FrozenDelivery(sources.getOrDefault(revId, ""), List.copyOf(list))));
+        return result;
+    }
+
     static Optional<AnnouncementBook.FrozenDelivery> read(final Handle handle, final String condition, final long id) {
         final var query = handle.createQuery("""
                         SELECT r.source, t.language, t.channel, t.payload::text

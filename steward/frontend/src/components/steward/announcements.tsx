@@ -104,7 +104,10 @@ function AnnouncementsView({
   const layout = useWorkspaceLayout()
   const { phone: isPhone, drawerList: isDrawerList, togglePreview: isTogglePreview } = layout
   const [previewOpen, setPreviewOpen] = useState(false)
-  const [previewSource, setPreviewSource] = useState<{ key: string | undefined; mode: "draft" | "approved" }>()
+  const [previewSource, setPreviewSource] = useState<{
+    key: string | undefined
+    mode: "draft" | "approved" | "observed"
+  }>()
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: WorkspaceScreen }>()
   const editorPane = useRef<HTMLDivElement>(null)
@@ -264,11 +267,24 @@ function AnnouncementsView({
         ? (baseTemplateDraft ?? documentOf(activeBase))
         : undefined
 
-  // When the draft differs from the approved message, show the draft by default while letting the admin inspect either.
+  // Keep editable draft, latest approval and independently observed Discord content distinct in the preview pane.
   const activeFrozen =
     activeShown?.frozenPreviews && Object.keys(activeShown.frozenPreviews).length > 0
       ? activeShown.frozenPreviews
       : undefined
+  const activeObserved =
+    activeShown?.observedPreviews && Object.keys(activeShown.observedPreviews).length > 0
+      ? activeShown.observedPreviews
+      : undefined
+  const observedDistinct =
+    activeObserved !== undefined &&
+    activeAnnouncement !== undefined &&
+    activeAnnouncement.targets.some(
+      (target) =>
+        target.observedState === "PRESENT" &&
+        target.observedRevision !== undefined &&
+        target.observedRevision !== (target.approvedEditRevision ?? activeAnnouncement.approvedRevision),
+    )
   const hasLocalDraft =
     activeAnnouncement !== undefined &&
     draftMap[
@@ -278,19 +294,33 @@ function AnnouncementsView({
     ] !== undefined
   const draftDiffers = hasLocalDraft || activeAnnouncement?.sourceChanged === true
   const selectedMode = previewSource && previewSource.key === resolvedKey ? previewSource.mode : undefined
-  const previewMode: "draft" | "approved" = activeFrozen
-    ? draftDiffers
-      ? (selectedMode ?? "draft")
-      : "approved"
-    : "draft"
-  const frozen = previewMode === "approved" ? activeFrozen : undefined
+  const previewMode: "draft" | "approved" | "observed" =
+    selectedMode === "observed" && observedDistinct
+      ? "observed"
+      : activeFrozen
+        ? draftDiffers
+          ? selectedMode === "approved"
+            ? "approved"
+            : "draft"
+          : observedDistinct && selectedMode === undefined
+            ? "observed"
+            : "approved"
+        : observedDistinct
+          ? selectedMode === "draft"
+            ? "draft"
+            : "observed"
+          : "draft"
+  const frozen = previewMode === "observed" ? activeObserved : previewMode === "approved" ? activeFrozen : undefined
   const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
   const sendPreview = useGameAction()
   const previewVisible = isPhone ? mobileScreen === "PREVIEW" : !isTogglePreview || previewOpen
+  const isFrozenPreview = (previewMode === "approved" || previewMode === "observed") && Boolean(frozenLanguage)
   const testBody: AnnouncementTestRequest | undefined =
     activeAnnouncement && previewDocument
-      ? frozenLanguage
-        ? { language: frozenLanguage }
+      ? isFrozenPreview && frozenLanguage
+        ? previewMode === "observed"
+          ? { language: frozenLanguage, observed: true }
+          : { language: frozenLanguage }
         : {
             language,
             document: previewDocument,
@@ -302,9 +332,9 @@ function AnnouncementsView({
       <DocumentSendButton
         view={template}
         draft={previewDocument}
-        language={frozenLanguage || language}
+        language={isFrozenPreview && frozenLanguage ? frozenLanguage : language}
         send={sendPreview}
-        frozen={Boolean(frozenLanguage)}
+        frozen={isFrozenPreview}
         request={{
           path: `/api/announcements/${activeAnnouncement.id}/test`,
           body: testBody,
@@ -623,21 +653,30 @@ function AnnouncementsView({
       </div>
     )
 
+  const previewOptions: { value: "draft" | "approved" | "observed"; label: string }[] = []
+  if (activeAnnouncement && (activeFrozen || observedDistinct)) {
+    if (draftDiffers) previewOptions.push({ value: "draft", label: t("steward.announcements.draft") })
+    if (activeFrozen) {
+      previewOptions.push({
+        value: "approved",
+        label:
+          activeAnnouncement.sent && !observedDistinct
+            ? t("steward.announcements.preview-posted")
+            : t("steward.announcements.preview-approved"),
+      })
+    }
+    if (observedDistinct) {
+      previewOptions.push({ value: "observed", label: t("steward.announcements.preview-observed") })
+    }
+  }
+
   const previewSwitch =
-    activeAnnouncement && activeFrozen && draftDiffers ? (
+    previewOptions.length > 1 ? (
       <Segmented
         ariaLabel={t("steward.announcements.preview-source")}
         value={previewMode}
         onChange={(next) => setPreviewSource({ key: resolvedKey, mode: next })}
-        options={[
-          { value: "draft", label: t("steward.announcements.draft") },
-          {
-            value: "approved",
-            label: activeAnnouncement.sent
-              ? t("steward.announcements.preview-posted")
-              : t("steward.announcements.preview-approved"),
-          },
-        ]}
+        options={previewOptions}
       />
     ) : null
 
@@ -645,7 +684,13 @@ function AnnouncementsView({
     template && previewDocument ? (
       <WorkspacePreview
         slot="announcements-preview-pane"
-        heading={frozen ? t("steward.announcements.delivery-frozen") : t("steward.texts.live-preview")}
+        heading={
+          previewMode === "observed"
+            ? t("steward.announcements.preview-observed")
+            : frozen
+              ? t("steward.announcements.delivery-frozen")
+              : t("steward.texts.live-preview")
+        }
         action={previewVisible ? testAction : null}
         languages={
           <>

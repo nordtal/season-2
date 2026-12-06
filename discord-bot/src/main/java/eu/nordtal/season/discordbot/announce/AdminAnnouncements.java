@@ -1,15 +1,17 @@
 package eu.nordtal.season.discordbot.announce;
 
 import eu.nordtal.season.database.announce.AnnouncementBook;
+import eu.nordtal.season.database.announce.AnnouncementEdits;
 import eu.nordtal.season.database.announce.AnnouncementPost;
 import eu.nordtal.season.database.announce.AnnouncementPosts;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Outcome;
 import eu.nordtal.season.discordrendering.FrozenMessage;
-import eu.nordtal.season.messages.document.Document;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,16 +22,16 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.function.LongFunction;
 import net.dv8tion.jda.api.utils.FileUpload;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
-/** Posts and edits an admin's announcement in Discord channels with fenced per-language Create effects. */
+/** Posts and edits an admin's announcement in Discord channels with fenced per-language Create and PATCH effects. */
 public final class AdminAnnouncements {
 
     /** How long the inbox handler waits synchronously for Discord before handing completion to the async lane. */
@@ -43,14 +45,11 @@ public final class AdminAnnouncements {
 
     private static final int COMPLETION_ATTEMPTS = 3;
 
-    private final LongFunction<Optional<Document>> documents;
-    private final BiFunction<Document, String, MessageCreateData> draw;
     private final Announcements channels;
-    private final BiConsumer<Long, List<BotRequest.EditAnnouncement.Edited>> edited;
     private final Logger log;
-    private final LongFunction<Optional<AnnouncementBook.FrozenDelivery>> frozen;
     private final Function<String, Optional<FileUpload>> uploads;
     private final @Nullable PostStore posts;
+    private final @Nullable EditStore edits;
     private final UUID holder;
     private final Clock clock;
     private final Duration syncWait;
@@ -126,28 +125,87 @@ public final class AdminAnnouncements {
         }
     }
 
+    /** Persistence boundary used by immutable live PATCH operations. */
+    public interface EditStore {
+
+        Optional<AnnouncementBook.FrozenDelivery> deliveryRevision(long revision);
+
+        Optional<Long> claimEdit(long requestId, String language, UUID holder);
+
+        boolean completeApplied(
+                long editId,
+                @Nullable Instant discordEditedAt,
+                Instant observedStarted,
+                Instant observedAt,
+                @Nullable Long observedRevision);
+
+        boolean completeDeletedTarget(long editId, Instant observedStarted, Instant observedAt);
+
+        boolean completeFailed(long editId, BotRequest.DeliveryError error);
+
+        boolean completeAmbiguous(long editId, BotRequest.DeliveryError error, Instant observedAt);
+
+        static EditStore of(final AnnouncementEdits store, final AnnouncementBook book) {
+            Objects.requireNonNull(store, "store");
+            Objects.requireNonNull(book, "book");
+            return new EditStore() {
+                @Override
+                public Optional<AnnouncementBook.FrozenDelivery> deliveryRevision(final long revision) {
+                    return book.deliveryRevision(revision);
+                }
+
+                @Override
+                public Optional<Long> claimEdit(final long requestId, final String language, final UUID holder) {
+                    return store.claimEdit(requestId, language, holder);
+                }
+
+                @Override
+                public boolean completeApplied(
+                        final long editId,
+                        final @Nullable Instant discordEditedAt,
+                        final Instant observedStarted,
+                        final Instant observedAt,
+                        final @Nullable Long observedRevision) {
+                    return store.completeApplied(
+                            editId, discordEditedAt, observedStarted, observedAt, observedRevision);
+                }
+
+                @Override
+                public boolean completeDeletedTarget(
+                        final long editId, final Instant observedStarted, final Instant observedAt) {
+                    return store.completeDeletedTarget(editId, observedStarted, observedAt);
+                }
+
+                @Override
+                public boolean completeFailed(final long editId, final BotRequest.DeliveryError error) {
+                    return store.completeFailed(editId, error);
+                }
+
+                @Override
+                public boolean completeAmbiguous(
+                        final long editId, final BotRequest.DeliveryError error, final Instant observedAt) {
+                    return store.completeAmbiguous(editId, error, observedAt);
+                }
+            };
+        }
+    }
+
     public AdminAnnouncements(
-            final LongFunction<Optional<Document>> documents,
-            final BiFunction<Document, String, MessageCreateData> draw,
             final Announcements channels,
-            final BiConsumer<Long, List<BotRequest.EditAnnouncement.Edited>> edited,
             final Logger log,
-            final LongFunction<Optional<AnnouncementBook.FrozenDelivery>> frozen,
             final Function<String, Optional<FileUpload>> uploads,
             final @Nullable PostStore posts,
+            final @Nullable EditStore edits,
             final UUID holder,
             final Clock clock,
             final Duration syncWait,
             final Executor completionLane,
             final BiConsumer<Long, Outcome> settleInbox) {
-        this.documents = Objects.requireNonNull(documents, "documents");
-        this.draw = Objects.requireNonNull(draw, "draw");
         this.channels = Objects.requireNonNull(channels, "channels");
-        this.edited = Objects.requireNonNull(edited, "edited");
         this.log = Objects.requireNonNull(log, "log");
-        this.frozen = Objects.requireNonNull(frozen, "frozen");
         this.uploads = Objects.requireNonNull(uploads, "uploads");
         this.posts = posts;
+        this.edits = edits;
         this.holder = Objects.requireNonNull(holder, "holder");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.syncWait = Objects.requireNonNull(syncWait, "syncWait");
@@ -201,6 +259,307 @@ public final class AdminAnnouncements {
             return Outcome.done(null);
         }
         return dispatchClaimed(requestId, post, attempt.get(), message);
+    }
+
+    /**
+     * Carries out an approved live PATCH using only the immutable revision pinned on {@code request}.
+     * Never reads the mutable announcement document or a later {@code delivery_revision}.
+     */
+    public Outcome edit(final long requestId, final BotRequest.EditAnnouncement request) {
+        if (request.revision() == null) {
+            log.warn(
+                    "legacy revisionless announcement edit refused: request={} announcement={}",
+                    requestId,
+                    request.announcement());
+            return Outcome.done(refuseAll(request, BotRequest.DeliveryError.REQUEST_CANCELLED));
+        }
+        if (edits == null) {
+            throw new IllegalStateException("edit store is required for EDIT_ANNOUNCEMENT");
+        }
+        final long revision = request.revision();
+        final Optional<AnnouncementBook.FrozenDelivery> approval = edits.deliveryRevision(revision);
+        if (approval.isEmpty()) {
+            log.error(
+                    "pinned edit revision missing: request={} announcement={} revision={}",
+                    requestId,
+                    request.announcement(),
+                    revision);
+            return failAllUnclaimed(requestId, request, BotRequest.DeliveryError.ANNOUNCEMENT_MISSING);
+        }
+        final List<BotRequest.EditAnnouncement.Edited> answers = Collections.synchronizedList(new ArrayList<>());
+        final AtomicInteger pending = new AtomicInteger(1);
+        final AtomicBoolean anyUnrecorded = new AtomicBoolean(false);
+        for (final BotRequest.EditAnnouncement.Target target : request.targets()) {
+            editTarget(
+                    requestId,
+                    request.announcement(),
+                    revision,
+                    approval.get(),
+                    target,
+                    answers,
+                    pending,
+                    anyUnrecorded);
+        }
+        if (pending.decrementAndGet() == 0) {
+            return anyUnrecorded.get()
+                    ? Outcome.open()
+                    : Outcome.done(new BotRequest.EditAnnouncement.Answer(List.copyOf(answers)));
+        }
+        return Outcome.open();
+    }
+
+    private void editTarget(
+            final long requestId,
+            final long announcementId,
+            final long revision,
+            final AnnouncementBook.FrozenDelivery approval,
+            final BotRequest.EditAnnouncement.Target target,
+            final List<BotRequest.EditAnnouncement.Edited> answers,
+            final AtomicInteger pending,
+            final AtomicBoolean anyUnrecorded) {
+        final EditStore store = Objects.requireNonNull(edits);
+        final Optional<Long> editId = store.claimEdit(requestId, target.language(), holder);
+        if (editId.isEmpty()) {
+            answers.add(new BotRequest.EditAnnouncement.Edited(
+                    target.language(), false, BotRequest.DeliveryError.REQUEST_CANCELLED));
+            return;
+        }
+        final @Nullable MessageCreateData message = openEditMessage(announcementId, approval, target);
+        if (message == null) {
+            store.completeFailed(editId.get(), BotRequest.DeliveryError.RENDER_FAILED);
+            answers.add(new BotRequest.EditAnnouncement.Edited(
+                    target.language(), false, BotRequest.DeliveryError.RENDER_FAILED));
+            return;
+        }
+        final Optional<BotRequest.DeliveryError> dispatchError =
+                channels.checkEditDispatch(target.channel(), !message.getFiles().isEmpty());
+        if (dispatchError.isPresent()) {
+            closeQuietly(message);
+            store.completeFailed(editId.get(), dispatchError.get());
+            answers.add(new BotRequest.EditAnnouncement.Edited(target.language(), false, dispatchError.get()));
+            return;
+        }
+        dispatchClaimedEdit(requestId, editId.get(), revision, target, message, answers, pending, anyUnrecorded);
+    }
+
+    private void dispatchClaimedEdit(
+            final long requestId,
+            final long editId,
+            final long revision,
+            final BotRequest.EditAnnouncement.Target target,
+            final MessageCreateData message,
+            final List<BotRequest.EditAnnouncement.Edited> answers,
+            final AtomicInteger pending,
+            final AtomicBoolean anyUnrecorded) {
+        final Instant started = clock.instant();
+        final CompletableFuture<Announcements.EditOutcome> future;
+        try {
+            future = channels.editAsync(
+                    target.channel(),
+                    target.messageId(),
+                    message,
+                    started.plus(CALL_DEADLINE).toEpochMilli());
+        } catch (final RuntimeException syncFailure) {
+            recordSyncEdit(editId, revision, target, started, message, null, syncFailure, answers, anyUnrecorded);
+            return;
+        }
+        try {
+            final Announcements.EditOutcome outcome = future.get(syncWait.toMillis(), TimeUnit.MILLISECONDS);
+            recordSyncEdit(editId, revision, target, started, message, outcome, null, answers, anyUnrecorded);
+        } catch (final ExecutionException failed) {
+            recordSyncEdit(editId, revision, target, started, message, null, failed, answers, anyUnrecorded);
+        } catch (final TimeoutException stillInFlight) {
+            pending.incrementAndGet();
+            attachAsyncEditCompletion(
+                    requestId, editId, revision, target, started, message, future, answers, pending, anyUnrecorded);
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            pending.incrementAndGet();
+            attachAsyncEditCompletion(
+                    requestId, editId, revision, target, started, message, future, answers, pending, anyUnrecorded);
+        }
+    }
+
+    private void recordSyncEdit(
+            final long editId,
+            final long revision,
+            final BotRequest.EditAnnouncement.Target target,
+            final Instant started,
+            final MessageCreateData message,
+            final Announcements.@Nullable EditOutcome outcome,
+            final @Nullable Throwable failure,
+            final List<BotRequest.EditAnnouncement.Edited> answers,
+            final AtomicBoolean anyUnrecorded) {
+        final BotRequest.EditAnnouncement.@Nullable Edited recorded;
+        try {
+            recorded = tryFinishEdit(editId, revision, target, started, outcome, failure);
+        } finally {
+            closeQuietly(message);
+        }
+        if (recorded == null) {
+            anyUnrecorded.set(true);
+        } else {
+            answers.add(recorded);
+        }
+    }
+
+    private void attachAsyncEditCompletion(
+            final long requestId,
+            final long editId,
+            final long revision,
+            final BotRequest.EditAnnouncement.Target target,
+            final Instant started,
+            final MessageCreateData message,
+            final CompletableFuture<Announcements.EditOutcome> future,
+            final List<BotRequest.EditAnnouncement.Edited> answers,
+            final AtomicInteger pending,
+            final AtomicBoolean anyUnrecorded) {
+        final var _ = future.whenCompleteAsync(
+                (outcome, failure) -> {
+                    boolean recorded = false;
+                    try {
+                        final BotRequest.EditAnnouncement.@Nullable Edited result =
+                                tryFinishEdit(editId, revision, target, started, outcome, failure);
+                        if (result != null) {
+                            answers.add(result);
+                            recorded = true;
+                        }
+                    } finally {
+                        if (!recorded) {
+                            anyUnrecorded.set(true);
+                        }
+                        closeQuietly(message);
+                        if (pending.decrementAndGet() == 0 && !anyUnrecorded.get()) {
+                            settleInbox.accept(
+                                    requestId,
+                                    Outcome.done(new BotRequest.EditAnnouncement.Answer(List.copyOf(answers))));
+                        }
+                    }
+                },
+                completionLane);
+    }
+
+    private BotRequest.EditAnnouncement.@Nullable Edited tryFinishEdit(
+            final long editId,
+            final long revision,
+            final BotRequest.EditAnnouncement.Target target,
+            final Instant started,
+            final Announcements.@Nullable EditOutcome outcome,
+            final @Nullable Throwable failure) {
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= COMPLETION_ATTEMPTS; attempt++) {
+            try {
+                return finishEdit(editId, revision, target, started, outcome, failure);
+            } catch (final RuntimeException dbFailure) {
+                last = dbFailure;
+                if (attempt < COMPLETION_ATTEMPTS) {
+                    log.warn(
+                            "announcement edit completion write failed, retrying: edit={} try={} cause={}",
+                            editId,
+                            attempt,
+                            dbFailure.getMessage());
+                }
+            }
+        }
+        log.error(
+                "announcement edit completion not recorded: edit={} cause={}",
+                editId,
+                last == null ? "unknown" : last.getMessage(),
+                last);
+        return null;
+    }
+
+    private BotRequest.EditAnnouncement.Edited finishEdit(
+            final long editId,
+            final long revision,
+            final BotRequest.EditAnnouncement.Target target,
+            final Instant started,
+            final Announcements.@Nullable EditOutcome outcome,
+            final @Nullable Throwable failure) {
+        final EditStore store = Objects.requireNonNull(edits);
+        final Instant now = clock.instant();
+        if (failure == null && outcome != null) {
+            log.info(
+                    "announcement edit applied: edit={} revision={} language={} channel={} message={}",
+                    editId,
+                    revision,
+                    target.language(),
+                    target.channel(),
+                    target.messageId());
+            store.completeApplied(editId, outcome.discordEditedAt(), started, now, revision);
+            return new BotRequest.EditAnnouncement.Edited(target.language(), true, null);
+        }
+        final Announcements.EditFailure classified = Announcements.classifyEditFailure(
+                failure != null ? failure : new IllegalStateException("missing edit outcome"));
+        switch (classified.kind()) {
+            case DELETED_TARGET -> {
+                log.warn(
+                        "announcement edit target deleted on discord: edit={} channel={} message={}",
+                        editId,
+                        target.channel(),
+                        target.messageId());
+                store.completeDeletedTarget(editId, started, now);
+            }
+            case REFUSED -> {
+                log.warn(
+                        "announcement edit refused: edit={} channel={} message={} error={}",
+                        editId,
+                        target.channel(),
+                        target.messageId(),
+                        classified.error());
+                store.completeFailed(editId, classified.error());
+            }
+            case AMBIGUOUS -> {
+                log.warn(
+                        "announcement edit ambiguous: edit={} channel={} message={} error={}",
+                        editId,
+                        target.channel(),
+                        target.messageId(),
+                        classified.error());
+                store.completeAmbiguous(editId, classified.error(), now);
+            }
+        }
+        return new BotRequest.EditAnnouncement.Edited(target.language(), false, classified.error());
+    }
+
+    private @Nullable MessageCreateData openEditMessage(
+            final long announcementId,
+            final AnnouncementBook.FrozenDelivery approval,
+            final BotRequest.EditAnnouncement.Target target) {
+        final Optional<AnnouncementBook.FrozenTarget> payload = approval.targets().stream()
+                .filter(each -> each.language().equals(target.language()))
+                .findFirst();
+        if (payload.isEmpty()) {
+            log.error("approved announcement edit payload missing: language={}", target.language());
+            return null;
+        }
+        try {
+            final OptionalLong markerPostId =
+                    posts == null ? OptionalLong.empty() : posts.postedMarkerId(announcementId, target.language());
+            return markerPostId.isPresent()
+                    ? FrozenMessage.openWithMarker(
+                            payload.get().payload(), uploads, AnnouncementPost.markerOf(markerPostId.getAsLong()))
+                    : FrozenMessage.open(payload.get().payload(), uploads);
+        } catch (final RuntimeException broken) {
+            log.error("approved announcement edit payload unreadable: language={}", target.language(), broken);
+            return null;
+        }
+    }
+
+    private Outcome failAllUnclaimed(
+            final long requestId, final BotRequest.EditAnnouncement request, final BotRequest.DeliveryError error) {
+        final EditStore store = Objects.requireNonNull(edits);
+        for (final BotRequest.EditAnnouncement.Target target : request.targets()) {
+            store.claimEdit(requestId, target.language(), holder).ifPresent(id -> store.completeFailed(id, error));
+        }
+        return Outcome.done(refuseAll(request, error));
+    }
+
+    private static BotRequest.EditAnnouncement.Answer refuseAll(
+            final BotRequest.EditAnnouncement request, final BotRequest.DeliveryError error) {
+        return new BotRequest.EditAnnouncement.Answer(request.targets().stream()
+                .map(target -> new BotRequest.EditAnnouncement.Edited(target.language(), false, error))
+                .toList());
     }
 
     private @Nullable MessageCreateData openMarked(
@@ -355,74 +714,6 @@ public final class AdminAnnouncements {
             if (!store.completeAmbiguous(post.id(), attemptId, classified.error())) {
                 log.warn("announcement ambiguous fence missed: post={} attempt={}", post.id(), attemptId);
             }
-        }
-    }
-
-    /** Edits every target of a sent announcement in place and records outcomes per language. */
-    public BotRequest.EditAnnouncement.Answer edit(final BotRequest.EditAnnouncement request) {
-        final Optional<AnnouncementBook.FrozenDelivery> approval = frozen.apply(request.announcement());
-        final Optional<Document> document =
-                approval.isPresent() ? Optional.empty() : documents.apply(request.announcement());
-        if (approval.isEmpty() && document.isEmpty()) {
-            log.error("announcement missing, edit skipped: announcement={}", request.announcement());
-        }
-        final List<BotRequest.EditAnnouncement.Edited> answers = new ArrayList<>();
-        for (final BotRequest.EditAnnouncement.Target target : request.targets()) {
-            final Announcements.Delivery delivery = approval.isPresent()
-                    ? editFrozen(request.announcement(), approval.get(), target)
-                    : document.map(doc -> edit(doc, target))
-                            .orElseGet(
-                                    () -> Announcements.Delivery.failed(BotRequest.DeliveryError.ANNOUNCEMENT_MISSING));
-            answers.add(new BotRequest.EditAnnouncement.Edited(target.language(), delivery.ok(), delivery.error()));
-        }
-        if (approval.isPresent() || document.isPresent()) {
-            edited.accept(request.announcement(), answers);
-        }
-        return new BotRequest.EditAnnouncement.Answer(answers);
-    }
-
-    private Announcements.Delivery editFrozen(
-            final long announcementId,
-            final AnnouncementBook.FrozenDelivery approval,
-            final BotRequest.EditAnnouncement.Target target) {
-        final Optional<AnnouncementBook.FrozenTarget> payload = approval.targets().stream()
-                .filter(each -> each.language().equals(target.language()))
-                .findFirst();
-        if (payload.isEmpty()) {
-            log.error("approved announcement payload missing: language={}", target.language());
-            return Announcements.Delivery.failed(BotRequest.DeliveryError.RENDER_FAILED);
-        }
-        final MessageCreateData message;
-        try {
-            final OptionalLong markerPostId =
-                    posts == null ? OptionalLong.empty() : posts.postedMarkerId(announcementId, target.language());
-            message = markerPostId.isPresent()
-                    ? FrozenMessage.openWithMarker(
-                            payload.get().payload(), uploads, AnnouncementPost.markerOf(markerPostId.getAsLong()))
-                    : FrozenMessage.open(payload.get().payload(), uploads);
-        } catch (final RuntimeException broken) {
-            log.error("approved announcement payload could not be opened: language={}", target.language(), broken);
-            return Announcements.Delivery.failed(BotRequest.DeliveryError.RENDER_FAILED);
-        }
-        try {
-            return channels.edit(target.channel(), target.messageId(), target.language(), message);
-        } finally {
-            closeQuietly(message);
-        }
-    }
-
-    private Announcements.Delivery edit(final Document document, final BotRequest.EditAnnouncement.Target target) {
-        final MessageCreateData message;
-        try {
-            message = draw.apply(document, target.language());
-        } catch (final RuntimeException broken) {
-            log.error("announcement edit not rendered: language={}", target.language(), broken);
-            return Announcements.Delivery.failed(BotRequest.DeliveryError.RENDER_FAILED);
-        }
-        try {
-            return channels.edit(target.channel(), target.messageId(), target.language(), message);
-        } finally {
-            closeQuietly(message);
         }
     }
 

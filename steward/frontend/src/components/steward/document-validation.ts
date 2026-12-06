@@ -3,9 +3,17 @@ import { useDocumentDrawing } from "@/lib/queries"
 import { useDebounced } from "@/lib/use-debounced"
 import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
 
-export function useDocumentValidation(declaration: DocumentDeclaration, draft: Document, language: string) {
+export function useDocumentValidation(
+  declaration: DocumentDeclaration,
+  draft: Document,
+  language: string,
+  enabled = true,
+) {
   const settled = useDebounced(draft, PAUSE_MS)
-  const drawing = useDocumentDrawing(declaration, settled, language)
+  const drawing = useDocumentDrawing(declaration, settled, language, enabled)
+  if (!enabled) {
+    return { checking: false, failed: false, problems: undefined }
+  }
   const checking = JSON.stringify(settled) !== JSON.stringify(draft) || drawing.isPlaceholderData || drawing.isPending
   return {
     checking,

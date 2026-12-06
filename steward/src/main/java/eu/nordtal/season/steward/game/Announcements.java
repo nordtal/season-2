@@ -11,6 +11,7 @@ import eu.nordtal.season.database.inbox.InboxStatus;
 import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.messages.PackagedTexts;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.Value;
 import eu.nordtal.season.steward.EditorialRevision;
@@ -23,11 +24,13 @@ import io.javalin.http.Context;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -69,7 +72,7 @@ public final class Announcements {
     private final Supplier<String> guildId;
     private final Clock clock;
     private final Runnable onChange;
-    private final Function<AnnouncementBook.Announcement, AnnouncementBook.@Nullable DeliveryDraft> freeze;
+    private final BiFunction<Document, List<String>, AnnouncementBook.@Nullable DeliveryDraft> render;
     private final Function<Document, String> deliverySource;
 
     /**
@@ -106,7 +109,7 @@ public final class Announcements {
                 guildId,
                 clock,
                 onChange,
-                _ -> null,
+                (_, _) -> null,
                 _ -> "");
     }
 
@@ -122,7 +125,7 @@ public final class Announcements {
             final Supplier<String> guildId,
             final Clock clock,
             final Runnable onChange,
-            final Function<AnnouncementBook.Announcement, AnnouncementBook.@Nullable DeliveryDraft> freeze,
+            final BiFunction<Document, List<String>, AnnouncementBook.@Nullable DeliveryDraft> render,
             final Function<Document, String> deliverySource) {
         this.book = book;
         this.accounts = accounts;
@@ -135,7 +138,7 @@ public final class Announcements {
         this.guildId = guildId;
         this.clock = clock;
         this.onChange = onChange;
-        this.freeze = freeze;
+        this.render = render;
         this.deliverySource = deliverySource;
     }
 
@@ -197,6 +200,29 @@ public final class Announcements {
     /** The answer to a new or duplicated draft. */
     public record AnnouncementCreated(long id) {}
 
+    /**
+     * The body of a private test of one language.
+     * It tests the visible draft, or the approved message when {@code document} is absent.
+     *
+     * @param revision the saved author revision the visible draft equals, absent for an unsaved local stand
+     */
+    public record AnnouncementTestRequest(
+            String language,
+            @Nullable Document document,
+            @Nullable Instant revision) {}
+
+    /**
+     * A private test as Steward rendered it, which the bot sends to the admin unchanged.
+     *
+     * @param revision the saved author revision the test was rendered from, null for an unsaved local stand
+     * @param approval the approved delivery revision the test sends, null for a draft rendered at the click
+     */
+    public record AnnouncementTest(
+            String language,
+            String payload,
+            @Nullable Instant revision,
+            @Nullable Long approval) {}
+
     /** The answer to a send or live edit: the line id of each language it updates, by tag. */
     public record AnnouncementsAsked(Map<String, String> ids) {}
 
@@ -237,21 +263,20 @@ public final class Announcements {
         ctx.status(201).json(new AnnouncementCreated(id));
     }
 
-    /** {@code PUT /api/announcements/{id}} updates an unscheduled draft. Sent or scheduled drafts return 409. */
+    /**
+     * {@code PUT /api/announcements/{id}} saves the draft in every state and asks the bot for nothing.
+     * The channels of a scheduled or sent announcement stay as approved, so a change of them is a 409.
+     */
     public void change(final Context ctx) {
         final long id = idOf(ctx);
         final AnnouncementBook.Announcement found =
                 book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
-        if (found.sent() != null) {
-            throw new RequestRefused(409, ANSWER.announcementSent());
-        }
-        if (found.scheduledAt() != null) {
-            throw new RequestRefused(409, ANSWER.announcementScheduled());
-        }
-        final AnnouncementDraft draft = draftOf(ctx);
+        final boolean approved = found.sent() != null || found.scheduledAt() != null;
+        final AnnouncementDraft draft = draftOf(ctx, approved ? channelsOf(found) : null, found.sent() != null);
         final Optional<Instant> changed;
         try {
-            changed = book.change(id, draft.document(), draft.channels(), EditorialRevision.time(ctx));
+            changed =
+                    book.change(id, draft.document(), approved ? null : draft.channels(), EditorialRevision.time(ctx));
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
                     400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
@@ -263,6 +288,66 @@ public final class Announcements {
         ctx.header("ETag", "\"%s\"".formatted(changed.get())).status(204);
     }
 
+    /**
+     * Renders the payload of {@code POST /api/announcements/{id}/test} that the admin receives.
+     * The bot sends that payload unchanged, so a building block saved after this call cannot alter the test.
+     */
+    public AnnouncementTest test(final Context ctx) {
+        final long id = idOf(ctx);
+        final AnnouncementBook.Announcement found =
+                book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        final AnnouncementTestRequest body;
+        try {
+            body = Json.decode(ctx.body(), AnnouncementTestRequest.class);
+        } catch (final RuntimeException malformed) {
+            throw new RequestRefused(400, ANSWER.notJson());
+        }
+        if (body == null || body.language() == null || !Locales.isValidTag(body.language())) {
+            throw new RequestRefused(400, ANSWER.empty());
+        }
+        final String language = body.language();
+        if (body.document() == null) {
+            return book.deliveryOf(found)
+                    .flatMap(approved -> approved.targets().stream()
+                            .filter(target -> target.language().equals(language))
+                            .findFirst())
+                    .map(target -> new AnnouncementTest(language, target.payload(), null, found.deliveryRevision()))
+                    .orElseThrow(() -> new RequestRefused(409, ANSWER.announcementNotApproved(language)));
+        }
+        final Set<String> allowed = found.sent() != null || found.scheduledAt() != null
+                ? allowedFor(channelsOf(found).keySet())
+                : configuredLanguages();
+        if (!allowed.contains(language)) {
+            throw new RequestRefused(400, ANSWER.announcementLanguage(language));
+        }
+        checkDocumentLanguages(body.document(), allowed);
+        check.accept(body.document());
+        requireImages(body.document());
+        final AnnouncementBook.@Nullable DeliveryDraft drawn = render.apply(body.document(), List.of(language));
+        if (drawn == null || !drawn.payloads().containsKey(language)) {
+            throw new RequestRefused(
+                    422,
+                    ANSWER.draftUndrawable(
+                            TEMPLATE_NAMESPACE + "/" + TEMPLATE_NAME, "no payload was rendered for " + language));
+        }
+        final @Nullable Instant revision =
+                found.changed().equals(body.revision()) && body.document().equals(found.document())
+                        ? found.changed()
+                        : null;
+        return new AnnouncementTest(language, drawn.payloads().get(language), revision, null);
+    }
+
+    private void requireImages(final Document document) {
+        try {
+            book.requireImages(document);
+        } catch (final IllegalArgumentException missing) {
+            throw new RequestRefused(
+                    400,
+                    ANSWER.draftRefused(
+                            TEMPLATE_NAMESPACE + "/" + TEMPLATE_NAME, String.valueOf(missing.getMessage())));
+        }
+    }
+
     /** {@code POST /api/announcements/{id}/edit} edits a sent announcement in place on Discord. */
     public void edit(final Context ctx) {
         final long id = idOf(ctx);
@@ -271,7 +356,7 @@ public final class Announcements {
         if (found.sent() == null) {
             throw new RequestRefused(409, ANSWER.announcementNotEditable());
         }
-        final AnnouncementDraft draft = draftOf(ctx);
+        final AnnouncementDraft draft = draftOf(ctx, channelsOf(found), true);
         final AnnouncementBook.Sent edited;
         try {
             edited = book.editSent(
@@ -279,7 +364,8 @@ public final class Announcements {
                             draft.document(),
                             accounts.apply(ctx).actor(),
                             Schedule.within(CommandApi.PATIENCE),
-                            EditorialRevision.time(ctx))
+                            EditorialRevision.time(ctx),
+                            this::freezeDelivery)
                     .orElseThrow(EditorialRevision::changed);
         } catch (final IllegalArgumentException missing) {
             throw new RequestRefused(
@@ -333,11 +419,9 @@ public final class Announcements {
         }
         final Instant expected = EditorialRevision.time(ctx);
         if (body.scheduledAt() == null) {
-            if (!book.unschedule(id, expected)) {
-                throw refusal(id);
-            }
+            final Instant changed = book.unschedule(id, expected).orElseThrow(() -> refusal(id));
             onChange.run();
-            ctx.status(204);
+            ctx.header("ETag", "\"%s\"".formatted(changed)).status(204);
             return;
         }
         if (found.targets().isEmpty()) {
@@ -346,11 +430,11 @@ public final class Announcements {
         if (!body.scheduledAt().isAfter(clock.instant())) {
             throw new RequestRefused(400, ANSWER.announcementSchedulePast());
         }
-        if (!book.schedule(id, body.scheduledAt(), accounts.apply(ctx).actor(), expected, this::freezeDelivery)) {
-            throw refusal(id);
-        }
+        final Instant changed = book.schedule(
+                        id, body.scheduledAt(), accounts.apply(ctx).actor(), expected, this::freezeDelivery)
+                .orElseThrow(() -> refusal(id));
         onChange.run();
-        ctx.status(204);
+        ctx.header("ETag", "\"%s\"".formatted(changed)).status(204);
     }
 
     /** {@code POST /api/announcement-templates} saves a new copy-on-create template. */
@@ -479,9 +563,9 @@ public final class Announcements {
 
     private AnnouncementView view(final AnnouncementBook.Announcement announcement) {
         final AnnouncementBook.@Nullable FrozenDelivery approved =
-                announcement.scheduledAt() == null || announcement.deliveryRevision() == null
+                announcement.scheduledAt() == null && announcement.sent() == null
                         ? null
-                        : book.deliveryRevision(announcement.deliveryRevision()).orElse(null);
+                        : book.deliveryOf(announcement).orElse(null);
         final Map<String, JsonObject> previews = new LinkedHashMap<>();
         if (approved != null) {
             approved.targets()
@@ -506,17 +590,69 @@ public final class Announcements {
                                 target.editing()))
                         .toList(),
                 approved == null ? null : previews,
-                approved == null
-                        ? null
-                        : !approved.source()
-                                .equals(deliverySource.apply(announcement.document()) + templateSource(announcement)));
+                approved == null ? null : !approvedSourceMatches(approved, announcement));
     }
 
     private AnnouncementBook.@Nullable DeliveryDraft freezeDelivery(final AnnouncementBook.Announcement announcement) {
-        final AnnouncementBook.@Nullable DeliveryDraft draft = freeze.apply(announcement);
+        final AnnouncementBook.@Nullable DeliveryDraft draft = render.apply(
+                announcement.document(),
+                announcement.targets().stream()
+                        .map(AnnouncementBook.Target::language)
+                        .toList());
         return draft == null
                 ? null
-                : new AnnouncementBook.DeliveryDraft(draft.source() + templateSource(announcement), draft.payloads());
+                : new AnnouncementBook.DeliveryDraft(draft.source() + authorSource(announcement), draft.payloads());
+    }
+
+    /**
+     * Compares an approval's source with the current one.
+     * Legacy approvals without an author hash are checked against the rendered payloads of the current draft.
+     */
+    private boolean approvedSourceMatches(
+            final AnnouncementBook.FrozenDelivery approved, final AnnouncementBook.Announcement announcement) {
+        final String deps = deliverySource.apply(announcement.document());
+        if (approved.source().contains("#")) {
+            return approved.source().equals(deps + authorSource(announcement));
+        }
+        if (!approved.source().equals(deps + templateSource(announcement))) {
+            return false;
+        }
+        return payloadsMatch(approved, announcement);
+    }
+
+    private boolean payloadsMatch(
+            final AnnouncementBook.FrozenDelivery approved, final AnnouncementBook.Announcement announcement) {
+        final List<String> targetLanguages = approved.targets().stream()
+                .map(AnnouncementBook.FrozenTarget::language)
+                .toList();
+        final AnnouncementBook.@Nullable DeliveryDraft current;
+        try {
+            current = render.apply(announcement.document(), targetLanguages);
+        } catch (final RuntimeException unreadable) {
+            return false;
+        }
+        if (current == null) {
+            return false;
+        }
+        for (final AnnouncementBook.FrozenTarget target : approved.targets()) {
+            final @Nullable String rendered = current.payloads().get(target.language());
+            if (rendered == null || !Json.tree(target.payload()).equals(Json.tree(rendered))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Names the author revision and template an approval came from, so a later Save shows as a difference. */
+    private String authorSource(final AnnouncementBook.Announcement announcement) {
+        return templateSource(announcement) + "#"
+                + PackagedTexts.hash(List.of(announcement.document().json()));
+    }
+
+    private static Map<String, String> channelsOf(final AnnouncementBook.Announcement announcement) {
+        final Map<String, String> channels = new LinkedHashMap<>();
+        announcement.targets().forEach(target -> channels.put(target.language(), target.channel()));
+        return channels;
     }
 
     private String templateSource(final AnnouncementBook.Announcement announcement) {
@@ -544,6 +680,12 @@ public final class Announcements {
 
     /** Reads a draft body, refusing bad channels, unconfigured languages, or documents the bot refuses. */
     private AnnouncementDraft draftOf(final Context ctx) {
+        return draftOf(ctx, null, false);
+    }
+
+    /** Reads a draft body, keeping immutable channels and removed target languages valid on approved announcements. */
+    private AnnouncementDraft draftOf(
+            final Context ctx, final @Nullable Map<String, String> pinnedChannels, final boolean sent) {
         final AnnouncementDraft draft;
         try {
             draft = Json.decode(ctx.body(), AnnouncementDraft.class);
@@ -553,20 +695,35 @@ public final class Announcements {
         if (draft == null || draft.document() == null || draft.channels() == null) {
             throw new RequestRefused(400, ANSWER.empty());
         }
-        final Set<String> allowed = configuredLanguages();
         for (final Map.Entry<String, String> channel : draft.channels().entrySet()) {
             if (!Locales.isValidTag(channel.getKey())
                     || channel.getValue() == null
                     || !CHANNEL.matcher(channel.getValue()).matches()) {
                 throw new RequestRefused(400, ANSWER.notJson());
             }
-            if (!allowed.contains(channel.getKey())) {
-                throw new RequestRefused(400, ANSWER.announcementLanguage(channel.getKey()));
+        }
+        final Set<String> allowed =
+                pinnedChannels == null ? configuredLanguages() : allowedFor(pinnedChannels.keySet());
+        if (pinnedChannels != null) {
+            if (!draft.channels().equals(pinnedChannels)) {
+                throw new RequestRefused(409, sent ? ANSWER.announcementSent() : ANSWER.announcementScheduled());
+            }
+        } else {
+            for (final String language : draft.channels().keySet()) {
+                if (!allowed.contains(language)) {
+                    throw new RequestRefused(400, ANSWER.announcementLanguage(language));
+                }
             }
         }
         checkDocumentLanguages(draft.document(), allowed);
         check.accept(draft.document());
         return draft;
+    }
+
+    private Set<String> allowedFor(final Set<String> existingTargets) {
+        final Set<String> allowed = new LinkedHashSet<>(configuredLanguages());
+        allowed.addAll(existingTargets);
+        return Set.copyOf(allowed);
     }
 
     private AnnouncementTemplateDraft templateDraftOf(final Context ctx) {

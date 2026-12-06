@@ -144,6 +144,7 @@ class GateTest extends WebFixture {
             Map.entry("POST /api/web-push/test", Gate.KEY_HELD),
             Map.entry("PUT /api/alerts/preferences", Gate.KEY_HELD),
             Map.entry("POST /api/message-preview", Gate.KEY_HELD),
+            Map.entry("POST /api/announcements/{id}/test", Gate.KEY_HELD),
             Map.entry("POST /api/document-preview", Gate.KEY_HELD),
             Map.entry("POST /api/documents/render", Gate.KEY_HELD),
             // Unmatched API and auth fallbacks answer JSON 404 and change nothing.

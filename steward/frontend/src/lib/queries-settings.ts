@@ -326,7 +326,12 @@ export function useDocuments(enabled = true) {
 }
 
 /** Draws a draft with the bot's renderer. While the next draft is drawn, the last drawing stays. */
-export function useDocumentDrawing(declaration: DocumentDeclaration, document: Document, language: string) {
+export function useDocumentDrawing(
+  declaration: DocumentDeclaration,
+  document: Document,
+  language: string,
+  enabled = true,
+) {
   const draft = JSON.stringify(document)
   const renderingRevision = useTranslationBlocks().data?.renderingRevision
   return useQuery({
@@ -339,6 +344,7 @@ export function useDocumentDrawing(declaration: DocumentDeclaration, document: D
       api<DocumentDrawing>("/api/documents/render", { method: "POST", body: { declaration, document, language } }),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
+    enabled,
   })
 }
 

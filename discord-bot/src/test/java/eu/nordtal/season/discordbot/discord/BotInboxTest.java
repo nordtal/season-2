@@ -83,6 +83,11 @@ class BotInboxTest {
                 carriedOut.add("document " + previewed.person() + " "
                         + previewed.preview().language());
                 return true;
+            },
+            previewed -> {
+                carriedOut.add(
+                        "payload " + previewed.person() + " " + previewed.language() + " " + previewed.payload());
+                return !previewed.person().equals(CLOSED);
             });
 
     /** Discord delivers nothing to this admin, whose direct messages are closed. */
@@ -169,6 +174,24 @@ class BotInboxTest {
                 assertInstanceOf(Outcome.Refused.class, bounced).refusal().reason());
         assertEquals(
                 List.of("preview 400000000000000001 **{text}**", "preview 400000000000000009 **{text}**"), carriedOut);
+    }
+
+    @Test
+    void aRenderedPayloadReachesTheAdminUnchangedAndIsRefusedWhereDiscordDeliversNothing() {
+        final String payload = "{\"content\":\"Hallo\"}";
+
+        final Outcome sent = subject.handle(
+                row(new BotRequest.PreviewPayload(ADMIN, "de", payload, null, null), Actor.person(ADMIN)));
+        final Outcome bounced = subject.handle(
+                row(new BotRequest.PreviewPayload(CLOSED, "de", payload, null, null), Actor.person(CLOSED)));
+
+        assertEquals(new Outcome.Done(null), sent);
+        assertEquals(
+                ServerRefusal.NOT_DELIVERED,
+                assertInstanceOf(Outcome.Refused.class, bounced).refusal().reason());
+        assertEquals(
+                List.of("payload 400000000000000001 de " + payload, "payload 400000000000000009 de " + payload),
+                carriedOut);
     }
 
     @Test

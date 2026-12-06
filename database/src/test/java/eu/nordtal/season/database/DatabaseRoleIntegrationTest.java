@@ -125,6 +125,7 @@ class DatabaseRoleIntegrationTest {
             cases.add(new Case(role, WRITE_SETTING, role == DatabaseRole.STEWARD));
         }
         cases.addAll(journal());
+        cases.addAll(botPreviewPayload());
         cases.addAll(serverInboxes());
         cases.addAll(npcs());
         cases.addAll(bankInbox());
@@ -133,6 +134,22 @@ class DatabaseRoleIntegrationTest {
         cases.addAll(commandTrees());
         cases.addAll(prism());
         assertAll(cases.stream().map(DatabaseRoleIntegrationTest::check));
+    }
+
+    /** Steward writes private test payloads; the bot and Steward only read them, and nobody edits or deletes them. */
+    private static List<Case> botPreviewPayload() {
+        final String insert =
+                "INSERT INTO bot_preview_payload (request, person, language, payload) VALUES (0, '1', 'en', '{}')";
+        return List.of(
+                may(DatabaseRole.STEWARD, insert),
+                may(DatabaseRole.DISCORD_BOT, "SELECT count(*) FROM bot_preview_payload"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM bot_preview_payload"),
+                mayNot(DatabaseRole.DISCORD_BOT, insert),
+                mayNot(DatabaseRole.SMP, insert),
+                mayNot(DatabaseRole.STEWARD, "UPDATE bot_preview_payload SET payload = '{}' WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "UPDATE bot_preview_payload SET payload = '{}' WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "DELETE FROM bot_preview_payload WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "DELETE FROM bot_preview_payload WHERE false"));
     }
 
     /** Prism runs inside smp and makes its own tables and functions in its schema, and nowhere else. */

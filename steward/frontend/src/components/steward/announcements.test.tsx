@@ -1,165 +1,30 @@
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { AnnouncementList, AnnouncementView, Document, DocumentView } from "@/lib/api"
-import { setAnnouncementDraft } from "@/lib/announcement-drafts"
+import type { AnnouncementList, AnnouncementView } from "@/lib/api"
+import { setAnnouncementDraft, setSentAnnouncementDraft } from "@/lib/announcement-drafts"
 import { matches, same, titleOf } from "@/lib/announcements"
 import { draftValue, resetDrafts, setDraftValue } from "@/lib/drafts"
 import { urlOf, wideScreen } from "@/lib/query-fixtures"
 import { keys } from "@/lib/query-keys"
 import { asButton } from "@/lib/test-elements"
+import {
+  backend,
+  deferredResponse,
+  draft,
+  draw,
+  json,
+  phone,
+  sent,
+  TEMPLATE,
+  TEMPLATE_DOCUMENT,
+  text,
+} from "@/lib/announcement-fixtures"
 import { Announcements, type AnnouncementSelection } from "@/components/steward/announcements"
 import { AnnouncementItem } from "@/components/steward/announcement-item"
 import { TooltipProvider } from "@/components/ui/tooltip"
-
-function json(status: number, body: unknown): Response {
-  return new Response(body === undefined ? null : JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  })
-}
-
-function deferredResponse() {
-  let complete: ((response: Response) => void) | undefined
-  const promise = new Promise<Response>((resolve) => {
-    complete = resolve
-  })
-  return { promise, resolve: (response: Response) => complete?.(response) }
-}
-
-function text(en: string, de: string, style?: "TITLE"): Document {
-  return { parts: [{ type: "TEXT", lines: [{ text: { en, de }, ...(style ? { style } : {}) }] }] }
-}
-
-const TEMPLATE_DOCUMENT = text("Announcement", "Announcement DE", "TITLE")
-
-const TEMPLATE: DocumentView = {
-  declaration: {
-    namespace: "discord",
-    name: "announcement",
-    title: "Write announcement",
-    englishOnly: false,
-    area: "Announcements",
-    shape: "MESSAGE",
-    rows: 0,
-    values: {},
-    slots: [],
-  },
-  slotLabels: {},
-  services: ["discord-bot"],
-  game: false,
-  packaged: TEMPLATE_DOCUMENT,
-  hash: "h",
-  outdated: false,
-  adapted: [],
-  status: { changed: false, missing: false, identical: false, fallenBack: false, languages: {} },
-  revision: "",
-}
-
-function draft(id: number, document: Document, channels: Record<string, string>): AnnouncementView {
-  return {
-    id,
-    document,
-    changed: "2026-11-01T10:00:00Z",
-    targets: Object.entries(channels).map(([language, channel]) => ({
-      language,
-      channel,
-      delivery: "UNSENT",
-      editing: false,
-    })),
-  }
-}
-
-function sent(id: number, document: Document, notPosted: string[] = []): AnnouncementView {
-  return {
-    id,
-    document,
-    changed: "2026-10-01T10:00:00Z",
-    sent: "2026-10-01T10:05:00Z",
-    targets: ["de", "en"].map((language) => ({
-      language,
-      channel: language === "de" ? "111" : "222",
-      delivery: notPosted.includes(language) ? "NOT_POSTED" : "POSTED",
-      discordMessageId: notPosted.includes(language) ? undefined : `msg-${language}`,
-      editing: false,
-    })),
-  }
-}
-
-type Call = { method: string; url: string; body: unknown }
-
-function backend(
-  partial: Pick<AnnouncementList, "drafts" | "sent"> &
-    Partial<Pick<AnnouncementList, "templates" | "template" | "languages" | "defaultChannels" | "guildId" | "globals">>,
-) {
-  const list: AnnouncementList = {
-    drafts: partial.drafts,
-    sent: partial.sent,
-    templates: partial.templates ?? [],
-    languages: partial.languages ?? ["en", "de"],
-    defaultChannels: partial.defaultChannels ?? { en: "222", de: "111" },
-    guildId: "guildId" in partial ? partial.guildId : "999999",
-    template: "template" in partial ? partial.template : TEMPLATE,
-    globals: partial.globals ?? {},
-  }
-  const calls: Call[] = []
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: { method?: string; body?: string }) => {
-      const url = urlOf(input)
-      const method = init?.method ?? "GET"
-      if (method !== "GET" && url !== "/api/documents/render")
-        calls.push({ method, url, body: init?.body ? JSON.parse(init.body) : undefined })
-      if (url === "/api/announcements" && method === "GET") return json(200, list)
-      if (url === "/api/announcements" && method === "POST") return json(201, { id: 9 })
-      if (/^\/api\/announcements\/\d+\/duplicate$/.test(url)) return json(201, { id: 10 })
-      if (/^\/api\/announcements\/\d+\/schedule$/.test(url)) return json(204, undefined)
-      if (/^\/api\/announcements\/\d+$/.test(url)) return json(204, undefined)
-      if (/^\/api\/announcements\/\d+\/send$/.test(url)) return json(202, { ids: { de: "announce:5:de" } })
-      if (/^\/api\/announcement-templates\/\d+$/.test(url)) return json(204, undefined)
-      if (url.startsWith("/api/commands/")) return json(200, { id: "announce:5:de", status: "DONE" })
-      if (url === "/api/documents/render") return json(200, { components: 1, most: 40, problems: [] })
-      if (url === "/api/discord/channels") {
-        return json(200, {
-          available: true,
-          entries: [
-            { id: "111", name: "announcements-de", type: 0 },
-            { id: "222", name: "announcements", type: 0 },
-          ],
-        })
-      }
-      if (url === "/api/game-data") return json(404, {})
-      throw new Error(`the page asked for ${method} ${url}, which this test did not expect`)
-    }),
-  )
-  return calls
-}
-
-function draw(
-  node: ReactNode,
-  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }),
-) {
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>{node}</TooltipProvider>
-    </QueryClientProvider>,
-  )
-}
-
-function phone() {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query.startsWith("(max-width"),
-    media: query,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => false,
-  }))
-}
 
 beforeEach(() => wideScreen())
 
@@ -593,7 +458,7 @@ describe("Announcements", () => {
     expect(calls).toEqual([])
   })
 
-  it("locks editing on a scheduled draft until its schedule is cancelled", async () => {
+  it("keeps a scheduled draft editable while its channels stay as approved", async () => {
     const scheduledDraft: AnnouncementView = {
       ...draft(7, text("Planned", "Geplant"), { en: "222" }),
       scheduledAt: "2030-01-01T10:00:00Z",
@@ -603,9 +468,9 @@ describe("Announcements", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Planned/ }))
     const article = await screen.findByRole("article", { name: "Planned" })
-    expect(within(article).getByText("Cancel the schedule before editing this draft.")).toBeTruthy()
+    expect(within(article).getByText("Scheduled. The channels stay as approved.")).toBeTruthy()
     expect(asButton(await within(article).findByRole("button", { name: "English channel" })).disabled).toBe(true)
-    expect(within(article).queryByRole("button", { name: "Save" })).toBeNull()
+    expect(asButton(within(article).getByRole("button", { name: "Save" })).disabled).toBe(true)
 
     fireEvent.click(within(article).getByRole("button", { name: "Reschedule" }))
     const dialog = await screen.findByRole("dialog", { name: "Schedule announcement" })
@@ -614,7 +479,65 @@ describe("Announcements", () => {
     await waitFor(() => expect(calls).toEqual([{ method: "PUT", url: "/api/announcements/7/schedule", body: {} }]))
   })
 
-  it("resets unsaved local draft edits when the announcement transitions to scheduled externally", async () => {
+  it("saves a scheduled draft with its approved channels and tests the approved message", async () => {
+    const scheduledDraft: AnnouncementView = {
+      ...draft(7, text("Planned", "Geplant"), { en: "222" }),
+      scheduledAt: "2030-01-01T10:00:00Z",
+      frozenPreviews: { en: { content: "Approved words" } },
+      sourceChanged: false,
+    }
+    const calls = backend({ drafts: [scheduledDraft], sent: [] })
+    draw(<Announcements />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Planned/ }))
+    const tester = await screen.findByRole("button", { name: "Send to me in Discord" })
+    await waitFor(() => expect(asButton(tester).disabled).toBe(false))
+    fireEvent.click(tester)
+    await waitFor(() =>
+      expect(calls).toContainEqual({ method: "POST", url: "/api/announcements/7/test", body: { language: "en" } }),
+    )
+
+    setAnnouncementDraft(7, {
+      document: text("Planned again", "Geplant"),
+      channels: { en: "222" },
+      revision: "2026-11-01T10:00:00Z",
+    })
+    const article = await screen.findByRole("article", { name: "Planned" })
+    const save = within(article).getByRole("button", { name: "Save" })
+    await waitFor(() => expect(asButton(save).disabled).toBe(false))
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "PUT",
+        url: "/api/announcements/7",
+        body: { document: text("Planned again", "Geplant"), channels: { en: "222" } },
+      }),
+    )
+    expect(calls.filter((call) => call.url.endsWith("/send"))).toEqual([])
+  })
+
+  it("saves a sent announcement without asking the bot to update Discord", async () => {
+    const calls = backend({ drafts: [], sent: [sent(5, text("Posted", "Gepostet"))] })
+    setSentAnnouncementDraft(5, { document: text("Posted fix", "Gepostet"), revision: "2026-10-01T10:00:00Z" })
+    draw(<Announcements />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /Posted/ }))
+    const article = await screen.findByRole("article", { name: /Posted/ })
+    const save = await within(article).findByRole("button", { name: "Save" })
+    await waitFor(() => expect(asButton(save).disabled).toBe(false))
+    fireEvent.click(save)
+
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "PUT",
+        url: "/api/announcements/5",
+        body: { document: text("Posted fix", "Gepostet"), channels: { de: "111", en: "222" } },
+      }),
+    )
+    expect(calls.filter((call) => call.url.endsWith("/edit"))).toEqual([])
+  })
+
+  it("shows the approved channels when the announcement is scheduled elsewhere", async () => {
     const initial = draft(8, text("Original", "Original DE"), { de: "111", en: "222" })
     backend({ drafts: [initial], sent: [] })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -654,101 +577,6 @@ describe("Announcements", () => {
     fireEvent.click(within(article).getByRole("button", { name: /Send to Discord/ }))
     const dialog = await screen.findByRole("alertdialog")
     expect(within(dialog).getByText(/#announcements-de, #announcements/)).toBeTruthy()
-  })
-})
-
-describe("announcement edits that meet other changes", () => {
-  it("offers the saved version or the own one when a save meets a newer revision", async () => {
-    const calls = backend({ drafts: [draft(4, text("Saved title", "Saved DE"), { en: "222" })], sent: [] })
-    const fetchDefault = globalThis.fetch
-    let refuse = true
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
-      if (urlOf(input) === "/api/announcements/4" && init?.method === "PUT" && refuse) {
-        refuse = false
-        return Promise.resolve(json(409, { message: "This item changed. Reload it before making changes." }))
-      }
-      return fetchDefault(input, init)
-    })
-    setAnnouncementDraft(4, {
-      document: text("My title", "Saved DE"),
-      channels: { en: "222" },
-      revision: "2026-10-31T10:00:00Z",
-    })
-    draw(<Announcements />)
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }))
-
-    const conflict = await screen.findByRole("alert", { name: "Someone else changed this announcement" })
-    expect(within(conflict).getByText("Saved version: Saved title")).toBeTruthy()
-    expect(within(conflict).getByText("Your version: My title")).toBeTruthy()
-    expect(within(conflict).getByText("Texts differ in English.")).toBeTruthy()
-    expect(screen.queryByText(/This item changed/)).toBeNull()
-
-    fireEvent.click(within(conflict).getByRole("button", { name: "Keep mine" }))
-    await waitFor(() => expect(screen.queryByRole("alert", { name: /Someone else changed/ })).toBeNull())
-    await waitFor(() => expect(draftValue("announcements", "draft:4")).toBeUndefined())
-    expect(calls.filter((call) => call.method === "PUT").map((call) => call.url)).toEqual(["/api/announcements/4"])
-  })
-
-  it("clears the browser draft once a save without a conflict is written", async () => {
-    backend({ drafts: [draft(4, text("Saved title", "Saved DE"), { en: "222" })], sent: [] })
-    setAnnouncementDraft(4, { document: text("My title", "Saved DE"), channels: { en: "222" } })
-    draw(<Announcements />)
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }))
-    await waitFor(() => expect(draftValue("announcements", "draft:4")).toBeUndefined())
-  })
-
-  it("drops the own edits for the saved version, and the list and heading follow", async () => {
-    backend({ drafts: [draft(4, text("Saved title", "Saved DE"), { en: "222" })], sent: [] })
-    const fetchDefault = globalThis.fetch
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-      urlOf(input) === "/api/announcements/4" && init?.method === "PUT"
-        ? Promise.resolve(json(409, { message: "This item changed." }))
-        : fetchDefault(input, init),
-    )
-    setAnnouncementDraft(4, { document: text("My title", "Saved DE"), channels: { en: "222" } })
-    draw(<Announcements />)
-    expect(await screen.findByRole("article", { name: "My title" })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    const conflict = await screen.findByRole("alert", { name: "Someone else changed this announcement" })
-
-    fireEvent.click(within(conflict).getByRole("button", { name: "Reload saved version" }))
-    expect(await screen.findByRole("article", { name: "Saved title" })).toBeTruthy()
-    expect(screen.getByRole("button", { name: /Saved title/ })).toBeTruthy()
-    expect(draftValue("announcements", "draft:4")).toBeUndefined()
-  })
-
-  it("shows a live edit that still waits for the bot after a reload and holds back a second one", async () => {
-    const waiting = sent(2, text("Maintenance", "Maintenance DE"))
-    waiting.targets = waiting.targets.map((target) => ({ ...target, editing: target.language === "de" }))
-    backend({ drafts: [], sent: [waiting] })
-    draw(<Announcements />)
-
-    const article = await screen.findByRole("article", { name: "Maintenance" })
-    expect(within(article).getByRole("status").textContent).toBe("Updating on Discord in Deutsch …")
-    expect(
-      within(article).getByText("Updating on Discord in Deutsch …", { selector: "[data-slot=status-badge] *" }),
-    ).toBeTruthy()
-    expect(asButton(within(article).getByRole("button", { name: /Edit posted announcement/ })).disabled).toBe(true)
-  })
-
-  it("asks before a live edit and names each language and channel it changes", async () => {
-    const calls = backend({ drafts: [], sent: [sent(2, text("Maintenance", "Maintenance DE"))] })
-    draw(<Announcements />)
-    const article = await screen.findByRole("article", { name: "Maintenance" })
-    fireEvent.click(within(article).getByRole("button", { name: /Edit posted announcement/ }))
-    act(() =>
-      setDraftValue("announcements", "sent:2", {
-        document: text("Maintenance tonight", "Maintenance DE"),
-        revision: "r",
-      }),
-    )
-    fireEvent.click(await within(article).findByRole("button", { name: "Update on Discord" }))
-
-    const ask = await screen.findByRole("alertdialog", { name: "Update this announcement on Discord?" })
-    await waitFor(() =>
-      expect(within(ask).getByText(/Deutsch in #announcements-de, English in #announcements/)).toBeTruthy(),
-    )
-    expect(calls).toEqual([])
   })
 })
 

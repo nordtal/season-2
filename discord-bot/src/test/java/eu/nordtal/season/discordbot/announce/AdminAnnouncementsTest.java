@@ -117,6 +117,34 @@ class AdminAnnouncementsTest {
     }
 
     @Test
+    void editingUsesTheApprovedFrozenPayloadWithoutReadingOrRenderingTheDraft() {
+        final var approval = new eu.nordtal.season.database.announce.AnnouncementBook.FrozenDelivery(
+                "approved-edit",
+                List.of(new eu.nordtal.season.database.announce.AnnouncementBook.FrozenTarget(
+                        "en", "222", "{\"content\":\"Edited from approval\"}")));
+        final AdminAnnouncements service = new AdminAnnouncements(
+                _ -> {
+                    throw new AssertionError("An approved edit must not read the draft");
+                },
+                (_, _) -> {
+                    throw new AssertionError("An approved edit must not render again");
+                },
+                channels,
+                (_, _) -> {},
+                (_, results) -> notedEdited.addAll(results),
+                LOG,
+                _ -> Optional.of(approval),
+                _ -> Optional.empty());
+
+        final BotRequest.EditAnnouncement.Answer answer = service.edit(new BotRequest.EditAnnouncement(
+                7, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9002"))));
+        assertEquals(List.of("222/9002: Edited from approval"), editedMessages);
+        assertEquals(1, notedEdited.size());
+        assertTrue(answer.targets().getFirst().edited());
+        assertNull(answer.targets().getFirst().error());
+    }
+
+    @Test
     void approvedComponentsReopenUploadedImagesAndPackagedBanners() {
         final String payload = """
                 {"components":[{"type":10,"content":"Approved text"},{"type":12,"items":[

@@ -495,6 +495,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V172__steward_keeps_confirmed_inventory_removals.sql",
                 "7c7f298793329dec46dd1d9d21c3d9cd52120e4091a575f64839bcbb2420cb50");
+        FROZEN.put(
+                "V173__an_admin_tests_an_approved_announcement_payload.sql",
+                "497aebeb62a7e871d488563b7fbc911ec073409faa0ec78ad0b3da9f37cc9a3a");
     }
 
     @Test

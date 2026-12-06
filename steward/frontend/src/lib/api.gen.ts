@@ -234,6 +234,12 @@ export type CommandRun = {
   answer?: Record<string, unknown>
 }
 
+export type PreviewTested = {
+  language: string
+  revision?: string
+  approval?: number
+}
+
 export type TakeIn = {
   purpose: TakeInPurpose
 }
@@ -375,6 +381,12 @@ export type AnnouncementTemplateCreated = {
 
 export type AnnouncementSchedule = {
   scheduledAt?: string
+}
+
+export type AnnouncementTestRequest = {
+  language: string
+  document?: Document
+  revision?: string
 }
 
 export type AccessRequest = {

@@ -67,6 +67,11 @@ public final class GameRoutes {
         cfg.routes.get("/api/hunger-games/round", games::round, Gate.KEY_HELD);
         cfg.routes.post("/api/hunger-games/start", games::startRound, Gate.KEY_HELD, Unjournaled.IN_THE_CHANGE);
         registerAnnouncements(cfg, announcements, editorial);
+        cfg.routes.post(
+                "/api/announcements/{id}/test",
+                ctx -> GameActions.answer(ctx, commands.preview(ctx, announcements.test(ctx))),
+                Gate.KEY_HELD,
+                Unjournaled.SHOWN_TO_ONESELF);
         cfg.routes.get("/api/game-data", gameData::read, Gate.KEY_HELD);
         cfg.routes.get("/api/game-data/{version}/icons.png", gameData::icons, Gate.KEY_HELD);
         cfg.routes.get("/api/services/{name}/commands", consoleCommands::tree, Gate.KEY_HELD);

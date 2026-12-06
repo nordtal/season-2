@@ -198,11 +198,12 @@ class AnnouncementBookIntegrationTest {
         final AnnouncementBook.Due observed = steward.dueScheduled(dueAt).getFirst();
         assertTrue(steward.unschedule(id));
         assertTrue(steward.schedule(
-                id,
-                dueAt,
-                ADMIN,
-                steward.find(id).orElseThrow().changed(),
-                row -> new AnnouncementBook.DeliveryDraft("approved", Map.of("en", "{\"content\":\"Hello\"}"))));
+                        id,
+                        dueAt,
+                        ADMIN,
+                        steward.find(id).orElseThrow().changed(),
+                        row -> new AnnouncementBook.DeliveryDraft("approved", Map.of("en", "{\"content\":\"Hello\"}")))
+                .isPresent());
 
         assertTrue(steward.dispatch(observed, pending, _ -> null).isEmpty());
         assertFalse(steward.unscheduleIf(observed));

@@ -3,7 +3,13 @@ import { DraftDot } from "@/components/steward/draft-dot"
 import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import type { AnnouncementDraft, AnnouncementList, AnnouncementView, Document } from "@/lib/api"
+import type {
+  AnnouncementDraft,
+  AnnouncementList,
+  AnnouncementTestRequest,
+  AnnouncementView,
+  Document,
+} from "@/lib/api"
 import {
   announcementDraftKey,
   sentAnnouncementDraftKey,
@@ -24,6 +30,7 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { SearchField } from "@/components/steward/filter-bar"
 import { DocumentPreview, FrozenDiscordPreview } from "@/components/steward/message-editor/document-preview"
 import { Failure, QueryState } from "@/components/steward/query-state"
+import { Segmented } from "@/components/steward/segmented"
 import { CountBadge, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Workspace, WorkspacePreview, useWorkspaceLayout, type WorkspaceScreen } from "@/components/steward/workspace"
@@ -94,6 +101,7 @@ function AnnouncementsView({
   const layout = useWorkspaceLayout()
   const { phone: isPhone, drawerList: isDrawerList, togglePreview: isTogglePreview } = layout
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewSource, setPreviewSource] = useState<{ key: string | undefined; mode: "draft" | "approved" }>()
   const [listDrawerOpen, setListDrawerOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<{ key: string | undefined; screen: WorkspaceScreen }>()
   const editorPane = useRef<HTMLDivElement>(null)
@@ -203,12 +211,52 @@ function AnnouncementsView({
         ? (baseTemplateDraft ?? documentOf(activeBase))
         : undefined
 
-  const frozen = activeAnnouncement?.frozenPreviews
+  // When the draft differs from the approved message, show the draft by default while letting the admin inspect either.
+  const activeFrozen =
+    activeAnnouncement?.frozenPreviews && Object.keys(activeAnnouncement.frozenPreviews).length > 0
+      ? activeAnnouncement.frozenPreviews
+      : undefined
+  const hasLocalDraft =
+    activeAnnouncement !== undefined &&
+    draftMap[
+      activeAnnouncement.sent
+        ? sentAnnouncementDraftKey(activeAnnouncement.id)
+        : announcementDraftKey(activeAnnouncement.id)
+    ] !== undefined
+  const draftDiffers = hasLocalDraft || activeAnnouncement?.sourceChanged === true
+  const selectedMode = previewSource && previewSource.key === resolvedKey ? previewSource.mode : undefined
+  const previewMode: "draft" | "approved" = activeFrozen
+    ? draftDiffers
+      ? (selectedMode ?? "draft")
+      : "approved"
+    : "draft"
+  const frozen = previewMode === "approved" ? activeFrozen : undefined
+  const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
   const sendPreview = useGameAction()
   const previewVisible = isPhone ? mobileScreen === "PREVIEW" : !isTogglePreview || previewOpen
+  const testBody: AnnouncementTestRequest | undefined =
+    activeAnnouncement && previewDocument
+      ? frozenLanguage
+        ? { language: frozenLanguage }
+        : {
+            language,
+            document: previewDocument,
+            ...(hasLocalDraft ? {} : { revision: activeAnnouncement.changed }),
+          }
+      : undefined
   const testAction =
-    template && previewDocument && !frozen && activeAnnouncement && !activeAnnouncement.scheduledAt ? (
-      <DocumentSendButton view={template} draft={previewDocument} language={language} send={sendPreview} />
+    template && previewDocument && activeAnnouncement && testBody ? (
+      <DocumentSendButton
+        view={template}
+        draft={previewDocument}
+        language={frozenLanguage || language}
+        send={sendPreview}
+        frozen={Boolean(frozenLanguage)}
+        request={{
+          path: `/api/announcements/${activeAnnouncement.id}/test`,
+          body: testBody,
+        }}
+      />
     ) : null
 
   const headerControls = (
@@ -499,7 +547,24 @@ function AnnouncementsView({
       </div>
     )
 
-  const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
+  const previewSwitch =
+    activeAnnouncement && activeFrozen && draftDiffers ? (
+      <Segmented
+        ariaLabel={t("steward.announcements.preview-source")}
+        value={previewMode}
+        onChange={(next) => setPreviewSource({ key: resolvedKey, mode: next })}
+        options={[
+          { value: "draft", label: t("steward.announcements.draft") },
+          {
+            value: "approved",
+            label: activeAnnouncement.sent
+              ? t("steward.announcements.preview-posted")
+              : t("steward.announcements.preview-approved"),
+          },
+        ]}
+      />
+    ) : null
+
   const previewPaneContent =
     template && previewDocument ? (
       <WorkspacePreview
@@ -507,11 +572,14 @@ function AnnouncementsView({
         heading={frozen ? t("steward.announcements.delivery-frozen") : t("steward.texts.live-preview")}
         action={previewVisible ? testAction : null}
         languages={
-          <LanguageToggle
-            languages={frozen ? Object.keys(frozen) : languages}
-            language={frozenLanguage || language}
-            onLanguage={setLanguage}
-          />
+          <>
+            {previewSwitch}
+            <LanguageToggle
+              languages={frozen ? Object.keys(frozen) : languages}
+              language={frozenLanguage || language}
+              onLanguage={setLanguage}
+            />
+          </>
         }
       >
         {frozen && frozenLanguage && frozen[frozenLanguage] ? (

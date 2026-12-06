@@ -124,7 +124,7 @@ export function PageTabs({
 /** The underlined tab strip that `PageHead` draws below its title. */
 export function PageTabList<T extends string>({ tabs }: { tabs: readonly PageTab<T>[] }) {
   return (
-    <TabsList variant="line" className="max-w-full flex-nowrap justify-start overflow-x-auto whitespace-nowrap">
+    <TabsList variant="line" className="flex-nowrap justify-start whitespace-nowrap pr-4">
       {tabs.map(({ value, label, icon: Icon }) => (
         <TabsTrigger
           key={value}

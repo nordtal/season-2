@@ -313,7 +313,17 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
           />
           <Stat
             label={t("steward.people.time-zone")}
-            value={person ? (person.timeZone ?? t("steward.people.network-zone")) : undefined}
+            value={
+              person ? (
+                person.timeZone ? (
+                  person.timeZone
+                ) : (
+                  <span className="flex flex-col">
+                    <span>{t("steward.people.language-default")}</span>
+                  </span>
+                )
+              ) : undefined
+            }
           />
         </div>
       </div>

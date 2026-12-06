@@ -266,9 +266,18 @@ export function NodeList<L>({
                   </Fragment>
                 ))}
               </span>
-              {/* A row with an icon keeps the icon column of the file rows, so its caret follows the name. */}
-              {branchIcon ? caret : null}
-              {count > 0 ? (
+              {/* A row with an icon keeps the icon column of the file rows, so its caret aligns to the right edge. */}
+              {branchIcon ? (
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {count > 0 ? (
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                      <DraftDot />
+                      {count}
+                    </span>
+                  ) : null}
+                  {caret}
+                </span>
+              ) : count > 0 ? (
                 <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                   <DraftDot />
                   {count}

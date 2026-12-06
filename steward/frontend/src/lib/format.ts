@@ -62,7 +62,7 @@ export function bytes(value: number | null | undefined): string {
 
 export function percent(value: number | null | undefined, decimals = 1): string {
   if (value == null || !Number.isFinite(value)) return NO_VALUE
-  return `${percentFormat(decimals).format(value)} %`
+  return `${percentFormat(decimals).format(value)}%`
 }
 
 /** Cached because constructing it is costly. */

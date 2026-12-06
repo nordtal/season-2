@@ -65,6 +65,7 @@ export function AnnouncementItem({
   heading,
   onBack,
   onOpened,
+  leadingActions,
   headerActions,
   focusPart,
 }: {
@@ -78,6 +79,7 @@ export function AnnouncementItem({
   heading: string
   onBack: () => void
   onOpened: (id: number) => void
+  leadingActions?: ReactNode
   headerActions?: ReactNode
   focusPart?: { path: PartPath; seq: number }
 }) {
@@ -129,7 +131,7 @@ export function AnnouncementItem({
     <article aria-label={heading} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          {headerActions}
+          {leadingActions}
           <h2
             ref={titleRef}
             tabIndex={-1}
@@ -137,6 +139,7 @@ export function AnnouncementItem({
           >
             {heading}
           </h2>
+          {headerActions ? <div className="flex shrink-0 items-center gap-1.5">{headerActions}</div> : null}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {announcement.sent ? (

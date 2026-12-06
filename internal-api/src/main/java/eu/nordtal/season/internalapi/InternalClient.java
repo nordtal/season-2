@@ -141,6 +141,11 @@ public final class InternalClient {
             return new Failure(where, 502, message, null);
         }
 
+        /** Returns a failure with an explicit HTTP status and plain message. */
+        public static Failure ofStatus(final String where, final int status, final String message) {
+            return new Failure(where, status, message, null);
+        }
+
         public String where() {
             return where;
         }

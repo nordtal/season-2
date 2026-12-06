@@ -373,6 +373,7 @@ function AnnouncementsView({
         <div className="flex min-w-0 items-center gap-2">
           <Button
             type="button"
+            variant="outline"
             size="sm"
             className="flex-1"
             disabled={!template || create.isPending}
@@ -581,11 +582,11 @@ function AnnouncementsView({
         }}
         onOpened={(id) => selectItem({ kind: "announcement", id })}
         focusPart={focusPart}
+        leadingActions={headerControls}
         headerActions={
           <>
-            {headerControls}
-            {previewToggleButton}
             {!previewVisible ? testAction : null}
+            {previewToggleButton}
           </>
         }
       />
@@ -595,12 +596,8 @@ function AnnouncementsView({
         announcement={activeRemoved}
         heading={title(activeRemoved)}
         guildId={guildId}
-        headerActions={
-          <>
-            {headerControls}
-            {previewToggleButton}
-          </>
-        }
+        leadingActions={headerControls}
+        headerActions={previewToggleButton}
       />
     ) : activeTemplate && template ? (
       <TemplateItem
@@ -620,12 +617,8 @@ function AnnouncementsView({
           setMobileTab({ key: undefined, screen: "LIST" })
         }}
         focusPart={focusPart}
-        headerActions={
-          <>
-            {headerControls}
-            {previewToggleButton}
-          </>
-        }
+        leadingActions={headerControls}
+        headerActions={previewToggleButton}
       />
     ) : activeBase ? (
       <BaseTemplateItem
@@ -640,12 +633,8 @@ function AnnouncementsView({
         createError={createSource === resolvedKey ? create.error : undefined}
         onUseTemplate={(draft) => startNew(draft, resolvedKey)}
         focusPart={focusPart}
-        headerActions={
-          <>
-            {headerControls}
-            {previewToggleButton}
-          </>
-        }
+        leadingActions={headerControls}
+        headerActions={previewToggleButton}
       />
     ) : (
       <div className="flex h-full flex-1 items-center justify-center p-6">

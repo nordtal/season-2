@@ -74,6 +74,7 @@ export function TemplateItem({
   createError,
   onUseTemplate,
   onDeleted,
+  leadingActions,
   headerActions,
   focusPart,
 }: {
@@ -88,6 +89,7 @@ export function TemplateItem({
   createError: unknown
   onUseTemplate: (draft: AnnouncementDraft) => void
   onDeleted: () => void
+  leadingActions?: React.ReactNode
   headerActions?: React.ReactNode
   focusPart?: { path: PartPath; seq: number }
 }) {
@@ -133,8 +135,9 @@ export function TemplateItem({
     <article aria-label={entry.name} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          {headerActions}
+          {leadingActions}
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">{name || entry.name}</h2>
+          {headerActions}
           <CreateFromTemplateButton
             view={template}
             document={document}
@@ -230,6 +233,7 @@ export function BaseTemplateItem({
   creating,
   createError,
   onUseTemplate,
+  leadingActions,
   headerActions,
   focusPart,
 }: {
@@ -242,6 +246,7 @@ export function BaseTemplateItem({
   creating: boolean
   createError: unknown
   onUseTemplate: (draft: AnnouncementDraft) => void
+  leadingActions?: React.ReactNode
   headerActions?: React.ReactNode
   focusPart?: { path: PartPath; seq: number }
 }) {
@@ -268,10 +273,11 @@ export function BaseTemplateItem({
     >
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          {headerActions}
+          {leadingActions}
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
             {t("steward.announcements.base-template")}
           </h2>
+          {headerActions}
           <div ref={setVersionsTarget} className="shrink-0 empty:hidden" />
           <CreateFromTemplateButton
             view={template}

@@ -300,9 +300,6 @@ public interface PeoplePage {
     @Name("Not chosen")
     MessageRef notChosen();
 
-    @Name("The network's zone")
-    MessageRef networkZone();
-
     @Name("No period")
     MessageRef noPeriod();
 

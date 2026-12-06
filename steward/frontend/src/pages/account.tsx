@@ -1,5 +1,6 @@
-import { GearIcon, SignOutIcon } from "@/components/ui/icons"
+import { CopyIcon, GearIcon, SignOutIcon } from "@/components/ui/icons"
 import { useState } from "react"
+import { toast } from "sonner"
 
 import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
@@ -7,8 +8,8 @@ import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/ap
 import { StepUpHolding, UserAvatar, signOutSession } from "@/app/user-menu"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
+import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { NO_VALUE } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { useMe, useWebPushDevices } from "@/lib/queries"
 import { t } from "@/lib/texts"
@@ -56,13 +57,28 @@ export function AccountPage() {
               <div className="flex flex-col gap-4">
                 <div className="flex items-center gap-3">
                   <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-10" />
-                  <div className="flex min-w-0 flex-col">
+                  <div className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate text-body font-medium text-foreground">
                       {me?.name ?? t("steward.shell.unknown")}
                     </span>
-                    <span className="truncate font-mono text-caption text-muted-foreground">
-                      {t("steward.shell.discord", { id: me?.id ?? NO_VALUE })}
-                    </span>
+                    {me?.id ? (
+                      <Hint tip={t("steward.people.copy-discord-id")}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={t("steward.people.copy-discord-id")}
+                          onClick={() => {
+                            if (!me?.id) return
+                            void navigator.clipboard
+                              ?.writeText(me.id)
+                              .then(() => toast.success(t("steward.people.discord-id-copied")))
+                          }}
+                        >
+                          <CopyIcon aria-hidden />
+                        </Button>
+                      </Hint>
+                    ) : null}
                   </div>
                 </div>
                 <StepUpHolding until={me?.stepUpUntil} />

@@ -115,15 +115,10 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                     REMOVE_PLUGIN,
                     REQUEST_RUN,
                     CANCEL_RUN,
-                    DOWNLOAD_BACKUP -> stack(action, rs);
-            case ADMIN_ROOT,
-                    GRANT_ADMIN,
-                    ENFORCE_PACK,
-                    EXEMPT_PACK,
                     RESOLVE_PACK_OFFER,
-                    LINK,
-                    ADD_AUTHENTICATOR,
-                    WEB_PUSH_SUBSCRIBE -> null;
+                    DOWNLOAD_BACKUP -> stack(action, rs);
+            case ADMIN_ROOT, GRANT_ADMIN, ENFORCE_PACK, EXEMPT_PACK, LINK, ADD_AUTHENTICATOR, WEB_PUSH_SUBSCRIBE ->
+                null;
             case WEB_PUSH_UNSUBSCRIBE, START_GAME, OPEN_INVENTORY, LINK_CODES_EXHAUSTED, SAVE_NPC, REMOVE_NPC -> null;
             case CONNECT_BACKUP_ACCOUNT, DISCONNECT_BACKUP_ACCOUNT, CHOOSE_BACKUP_ACCOUNT, DOWNLOAD_RECOVERY_FILE ->
                 backupDestination(action, rs);
@@ -343,6 +338,7 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
             }
             case CANCEL_RUN ->
                 run == null || runKind == null ? null : new RunCancelled(run, UpdateKind.valueOf(runKind));
+            case RESOLVE_PACK_OFFER -> new JournalDetail.PackOfferResolved(run);
             case DOWNLOAD_BACKUP -> {
                 final String archive = rs.getString("archive");
                 yield archive == null ? null : new BackupDownloaded(archive, rs.getObject("size_bytes", Long.class));

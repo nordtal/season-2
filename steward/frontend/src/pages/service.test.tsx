@@ -93,7 +93,7 @@ describe("ServiceHead - expandable charts on demand", () => {
     draw(<ServiceHead name="smp" service={service({ cpuPercent: 12 })} />)
 
     const stat = screen.getByText("CPU").parentElement
-    expect(stat?.textContent).toMatch(/^CPU12(\.0)?\s%$/)
+    expect(stat?.textContent).toMatch(/^CPU12(\.0)?%$/)
     expect(stat?.className).toContain("inline-flex")
   })
 })

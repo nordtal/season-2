@@ -66,15 +66,18 @@ final class StewardPreviewPeople {
         if (!access.people(1).isEmpty()) {
             return;
         }
-        seedUsers(postgres, access);
+        seedUsers(postgres, access, adminId);
         seedSmpStats(owner);
         seedInventories(postgres.dataSourceAs(DatabaseRole.SMP));
         seedPayments(owner, adminId, now);
         seedRoleAlert(owner);
     }
 
-    private static void seedUsers(final TestDatabase postgres, final AccessDirectory access) throws SQLException {
+    private static void seedUsers(final TestDatabase postgres, final AccessDirectory access, final String adminId)
+            throws SQLException {
         final ZoneId berlin = ZoneId.of("Europe/Berlin");
+        final DiscordId previewAdmin = DiscordId.of(adminId);
+        registerMember(access, previewAdmin, "preview", "Preview", Locale.ENGLISH, "de", "flag_de", berlin, 0L);
         registerMember(access, ROOT_ADMIN, "hmtill", "Till", Locale.GERMAN, "de", "flag_de", berlin, 42 * 3600L);
         access.link(ROOT_ADMIN, ROOT_MC);
         access.setMinecraftName(ROOT_MC, "hmtill");

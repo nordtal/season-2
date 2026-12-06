@@ -474,6 +474,9 @@ export type TextArgs = {
     reason: Arg["text"]
   }
   "journal.resolve-pack-offer": Record<string, never>
+  "journal.resolve-pack-offer-for-run": {
+    run: Arg["number"]
+  }
   "journal.revoke-access": {
     grants: Arg["number"]
   }
@@ -2829,7 +2832,6 @@ export type TextArgs = {
   "steward.people.most-days": {
     most: Arg["number"]
   }
-  "steward.people.network-zone": Record<string, never>
   "steward.people.never-seen": Record<string, never>
   "steward.people.next": Record<string, never>
   "steward.people.no-access": Record<string, never>
@@ -3913,9 +3915,6 @@ export type TextArgs = {
   "steward.shell.changed-settings": Record<string, never>
   "steward.shell.close-navigation": Record<string, never>
   "steward.shell.command-palette": Record<string, never>
-  "steward.shell.discord": {
-    id: Arg["text"]
-  }
   "steward.shell.environment-settings": Record<string, never>
   "steward.shell.expand-navigation": Record<string, never>
   "steward.shell.first-list-page": Record<string, never>

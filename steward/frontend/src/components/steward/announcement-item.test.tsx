@@ -555,7 +555,7 @@ describe("announcement edits that meet other changes", () => {
     const article = await screen.findByRole("article", { name: "Launch" })
     expect(within(article).getByText("Waiting for the Discord bot.")).toBeTruthy()
     expect(asButton(await within(article).findByRole("button", { name: "English channel" })).disabled).toBe(true)
-    const deChannel = asButton(within(article).getByRole("button", { name: "Deutsch channel" }))
+    const deChannel = asButton(within(article).getByRole("button", { name: "German channel" }))
     expect(deChannel.disabled).toBe(false)
 
     // Edit the open language channel and save while English stays locked.

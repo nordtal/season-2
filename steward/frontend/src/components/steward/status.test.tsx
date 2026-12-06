@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { CountBadge, ServiceState, Status, statusOf, verifiedHealthy } from "@/components/steward/status"
+import { CountBadge, ServiceState, Status, StatusBadge, statusOf, verifiedHealthy } from "@/components/steward/status"
 import type { HealthProof } from "@/lib/api"
 
 describe("statusOf", () => {
@@ -124,5 +124,28 @@ describe("ServiceState", () => {
     })
     expect(tone("running")).toBe("ok")
     expect(screen.queryByText("healthy")).toBeNull()
+  })
+
+  it("keeps running health distinct from started-by-hand and avoids double markers", () => {
+    const { container } = render(
+      <TooltipProvider>
+        <ServiceState service={{ state: "running", health: "healthy", inactiveMode: true }} />
+      </TooltipProvider>,
+    )
+    expect(tone("healthy")).toBe("healthy")
+    const byHand = screen.getByText("started by hand").closest("[data-slot=status-badge]")!
+    expect(byHand.querySelector("svg")).toBeTruthy()
+    expect(byHand.querySelector("span.rounded-full")).toBeNull()
+    expect(container.querySelectorAll("[data-slot=status-badge]").length).toBe(2)
+  })
+
+  it("omits the dot when StatusBadge carries an explicit icon", () => {
+    const { container } = render(
+      <StatusBadge tone="warn" icon={<svg data-test-icon="" />}>
+        Gate unavailable
+      </StatusBadge>,
+    )
+    expect(container.querySelector("[data-test-icon]")).toBeTruthy()
+    expect(container.querySelector("span.rounded-full")).toBeNull()
   })
 })

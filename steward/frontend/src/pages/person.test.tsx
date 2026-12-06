@@ -98,7 +98,7 @@ describe("PersonPage - one person on an address of their own", () => {
     draw(<PersonPage />, `/users/${BOB}`)
 
     expect(await screen.findByText("Not chosen")).toBeTruthy()
-    expect(screen.getByText("The network's zone")).toBeTruthy()
+    expect(screen.getAllByText("Default").length).toBeGreaterThanOrEqual(1)
   })
 
   it("keeps Grant access in the header, rare/destructive actions in overflow, and inline edit buttons on stats", async () => {

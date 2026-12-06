@@ -396,8 +396,6 @@ function ServiceActions({
         label={t("steward.operations.ask", { kind: "update" })}
         variant={hasUpdate && hold !== "START" ? "default" : "outline"}
         size="sm"
-        labelClassName="max-sm:hidden"
-        className="max-sm:size-7 max-sm:px-0"
       />
       {hold === "DOWN" ? (
         <AskButton
@@ -521,7 +519,7 @@ export function ServiceHead({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:-ml-2">
           {chartsOpen ? <RangeSelect minutes={minutes} onChange={setMinutes} /> : null}
           <Button
             type="button"

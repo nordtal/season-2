@@ -82,11 +82,13 @@ export function AnnouncementReceipt({
   announcement,
   heading,
   guildId,
+  leadingActions,
   headerActions,
 }: {
   announcement: AnnouncementView
   heading: string
   guildId?: string
+  leadingActions?: ReactNode
   headerActions?: ReactNode
 }) {
   const guild = useGuildChannels()
@@ -97,8 +99,9 @@ export function AnnouncementReceipt({
     <article aria-label={heading} className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          {headerActions}
+          {leadingActions}
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">{heading}</h2>
+          {headerActions ? <div className="flex shrink-0 items-center gap-1.5">{headerActions}</div> : null}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <StatusBadge tone="idle">{t("steward.announcements.removed-badge")}</StatusBadge>

@@ -32,7 +32,6 @@ import eu.nordtal.season.stewardagent.FakeHost;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.PluginFiles;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
-import eu.nordtal.season.stewardagent.run.PlanView;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
 import java.io.IOException;
 import java.net.CookieManager;
@@ -500,9 +499,9 @@ public final class StewardPreview {
         return new RemoteFile(artifact, version, fileName, URI.create("https://example.invalid/" + fileName), null);
     }
 
-    /** Serves {@link #PLAN} and the plugin files of {@code volumes}, which {@link #furnish} fills. */
+    /** Serves {@link #PLAN}, update previews, preconditions and the plugin files of {@code volumes}. */
     private static void standInRoutes(final io.javalin.config.JavalinConfig cfg, final Path volumes) {
-        cfg.routes.get(AgentWire.PLAN, ctx -> ctx.json(PlanView.of(PLAN)));
+        StewardPreviewPlanRoutes.register(cfg, PLAN);
         cfg.routes.get(AgentWire.PLUGINS, ctx -> {
             final String service = ctx.pathParam("name");
             final AgentWire.Plugins base = pluginsOf(service);

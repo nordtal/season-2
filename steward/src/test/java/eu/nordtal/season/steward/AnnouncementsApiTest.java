@@ -42,6 +42,13 @@ class AnnouncementsApiTest extends WebTestSupport {
         installAnnouncementFixture();
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void isolateAnnouncementState() throws Exception {
+        sql("UPDATE bot_inbox SET status = 'CANCELLED', finished = now() WHERE status = 'PENDING'");
+        sql("UPDATE announcement SET scheduled_at = NULL, scheduled_by_kind = NULL, scheduled_by_id = NULL"
+                + " WHERE scheduled_at IS NOT NULL");
+    }
+
     private static AnnouncementBook book() {
         return AnnouncementBook.using(WebFixture.postgres.dataSource());
     }

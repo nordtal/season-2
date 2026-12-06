@@ -34,7 +34,7 @@ describe("PaymentsPage - settle as a row action", () => {
     draw(<PaymentsPage />)
 
     const label = await screen.findByText("Paid amount")
-    const stat = assertElement(label.parentElement, "the paid amount stat")
+    const stat = assertElement(label.parentElement?.parentElement ?? null, "the paid amount stat")
     expect(await within(stat).findByText("€21.00")).toBeTruthy()
   })
 

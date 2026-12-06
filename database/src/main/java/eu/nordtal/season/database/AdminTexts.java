@@ -75,6 +75,9 @@ public interface AdminTexts {
         @Name("Pack offer guard cleared")
         MessageRef resolvePackOffer();
 
+        @Name("Pack offer guard cleared for run")
+        MessageRef resolvePackOfferForRun(@Arg("run") @Example("42") long run);
+
         @Name("Access granted")
         @Shown({Display.STEWARD, Display.DISCORD_TEXT})
         MessageRef grantAccess(

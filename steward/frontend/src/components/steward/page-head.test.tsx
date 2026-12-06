@@ -94,7 +94,8 @@ describe("PageHead", () => {
     )
 
     const list = container.querySelector('[role="tablist"]')!
-    expect(list.className).toContain("overflow-x-auto")
+    expect(list.className).not.toContain("overflow-x-auto")
+    expect(list.parentElement?.className).toContain("overflow-x-auto")
     expect(list.className).toContain("whitespace-nowrap")
     expect(list.className).not.toContain("flex-wrap")
   })

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import type { GameIcons } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -16,11 +17,13 @@ export function GameIcon({
   icons,
   item,
   size = 24,
+  fallbackIcon,
   className,
 }: {
   icons: GameIcons | undefined
   item: string | undefined
   size?: number
+  fallbackIcon?: ReactNode
   className?: string
 }) {
   const slot = icons && item !== undefined ? icons.slots[item] : undefined
@@ -51,7 +54,7 @@ export function GameIcon({
       )}
       style={{ width: size, height: size }}
     >
-      {item ? fallbackGlyph(item) : null}
+      {fallbackIcon ?? (item ? fallbackGlyph(item) : null)}
     </span>
   )
 }

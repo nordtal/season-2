@@ -313,6 +313,7 @@ export function useUpdatePreview(service?: string, enabled = true) {
     queryFn: () => api<UpdatePreview>(path),
     ...live("UPDATES", "RUNS"),
     staleTime: 5 * 60 * SECOND,
+    retry: retryUnless404,
     enabled,
   })
 }

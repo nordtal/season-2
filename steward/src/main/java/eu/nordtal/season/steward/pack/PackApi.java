@@ -335,11 +335,10 @@ public final class PackApi {
         } catch (final IllegalArgumentException malformed) {
             throw new BadRequestResponse(raw + " is not a pack offer id");
         }
-        if (offers.offer(offerId).isEmpty()) {
-            throw new RequestRefused(404, ANSWER.noPackOffer(raw));
-        }
+        final PackOfferStore.Offer offer =
+                offers.offer(offerId).orElseThrow(() -> new RequestRefused(404, ANSWER.noPackOffer(raw)));
         offers.resolveOffer(offerId, clock.instant());
-        Journaling.line(ctx, null, null);
+        Journaling.line(ctx, null, new eu.nordtal.season.database.JournalDetail.PackOfferResolved(offer.runId()));
         ctx.json(read());
     }
 

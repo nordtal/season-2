@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { QueryState, TRANSIENT_GRACE_MS, transient } from "@/components/steward/query-state"
+import { Failure, QueryState, TRANSIENT_GRACE_MS, transient } from "@/components/steward/query-state"
 import { ApiError } from "@/lib/api"
 
 /**
@@ -105,5 +105,25 @@ describe("a gateway that blinked", () => {
     )
     expect(screen.getByText("smp")).toBeTruthy()
     expect(screen.queryByRole("alert")).toBeNull()
+  })
+})
+
+describe("Failure", () => {
+  it("treats HTTP 404 from steward-agent as a regular load failure and hides redundant JSON detail", () => {
+    const error = new ApiError(
+      404,
+      "Endpoint GET /api/plan/preview not found",
+      "steward-agent",
+      '{"error":"Endpoint GET /api/plan/preview not found","where":"steward-agent"}',
+    )
+    const { container } = render(<Failure error={error} />)
+    expect(screen.queryByText(/not responding/i)).toBeNull()
+    expect(container.querySelector("pre")).toBeNull()
+  })
+
+  it("reports steward-agent as not responding on 502–504", () => {
+    const error = new ApiError(503, "steward-agent unavailable", "steward-agent")
+    render(<Failure error={error} />)
+    expect(screen.getByText(/not responding/i)).toBeTruthy()
   })
 })

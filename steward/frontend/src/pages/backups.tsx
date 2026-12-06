@@ -15,7 +15,7 @@ import {
   volumeLabel,
   type BackupGroup,
 } from "@/lib/backup-name"
-import { LOCALE, bytes, dateTime, relative } from "@/lib/format"
+import { LOCALE, NO_VALUE, bytes, dateTime, relative } from "@/lib/format"
 import { useAlerts, useBackups, useBackupSummary, useConfig, useSchedule, useServices } from "@/lib/queries"
 import { serviceTitle } from "@/lib/words"
 import { useRunLock } from "@/lib/run-lock"
@@ -125,7 +125,7 @@ function Summary() {
   const at = typeof backupConfig.data?.values?.at === "string" ? backupConfig.data.values.at : undefined
 
   const newest = latestBackup(backups.data)
-  const localAlerts = alertsForBackups(currentAlerts(alerts), "local")
+  const localAlerts = alertsForBackups(currentAlerts(alerts), "all")
   const latestAt = summary.data?.latestAt ?? newest?.modified
   const anyFailed = summary.isError || backups.isError
   const anyPending = summary.isPending || backups.isPending
@@ -351,7 +351,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
       end: true,
       phone: { line: 2, side: "start", labelled: true },
       className: "text-muted-foreground tnum",
-      render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : null),
+      render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : NO_VALUE),
     },
     {
       head: t("steward.backups.size"),

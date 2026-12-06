@@ -131,16 +131,58 @@ final class AnnouncementLifecycle {
             return Optional.empty();
         }
         final List<AnnouncementBook.Target> open = selectOpenTargets(current, requestedLanguages);
-        if (open == null) {
+        if (open == null || isScheduledSubset(current, requestedLanguages, open)) {
             return Optional.empty();
         }
         if (open.isEmpty()) {
             return Optional.of(new AnnouncementBook.Sent(Map.of()));
         }
         final long revision = resolveRevision(handle, current, open, scheduled, freeze);
+        final Map<String, Long> requests = queueOpenTargets(handle, bot, current.id(), open, revision, actor, schedule);
+        final @Nullable Long nextRevision =
+                open.size() == current.targets().size() || current.deliveryRevision() == null
+                        ? Long.valueOf(revision)
+                        : current.deliveryRevision();
+        handle.createUpdate("""
+                        UPDATE announcement
+                        SET delivery_revision = :revision,
+                            changed = greatest(clock_timestamp(), changed + interval '1 microsecond'),
+                            scheduled_at = NULL, scheduled_by_kind = NULL, scheduled_by_id = NULL
+                        WHERE id = :id""")
+                .bind("revision", nextRevision)
+                .bind("id", current.id())
+                .execute();
+        Journal.write(
+                handle,
+                AuditLine.of(
+                        JournalAction.ANNOUNCE,
+                        actor,
+                        new AnnouncementDetail.Announced(current.id(), List.copyOf(requests.keySet()))));
+        notifyChange(handle);
+        return Optional.of(new AnnouncementBook.Sent(requests));
+    }
+
+    private static boolean isScheduledSubset(
+            final AnnouncementBook.Announcement announcement,
+            final @Nullable Set<String> requestedLanguages,
+            final List<AnnouncementBook.Target> open) {
+        return announcement.scheduledAt() != null
+                && requestedLanguages != null
+                && !requestedLanguages.isEmpty()
+                && open.size() < announcement.targets().size();
+    }
+
+    private static Map<String, Long> queueOpenTargets(
+            final Handle handle,
+            final Inbox<BotRequest> bot,
+            final long announcementId,
+            final List<AnnouncementBook.Target> open,
+            final long revision,
+            final Actor actor,
+            final Schedule schedule) {
         final Map<String, Long> requests = new LinkedHashMap<>();
         for (final AnnouncementBook.Target target : open) {
-            final long postId = openPost(handle, current.id(), target, revision);
+            final long postId = openPost(handle, announcementId, target, revision);
             final long requestId = bot.submitWithin(
                             handle, new BotRequest.PostAnnouncementLanguage(postId), actor, schedule)
                     .id();
@@ -154,28 +196,12 @@ final class AnnouncementLifecycle {
             handle.createUpdate("""
                             UPDATE announcement_channel SET last_error = NULL
                             WHERE announcement = :id AND language = :language AND posted IS NULL""")
-                    .bind("id", current.id())
+                    .bind("id", announcementId)
                     .bind("language", target.language())
                     .execute();
             requests.put(target.language(), requestId);
         }
-        handle.createUpdate("""
-                        UPDATE announcement
-                        SET delivery_revision = :revision,
-                            changed = greatest(clock_timestamp(), changed + interval '1 microsecond'),
-                            scheduled_at = NULL, scheduled_by_kind = NULL, scheduled_by_id = NULL
-                        WHERE id = :id""")
-                .bind("revision", revision)
-                .bind("id", current.id())
-                .execute();
-        Journal.write(
-                handle,
-                AuditLine.of(
-                        JournalAction.ANNOUNCE,
-                        actor,
-                        new AnnouncementDetail.Announced(current.id(), List.copyOf(requests.keySet()))));
-        notifyChange(handle);
-        return Optional.of(new AnnouncementBook.Sent(requests));
+        return requests;
     }
 
     private static @Nullable List<AnnouncementBook.Target> selectOpenTargets(

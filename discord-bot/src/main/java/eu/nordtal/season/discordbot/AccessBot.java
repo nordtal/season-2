@@ -571,7 +571,7 @@ public class AccessBot implements AutoCloseable {
 
         final BotAccessEffects inboxEffects = new BotAccessEffects(access, roles, admin);
         final eu.nordtal.season.discordbot.announce.Announcements announcements =
-                new eu.nordtal.season.discordbot.announce.Announcements(jda, core.languages()::get, log);
+                new eu.nordtal.season.discordbot.announce.Announcements(jda, guildId, core.languages()::get, log);
 
         final List<CommandData> commands = new ArrayList<>();
         commands.addAll(LinkFlow.commands());

@@ -409,6 +409,104 @@ class AnnouncementPostsIntegrationTest {
     }
 
     @Test
+    void partialSendOnScheduledDraftIsRefusedWithoutDroppingSchedule() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
+        final java.time.Instant due =
+                java.time.Instant.now().plusSeconds(3600).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        assertTrue(steward.schedule(id, due, ADMIN, null, _ -> draft("v1")).isPresent());
+
+        assertTrue(
+                steward.send(id, ADMIN, WITHIN, null, false, Set.of("en"), _ -> draft("v1"))
+                        .isEmpty(),
+                "partial send on a scheduled draft must be refused");
+        final AnnouncementBook.Announcement after = steward.find(id).orElseThrow();
+        assertEquals(due, after.scheduledAt(), "refused partial send must keep the schedule intact");
+        assertTrue(steward.posts(id).isEmpty(), "refused partial send must queue no posts");
+    }
+
+    @Test
+    void partialRetryPreservesPostedLanguagesInDeliveryRevision() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final Inbox<BotRequest> bot = Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
+        final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
+
+        final AnnouncementBook.Sent first =
+                steward.send(id, ADMIN, WITHIN, null, false, _ -> draft("v1")).orElseThrow();
+        final Request<BotRequest> firstReq = bot.claim().orElseThrow();
+        final Request<BotRequest> secondReq = bot.claim().orElseThrow();
+        for (final Request<BotRequest> req : List.of(firstReq, secondReq)) {
+            final long postId = ((BotRequest.PostAnnouncementLanguage) req.payload()).post();
+            if (req.id() == first.requests().get("en")) {
+                final long attempt = botPosts.claimAttempt(postId, req.id(), UUID.randomUUID(), "100")
+                        .orElseThrow();
+                assertTrue(botPosts.completePosted(postId, attempt, "77001"));
+            } else {
+                assertTrue(botPosts.refuseWithoutIo(postId, req.id(), BotRequest.DeliveryError.MISSING_PERMISSIONS));
+            }
+            bot.settle(req.id(), Outcome.done(null));
+        }
+
+        // Queue a live edit for English (pins v2 for all targets), then save v3 and retry German alone.
+        final Document v2Doc = Document.decode("""
+                {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello v2", "de": "Hallo v2"}}]}]}""");
+        assertTrue(steward.editSent(id, v2Doc, ADMIN, WITHIN, null, _ -> draft("v2"))
+                .isPresent());
+        final Long editRevision = steward.find(id).orElseThrow().deliveryRevision();
+        assertNotNull(editRevision);
+
+        final AnnouncementBook.Sent retry = steward.send(id, ADMIN, WITHIN, null, false, Set.of("de"), _ -> draft("v3"))
+                .orElseThrow();
+        assertEquals(List.of("de"), retry.languages());
+
+        assertEquals(
+                editRevision,
+                steward.find(id).orElseThrow().deliveryRevision(),
+                "partial retry must not overwrite delivery_revision with a subset revision");
+        final AnnouncementBook.FrozenDelivery delivery = steward.delivery(id).orElseThrow();
+        assertTrue(
+                delivery.targets().stream().anyMatch(target -> target.language().equals("en")),
+                "posted language must remain in delivery_revision for queued live edits and previews");
+    }
+
+    @Test
+    void reconcilePostedRefusesAdoptionWhenAnotherMessageIsAlreadyLinked() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final Inbox<BotRequest> bot = Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
+        final long id = steward.create(HELLO, channels("en", "222"));
+
+        final var _ =
+                steward.send(id, ADMIN, WITHIN, null, false, _ -> draft("v1")).orElseThrow();
+        final Request<BotRequest> req = bot.claim().orElseThrow();
+        final long postId = ((BotRequest.PostAnnouncementLanguage) req.payload()).post();
+        final long attempt = botPosts.claimAttempt(postId, req.id(), UUID.randomUUID(), "100")
+                .orElseThrow();
+        assertTrue(botPosts.completeAmbiguous(postId, attempt, BotRequest.DeliveryError.TIMED_OUT));
+
+        // Another delivery already linked 88001 on announcement_channel.
+        org.jdbi.v3.core.Jdbi.create(database.dataSource())
+                .useHandle(handle -> handle.execute(
+                        "UPDATE announcement_channel SET posted = now(), discord_message_id = '88001'"
+                                + " WHERE announcement = ? AND language = 'en'",
+                        id));
+
+        assertFalse(
+                botPosts.reconcilePosted(postId, "99002", true),
+                "reconcilePosted must refuse adopting a different message when another message is already linked");
+        assertEquals(
+                AnnouncementPost.State.UNSETTLED,
+                steward.posts(id).getFirst().state(),
+                "losing post must not be marked POSTED while announcement_channel points elsewhere");
+        assertEquals(
+                "88001", steward.find(id).orElseThrow().targets().getFirst().discordMessageId());
+    }
+
+    @Test
     void v174MigrationClassifiesLegacyUncertainTargetsAndReturnsZeroOfNFailedToDrafts() {
         final TestDatabase database = TestDatabase.empty();
         final Map<String, String> placeholders = DatabaseRole.placeholders(DatabaseRole.PREFIX);

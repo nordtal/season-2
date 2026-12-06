@@ -75,6 +75,8 @@ class AnnouncementReconcilerTest {
 
         private final List<ObservedMessage> messages = new ArrayList<>();
         private final List<String> deleted = new ArrayList<>();
+        private final java.util.Set<String> missingMessages = new java.util.HashSet<>();
+        private final java.util.Set<String> unknownMessages = new java.util.HashSet<>();
         private boolean channelGone;
         private boolean missingPermissions;
         private int pagesRead;
@@ -111,6 +113,17 @@ class AnnouncementReconcilerTest {
             deleted.add(channelId + "/" + messageId);
             messages.removeIf(msg -> msg.id().equals(messageId));
             return true;
+        }
+
+        @Override
+        public MessagePresence checkMessage(final String channelId, final String messageId) {
+            if (unknownMessages.contains(messageId)) {
+                return MessagePresence.UNKNOWN;
+            }
+            if (missingMessages.contains(messageId)) {
+                return MessagePresence.MISSING;
+            }
+            return MessagePresence.EXISTS;
         }
 
         @Override
@@ -392,5 +405,172 @@ class AnnouncementReconcilerTest {
         assertEquals(AnnouncementPost.State.ABSENT, settled.state(), "UNSETTLED post must not remain stuck");
         assertNotNull(settled.watchUntil());
         assertNotNull(settled.nextCheck());
+    }
+
+    @Test
+    void staleInFlightAttemptPastCallDeadlineIsRecoveredAndReconciledWithoutRestart() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final Inbox<BotRequest> botInbox =
+                Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
+        final long id = steward.create(HELLO, Map.of("en", "222"));
+        final var _ = steward.send(id, ADMIN, WITHIN, null, false, _ -> draft()).orElseThrow();
+        final Request<BotRequest> claimed = botInbox.claim().orElseThrow();
+        final long postId = ((BotRequest.PostAnnouncementLanguage) claimed.payload()).post();
+        final Instant now = Instant.now();
+        final String floor = AnnouncementPost.snowflakeOf(now.minus(Duration.ofMinutes(15)));
+        assertTrue(botPosts.claimAttempt(postId, claimed.id(), UUID.randomUUID(), floor)
+                .isPresent());
+
+        final FakeHistory history = new FakeHistory();
+        final String confirmedId = AnnouncementPost.snowflakeOf(now.plusSeconds(1));
+        history.add(confirmedId, BOT_ID, OptionalInt.of(AnnouncementPost.markerOf(postId)));
+
+        // Still fresh (30s old): must NOT be recovered yet.
+        new AnnouncementReconciler(botPosts, history, Clock.fixed(now.plusSeconds(30), ZoneOffset.UTC), LOG)
+                .reconcile();
+        assertEquals(
+                AnnouncementPost.State.IN_FLIGHT, steward.posts(id).getFirst().state());
+
+        // Past stale deadline (3 minutes old): recovered and adopted from Discord history without bot restart.
+        new AnnouncementReconciler(botPosts, history, Clock.fixed(now.plus(Duration.ofMinutes(3)), ZoneOffset.UTC), LOG)
+                .reconcile();
+        assertEquals(AnnouncementPost.State.POSTED, steward.posts(id).getFirst().state());
+        assertEquals(
+                confirmedId, steward.find(id).orElseThrow().targets().getFirst().discordMessageId());
+        assertEquals(
+                eu.nordtal.season.database.inbox.InboxStatus.DONE,
+                botInbox.find(claimed.id()).orElseThrow().status());
+    }
+
+    @Test
+    void watchScanAdoptsSurvivingCopyWhenLinkedMessageWasDeletedOnDiscord() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final long id = makeUnsettledPost(database, "222", BotRequest.DeliveryError.TIMED_OUT);
+        final long postId = steward.posts(id).getFirst().id();
+        final Instant now = Instant.now();
+        final String deletedLinkedId = AnnouncementPost.snowflakeOf(now.plusSeconds(1));
+        final String survivingCopyId = AnnouncementPost.snowflakeOf(now.plusSeconds(2));
+
+        // Linked message M1 was adopted, then a moderator deleted M1 on Discord while duplicate M2 survived.
+        assertTrue(botPosts.reconcilePosted(postId, deletedLinkedId, true));
+        botPosts.advanceWatch(postId, now.minusSeconds(1), false);
+
+        final FakeHistory history = new FakeHistory();
+        history.add(survivingCopyId, BOT_ID, OptionalInt.of(AnnouncementPost.markerOf(postId)));
+        history.unknownMessages.add(deletedLinkedId);
+
+        // When Discord cannot verify whether M1 still exists, M2 must NOT be deleted.
+        new AnnouncementReconciler(botPosts, history, Clock.fixed(now.plusSeconds(10), ZoneOffset.UTC), LOG)
+                .reconcile();
+        assertTrue(history.deleted.isEmpty(), "must not delete M2 while M1 presence is unknown");
+        assertEquals(
+                deletedLinkedId,
+                steward.find(id).orElseThrow().targets().getFirst().discordMessageId());
+
+        // Once Discord proves M1 is gone (UNKNOWN_MESSAGE), M2 is adopted instead of deleted.
+        history.unknownMessages.clear();
+        history.missingMessages.add(deletedLinkedId);
+        botPosts.advanceWatch(postId, now.minusSeconds(1), false);
+        new AnnouncementReconciler(botPosts, history, Clock.fixed(now.plusSeconds(20), ZoneOffset.UTC), LOG)
+                .reconcile();
+
+        assertTrue(history.deleted.isEmpty(), "surviving copy must not be deleted when linked message is gone");
+        assertEquals(
+                survivingCopyId,
+                steward.find(id).orElseThrow().targets().getFirst().discordMessageId(),
+                "announcement_channel must adopt the surviving copy");
+        assertEquals(survivingCopyId, steward.posts(id).getFirst().messageId());
+    }
+
+    @Test
+    void jdaHistoryDeleteMessageIgnoresChannelsOutsideConfiguredGuild() {
+        final java.util.concurrent.atomic.AtomicBoolean deleteCalled = new java.util.concurrent.atomic.AtomicBoolean();
+        final net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel foreignChannel =
+                (net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel) Proxy.newProxyInstance(
+                        net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel.class
+                                .getClassLoader(),
+                        new Class<?>[] {net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel.class
+                        },
+                        (_, method, _) -> {
+                            if ("deleteMessageById".equals(method.getName())) {
+                                deleteCalled.set(true);
+                            }
+                            return null;
+                        });
+        final net.dv8tion.jda.api.entities.Guild configuredGuild =
+                (net.dv8tion.jda.api.entities.Guild) Proxy.newProxyInstance(
+                        net.dv8tion.jda.api.entities.Guild.class.getClassLoader(),
+                        new Class<?>[] {net.dv8tion.jda.api.entities.Guild.class},
+                        (_, method, _) -> switch (method.getName()) {
+                            case "getGuildChannelById" -> null;
+                            case "getId" -> "1";
+                            default -> null;
+                        });
+        final net.dv8tion.jda.api.JDA fakeJda = (net.dv8tion.jda.api.JDA) Proxy.newProxyInstance(
+                net.dv8tion.jda.api.JDA.class.getClassLoader(),
+                new Class<?>[] {net.dv8tion.jda.api.JDA.class},
+                (_, method, _) -> switch (method.getName()) {
+                    case "getStatus" -> net.dv8tion.jda.api.JDA.Status.CONNECTED;
+                    case "getGuildById" -> configuredGuild;
+                    case "getChannelById" -> foreignChannel;
+                    default -> null;
+                });
+
+        final var history = new AnnouncementReconciler.JdaHistory(
+                fakeJda, "1", LOG, _ -> java.util.concurrent.CompletableFuture.completedFuture(null));
+        org.junit.jupiter.api.Assertions.assertFalse(history.deleteMessage("999", "555"));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                deleteCalled.get(), "deleteMessage must not delete in a foreign guild");
+    }
+
+    @Test
+    void jdaHistoryCheckMessageDistinguishesExistsMissingAndUnknown() {
+        final java.util.concurrent.atomic.AtomicReference<
+                        java.util.concurrent.CompletableFuture<net.dv8tion.jda.api.entities.Message>>
+                retrieveResult = new java.util.concurrent.atomic.AtomicReference<>();
+        final net.dv8tion.jda.api.requests.RestAction<net.dv8tion.jda.api.entities.Message> action =
+                (net.dv8tion.jda.api.requests.RestAction<net.dv8tion.jda.api.entities.Message>) Proxy.newProxyInstance(
+                        net.dv8tion.jda.api.requests.RestAction.class.getClassLoader(),
+                        new Class<?>[] {net.dv8tion.jda.api.requests.RestAction.class},
+                        (_, method, _) -> "submit".equals(method.getName()) ? retrieveResult.get() : null);
+        final net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel channel =
+                (net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel) Proxy.newProxyInstance(
+                        net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel.class
+                                .getClassLoader(),
+                        new Class<?>[] {net.dv8tion.jda.api.entities.channel.middleman.StandardGuildMessageChannel.class
+                        },
+                        (_, method, _) -> "retrieveMessageById".equals(method.getName()) ? action : null);
+        final net.dv8tion.jda.api.entities.Guild guild = (net.dv8tion.jda.api.entities.Guild) Proxy.newProxyInstance(
+                net.dv8tion.jda.api.entities.Guild.class.getClassLoader(),
+                new Class<?>[] {net.dv8tion.jda.api.entities.Guild.class},
+                (_, method, _) -> "getGuildChannelById".equals(method.getName()) ? channel : null);
+        final net.dv8tion.jda.api.JDA fakeJda = (net.dv8tion.jda.api.JDA) Proxy.newProxyInstance(
+                net.dv8tion.jda.api.JDA.class.getClassLoader(),
+                new Class<?>[] {net.dv8tion.jda.api.JDA.class},
+                (_, method, _) -> switch (method.getName()) {
+                    case "getStatus" -> net.dv8tion.jda.api.JDA.Status.CONNECTED;
+                    case "getGuildById" -> guild;
+                    default -> null;
+                });
+
+        final var history = new AnnouncementReconciler.JdaHistory(
+                fakeJda, "1", LOG, _ -> java.util.concurrent.CompletableFuture.completedFuture(null));
+
+        retrieveResult.set(java.util.concurrent.CompletableFuture.completedFuture(null));
+        assertEquals(AnnouncementReconciler.History.MessagePresence.EXISTS, history.checkMessage("222", "100"));
+
+        final var unknownMessage = net.dv8tion.jda.api.exceptions.ErrorResponseException.create(
+                net.dv8tion.jda.api.requests.ErrorResponse.UNKNOWN_MESSAGE,
+                new net.dv8tion.jda.api.requests.Response(null, 404, "Not Found", -1, java.util.Set.of()));
+        retrieveResult.set(java.util.concurrent.CompletableFuture.failedFuture(unknownMessage));
+        assertEquals(AnnouncementReconciler.History.MessagePresence.MISSING, history.checkMessage("222", "100"));
+
+        retrieveResult.set(
+                java.util.concurrent.CompletableFuture.failedFuture(new java.util.concurrent.TimeoutException("slow")));
+        assertEquals(AnnouncementReconciler.History.MessagePresence.UNKNOWN, history.checkMessage("222", "100"));
     }
 }

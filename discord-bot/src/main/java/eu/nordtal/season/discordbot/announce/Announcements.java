@@ -18,6 +18,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.Permission;
+import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.middleman.GuildChannel;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
@@ -73,12 +74,13 @@ public final class Announcements {
     private final Supplier<GuildLanguages> languages;
     private final Logger log;
 
-    public Announcements(final JDA jda, final GuildLanguages languages, final Logger log) {
-        this(Channels.of(jda), () -> languages, log);
+    public Announcements(final JDA jda, final String guildId, final GuildLanguages languages, final Logger log) {
+        this(Channels.of(jda, guildId), () -> languages, log);
     }
 
-    public Announcements(final JDA jda, final Supplier<GuildLanguages> languages, final Logger log) {
-        this(Channels.of(jda), languages, log);
+    public Announcements(
+            final JDA jda, final String guildId, final Supplier<GuildLanguages> languages, final Logger log) {
+        this(Channels.of(jda, guildId), languages, log);
     }
 
     Announcements(final Channels channels, final GuildLanguages languages, final Logger log) {
@@ -278,23 +280,31 @@ public final class Announcements {
             }
         }
 
-        static Channels of(final JDA jda) {
-            return new JdaChannels(jda);
+        static Channels of(final JDA jda, final String guildId) {
+            return new JdaChannels(jda, guildId);
         }
     }
 
     private static final class JdaChannels implements Channels {
 
         private final JDA jda;
+        private final String guildId;
 
-        private JdaChannels(final JDA jda) {
+        private JdaChannels(final JDA jda, final String guildId) {
             this.jda = Objects.requireNonNull(jda, "jda");
+            this.guildId = Objects.requireNonNull(guildId, "guildId");
+        }
+
+        private @Nullable GuildChannel channelInGuild(final String channelId) {
+            final Guild guild = jda.getGuildById(guildId);
+            return guild == null ? null : guild.getGuildChannelById(channelId);
         }
 
         @Override
         public Optional<String> name(final String channelId) {
-            return Optional.ofNullable(jda.getChannelById(MessageChannel.class, channelId))
-                    .map(MessageChannel::getName);
+            return channelInGuild(channelId) instanceof final MessageChannel channel
+                    ? Optional.of(channel.getName())
+                    : Optional.empty();
         }
 
         @Override
@@ -302,17 +312,18 @@ public final class Announcements {
             if (jda.getStatus() != JDA.Status.CONNECTED) {
                 return Optional.of(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
             }
-            final GuildChannel channel = jda.getGuildChannelById(channelId);
+            final Guild guild = jda.getGuildById(guildId);
+            if (guild == null) {
+                return Optional.of(BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+            }
+            final GuildChannel channel = guild.getGuildChannelById(channelId);
             if (channel == null) {
-                return Optional.of(
-                        jda.getGuilds().isEmpty()
-                                ? BotRequest.DeliveryError.DISCORD_UNAVAILABLE
-                                : BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
+                return Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_FOUND);
             }
             if (!(channel instanceof StandardGuildMessageChannel postable)) {
                 return Optional.of(BotRequest.DeliveryError.CHANNEL_NOT_POSTABLE);
             }
-            if (!postable.getGuild().getSelfMember().hasPermission(postable, REQUIRED_PERMISSIONS)) {
+            if (!guild.getSelfMember().hasPermission(postable, REQUIRED_PERMISSIONS)) {
                 return Optional.of(BotRequest.DeliveryError.MISSING_PERMISSIONS);
             }
             return Optional.empty();
@@ -321,8 +332,7 @@ public final class Announcements {
         @Override
         public String send(final String channelId, final MessageCreateData message)
                 throws InterruptedException, ExecutionException, TimeoutException {
-            final MessageChannel channel = jda.getChannelById(MessageChannel.class, channelId);
-            if (channel == null) {
+            if (!(channelInGuild(channelId) instanceof final MessageChannel channel)) {
                 throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
             }
             final Message posted =
@@ -336,9 +346,7 @@ public final class Announcements {
                 final MessageCreateData message,
                 final String nonce,
                 final long deadlineMillis) {
-            final StandardGuildMessageChannel channel =
-                    jda.getChannelById(StandardGuildMessageChannel.class, channelId);
-            if (channel == null) {
+            if (!(channelInGuild(channelId) instanceof final StandardGuildMessageChannel channel)) {
                 return CompletableFuture.failedFuture(new IllegalStateException("channel " + channelId + " is gone"));
             }
             try {
@@ -355,8 +363,7 @@ public final class Announcements {
         @Override
         public void edit(final String channelId, final String messageId, final MessageEditData message)
                 throws InterruptedException, ExecutionException, TimeoutException {
-            final MessageChannel channel = jda.getChannelById(MessageChannel.class, channelId);
-            if (channel == null) {
+            if (!(channelInGuild(channelId) instanceof final MessageChannel channel)) {
                 throw new ExecutionException(new IllegalStateException("channel " + channelId + " is gone"));
             }
             channel.editMessageById(messageId, message).submit().get(POST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);

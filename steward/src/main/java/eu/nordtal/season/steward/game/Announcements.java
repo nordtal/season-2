@@ -536,6 +536,10 @@ public final class Announcements {
             if (expected != null && !live.get().changed().equals(expected)) {
                 throw EditorialRevision.changed();
             }
+            if (live.get().scheduledAt() != null
+                    && AnnouncementDeliveryApi.isLanguageSubset(live.get(), targetLanguages)) {
+                throw new RequestRefused(409, ANSWER.announcementScheduled());
+            }
             throw new RequestRefused(409, ANSWER.announcementSending());
         }
         onChange.run();

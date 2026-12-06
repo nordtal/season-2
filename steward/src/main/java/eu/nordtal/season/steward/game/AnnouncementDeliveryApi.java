@@ -191,6 +191,14 @@ public final class AnnouncementDeliveryApi {
         }
     }
 
+    /** Returns whether {@code targetLanguages} names a strict subset of {@code announcement}'s configured targets. */
+    static boolean isLanguageSubset(
+            final AnnouncementBook.Announcement announcement, final @Nullable Set<String> targetLanguages) {
+        return targetLanguages != null
+                && !targetLanguages.isEmpty()
+                && announcement.targets().stream().anyMatch(target -> !targetLanguages.contains(target.language()));
+    }
+
     /** Returns the status of one language's line for {@code GET /api/commands/{id}}. */
     static InboxStatus status(
             final Request<BotRequest> row, final String language, final @Nullable AnnouncementBook book) {

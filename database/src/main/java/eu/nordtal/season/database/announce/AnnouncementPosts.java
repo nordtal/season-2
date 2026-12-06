@@ -251,7 +251,7 @@ public final class AnnouncementPosts {
                     .findOne()
                     .orElse(null);
             if (existing == null || existing.equals(messageId)) {
-                adoptPosted(handle, target.get(), messageId, false);
+                adoptPosted(handle, target.get(), messageId, false, false);
             } else {
                 handle.createUpdate("""
                                 UPDATE announcement_post
@@ -339,6 +339,70 @@ public final class AnnouncementPosts {
         });
     }
 
+    /** Channel and Discord message id currently linked on {@code announcement_channel}. */
+    public record LinkedMessage(String channel, String messageId) {
+        public LinkedMessage {
+            Objects.requireNonNull(channel, "channel");
+            Objects.requireNonNull(messageId, "messageId");
+        }
+    }
+
+    /** Moves stale {@code IN_FLIGHT} posts past the call deadline to {@code UNSETTLED} for live recovery. */
+    public int recoverStaleInFlight(final Instant startedBefore) {
+        Objects.requireNonNull(startedBefore, "startedBefore");
+        return jdbi.inTransaction(handle -> {
+            final List<RecoveredAttempt> attempts = handle.createQuery("""
+                            UPDATE announcement_post_attempt
+                            SET result = 'AMBIGUOUS', finished = now(), error = 'TIMED_OUT'
+                            WHERE finished IS NULL AND started <= :before
+                            RETURNING post, request""")
+                    .bind("before", Timestamp.from(startedBefore))
+                    .map((rs, _) -> new RecoveredAttempt(rs.getLong("post"), rs.getObject("request", Long.class)))
+                    .list();
+            int unsettled = settleRecoveredAttempts(handle, attempts);
+            unsettled += handle.createUpdate("""
+                            UPDATE announcement_post p
+                            SET state = 'UNSETTLED', reason = 'REQUEST_INTERRUPTED', next_check = now()
+                            WHERE p.state = 'IN_FLIGHT'
+                              AND p.created <= :before
+                              AND NOT EXISTS (SELECT 1 FROM announcement_post_attempt a
+                                              WHERE a.post = p.id AND a.finished IS NULL)""")
+                    .bind("before", Timestamp.from(startedBefore))
+                    .execute();
+            if (!attempts.isEmpty() || unsettled > 0) {
+                notifyChange(handle);
+            }
+            return unsettled;
+        });
+    }
+
+    private static int settleRecoveredAttempts(final Handle handle, final List<RecoveredAttempt> attempts) {
+        if (attempts.isEmpty()) {
+            return 0;
+        }
+        final List<Long> postIds =
+                attempts.stream().map(RecoveredAttempt::post).distinct().toList();
+        final int unsettled =
+                handle.createUpdate("""
+                        UPDATE announcement_post
+                        SET state = 'UNSETTLED', reason = 'TIMED_OUT', next_check = now()
+                        WHERE id = ANY(:posts) AND state = 'IN_FLIGHT'""").bindArray("posts", Long.class, postIds).execute();
+        final List<Long> requestIds = attempts.stream()
+                .map(RecoveredAttempt::request)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (!requestIds.isEmpty()) {
+            handle.createUpdate("""
+                            UPDATE bot_inbox
+                            SET status = 'DONE', finished = now()
+                            WHERE id = ANY(:requests) AND status = 'RUNNING'""")
+                    .bindArray("requests", Long.class, requestIds)
+                    .execute();
+        }
+        return unsettled;
+    }
+
     /** Returns every non-legacy unsettled or watched post whose next check is due. */
     public List<AnnouncementPost.Post> dueForReconcile() {
         return jdbi.withHandle(handle -> {
@@ -356,26 +420,52 @@ public final class AnnouncementPosts {
         });
     }
 
-    /** Returns the Discord message id currently recorded on {@code announcement_channel}, if posted. */
-    public Optional<String> currentPostedMessageId(final long announcementId, final String language) {
+    /** Returns the channel and Discord message id currently recorded on {@code announcement_channel}, if posted. */
+    public Optional<LinkedMessage> currentLinkedMessage(final long announcementId, final String language) {
         return jdbi.withHandle(handle -> handle.createQuery("""
-                        SELECT discord_message_id FROM announcement_channel
-                        WHERE announcement = :announcement AND language = :language""")
+                        SELECT channel, discord_message_id FROM announcement_channel
+                        WHERE announcement = :announcement AND language = :language
+                          AND discord_message_id IS NOT NULL""")
                 .bind("announcement", announcementId)
                 .bind("language", language)
-                .mapTo(String.class)
+                .map((rs, _) -> new LinkedMessage(rs.getString("channel"), rs.getString("discord_message_id")))
                 .findOne());
     }
 
-    /** Records a proven marker match from reconciliation, adopting the message and setting {@code sent}. */
+    /** Records a proven marker match from reconciliation, refusing adoption if another message is already linked. */
     public boolean reconcilePosted(final long postId, final String messageId, final boolean keepWatch) {
+        return reconcilePosted(postId, messageId, keepWatch, null);
+    }
+
+    /**
+     * Records a proven marker match under lock, optionally replacing a linked message proven missing on Discord.
+     * Returns false when another message is already linked and does not match {@code replaceMissingMessageId}.
+     */
+    public boolean reconcilePosted(
+            final long postId,
+            final String messageId,
+            final boolean keepWatch,
+            final @Nullable String replaceMissingMessageId) {
         Objects.requireNonNull(messageId, "messageId");
         return jdbi.inTransaction(handle -> {
             final Optional<PostTarget> target = lockPostInOrder(handle, postId);
             if (target.isEmpty()) {
                 return false;
             }
-            adoptPosted(handle, target.get(), messageId, keepWatch);
+            final @Nullable String existing = handle.createQuery("""
+                            SELECT discord_message_id FROM announcement_channel
+                            WHERE announcement = :announcement AND language = :language FOR UPDATE""")
+                    .bind("announcement", target.get().announcement())
+                    .bind("language", target.get().language())
+                    .mapTo(String.class)
+                    .findOne()
+                    .orElse(null);
+            final boolean replacingMissing =
+                    replaceMissingMessageId != null && replaceMissingMessageId.equals(existing);
+            if (existing != null && !existing.equals(messageId) && !replacingMissing) {
+                return false;
+            }
+            adoptPosted(handle, target.get(), messageId, keepWatch, replacingMissing);
             notifyChange(handle);
             return true;
         });
@@ -498,7 +588,11 @@ public final class AnnouncementPosts {
     }
 
     private static void adoptPosted(
-            final Handle handle, final PostTarget target, final String messageId, final boolean keepWatch) {
+            final Handle handle,
+            final PostTarget target,
+            final String messageId,
+            final boolean keepWatch,
+            final boolean replaceLink) {
         handle.createUpdate("""
                         UPDATE announcement_post
                         SET state = 'POSTED', message_id = :messageId, reason = NULL,
@@ -516,16 +610,22 @@ public final class AnnouncementPosts {
                         VALUES (:announcement, :language, :channel, now(), :messageId, NULL)
                         ON CONFLICT (announcement, language) DO UPDATE
                         SET channel = CASE
-                                          WHEN announcement_channel.discord_message_id IS NULL THEN EXCLUDED.channel
+                                          WHEN :replace OR announcement_channel.discord_message_id IS NULL
+                                              THEN EXCLUDED.channel
                                           ELSE announcement_channel.channel
                                       END,
                             posted = coalesce(announcement_channel.posted, EXCLUDED.posted),
-                            discord_message_id = coalesce(announcement_channel.discord_message_id, EXCLUDED.discord_message_id),
+                            discord_message_id = CASE
+                                                     WHEN :replace THEN EXCLUDED.discord_message_id
+                                                     ELSE coalesce(announcement_channel.discord_message_id,
+                                                                   EXCLUDED.discord_message_id)
+                                                 END,
                             last_error = NULL""")
                 .bind("announcement", target.announcement())
                 .bind("language", target.language())
                 .bind("channel", target.channel())
                 .bind("messageId", messageId)
+                .bind("replace", replaceLink)
                 .execute();
         handle.createUpdate("UPDATE announcement SET sent = coalesce(sent, now()) WHERE id = :announcement")
                 .bind("announcement", target.announcement())
@@ -595,14 +695,30 @@ public final class AnnouncementPosts {
                         FROM announcement_post p
                         WHERE\s""" + where + " ORDER BY p.announcement, p.id");
         binder.accept(query);
-        final List<PostRow> rows = query.map((rs, _) -> mapPostRow(rs)).list();
+        final List<AnnouncementPost.Post> rows =
+                query.map((rs, _) -> mapPostRow(rs)).list();
         if (rows.isEmpty()) {
             return List.of();
         }
-        final List<Long> postIds = rows.stream().map(PostRow::id).toList();
+        final List<Long> postIds = rows.stream().map(AnnouncementPost.Post::id).toList();
         final Map<Long, List<AnnouncementPost.Attempt>> attempts = readAttempts(handle, postIds);
         return rows.stream()
-                .map(row -> row.withAttempts(attempts.getOrDefault(row.id(), List.of())))
+                .map(row -> new AnnouncementPost.Post(
+                        row.id(),
+                        row.announcement(),
+                        row.language(),
+                        row.channel(),
+                        row.revision(),
+                        row.request(),
+                        row.state(),
+                        row.reason(),
+                        row.messageId(),
+                        row.nextCheck(),
+                        row.watchUntil(),
+                        row.created(),
+                        row.settled(),
+                        row.legacy(),
+                        attempts.getOrDefault(row.id(), List.of())))
                 .toList();
     }
 
@@ -636,12 +752,12 @@ public final class AnnouncementPosts {
         return byPost;
     }
 
-    private static PostRow mapPostRow(final ResultSet rs) throws SQLException {
+    private static AnnouncementPost.Post mapPostRow(final ResultSet rs) throws SQLException {
         final @Nullable String reasonName = rs.getString("reason");
         final @Nullable Timestamp nextCheck = rs.getTimestamp("next_check");
         final @Nullable Timestamp watchUntil = rs.getTimestamp("watch_until");
         final @Nullable Timestamp settled = rs.getTimestamp("settled");
-        return new PostRow(
+        return new AnnouncementPost.Post(
                 rs.getLong("id"),
                 rs.getLong("announcement"),
                 rs.getString("language"),
@@ -655,7 +771,8 @@ public final class AnnouncementPosts {
                 watchUntil == null ? null : watchUntil.toInstant(),
                 rs.getTimestamp("created").toInstant(),
                 settled == null ? null : settled.toInstant(),
-                rs.getBoolean("legacy"));
+                rs.getBoolean("legacy"),
+                List.of());
     }
 
     private static void notifyChange(final Handle handle) {
@@ -667,41 +784,7 @@ public final class AnnouncementPosts {
 
     private record PostTarget(long postId, long announcement, String language, String channel) {}
 
+    private record RecoveredAttempt(long post, @Nullable Long request) {}
+
     private record SettledPost(long id, long announcement, String language, String reason) {}
-
-    private record PostRow(
-            long id,
-            long announcement,
-            String language,
-            String channel,
-            @Nullable Long revision,
-            @Nullable Long request,
-            AnnouncementPost.State state,
-            BotRequest.@Nullable DeliveryError reason,
-            @Nullable String messageId,
-            @Nullable Instant nextCheck,
-            @Nullable Instant watchUntil,
-            Instant created,
-            @Nullable Instant settled,
-            boolean legacy) {
-
-        AnnouncementPost.Post withAttempts(final List<AnnouncementPost.Attempt> attempts) {
-            return new AnnouncementPost.Post(
-                    id,
-                    announcement,
-                    language,
-                    channel,
-                    revision,
-                    request,
-                    state,
-                    reason,
-                    messageId,
-                    nextCheck,
-                    watchUntil,
-                    created,
-                    settled,
-                    legacy,
-                    attempts);
-        }
-    }
 }

@@ -344,22 +344,7 @@ class AnnouncementDeliveryTest {
 
     @Test
     void asyncCompletionDatabaseFailureDoesNotSettleInboxDone() {
-        final AnnouncementPost.Post post = new AnnouncementPost.Post(
-                10L,
-                1L,
-                "en",
-                "222",
-                1L,
-                5L,
-                AnnouncementPost.State.PENDING,
-                null,
-                null,
-                null,
-                null,
-                FIXED.instant(),
-                null,
-                false,
-                List.of());
+        final AnnouncementPost.Post post = pendingPost();
         final CompletableFuture<String> deferred = new CompletableFuture<>();
         final List<Outcome> settled = new ArrayList<>();
         final Announcements channels = stubChannels(_ -> Optional.empty(), _ -> deferred, new ArrayList<>());
@@ -381,6 +366,141 @@ class AnnouncementDeliveryTest {
         assertEquals(Outcome.open(), admin.postLanguage(5L, new BotRequest.PostAnnouncementLanguage(10L)));
         deferred.complete("99123");
         assertTrue(settled.isEmpty(), "inbox must not settle DONE when DB persistence threw");
+    }
+
+    @Test
+    void transientCompletionDatabaseFailureRetriesWithoutResendingToDiscord() {
+        final AnnouncementPost.Post post = pendingPost();
+        final java.util.concurrent.atomic.AtomicInteger syncWriteCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final List<SentCall> syncCalls = new ArrayList<>();
+        final AdminAnnouncements syncAdmin = stubbedAdmin(
+                stubChannels(_ -> Optional.empty(), _ -> CompletableFuture.completedFuture("99123"), syncCalls),
+                flakyCompletePostedStore(post, syncWriteCalls, 1),
+                Duration.ofSeconds(1),
+                (_, _) -> {});
+
+        assertEquals(Outcome.done(null), syncAdmin.postLanguage(5L, new BotRequest.PostAnnouncementLanguage(10L)));
+        assertEquals(1, syncCalls.size(), "completion DB retry must never resend to Discord");
+        assertEquals(2, syncWriteCalls.get(), "completion DB write must retry after a transient failure");
+
+        final java.util.concurrent.atomic.AtomicInteger asyncWriteCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final List<SentCall> asyncCalls = new ArrayList<>();
+        final CompletableFuture<String> deferred = new CompletableFuture<>();
+        final List<Outcome> settled = new ArrayList<>();
+        final AdminAnnouncements asyncAdmin = stubbedAdmin(
+                stubChannels(_ -> Optional.empty(), _ -> deferred, asyncCalls),
+                flakyCompletePostedStore(post, asyncWriteCalls, 1),
+                Duration.ofMillis(10),
+                (_, out) -> settled.add(out));
+
+        assertEquals(Outcome.open(), asyncAdmin.postLanguage(5L, new BotRequest.PostAnnouncementLanguage(10L)));
+        deferred.complete("99124");
+        assertEquals(1, asyncCalls.size(), "async completion DB retry must never resend to Discord");
+        assertEquals(2, asyncWriteCalls.get());
+        assertEquals(List.of(Outcome.done(null)), settled);
+    }
+
+    @Test
+    void persistentSyncCompletionDatabaseFailureReturnsOpenInsteadOfThrowing() {
+        final AnnouncementPost.Post post = pendingPost();
+        final List<SentCall> calls = new ArrayList<>();
+        final AdminAnnouncements admin = stubbedAdmin(
+                stubChannels(_ -> Optional.empty(), _ -> CompletableFuture.completedFuture("99125"), calls),
+                failingCompletePostedStore(post),
+                Duration.ofSeconds(1),
+                (_, _) -> {});
+
+        assertEquals(
+                Outcome.open(),
+                admin.postLanguage(5L, new BotRequest.PostAnnouncementLanguage(10L)),
+                "persistent completion DB failure must leave inbox open for live recovery rather than settling FAILED");
+        assertEquals(1, calls.size());
+    }
+
+    private static AnnouncementPost.Post pendingPost() {
+        return new AnnouncementPost.Post(
+                10L,
+                1L,
+                "en",
+                "222",
+                1L,
+                5L,
+                AnnouncementPost.State.PENDING,
+                null,
+                null,
+                null,
+                null,
+                FIXED.instant(),
+                null,
+                false,
+                List.of());
+    }
+
+    private static AdminAnnouncements stubbedAdmin(
+            final Announcements channels,
+            final AdminAnnouncements.PostStore store,
+            final Duration syncWait,
+            final java.util.function.BiConsumer<Long, Outcome> settleInbox) {
+        return new AdminAnnouncements(
+                _ -> Optional.empty(),
+                (_, _) -> MessageCreateData.fromContent("unused"),
+                channels,
+                (_, _) -> {},
+                LOG,
+                _ -> Optional.empty(),
+                _ -> Optional.empty(),
+                store,
+                UUID.randomUUID(),
+                FIXED,
+                syncWait,
+                Runnable::run,
+                settleInbox);
+    }
+
+    private static AdminAnnouncements.PostStore flakyCompletePostedStore(
+            final AnnouncementPost.Post post,
+            final java.util.concurrent.atomic.AtomicInteger calls,
+            final int failuresBeforeSuccess) {
+        return new AdminAnnouncements.PostStore() {
+            @Override
+            public Optional<AnnouncementPost.DeliveryPayload> readForDelivery(final long postId) {
+                return Optional.of(new AnnouncementPost.DeliveryPayload(post, V2_EN));
+            }
+
+            @Override
+            public boolean refuseWithoutIo(
+                    final long postId, final long requestId, final BotRequest.DeliveryError reason) {
+                return true;
+            }
+
+            @Override
+            public Optional<Long> claimAttempt(
+                    final long postId, final long requestId, final UUID holder, final String historyFloor) {
+                return Optional.of(99L);
+            }
+
+            @Override
+            public boolean completePosted(final long postId, final long attemptId, final String messageId) {
+                if (calls.incrementAndGet() <= failuresBeforeSuccess) {
+                    throw new IllegalStateException("transient db failure");
+                }
+                return true;
+            }
+
+            @Override
+            public boolean completeRefused(
+                    final long postId, final long attemptId, final BotRequest.DeliveryError error) {
+                return true;
+            }
+
+            @Override
+            public boolean completeAmbiguous(
+                    final long postId, final long attemptId, final BotRequest.DeliveryError error) {
+                return true;
+            }
+        };
     }
 
     private static AdminAnnouncements.PostStore failingCompletePostedStore(final AnnouncementPost.Post post) {

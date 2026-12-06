@@ -169,7 +169,7 @@ export function DraftActions({
           variant="outline"
           size="sm"
           className="max-sm:px-2"
-          disabled={busy || cancelling}
+          disabled={cancelling}
           onClick={onCancelSending}
         >
           {t("steward.announcements.cancel-sending")}

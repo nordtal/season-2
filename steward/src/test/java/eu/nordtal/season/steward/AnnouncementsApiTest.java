@@ -222,9 +222,15 @@ class AnnouncementsApiTest extends WebTestSupport {
 
     @Test
     void cancelPerLanguageAndSafeRemovalKeepReceiptsReadableAndDetectConsequenceDrift() throws Exception {
+        sql("UPDATE bot_inbox SET status = 'CANCELLED', finished = now() WHERE status = 'PENDING'");
         final long id = book().create(HELLO, bothChannels());
         final HttpResponse<String> sent = change("POST", id, "/send", "");
         assertEquals(202, sent.statusCode(), sent.body());
+        final long deRequestId = Long.parseLong(GSON.fromJson(sent.body(), JsonObject.class)
+                .getAsJsonObject("ids")
+                .get("de")
+                .getAsString()
+                .split(":", -1)[1]);
 
         // Cancel English while both are queued.
         final HttpResponse<String> cancelled = change("POST", id, "/cancel", "{\"languages\":[\"en\"]}");
@@ -240,12 +246,7 @@ class AnnouncementsApiTest extends WebTestSupport {
         final String staleDeleteBody = "{\"consequences\":" + beforeClaim.getAsJsonArray("removalConsequences") + "}";
 
         // Bot claims German and moves it IN_FLIGHT -> cancelling German now returns 409, DELETE returns 409 drift.
-        final AnnouncementPosts botPosts = AnnouncementPosts.using(WebFixture.postgres.dataSource());
-        final Inbox<BotRequest> botInbox = Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE);
-        final var claimed = botInbox.claim().orElseThrow();
-        final long dePost = ((BotRequest.PostAnnouncementLanguage) claimed.payload()).post();
-        assertTrue(botPosts.claimAttempt(dePost, claimed.id(), java.util.UUID.randomUUID(), "100")
-                .isPresent());
+        claimPostInFlight(deRequestId);
 
         assertEquals(
                 409, change("POST", id, "/cancel", "{\"languages\":[\"de\"]}").statusCode());
@@ -276,6 +277,36 @@ class AnnouncementsApiTest extends WebTestSupport {
         final JsonObject receipt = GSON.fromJson(receiptResp.body(), JsonObject.class);
         assertTrue(receipt.has("removed"), receiptResp.body());
         assertEquals(2, receipt.getAsJsonArray("posts").size(), receiptResp.body());
+    }
+
+    private static void claimPostInFlight(final long expectedRequestId) {
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(WebFixture.postgres.dataSource());
+        final Inbox<BotRequest> botInbox = Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE);
+        final var claimed = botInbox.claim().orElseThrow();
+        assertEquals(expectedRequestId, claimed.id(), "bot must claim this test's German request");
+        final long postId = ((BotRequest.PostAnnouncementLanguage) claimed.payload()).post();
+        assertTrue(botPosts.claimAttempt(postId, claimed.id(), java.util.UUID.randomUUID(), "100")
+                .isPresent());
+    }
+
+    @Test
+    void partialSendOnScheduledDraftReturns409AndKeepsSchedule() throws Exception {
+        final long id = book().create(HELLO, bothChannels());
+        final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        try {
+            assertEquals(
+                    204,
+                    change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                            .statusCode());
+            final HttpResponse<String> refused = change("POST", id, "/send", "{\"languages\":[\"en\"]}");
+            assertEquals(409, refused.statusCode(), refused.body());
+            assertTrue(refused.body().contains("This announcement is scheduled."), refused.body());
+            assertEquals(
+                    future.toString(), find("drafts", id).get("scheduledAt").getAsString());
+        } finally {
+            change("PUT", id, "/schedule", "{\"scheduledAt\": null}");
+            change("DELETE", id, "", "");
+        }
     }
 
     @Test

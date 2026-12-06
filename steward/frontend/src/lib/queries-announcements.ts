@@ -172,23 +172,18 @@ export function useDeleteAnnouncementTemplate() {
 }
 
 /**
- * Sends an announcement, or posts open languages again, and waits until the bot answers each.
- * It fails with the reason of the first language the bot proved absent.
+ * Queues an announcement send, or posts open languages again, and resolves as soon as Steward accepts the request.
+ * Per-language delivery outcomes and failures arrive through live announcement queries.
  */
 export function useSendAnnouncement() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, revision, languages }: AnnouncementRevision & AnnouncementSendRequest) => {
-      const asked = await api<AnnouncementsAsked>(`/api/announcements/${id}/send`, {
+    mutationFn: async ({ id, revision, languages }: AnnouncementRevision & AnnouncementSendRequest) =>
+      api<AnnouncementsAsked>(`/api/announcements/${id}/send`, {
         method: "POST",
         body: languages && languages.length > 0 ? { languages } : undefined,
         headers: ifMatch(revision),
-      })
-      void client.invalidateQueries({ queryKey: keys.announcements })
-      const runs = await Promise.allSettled(Object.values(asked.ids).map((line) => doneRun(client, line)))
-      const failed = runs.find((run) => run.status === "rejected")
-      if (failed) throw failed.reason
-    },
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: keys.announcements })
       void client.invalidateQueries({ queryKey: keys.translationBlocks })

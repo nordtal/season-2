@@ -1,10 +1,11 @@
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AnnouncementView } from "@/lib/api"
 import { resetDrafts } from "@/lib/drafts"
 import { urlOf, wideScreen } from "@/lib/query-fixtures"
-import { backend, draft, draw, json, sent, text } from "@/lib/announcement-fixtures"
+import { asButton } from "@/lib/test-elements"
+import { backend, draft, draw, json, sent, TEMPLATE, text } from "@/lib/announcement-fixtures"
 import { Announcements } from "@/components/steward/announcements"
 
 beforeEach(() => wideScreen())
@@ -140,5 +141,73 @@ describe("announcement delivery states, cancel feedback and expiry refetch", () 
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("closes the Send dialog on 202 and keeps Cancel sending enabled while the bot is offline", async () => {
+    const unsent = draft(23, text("Offline send", "Offline DE"), { en: "222" })
+    const queued: AnnouncementView = {
+      ...unsent,
+      changed: "2026-11-01T10:01:00Z",
+      targets: [
+        {
+          language: "en",
+          channel: "222",
+          delivery: "SENDING",
+          editing: false,
+          lock: "QUEUED",
+          postId: 44,
+        },
+      ],
+    }
+    const calls = backend({ drafts: [unsent], sent: [] })
+    const fetchDefault = globalThis.fetch
+    let sendAccepted = false
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input)
+      if (url === "/api/announcements/23/send" && init?.method === "POST") {
+        sendAccepted = true
+        return Promise.resolve(json(202, { ids: { en: "announce:44:en" } }))
+      }
+      if (url === "/api/announcements" && (!init?.method || init.method === "GET") && sendAccepted) {
+        return Promise.resolve(
+          json(200, {
+            drafts: [queued],
+            sent: [],
+            templates: [],
+            languages: ["en", "de"],
+            defaultChannels: { en: "222", de: "111" },
+            guildId: "999999",
+            template: TEMPLATE,
+            globals: {},
+          }),
+        )
+      }
+      if (url.startsWith("/api/commands/announce:")) {
+        return Promise.resolve(json(200, { id: "announce:44:en", status: "PENDING" }))
+      }
+      return fetchDefault(input, init)
+    })
+    draw(<Announcements />)
+
+    const article = await screen.findByRole("article", { name: "Offline send" })
+    fireEvent.click(within(article).getByRole("button", { name: /Send to Discord/ }))
+    const dialog = await screen.findByRole("alertdialog")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send announcement" }))
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(await within(article).findByText("Waiting for the Discord bot.")).toBeTruthy()
+    const cancelButton = asButton(within(article).getByRole("button", { name: "Cancel sending" }))
+    expect(cancelButton.disabled).toBe(false)
+
+    fireEvent.click(cancelButton)
+    const cancelDialog = await screen.findByRole("alertdialog", { name: "Cancel sending?" })
+    fireEvent.click(within(cancelDialog).getByRole("button", { name: "Cancel sending" }))
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "POST",
+        url: "/api/announcements/23/cancel",
+        body: { languages: ["en"] },
+      }),
+    )
   })
 })

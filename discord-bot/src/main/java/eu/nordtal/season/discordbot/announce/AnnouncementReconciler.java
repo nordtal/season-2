@@ -47,6 +47,9 @@ public final class AnnouncementReconciler {
     /** Interval between 24-hour stray watch scans. */
     public static final Duration WATCH_INTERVAL = Duration.ofMinutes(5);
 
+    /** Age after which an open {@code IN_FLIGHT} attempt is recovered into reconciliation without restart. */
+    public static final Duration STALE_IN_FLIGHT = AdminAnnouncements.CALL_DEADLINE.multipliedBy(2);
+
     /** Maximum pages read per scan before recording {@code HISTORY_TOO_LONG}. */
     public static final int MAX_PAGES = 50;
 
@@ -76,9 +79,10 @@ public final class AnnouncementReconciler {
         this.log = Objects.requireNonNull(log, "log");
     }
 
-    /** Settles unclaimed inbox outcomes and scans every unsettled or watched post whose check is due. */
+    /** Settles unclaimed inbox outcomes, recovers stale in-flight attempts and scans due posts. */
     public void reconcile() {
         posts.settleRequests();
+        posts.recoverStaleInFlight(clock.instant().minus(STALE_IN_FLIGHT));
         final Optional<String> selfId = history.selfUserId();
         if (selfId.isEmpty()) {
             return;
@@ -167,41 +171,66 @@ public final class AnnouncementReconciler {
     }
 
     private void applyMatches(final AnnouncementPost.Post post, final List<String> matches) {
-        final Optional<String> linked = posts.currentPostedMessageId(post.announcement(), post.language());
-        final String keepId;
-        boolean settledNow = false;
-        if (linked.isPresent()) {
-            keepId = linked.get();
-            if (post.state() == AnnouncementPost.State.UNSETTLED && matches.contains(keepId)) {
-                posts.reconcilePosted(post.id(), keepId, true);
-                settledNow = true;
-            }
-        } else {
-            keepId = matches.getFirst();
-            posts.reconcilePosted(post.id(), keepId, true);
-            settledNow = true;
-            log.info(
-                    "announcement post adopted: post={} announcement={} language={} message={}",
-                    post.id(),
-                    post.announcement(),
-                    post.language(),
-                    keepId);
+        final @Nullable KeepDecision kept = resolveKeep(post, matches);
+        if (kept == null) {
+            return;
         }
         boolean allStraysDeleted = true;
         for (final String matchId : matches) {
-            if (!matchId.equals(keepId) && !deleteStray(post, matchId)) {
+            if (!matchId.equals(kept.messageId()) && !deleteStray(post, matchId)) {
                 allStraysDeleted = false;
             }
         }
-        if (post.state() == AnnouncementPost.State.UNSETTLED && !settledNow) {
+        if (post.state() == AnnouncementPost.State.UNSETTLED && !kept.settledNow()) {
             if (allStraysDeleted) {
                 posts.reconcileAbsent(post.id(), latestError(post), true);
             } else {
                 posts.deferCheck(post.id(), null, clock.instant().plus(BACKOFF_STEPS.getFirst()));
             }
-        } else if (!settledNow) {
+        } else if (!kept.settledNow()) {
             advanceWatch(post);
         }
+    }
+
+    private @Nullable KeepDecision resolveKeep(final AnnouncementPost.Post post, final List<String> matches) {
+        final Optional<AnnouncementPosts.LinkedMessage> linked =
+                posts.currentLinkedMessage(post.announcement(), post.language());
+        if (linked.isEmpty()) {
+            return adoptMatch(post, matches.getFirst(), null);
+        }
+        final String linkedId = linked.get().messageId();
+        if (matches.contains(linkedId)) {
+            final boolean settled = post.state() == AnnouncementPost.State.UNSETTLED
+                    && posts.reconcilePosted(post.id(), linkedId, true, null);
+            return new KeepDecision(linkedId, settled);
+        }
+        return switch (history.checkMessage(linked.get().channel(), linkedId)) {
+            case EXISTS -> new KeepDecision(linkedId, false);
+            case UNKNOWN -> {
+                handleBlocked(post, BotRequest.DeliveryError.DISCORD_UNAVAILABLE);
+                yield null;
+            }
+            case MISSING -> adoptMatch(post, matches.getFirst(), linkedId);
+        };
+    }
+
+    private @Nullable KeepDecision adoptMatch(
+            final AnnouncementPost.Post post, final String keepId, final @Nullable String replacedLinkedId) {
+        if (!posts.reconcilePosted(post.id(), keepId, true, replacedLinkedId)) {
+            if (post.state() == AnnouncementPost.State.UNSETTLED) {
+                posts.deferCheck(post.id(), null, clock.instant().plus(BACKOFF_STEPS.getFirst()));
+            } else {
+                advanceWatch(post);
+            }
+            return null;
+        }
+        log.info(
+                "announcement post adopted: post={} announcement={} language={} message={}",
+                post.id(),
+                post.announcement(),
+                post.language(),
+                keepId);
+        return new KeepDecision(keepId, true);
     }
 
     private boolean deleteStray(final AnnouncementPost.Post post, final String strayId) {
@@ -316,6 +345,8 @@ public final class AnnouncementReconciler {
         return Long.compareUnsigned(Long.parseUnsignedLong(left), Long.parseUnsignedLong(right));
     }
 
+    private record KeepDecision(String messageId, boolean settledNow) {}
+
     private sealed interface ScanOutcome {
         record Complete(List<String> matches) implements ScanOutcome {}
 
@@ -326,6 +357,13 @@ public final class AnnouncementReconciler {
 
     /** Discord history read and stray-delete boundary for reconciliation. */
     public interface History {
+
+        /** Result of checking whether a linked Discord message still exists. */
+        enum MessagePresence {
+            EXISTS,
+            MISSING,
+            UNKNOWN
+        }
 
         /** One observed Discord message needed for marker matching. */
         record ObservedMessage(String id, String authorId, OptionalInt marker) {}
@@ -346,6 +384,10 @@ public final class AnnouncementReconciler {
         PageResult pageAfter(String channelId, String afterSnowflake, int limit);
 
         boolean deleteMessage(String channelId, String messageId);
+
+        default MessagePresence checkMessage(final String channelId, final String messageId) {
+            return MessagePresence.EXISTS;
+        }
 
         default Optional<String> channelName(final String channelId) {
             return Optional.empty();
@@ -457,10 +499,38 @@ public final class AnnouncementReconciler {
         }
 
         @Override
+        public MessagePresence checkMessage(final String channelId, final String messageId) {
+            if (jda.getStatus() != JDA.Status.CONNECTED) {
+                return MessagePresence.UNKNOWN;
+            }
+            final Guild guild = jda.getGuildById(guildId);
+            if (guild == null
+                    || !(guild.getGuildChannelById(channelId) instanceof StandardGuildMessageChannel channel)) {
+                return MessagePresence.UNKNOWN;
+            }
+            try {
+                channel.retrieveMessageById(messageId).submit().get(REST_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+                return MessagePresence.EXISTS;
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return MessagePresence.UNKNOWN;
+            } catch (final TimeoutException timedOut) {
+                return MessagePresence.UNKNOWN;
+            } catch (final ExecutionException failed) {
+                if (failed.getCause() instanceof ErrorResponseException err
+                        && (err.getErrorResponse() == ErrorResponse.UNKNOWN_MESSAGE
+                                || err.getErrorResponse() == ErrorResponse.UNKNOWN_CHANNEL)) {
+                    return MessagePresence.MISSING;
+                }
+                return MessagePresence.UNKNOWN;
+            }
+        }
+
+        @Override
         public boolean deleteMessage(final String channelId, final String messageId) {
-            final StandardGuildMessageChannel channel =
-                    jda.getChannelById(StandardGuildMessageChannel.class, channelId);
-            if (channel == null) {
+            final Guild guild = jda.getGuildById(guildId);
+            if (guild == null
+                    || !(guild.getGuildChannelById(channelId) instanceof StandardGuildMessageChannel channel)) {
                 return false;
             }
             try {

@@ -325,4 +325,21 @@ describe("useSendAnnouncement - sending a draft drops its building-block usages"
     expect(invalidated).toHaveBeenCalledWith({ queryKey: keys.translationBlocks })
     expect(invalidated).toHaveBeenCalledWith({ queryKey: ["journal"] })
   })
+
+  it("resolves immediately on 202 without waiting for doneRun when the bot is offline", async () => {
+    const queryClient = client()
+    const invalidated = vi.spyOn(queryClient, "invalidateQueries")
+    const commandReads = vi.fn<() => Promise<Response>>()
+    fetched.mockImplementation(async (url) => {
+      if (url === "/api/announcements/4/send") return answer(202, { ids: { en: "announce:4:en" } })
+      return commandReads()
+    })
+    commandReads.mockImplementation(() => new Promise(() => {}))
+    const { result } = renderHook(() => useSendAnnouncement(), { wrapper: wrap(queryClient) })
+
+    await result.current.mutateAsync({ id: 4, revision: "2026-12-01T00:00:00Z" })
+
+    expect(commandReads).not.toHaveBeenCalled()
+    expect(invalidated).toHaveBeenCalledWith({ queryKey: keys.announcements })
+  })
 })

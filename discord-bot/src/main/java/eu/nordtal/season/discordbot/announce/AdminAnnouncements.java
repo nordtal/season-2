@@ -41,6 +41,8 @@ public final class AdminAnnouncements {
     /** Clock skew buffer subtracted when computing {@code history_floor} before any Discord I/O. */
     public static final Duration FLOOR_BUFFER = Duration.ofMinutes(15);
 
+    private static final int COMPLETION_ATTEMPTS = 3;
+
     private final LongFunction<Optional<Document>> documents;
     private final BiFunction<Document, String, MessageCreateData> draw;
     private final Announcements channels;
@@ -228,28 +230,13 @@ public final class AdminAnnouncements {
         try {
             future = channels.sendAsync(post.channel(), message, AnnouncementPost.nonceOf(post.id()), deadlineMillis);
         } catch (final RuntimeException syncFailure) {
-            try {
-                finishAttempt(post, attemptId, null, syncFailure);
-            } finally {
-                closeQuietly(message);
-            }
-            return Outcome.done(null);
+            return finishSync(post, attemptId, message, null, syncFailure);
         }
         try {
             final String messageId = future.get(syncWait.toMillis(), TimeUnit.MILLISECONDS);
-            try {
-                finishAttempt(post, attemptId, messageId, null);
-            } finally {
-                closeQuietly(message);
-            }
-            return Outcome.done(null);
+            return finishSync(post, attemptId, message, messageId, null);
         } catch (final ExecutionException failed) {
-            try {
-                finishAttempt(post, attemptId, null, failed);
-            } finally {
-                closeQuietly(message);
-            }
-            return Outcome.done(null);
+            return finishSync(post, attemptId, message, null, failed);
         } catch (final TimeoutException stillInFlight) {
             attachAsyncCompletion(requestId, post, attemptId, message, future);
             return Outcome.open();
@@ -258,6 +245,21 @@ public final class AdminAnnouncements {
             attachAsyncCompletion(requestId, post, attemptId, message, future);
             return Outcome.open();
         }
+    }
+
+    private Outcome finishSync(
+            final AnnouncementPost.Post post,
+            final long attemptId,
+            final MessageCreateData message,
+            final @Nullable String messageId,
+            final @Nullable Throwable failure) {
+        final boolean recorded;
+        try {
+            recorded = tryFinishAttempt(post, attemptId, messageId, failure);
+        } finally {
+            closeQuietly(message);
+        }
+        return recorded ? Outcome.done(null) : Outcome.open();
     }
 
     private void attachAsyncCompletion(
@@ -270,15 +272,7 @@ public final class AdminAnnouncements {
                 (messageId, failure) -> {
                     boolean finished = false;
                     try {
-                        finishAttempt(post, attemptId, messageId, failure);
-                        finished = true;
-                    } catch (final RuntimeException dbFailure) {
-                        log.error(
-                                "announcement post completion not recorded: post={} attempt={} cause={}",
-                                post.id(),
-                                attemptId,
-                                dbFailure.getMessage(),
-                                dbFailure);
+                        finished = tryFinishAttempt(post, attemptId, messageId, failure);
                     } finally {
                         closeQuietly(message);
                         if (finished) {
@@ -287,6 +281,37 @@ public final class AdminAnnouncements {
                     }
                 },
                 completionLane);
+    }
+
+    private boolean tryFinishAttempt(
+            final AnnouncementPost.Post post,
+            final long attemptId,
+            final @Nullable String messageId,
+            final @Nullable Throwable failure) {
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= COMPLETION_ATTEMPTS; attempt++) {
+            try {
+                finishAttempt(post, attemptId, messageId, failure);
+                return true;
+            } catch (final RuntimeException dbFailure) {
+                last = dbFailure;
+                if (attempt < COMPLETION_ATTEMPTS) {
+                    log.warn(
+                            "announcement post completion write failed, retrying: post={} attempt={} try={} cause={}",
+                            post.id(),
+                            attemptId,
+                            attempt,
+                            dbFailure.getMessage());
+                }
+            }
+        }
+        log.error(
+                "announcement post completion not recorded: post={} attempt={} cause={}",
+                post.id(),
+                attemptId,
+                last == null ? "unknown" : last.getMessage(),
+                last);
+        return false;
     }
 
     private void finishAttempt(

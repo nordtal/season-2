@@ -191,15 +191,16 @@ function AnnouncementsView({
     return earliest
   }, [drafts, sent, activeRemoved])
 
+  const activeRemovedId = activeRemoved?.id
   useEffect(() => {
     if (earliestExpiry === undefined) return undefined
-    const delay = Math.max(0, earliestExpiry - Date.now())
+    const delay = Math.max(1_000, earliestExpiry - Date.now())
     const timer = window.setTimeout(() => {
       void client.invalidateQueries({ queryKey: keys.announcements })
-      if (activeRemoved) void client.invalidateQueries({ queryKey: keys.announcement(activeRemoved.id) })
+      if (activeRemovedId !== undefined) void client.invalidateQueries({ queryKey: keys.announcement(activeRemovedId) })
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [client, earliestExpiry, activeRemoved])
+  }, [client, earliestExpiry, activeRemovedId])
 
   const focusPart = useMemo(() => {
     const path = [...(field ?? "").matchAll(/(?:^|\/)parts\/(\d+)/g)].map((match) => Number(match[1]))

@@ -27,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -227,11 +228,36 @@ public final class AnnouncementDeliveryApi {
         return Map.copyOf(parsed);
     }
 
+    /** Builds a private test payload from the approved or observed immutable revision of {@code found}. */
+    static Announcements.AnnouncementTest frozenTest(
+            final AnnouncementBook book,
+            final AnnouncementBook.Announcement found,
+            final String language,
+            final boolean observed) {
+        final @Nullable Long revision = observed
+                ? found.targets().stream()
+                        .filter(target -> target.language().equals(language)
+                                && target.observedState() == AnnouncementEdit.ObservedState.PRESENT
+                                && target.observedRevision() != null)
+                        .map(AnnouncementBook.Target::observedRevision)
+                        .findFirst()
+                        .orElse(null)
+                : found.deliveryRevision();
+        if (revision == null) {
+            throw new RequestRefused(409, ANSWER.announcementNotApproved(language));
+        }
+        return book.deliveryRevision(revision)
+                .flatMap(delivery -> delivery.targets().stream()
+                        .filter(target -> target.language().equals(language))
+                        .findFirst())
+                .map(target -> new Announcements.AnnouncementTest(language, target.payload(), null, revision))
+                .orElseThrow(() -> new RequestRefused(409, ANSWER.announcementNotApproved(language)));
+    }
+
     /** Writes the HTTP answer for a {@code POST /api/announcements/{id}/edit} submission result. */
     static void writeEditResult(
             final Context ctx,
             final long id,
-            final AnnouncementBook.Announcement before,
             final AnnouncementEdit.SubmitRequest request,
             final AnnouncementEdit.SubmitResult result,
             final Runnable onChange) {
@@ -250,15 +276,8 @@ public final class AnnouncementDeliveryApi {
             case NOT_FOUND -> throw new RequestRefused(404, ANSWER.noAnnouncement(id));
             case NOT_SENT -> throw new RequestRefused(409, ANSWER.announcementNotEditable());
             case CHANNELS_LOCKED -> throw new RequestRefused(409, ANSWER.announcementSent());
-            case NO_EDITABLE_TARGETS -> {
-                final boolean allDeleted = before.targets().stream().anyMatch(t -> t.discordMessageId() != null)
-                        && before.targets().stream()
-                                .filter(t -> t.discordMessageId() != null)
-                                .allMatch(t -> t.observedState() == AnnouncementEdit.ObservedState.DELETED
-                                        || t.lastError() == DeliveryError.MESSAGE_NOT_FOUND);
-                throw new RequestRefused(
-                        409, allDeleted ? ANSWER.announcementDeletedInDiscord() : ANSWER.announcementNotEditable());
-            }
+            case ALL_TARGETS_DELETED -> throw new RequestRefused(409, ANSWER.announcementDeletedInDiscord());
+            case NO_EDITABLE_TARGETS -> throw new RequestRefused(409, ANSWER.announcementNotEditable());
             case ACKNOWLEDGEMENT_REQUIRED ->
                 writeEditConflict(
                         ctx, "editAcknowledgementRequired", ANSWER.announcementEditAcknowledgementRequired(), result);
@@ -563,6 +582,26 @@ public final class AnnouncementDeliveryApi {
                 }
             };
         }
+        if (row.payload() instanceof final BotRequest.EditAnnouncement editReq) {
+            return switch (row.status()) {
+                case PENDING, RUNNING, FAILED, EXPIRED -> row.status();
+                case REFUSED -> InboxStatus.FAILED;
+                case CANCELLED -> InboxStatus.EXPIRED;
+                case DONE -> {
+                    final Optional<AnnouncementEdit.Edit> edit =
+                            findEdit(book, editReq.announcement(), row.id(), language);
+                    if (edit.isEmpty()) {
+                        yield succeeded(row, language).orElse(true) ? InboxStatus.DONE : InboxStatus.FAILED;
+                    }
+                    yield switch (edit.get().state()) {
+                        case APPLIED, UNSETTLED -> InboxStatus.DONE;
+                        case PENDING, IN_FLIGHT -> InboxStatus.RUNNING;
+                        case FAILED, DELETED_TARGET -> InboxStatus.FAILED;
+                        case SUPERSEDED -> InboxStatus.EXPIRED;
+                    };
+                }
+            };
+        }
         return switch (row.status()) {
             case PENDING, RUNNING, FAILED, EXPIRED -> row.status();
             case DONE -> succeeded(row, language).orElse(true) ? InboxStatus.DONE : InboxStatus.FAILED;
@@ -583,7 +622,50 @@ public final class AnnouncementDeliveryApi {
                     .filter(post -> post.state() == State.ABSENT)
                     .map(_ -> SAID.notAnnounced(Locales.ownName(locale)));
         }
+        if (row.payload() instanceof final BotRequest.EditAnnouncement editReq) {
+            if (row.status() != InboxStatus.DONE) {
+                return Optional.empty();
+            }
+            final Optional<AnnouncementEdit.Edit> edit = findEdit(book, editReq.announcement(), row.id(), language);
+            if (edit.isPresent()) {
+                return switch (edit.get().state()) {
+                    case DELETED_TARGET -> Optional.of(SAID.announcementDeleted(Locales.ownName(locale)));
+                    case FAILED -> Optional.of(SAID.notEdited(Locales.ownName(locale)));
+                    case APPLIED, UNSETTLED, PENDING, IN_FLIGHT, SUPERSEDED -> Optional.empty();
+                };
+            }
+            return editAnswerTarget(row, language)
+                    .filter(target -> !target.edited())
+                    .map(target -> target.error() == DeliveryError.MESSAGE_NOT_FOUND
+                            ? SAID.announcementDeleted(Locales.ownName(locale))
+                            : SAID.notEdited(Locales.ownName(locale)));
+        }
         return succeeded(row, language).filter(ok -> !ok).map(_ -> SAID.notAnnounced(Locales.ownName(locale)));
+    }
+
+    private static Optional<AnnouncementEdit.Edit> findEdit(
+            final @Nullable AnnouncementBook book,
+            final long announcementId,
+            final long requestId,
+            final String language) {
+        if (book == null) {
+            return Optional.empty();
+        }
+        return book.edits(announcementId).stream()
+                .filter(edit -> Objects.equals(edit.request(), requestId)
+                        && edit.language().equals(language))
+                .findFirst();
+    }
+
+    private static Optional<BotRequest.EditAnnouncement.Edited> editAnswerTarget(
+            final Request<BotRequest> row, final String language) {
+        return row
+                .answer(BotRequest.EditAnnouncement.Answer.class)
+                .map(BotRequest.EditAnnouncement.Answer::targets)
+                .orElse(List.of())
+                .stream()
+                .filter(line -> line.language().equals(language))
+                .findFirst();
     }
 
     private static Optional<Boolean> succeeded(final Request<BotRequest> row, final String language) {
@@ -598,14 +680,7 @@ public final class AnnouncementDeliveryApi {
                     .map(BotRequest.PostAnnouncement.Posted::posted);
         }
         if (row.payload() instanceof BotRequest.EditAnnouncement) {
-            return row
-                    .answer(BotRequest.EditAnnouncement.Answer.class)
-                    .map(BotRequest.EditAnnouncement.Answer::targets)
-                    .orElse(List.of())
-                    .stream()
-                    .filter(line -> line.language().equals(language))
-                    .findFirst()
-                    .map(BotRequest.EditAnnouncement.Edited::edited);
+            return editAnswerTarget(row, language).map(BotRequest.EditAnnouncement.Edited::edited);
         }
         return Optional.empty();
     }

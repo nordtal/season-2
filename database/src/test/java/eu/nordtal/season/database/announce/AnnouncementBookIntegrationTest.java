@@ -91,7 +91,6 @@ class AnnouncementBookIntegrationTest {
     void postedRecordsMessageIdsAndErrorsAndEditSentDispatchesEditAnnouncement() {
         final TestDatabase database = TestDatabase.fresh();
         final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
-        final AnnouncementBook asBot = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         final Inbox<BotRequest> bot = Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
         final long id = steward.create(HELLO, channels("de", "111", "en", "222"));
@@ -139,7 +138,6 @@ class AnnouncementBookIntegrationTest {
         assertTrue(botEdits.completeApplied(editId, now, now, now, pinnedRevision));
         final var editOutcomes = List.of(new BotRequest.EditAnnouncement.Edited("en", true, null));
         bot.settle(editReq.id(), Outcome.done(new BotRequest.EditAnnouncement.Answer(editOutcomes)));
-        asBot.edited(id, editOutcomes);
 
         final AnnouncementBook.Announcement afterEdit = steward.find(id).orElseThrow();
         assertEquals(BYE, afterEdit.document());
@@ -186,7 +184,12 @@ class AnnouncementBookIntegrationTest {
                 .orElseThrow();
 
         assertEquals(List.of("de"), retry.languages());
-        final AnnouncementBook.FrozenDelivery delivery = asBot.delivery(id).orElseThrow();
+        final AnnouncementPost.Post deRetryPost = steward.posts(id).stream()
+                .filter(post -> post.language().equals("de") && post.state() == AnnouncementPost.State.PENDING)
+                .findFirst()
+                .orElseThrow();
+        final AnnouncementBook.FrozenDelivery delivery =
+                asBot.deliveryRevision(deRetryPost.revision()).orElseThrow();
         assertEquals("edited", delivery.source());
         final AnnouncementBook.FrozenTarget target = delivery.targets().getFirst();
         assertEquals("de", target.language());

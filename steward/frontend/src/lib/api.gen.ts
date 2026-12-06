@@ -434,6 +434,7 @@ export type AnnouncementTestRequest = {
   language: string
   document?: Document
   revision?: string
+  observed?: boolean
 }
 
 export type AnnouncementSendRequest = {

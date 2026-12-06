@@ -240,8 +240,18 @@ final class AnnouncementEditApproval {
                     AnnouncementEdit.SubmitResult.Status.TARGETS_CHANGED, current.changed(), editable, summaries));
         }
         if (editable.isEmpty()) {
+            final boolean allDeleted = current.targets().stream().anyMatch(t -> t.discordMessageId() != null)
+                    && current.targets().stream()
+                            .filter(t -> t.discordMessageId() != null)
+                            .allMatch(t -> t.observedState() == AnnouncementEdit.ObservedState.DELETED
+                                    || t.lastError() == BotRequest.DeliveryError.MESSAGE_NOT_FOUND);
             return Optional.of(rejected(
-                    AnnouncementEdit.SubmitResult.Status.NO_EDITABLE_TARGETS, current.changed(), editable, summaries));
+                    allDeleted
+                            ? AnnouncementEdit.SubmitResult.Status.ALL_TARGETS_DELETED
+                            : AnnouncementEdit.SubmitResult.Status.NO_EDITABLE_TARGETS,
+                    current.changed(),
+                    editable,
+                    summaries));
         }
         if (req.channels() != null && !AnnouncementLifecycle.channelsAllowed(current, req.channels())) {
             return Optional.of(rejected(
@@ -282,7 +292,7 @@ final class AnnouncementEditApproval {
                             changed = greatest(clock_timestamp(), changed + interval '1 microsecond')
                         WHERE id = :id RETURNING changed""")
                 .bind("document", req.document().json())
-                .bind("revision", frozen)
+                .bind("revision", revision)
                 .bind("id", current.id())
                 .mapTo(Timestamp.class)
                 .one()

@@ -3,6 +3,7 @@ package eu.nordtal.season.database.announce;
 import eu.nordtal.season.database.Jdbis;
 import eu.nordtal.season.database.inbox.BotRequest;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,9 @@ import org.jspecify.annotations.Nullable;
 
 /** Bot-side persistence for fenced announcement PATCH execution, holder takeover and Discord readback. */
 public final class AnnouncementEdits {
+
+    /** Clock skew tolerance when matching Discord's {@code edited_timestamp} against claim or creation time. */
+    public static final Duration DISCORD_CLOCK_SKEW = Duration.ofSeconds(5);
 
     private final Jdbi jdbi;
 
@@ -234,7 +238,8 @@ public final class AnnouncementEdits {
             }
             handle.createUpdate("""
                             UPDATE announcement_channel
-                            SET observed_state = 'UNCERTAIN', observed_revision = NULL, observed_at = :observedAt
+                            SET observed_state = 'UNCERTAIN', observed_revision = NULL,
+                                observed_at = greatest(coalesce(observed_at, :observedAt), :observedAt)
                             WHERE announcement = :announcement AND language = :language
                               AND observed_state IS DISTINCT FROM 'DELETED'""")
                     .bind("observedAt", Timestamp.from(observedAt))
@@ -258,7 +263,7 @@ public final class AnnouncementEdits {
                                    OR EXISTS (SELECT 1 FROM announcement_edit e
                                               WHERE e.announcement = c.announcement AND e.language = c.language
                                                 AND e.state = 'UNSETTLED'
-                                                AND (e.next_check IS NULL OR e.next_check <= now())))
+                                                AND e.next_check IS NOT NULL AND e.next_check <= now()))
                             ORDER BY coalesce(c.readback_requested_at, now()), c.announcement, c.language""")
                     .map((rs, _) -> new DueTarget(
                             rs.getLong("announcement"),
@@ -291,14 +296,23 @@ public final class AnnouncementEdits {
     /** Returns candidate frozen payloads for matching an observed Discord message back to an immutable revision. */
     public List<AnnouncementEdit.RevisionPayload> candidatePayloads(final long announcementId, final String language) {
         return jdbi.withHandle(handle -> handle.createQuery("""
-                        SELECT r.id AS revision, t.payload::text AS payload
+                        SELECT r.id AS revision,
+                               t.payload::text AS payload,
+                               (SELECT min(coalesce(e.claimed, e.created))
+                                FROM announcement_edit e
+                                WHERE e.announcement = r.announcement
+                                  AND e.language = t.language
+                                  AND e.revision = r.id) AS edit_earliest
                         FROM announcement_delivery_revision r
                         JOIN announcement_delivery_target t ON t.revision = r.id
                         WHERE r.announcement = :announcement AND t.language = :language
                         ORDER BY r.id DESC""")
                 .bind("announcement", announcementId)
                 .bind("language", language)
-                .map((rs, _) -> new AnnouncementEdit.RevisionPayload(rs.getLong("revision"), rs.getString("payload")))
+                .map((rs, _) -> new AnnouncementEdit.RevisionPayload(
+                        rs.getLong("revision"),
+                        rs.getString("payload"),
+                        AnnouncementEditApproval.instantOf(rs.getTimestamp("edit_earliest"))))
                 .list());
     }
 
@@ -310,11 +324,13 @@ public final class AnnouncementEdits {
             final Instant observedAt,
             final @Nullable Long matchedRevision,
             final @Nullable Instant discordEditedAt,
-            final Instant quietCutoff) {
+            final Instant quietCutoff,
+            final Instant nextCheck) {
         Objects.requireNonNull(language, "language");
         Objects.requireNonNull(started, "started");
         Objects.requireNonNull(observedAt, "observedAt");
         Objects.requireNonNull(quietCutoff, "quietCutoff");
+        Objects.requireNonNull(nextCheck, "nextCheck");
         jdbi.useTransaction(handle -> {
             if (AnnouncementEditApproval.lockAnnouncement(handle, announcementId)
                     .isEmpty()) {
@@ -323,7 +339,7 @@ public final class AnnouncementEdits {
             applyObservation(handle, announcementId, language, started, observedAt, matchedRevision, discordEditedAt);
             clearReadbackRequest(handle, announcementId, language, started);
             settleUnsettledAfterReadback(
-                    handle, announcementId, language, matchedRevision, discordEditedAt, quietCutoff);
+                    handle, announcementId, language, matchedRevision, discordEditedAt, quietCutoff, nextCheck);
             AnnouncementEditApproval.notifyChange(handle);
         });
     }
@@ -449,9 +465,8 @@ public final class AnnouncementEdits {
             return;
         }
         final boolean incomingStartedEarlier = stored.startedAt() != null && started.isBefore(stored.startedAt());
-        final boolean provablyNewerDiscordEdit = stored.discordEditedAt() != null
-                && discordEditedAt != null
-                && discordEditedAt.isAfter(stored.discordEditedAt());
+        final boolean provablyNewerDiscordEdit = discordEditedAt != null
+                && (stored.discordEditedAt() == null || discordEditedAt.isAfter(stored.discordEditedAt()));
         if (incomingStartedEarlier && !provablyNewerDiscordEdit) {
             if (stored.state() == AnnouncementEdit.ObservedState.PRESENT
                     && Objects.equals(stored.revision(), matchedRevision)) {
@@ -473,8 +488,10 @@ public final class AnnouncementEdits {
         }
         handle.createUpdate("""
                         UPDATE announcement_channel
-                        SET observed_state = 'PRESENT', observed_revision = :revision, observed_at = :observedAt,
-                            observed_discord_edited_at = :discordEditedAt, observed_started_at = :started
+                        SET observed_state = 'PRESENT', observed_revision = :revision,
+                            observed_at = greatest(coalesce(observed_at, :observedAt), :observedAt),
+                            observed_discord_edited_at = :discordEditedAt,
+                            observed_started_at = greatest(coalesce(observed_started_at, :started), :started)
                         WHERE announcement = :announcement AND language = :language""")
                 .bind("revision", matchedRevision)
                 .bind("observedAt", Timestamp.from(observedAt))
@@ -511,7 +528,8 @@ public final class AnnouncementEdits {
             final Instant observedAt) {
         handle.createUpdate("""
                         UPDATE announcement_channel
-                        SET observed_state = 'DELETED', observed_revision = NULL, observed_at = :observedAt,
+                        SET observed_state = 'DELETED', observed_revision = NULL,
+                            observed_at = greatest(coalesce(observed_at, :observedAt), :observedAt),
                             observed_started_at = greatest(coalesce(observed_started_at, :started), :started),
                             last_error = 'MESSAGE_NOT_FOUND', readback_requested_at = NULL
                         WHERE announcement = :announcement AND language = :language""")
@@ -535,28 +553,41 @@ public final class AnnouncementEdits {
             final String language,
             final @Nullable Long matchedRevision,
             final @Nullable Instant discordEditedAt,
-            final Instant quietCutoff) {
-        if (matchedRevision != null) {
+            final Instant quietCutoff,
+            final Instant nextCheck) {
+        if (matchedRevision != null && discordEditedAt != null) {
+            final Instant maxCreatedOrClaimed = discordEditedAt.plus(DISCORD_CLOCK_SKEW);
             handle.createUpdate("""
-                            UPDATE announcement_edit
+                            UPDATE announcement_edit e
                             SET state = 'APPLIED', error = NULL, discord_edited_at = :discordEditedAt,
                                 settled = now(), next_check = NULL
-                            WHERE announcement = :announcement AND language = :language
-                              AND state = 'UNSETTLED' AND revision = :revision""")
-                    .bind("discordEditedAt", AnnouncementEditApproval.timestamp(discordEditedAt))
+                            WHERE e.announcement = :announcement AND e.language = :language
+                              AND e.state = 'UNSETTLED' AND e.revision = :revision
+                              AND coalesce(e.claimed, e.created) <= :maxCreatedOrClaimed
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM announcement_edit prev
+                                  WHERE prev.announcement = e.announcement
+                                    AND prev.language = e.language
+                                    AND prev.id < e.id
+                                    AND prev.discord_edited_at = :discordEditedAt)""")
+                    .bind("discordEditedAt", Timestamp.from(discordEditedAt))
                     .bind("announcement", announcementId)
                     .bind("language", language)
                     .bind("revision", matchedRevision)
+                    .bind("maxCreatedOrClaimed", Timestamp.from(maxCreatedOrClaimed))
                     .execute();
         }
         handle.createUpdate("""
                         UPDATE announcement_edit
-                        SET next_check = NULL
+                        SET next_check = CASE WHEN coalesce(claimed, created) <= :cutoff
+                                              THEN CAST(NULL AS timestamptz)
+                                              ELSE CAST(:nextCheck AS timestamptz) END
                         WHERE announcement = :announcement AND language = :language
-                          AND state = 'UNSETTLED' AND coalesce(claimed, created) <= :cutoff""")
+                          AND state = 'UNSETTLED'""")
                 .bind("announcement", announcementId)
                 .bind("language", language)
                 .bind("cutoff", Timestamp.from(quietCutoff))
+                .bind("nextCheck", Timestamp.from(nextCheck))
                 .execute();
     }
 

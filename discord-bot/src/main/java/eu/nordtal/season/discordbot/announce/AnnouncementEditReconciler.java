@@ -2,7 +2,6 @@ package eu.nordtal.season.discordbot.announce;
 
 import eu.nordtal.season.database.announce.AnnouncementEdit;
 import eu.nordtal.season.database.announce.AnnouncementEdits;
-import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.discordrendering.FrozenMessage;
 import java.time.Clock;
 import java.time.Duration;
@@ -62,7 +61,9 @@ public final class AnnouncementEditReconciler {
             case AnnouncementReconciler.History.ReadMessageResult.Present present -> {
                 failureSteps.remove(key);
                 final @Nullable Long matched = matchRevision(
-                        edits.candidatePayloads(due.announcement(), due.language()), present.contentFingerprint());
+                        edits.candidatePayloads(due.announcement(), due.language()),
+                        present.contentFingerprint(),
+                        present.editedAt());
                 final Instant observedAt = clock.instant();
                 edits.recordReadbackPresent(
                         due.announcement(),
@@ -71,7 +72,8 @@ public final class AnnouncementEditReconciler {
                         observedAt,
                         matched,
                         present.editedAt(),
-                        observedAt.minus(AnnouncementReconciler.QUIET_PERIOD));
+                        observedAt.minus(AnnouncementReconciler.QUIET_PERIOD),
+                        observedAt.plus(BACKOFF_STEPS.getFirst()));
                 log.info(
                         "announcement message observed: announcement={} language={} channel={} message={} revision={}",
                         due.announcement(),
@@ -107,10 +109,22 @@ public final class AnnouncementEditReconciler {
         }
     }
 
-    /** Matches an observed Discord content fingerprint against candidate immutable revisions, newest first. */
+    /**
+     * Matches an observed Discord content fingerprint against candidate immutable revisions, newest first.
+     * Unedited messages ({@code discordEditedAt == null}) match only non-edit revisions, and edit revisions whose
+     * earliest claim/creation postdates {@code discordEditedAt} plus skew are skipped.
+     */
     static @Nullable Long matchRevision(
-            final List<AnnouncementEdit.RevisionPayload> candidates, final String observedFingerprint) {
+            final List<AnnouncementEdit.RevisionPayload> candidates,
+            final String observedFingerprint,
+            final @Nullable Instant discordEditedAt) {
+        final @Nullable Instant maxEditEarliest =
+                discordEditedAt == null ? null : discordEditedAt.plus(AnnouncementEdits.DISCORD_CLOCK_SKEW);
         for (final AnnouncementEdit.RevisionPayload candidate : candidates) {
+            if (candidate.editEarliest() != null
+                    && (maxEditEarliest == null || candidate.editEarliest().isAfter(maxEditEarliest))) {
+                continue;
+            }
             try {
                 if (FrozenMessage.contentFingerprint(candidate.payload()).equals(observedFingerprint)) {
                     return candidate.revision();
@@ -120,9 +134,5 @@ public final class AnnouncementEditReconciler {
             }
         }
         return null;
-    }
-
-    static BotRequest.DeliveryError readbackErrorOf(final BotRequest.@Nullable DeliveryError error) {
-        return error == null ? BotRequest.DeliveryError.DISCORD_UNAVAILABLE : error;
     }
 }

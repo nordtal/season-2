@@ -615,10 +615,11 @@ public final class AnnouncementPosts {
                             posted = coalesce(announcement_channel.posted, EXCLUDED.posted),
                             discord_message_id = CASE WHEN :replace THEN EXCLUDED.discord_message_id
                                                       ELSE coalesce(announcement_channel.discord_message_id, EXCLUDED.discord_message_id) END,
-                            observed_state = coalesce(announcement_channel.observed_state, EXCLUDED.observed_state),
-                            observed_revision = coalesce(announcement_channel.observed_revision, EXCLUDED.observed_revision),
-                            observed_at = coalesce(announcement_channel.observed_at, EXCLUDED.observed_at),
-                            observed_started_at = coalesce(announcement_channel.observed_started_at, EXCLUDED.observed_started_at),
+                            observed_state = CASE WHEN :replace THEN EXCLUDED.observed_state ELSE coalesce(announcement_channel.observed_state, EXCLUDED.observed_state) END,
+                            observed_revision = CASE WHEN :replace THEN EXCLUDED.observed_revision ELSE coalesce(announcement_channel.observed_revision, EXCLUDED.observed_revision) END,
+                            observed_at = CASE WHEN :replace THEN EXCLUDED.observed_at ELSE coalesce(announcement_channel.observed_at, EXCLUDED.observed_at) END,
+                            observed_started_at = CASE WHEN :replace THEN EXCLUDED.observed_started_at ELSE coalesce(announcement_channel.observed_started_at, EXCLUDED.observed_started_at) END,
+                            observed_discord_edited_at = CASE WHEN :replace THEN NULL ELSE announcement_channel.observed_discord_edited_at END,
                             last_error = NULL""")
                 .bind("announcement", target.announcement())
                 .bind("language", target.language())

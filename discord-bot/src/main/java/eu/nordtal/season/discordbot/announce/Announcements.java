@@ -266,7 +266,7 @@ public final class Announcements {
         return new CreateFailure(false, BotRequest.DeliveryError.DELIVERY_FAILED);
     }
 
-    /** Classifies a Discord PATCH failure into deleted target (10008), definitive 4xx refusal or ambiguous failure. */
+    /** Classifies a Discord PATCH failure into deleted target (10008/10003), refusal or ambiguous failure. */
     public static EditFailure classifyEditFailure(final Throwable failure) {
         Throwable cause = failure;
         while ((cause instanceof CompletionException || cause instanceof ExecutionException)
@@ -274,7 +274,8 @@ public final class Announcements {
             cause = cause.getCause();
         }
         if (cause instanceof ErrorResponseException response
-                && response.getErrorResponse() == ErrorResponse.UNKNOWN_MESSAGE) {
+                && (response.getErrorResponse() == ErrorResponse.UNKNOWN_MESSAGE
+                        || response.getErrorResponse() == ErrorResponse.UNKNOWN_CHANNEL)) {
             return new EditFailure(EditFailure.Kind.DELETED_TARGET, BotRequest.DeliveryError.MESSAGE_NOT_FOUND);
         }
         final CreateFailure base = classifyCreateFailure(cause);

@@ -576,7 +576,8 @@ public final class AnnouncementBook {
         if (result.accepted()) {
             return Optional.of(new Sent(result.requests()));
         }
-        if (result.status() == AnnouncementEdit.SubmitResult.Status.NO_EDITABLE_TARGETS) {
+        if (result.status() == AnnouncementEdit.SubmitResult.Status.NO_EDITABLE_TARGETS
+                || result.status() == AnnouncementEdit.SubmitResult.Status.ALL_TARGETS_DELETED) {
             return Optional.of(new Sent(Map.of()));
         }
         return Optional.empty();
@@ -617,13 +618,6 @@ public final class AnnouncementBook {
     public void posted(final long id, final List<BotRequest.PostAnnouncement.Posted> results) {
         if (!results.isEmpty()) {
             jdbi.useTransaction(handle -> AnnouncementLifecycle.posted(handle, id, results));
-        }
-    }
-
-    /** Records per-language edit outcomes: {@code edited_at} on success, or error reason on failure. */
-    public void edited(final long id, final List<BotRequest.EditAnnouncement.Edited> results) {
-        if (!results.isEmpty()) {
-            jdbi.useTransaction(handle -> AnnouncementLifecycle.edited(handle, id, results));
         }
     }
 

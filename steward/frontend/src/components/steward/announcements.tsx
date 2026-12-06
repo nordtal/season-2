@@ -314,10 +314,13 @@ function AnnouncementsView({
   const frozenLanguage = frozen && (language in frozen ? language : Object.keys(frozen)[0])
   const sendPreview = useGameAction()
   const previewVisible = isPhone ? mobileScreen === "PREVIEW" : !isTogglePreview || previewOpen
+  const isFrozenPreview = (previewMode === "approved" || previewMode === "observed") && Boolean(frozenLanguage)
   const testBody: AnnouncementTestRequest | undefined =
     activeAnnouncement && previewDocument
-      ? previewMode === "approved" && frozenLanguage
-        ? { language: frozenLanguage }
+      ? isFrozenPreview && frozenLanguage
+        ? previewMode === "observed"
+          ? { language: frozenLanguage, observed: true }
+          : { language: frozenLanguage }
         : {
             language,
             document: previewDocument,
@@ -329,9 +332,9 @@ function AnnouncementsView({
       <DocumentSendButton
         view={template}
         draft={previewDocument}
-        language={previewMode === "approved" && frozenLanguage ? frozenLanguage : language}
+        language={isFrozenPreview && frozenLanguage ? frozenLanguage : language}
         send={sendPreview}
-        frozen={previewMode === "approved" && Boolean(frozenLanguage)}
+        frozen={isFrozenPreview}
         request={{
           path: `/api/announcements/${activeAnnouncement.id}/test`,
           body: testBody,
@@ -656,9 +659,10 @@ function AnnouncementsView({
     if (activeFrozen) {
       previewOptions.push({
         value: "approved",
-        label: activeAnnouncement.sent
-          ? t("steward.announcements.preview-posted")
-          : t("steward.announcements.preview-approved"),
+        label:
+          activeAnnouncement.sent && !observedDistinct
+            ? t("steward.announcements.preview-posted")
+            : t("steward.announcements.preview-approved"),
       })
     }
     if (observedDistinct) {

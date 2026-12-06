@@ -729,6 +729,9 @@ export type TextArgs = {
   }
   "steward.announcements.delivery-frozen": Record<string, never>
   "steward.announcements.delivery-source-changed": Record<string, never>
+  "steward.announcements.discord-edited-at": {
+    time: Arg["text"]
+  }
   "steward.announcements.draft": Record<string, never>
   "steward.announcements.drafts": Record<string, never>
   "steward.announcements.duplicate": Record<string, never>
@@ -3112,12 +3115,18 @@ export type TextArgs = {
   "steward.router.without-access-count": {
     count: Arg["number"]
   }
+  "steward.said.announcement-deleted": {
+    language: Arg["text"]
+  }
   "steward.said.channels-not-published": Record<string, never>
   "steward.said.guild-not-listed": Record<string, never>
   "steward.said.guild-roles-not-listed": Record<string, never>
   "steward.said.message": Record<string, never>
   "steward.said.no-guild-id": Record<string, never>
   "steward.said.not-announced": {
+    language: Arg["text"]
+  }
+  "steward.said.not-edited": {
     language: Arg["text"]
   }
   "steward.said.roles-not-published": Record<string, never>

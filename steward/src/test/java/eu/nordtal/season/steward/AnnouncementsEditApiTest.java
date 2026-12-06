@@ -289,4 +289,64 @@ class AnnouncementsEditApiTest extends WebTestSupport {
         assertEquals(403, refused.status());
         assertEquals("steward.answer.not-admin", refused.why().key());
     }
+
+    @Test
+    void commandStatusMapsUnsettledAndDeletedTargetEditsAccurately() throws Exception {
+        final long id = createAndPostEnglish("987654330");
+        final HttpResponse<String> editA = change("POST", id, "/edit", editBody(DOC_A, "cmd-a", "987654330", null));
+        assertEquals(202, editA.statusCode(), editA.body());
+        final String lineId = GSON.fromJson(editA.body(), JsonObject.class)
+                .getAsJsonObject("ids")
+                .get("en")
+                .getAsString();
+        final long reqId = commandId(editA, "en");
+
+        final Inbox<BotRequest> botInbox = Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE);
+        final AnnouncementEdits botEdits = AnnouncementEdits.using(WebFixture.postgres.dataSource());
+        assertEquals(reqId, botInbox.claim().orElseThrow().id());
+        final long editId = botEdits.claimEdit(reqId, "en", UUID.randomUUID()).orElseThrow();
+        final Instant now = Instant.now();
+        assertTrue(botEdits.completeAmbiguous(editId, BotRequest.DeliveryError.TIMED_OUT, now));
+        botInbox.settle(
+                reqId,
+                Outcome.done(new BotRequest.EditAnnouncement.Answer(List.of(
+                        new BotRequest.EditAnnouncement.Edited("en", false, BotRequest.DeliveryError.TIMED_OUT)))));
+
+        final HttpResponse<String> unsettledCmd = get("/api/commands/" + lineId);
+        assertEquals(200, unsettledCmd.statusCode(), unsettledCmd.body());
+        final JsonObject unsettledJson = GSON.fromJson(unsettledCmd.body(), JsonObject.class);
+        assertEquals("DONE", unsettledJson.get("status").getAsString(), unsettledCmd.body());
+        assertFalse(unsettledJson.has("result"), unsettledCmd.body());
+
+        assertTrue(botEdits.completeDeletedTarget(editId, now.plusSeconds(1), now.plusSeconds(1)));
+        final HttpResponse<String> deletedCmd = get("/api/commands/" + lineId);
+        assertEquals(200, deletedCmd.statusCode(), deletedCmd.body());
+        final JsonObject deletedJson = GSON.fromJson(deletedCmd.body(), JsonObject.class);
+        assertEquals("FAILED", deletedJson.get("status").getAsString(), deletedCmd.body());
+        assertEquals(
+                "steward.said.announcement-deleted",
+                deletedJson.getAsJsonObject("result").get("key").getAsString());
+    }
+
+    @Test
+    void testWithObservedFlagSendsObservedRevisionPayloadInsteadOfNewerApproval() throws Exception {
+        final long id = createAndPostEnglish("987654331");
+        final long initialRev =
+                book().find(id).orElseThrow().targets().getFirst().observedRevision();
+        final HttpResponse<String> editB = change("POST", id, "/edit", editBody(DOC_B, "obs-b", "987654331", null));
+        assertEquals(202, editB.statusCode(), editB.body());
+
+        final HttpResponse<String> tested =
+                post("/api/announcements/" + id + "/test", "{\"language\":\"en\",\"observed\":true}");
+        assertEquals(202, tested.statusCode(), tested.body());
+        final Inbox<BotRequest> botInbox = Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE);
+        final BotRequest.PreviewPayload preview = botInbox.claim()
+                .map(req -> req.payload() instanceof BotRequest.PreviewPayload p ? p : null)
+                .orElseGet(() -> botInbox.claim()
+                        .map(req -> req.payload() instanceof BotRequest.PreviewPayload p ? p : null)
+                        .orElseThrow());
+        assertEquals(initialRev, preview.approval());
+        assertTrue(preview.payload().contains("Hello"), preview.payload());
+        assertFalse(preview.payload().contains("Revision B"), preview.payload());
+    }
 }

@@ -204,11 +204,12 @@ public final class Announcements {
     /** The answer to a new or duplicated draft. */
     public record AnnouncementCreated(long id) {}
 
-    /** The body of a private test of one language, against the visible draft or the approved message. */
+    /** The body of a private test of one language, against the visible draft, approved or observed message. */
     public record AnnouncementTestRequest(
             String language,
             @Nullable Document document,
-            @Nullable Instant revision) {}
+            @Nullable Instant revision,
+            @Nullable Boolean observed) {}
 
     /** A private test as Steward rendered it, which the bot sends to the admin unchanged. */
     public record AnnouncementTest(
@@ -318,12 +319,7 @@ public final class Announcements {
         }
         final String language = body.language();
         if (body.document() == null) {
-            return book.deliveryOf(found)
-                    .flatMap(approved -> approved.targets().stream()
-                            .filter(target -> target.language().equals(language))
-                            .findFirst())
-                    .map(target -> new AnnouncementTest(language, target.payload(), null, found.deliveryRevision()))
-                    .orElseThrow(() -> new RequestRefused(409, ANSWER.announcementNotApproved(language)));
+            return AnnouncementDeliveryApi.frozenTest(book, found, language, Boolean.TRUE.equals(body.observed()));
         }
         final Set<String> allowed = found.sent() != null || found.scheduledAt() != null
                 ? allowedFor(channelsOf(found).keySet())
@@ -386,7 +382,7 @@ public final class Announcements {
             throw new RequestRefused(
                     400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
         }
-        AnnouncementDeliveryApi.writeEditResult(ctx, id, found, request, result, onChange);
+        AnnouncementDeliveryApi.writeEditResult(ctx, id, request, result, onChange);
     }
 
     /** {@code POST /api/announcements/{id}/inspect} requests a fresh Discord readback on posted targets. */

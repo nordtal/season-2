@@ -129,10 +129,12 @@ export function TargetDeliveryNote({
 /** Per-target independently observed Discord state, latest approval and unresolved write details. */
 function TargetObservationNote({
   target,
+  approvedRevision,
   inspecting,
   onInspect,
 }: {
   target: AnnouncementTarget
+  approvedRevision?: number
   inspecting: boolean
   onInspect: () => void
 }) {
@@ -145,11 +147,12 @@ function TargetObservationNote({
       </div>
     )
   }
+  const expectedRevision = target.approvedEditRevision ?? approvedRevision
   const differsFromApproval =
     target.observedState === "PRESENT" &&
     target.observedRevision !== undefined &&
-    target.approvedEditRevision !== undefined &&
-    target.observedRevision !== target.approvedEditRevision
+    expectedRevision !== undefined &&
+    target.observedRevision !== expectedRevision
   const unknownRevision = target.observedState === "PRESENT" && target.observedRevision === undefined
   const showInspect =
     target.observedState === "UNCERTAIN" ||
@@ -182,6 +185,11 @@ function TargetObservationNote({
           {target.observedAt ? (
             <span className="tabular-nums">
               {t("steward.announcements.observed-at", { time: dateTime(target.observedAt) })}
+            </span>
+          ) : null}
+          {target.observedDiscordEditedAt ? (
+            <span className="tabular-nums">
+              {t("steward.announcements.discord-edited-at", { time: dateTime(target.observedDiscordEditedAt) })}
             </span>
           ) : null}
           {target.observedRevision !== undefined ? (
@@ -279,13 +287,14 @@ export function SentItem({
     }))
   const allPostedDeleted = postedTargets.length > 0 && editablePostedTargets.length === 0
   const canEditSent = editablePostedTargets.length > 0
-  const anyObservedDiffers = announcement.targets.some(
-    (target) =>
-      target.observedState === "PRESENT" &&
-      target.observedRevision !== undefined &&
-      target.approvedEditRevision !== undefined &&
-      target.observedRevision !== target.approvedEditRevision,
-  )
+  const anyObservedNeedsUpdate = announcement.targets.some((target) => {
+    if (!target.discordMessageId || isDeletedTarget(target)) return false
+    if (target.observedState === "UNCERTAIN") return true
+    if (target.observedState !== "PRESENT") return false
+    if (target.observedRevision === undefined) return true
+    const expectedRevision = target.approvedEditRevision ?? announcement.approvedRevision
+    return expectedRevision !== undefined && target.observedRevision !== expectedRevision
+  })
   const unresolvedEdits: AnnouncementUnresolvedEdit[] = (announcement.edits ?? [])
     .filter((item) => item.state === "PENDING" || item.state === "IN_FLIGHT" || item.state === "UNSETTLED")
     .map((item) => ({
@@ -368,7 +377,7 @@ export function SentItem({
   const canSave = changed && !problem && !save.isPending && !conflict
   const canUpdate =
     canEditSent &&
-    (documentChanged || announcement.sourceChanged === true || anyObservedDiffers) &&
+    (documentChanged || announcement.sourceChanged === true || anyObservedNeedsUpdate) &&
     !problem &&
     !conflict
   const scopeId = useAnnouncementScope(
@@ -421,6 +430,7 @@ export function SentItem({
                     ) : null}
                     <TargetObservationNote
                       target={target}
+                      approvedRevision={announcement.approvedRevision}
                       inspecting={inspect.isPending}
                       onInspect={() => inspect.mutate({ id: announcement.id, languages: [target.language] })}
                     />

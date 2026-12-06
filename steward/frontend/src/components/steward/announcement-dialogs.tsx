@@ -477,8 +477,10 @@ export function UpdateDiscordDialog({
             </p>
           )}
           {needsAck ? (
-            <div role="alert" className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
-              <p className="text-caption text-warning">{t("steward.announcements.update-unresolved-warning")}</p>
+            <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+              <p role="alert" className="text-caption text-warning">
+                {t("steward.announcements.update-unresolved-warning")}
+              </p>
               <ul className="flex flex-col gap-1 text-caption text-muted-foreground">
                 {relevantUnresolved.map((item) => (
                   <li key={item.id} className="flex flex-wrap items-center gap-2">
@@ -500,7 +502,7 @@ export function UpdateDiscordDialog({
                   checked={acknowledged}
                   disabled={edit.isPending}
                   onChange={(event) => setAcknowledged(event.target.checked)}
-                  className="size-4 shrink-0 accent-primary"
+                  className="size-4 shrink-0 rounded-sm accent-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <span>{t("steward.announcements.update-unresolved-ack")}</span>
               </label>

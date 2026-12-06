@@ -142,6 +142,7 @@ public final class AnnouncementEdit {
             NOT_SENT,
             STALE_REVISION,
             NO_EDITABLE_TARGETS,
+            ALL_TARGETS_DELETED,
             CHANNELS_LOCKED,
             TARGETS_CHANGED,
             ACKNOWLEDGEMENT_REQUIRED,
@@ -167,7 +168,8 @@ public final class AnnouncementEdit {
     }
 
     /** One candidate frozen delivery payload for matching observed Discord message content to a revision. */
-    public record RevisionPayload(long revision, String payload) {
+    public record RevisionPayload(
+            long revision, String payload, @Nullable Instant editEarliest) {
 
         public RevisionPayload {
             Objects.requireNonNull(payload, "payload");

@@ -94,16 +94,21 @@ describe("live announcement PATCH acknowledgement, observed state and deleted ta
     fireEvent.click(await within(article).findByRole("button", { name: "Update on Discord" }))
 
     const dialog = await screen.findByRole("dialog", { name: "Update this announcement on Discord?" })
-    expect(
-      within(dialog).getByText(
-        "An earlier update is still unresolved. Its earlier content may still arrive on Discord after your new update.",
-      ),
-    ).toBeTruthy()
+    const warning = within(dialog).getByRole("alert")
+    expect(warning.textContent).toBe(
+      "An earlier update is still unresolved. Its earlier content may still arrive on Discord after your new update.",
+    )
     expect(within(dialog).getByText("English in #announcements, message msg-en")).toBeTruthy()
     const confirm = asButton(within(dialog).getByRole("button", { name: "Update on Discord" }))
     expect(confirm.disabled).toBe(true)
 
-    fireEvent.click(within(dialog).getByLabelText("I understand the earlier update may still overwrite this message."))
+    const ackCheckbox = within(dialog).getByLabelText(
+      "Confirm that the earlier update may still overwrite this message.",
+    )
+    expect(warning.contains(ackCheckbox)).toBe(false)
+    expect(ackCheckbox.className).toContain("focus-visible:ring-2")
+    expect(ackCheckbox.className).toContain("focus-visible:ring-ring")
+    fireEvent.click(ackCheckbox)
     expect(confirm.disabled).toBe(false)
 
     // First attempt hits 503; dialog stays open and retry sends the exact same approvalKey.
@@ -194,7 +199,7 @@ describe("live announcement PATCH acknowledgement, observed state and deleted ta
     fireEvent.click(await within(article).findByRole("button", { name: "Update on Discord" }))
 
     const dialog = await screen.findByRole("dialog", { name: "Update this announcement on Discord?" })
-    const ackBox = within(dialog).getByLabelText("I understand the earlier update may still overwrite this message.")
+    const ackBox = within(dialog).getByLabelText("Confirm that the earlier update may still overwrite this message.")
     fireEvent.click(ackBox)
     fireEvent.click(within(dialog).getByRole("button", { name: "Update on Discord" }))
 
@@ -268,13 +273,13 @@ describe("live announcement PATCH acknowledgement, observed state and deleted ta
     expect(within(article).getByText(`Observed on Discord ${dateTime(observedTime)}`)).toBeTruthy()
     expect(within(article).getByText("Observed revision 41")).toBeTruthy()
     expect(within(article).getByText("Latest approved revision 42")).toBeTruthy()
-    expect(within(article).getByText("Discord shows an earlier version than the latest approved update.")).toBeTruthy()
+    expect(within(article).getByText("Discord shows a different version from the latest approved update.")).toBeTruthy()
     expect(within(article).getByRole("region", { name: "Discord updates" })).toBeTruthy()
 
-    // Switch preview between Observed on Discord and Posted (latest approval).
+    // Switch preview between Observed on Discord and Approved (latest approval).
     fireEvent.click(screen.getByRole("radio", { name: "Observed on Discord" }))
     expect(await screen.findByText("Observed older revision A")).toBeTruthy()
-    fireEvent.click(screen.getByRole("radio", { name: "Posted" }))
+    fireEvent.click(screen.getByRole("radio", { name: "Approved" }))
     expect(await screen.findByText("Approved revision B")).toBeTruthy()
 
     // Trigger Inspect on Discord.
@@ -310,7 +315,7 @@ describe("live announcement PATCH acknowledgement, observed state and deleted ta
 
     const article = await screen.findByRole("article", { name: "Deleted notice" })
     expect(within(article).getAllByText("Deleted in Discord").length).toBeGreaterThan(0)
-    expect(within(article).getByText("Someone deleted this message in Discord.")).toBeTruthy()
+    expect(within(article).getByText("This message was deleted in Discord.")).toBeTruthy()
     expect(within(article).queryByRole("link", { name: /Open the English message in Discord/ })).toBeNull()
 
     // Edit posted announcement allows Save and Test, while Update on Discord stays disabled with explanation.
@@ -362,5 +367,75 @@ describe("live announcement PATCH acknowledgement, observed state and deleted ta
         body: undefined,
       }),
     )
+  })
+
+  it("enables Update on Discord when observed state is uncertain or unrecognized, tests observed preview and shows Discord edit timestamps", async () => {
+    const observedTime = "2026-11-01T11:30:00Z"
+    const discordEditedTime = "2026-11-01T11:25:00Z"
+    const uncertain: AnnouncementView = {
+      ...sent(25, text("Uncertain notice", "Uncertain notice DE")),
+      approvedRevision: 50,
+      frozenPreviews: { en: { components: [{ type: 10, content: "Approved 50" }] } },
+      observedPreviews: { en: { components: [{ type: 10, content: "Observed 49" }] } },
+      targets: [
+        {
+          language: "en",
+          channel: "222",
+          delivery: "POSTED",
+          discordMessageId: "msg-en",
+          editing: false,
+          observedState: "UNCERTAIN",
+          observedAt: observedTime,
+          readbackRequested: false,
+        },
+        {
+          language: "de",
+          channel: "111",
+          delivery: "POSTED",
+          discordMessageId: "msg-de",
+          editing: false,
+          observedState: "PRESENT",
+          observedRevision: 49,
+          observedAt: observedTime,
+          observedDiscordEditedAt: discordEditedTime,
+          readbackRequested: false,
+        },
+      ],
+      edits: [
+        {
+          id: 801,
+          language: "de",
+          channel: "111",
+          messageId: "msg-de",
+          revision: 49,
+          actor: { kind: "PERSON", person: "1" },
+          state: "APPLIED",
+          discordEditedAt: discordEditedTime,
+          created: "2026-11-01T11:20:00Z",
+          settled: "2026-11-01T11:25:00Z",
+        },
+      ],
+    }
+    const calls = backend({ drafts: [], sent: [uncertain] })
+    draw(<Announcements />)
+
+    const article = await screen.findByRole("article", { name: "Uncertain notice" })
+    expect(within(article).getAllByText(`Edited in Discord ${dateTime(discordEditedTime)}`).length).toBe(2)
+
+    // Preview defaults to Observed on Discord when !draftDiffers && observedDistinct; test must send observed: true.
+    expect(screen.getByRole("radio", { name: "Approved" })).toBeTruthy()
+    expect(screen.getByRole("radio", { name: "Observed on Discord" })).toBeTruthy()
+    fireEvent.click(await screen.findByRole("button", { name: "Send to me in Discord" }))
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "POST",
+        url: "/api/announcements/25/test",
+        body: { language: "en", observed: true },
+      }),
+    )
+
+    // Opening Edit posted announcement enables Update on Discord without requiring a dummy draft edit.
+    fireEvent.click(within(article).getByRole("button", { name: /Edit posted announcement/ }))
+    expect(asButton(await within(article).findByRole("button", { name: "Update on Discord" })).disabled).toBe(false)
   })
 })

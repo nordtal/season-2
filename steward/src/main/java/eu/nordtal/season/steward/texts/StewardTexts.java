@@ -623,6 +623,12 @@ public interface StewardTexts {
             @Name("An announcement's line not posted")
             MessageRef notAnnounced(@Arg("language") @Example("Deutsch") String language);
 
+            @Name("An announcement's line not updated in Discord")
+            MessageRef notEdited(@Arg("language") @Example("Deutsch") String language);
+
+            @Name("An announcement's line deleted in Discord")
+            MessageRef announcementDeleted(@Arg("language") @Example("Deutsch") String language);
+
             @Name("No Discord server ID")
             MessageRef noGuildId();
 

@@ -329,20 +329,37 @@ class AnnouncementEditsIntegrationTest {
         final Instant t40 = Instant.parse("2026-12-06T12:00:40Z");
 
         // Fresh readback sees B at discordEditedAt = t30.
-        botEdits.recordReadbackPresent(id, "en", t20, t30, revB, t30, t10);
+        botEdits.recordReadbackPresent(id, "en", t20, t30, revB, t30, t10, t40);
         assertEquals(revB, steward.find(id).orElseThrow().targets().getFirst().observedRevision());
 
         // Provably older readback (discordEditedAt = t10 < t30) is ignored.
-        botEdits.recordReadbackPresent(id, "en", t30, t40, revA, t10, t10);
+        botEdits.recordReadbackPresent(id, "en", t30, t40, revA, t10, t10, t40);
         assertEquals(revB, steward.find(id).orElseThrow().targets().getFirst().observedRevision());
 
         // Conflicting opposing-order readback without newer discordEditedAt marks UNCERTAIN.
-        botEdits.recordReadbackPresent(id, "en", t10, t40, revA, t30, t10);
+        botEdits.recordReadbackPresent(id, "en", t10, t40, revA, t30, t10, t40);
         final AnnouncementBook.Target uncertain =
                 steward.find(id).orElseThrow().targets().getFirst();
         assertEquals(AnnouncementEdit.ObservedState.UNCERTAIN, uncertain.observedState());
         assertNull(uncertain.observedRevision());
         assertEquals(t40, uncertain.observedAt());
+
+        // Earlier-started readback with provably newer discordEditedAt updates revision without regressing timestamps.
+        final Instant t50 = t40.plusSeconds(10);
+        botEdits.recordReadbackPresent(id, "en", t10, t20, revB, t50, t10, t50);
+        final AnnouncementBook.Target afterNewer =
+                steward.find(id).orElseThrow().targets().getFirst();
+        assertEquals(AnnouncementEdit.ObservedState.PRESENT, afterNewer.observedState());
+        assertEquals(revB, afterNewer.observedRevision());
+        assertEquals(t40, afterNewer.observedAt(), "observed_at must not regress");
+        final Instant storedStarted = org.jdbi.v3.core.Jdbi.create(database.dataSource())
+                .withHandle(h -> h.createQuery(
+                                "SELECT observed_started_at FROM announcement_channel WHERE announcement = :id AND language = 'en'")
+                        .bind("id", id)
+                        .mapTo(java.sql.Timestamp.class)
+                        .one()
+                        .toInstant());
+        assertEquals(t20, storedStarted, "observed_started_at must not regress");
     }
 
     @Test
@@ -377,7 +394,7 @@ class AnnouncementEditsIntegrationTest {
                 AnnouncementEdit.State.DELETED_TARGET,
                 steward.edits(id).getFirst().state());
 
-        // Subsequent edit is refused with NO_EDITABLE_TARGETS.
+        // Subsequent edit is refused with ALL_TARGETS_DELETED under the announcement row lock.
         final AnnouncementEdit.SubmitResult blocked = steward.submitEdit(
                 id,
                 new AnnouncementEdit.SubmitRequest(DOC_C, Map.of("en", "222"), "k-after", null, Map.of()),
@@ -385,7 +402,7 @@ class AnnouncementEditsIntegrationTest {
                 WITHIN,
                 null,
                 _ -> draftOf("rev-c", "Revision C"));
-        assertEquals(AnnouncementEdit.SubmitResult.Status.NO_EDITABLE_TARGETS, blocked.status());
+        assertEquals(AnnouncementEdit.SubmitResult.Status.ALL_TARGETS_DELETED, blocked.status());
 
         // Save and Duplicate still work cleanly.
         assertTrue(
@@ -394,7 +411,8 @@ class AnnouncementEditsIntegrationTest {
         assertEquals(DOC_C, steward.find(duplicateId).orElseThrow().document());
 
         // Monotonic DELETED cannot be overwritten by a late PRESENT readback.
-        botEdits.recordReadbackPresent(id, "en", now.plusSeconds(5), now.plusSeconds(10), null, null, now);
+        botEdits.recordReadbackPresent(
+                id, "en", now.plusSeconds(5), now.plusSeconds(10), null, null, now, now.plusSeconds(60));
         assertEquals(
                 AnnouncementEdit.ObservedState.DELETED,
                 steward.find(id).orElseThrow().targets().getFirst().observedState());
@@ -460,5 +478,119 @@ class AnnouncementEditsIntegrationTest {
         assertEquals(
                 AnnouncementEdit.State.UNSETTLED, steward.edits(id).getFirst().state());
         assertEquals(InboxStatus.DONE, botInbox.find(modernReq).orElseThrow().status());
+    }
+
+    @Test
+    void unsettledEditAdvancesNextCheckBeforeQuietCutoffAndStopsPollingAfterCutoff() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementEdits botEdits = AnnouncementEdits.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final Inbox<BotRequest> botInbox =
+                Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
+        final long id = createAndPostEnglish(database, "9001");
+        final long revA = steward.find(id).orElseThrow().targets().getFirst().observedRevision();
+        final AnnouncementEdit.SubmitResult submitB =
+                submit(steward, id, DOC_B, "k-null-check", Map.of(), "rev-b", "Revision B");
+        final long editId = botEdits.claimEdit(botInbox.claim().orElseThrow().id(), "en", UUID.randomUUID())
+                .orElseThrow();
+        final Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        assertTrue(botEdits.completeAmbiguous(editId, BotRequest.DeliveryError.TIMED_OUT, now));
+
+        // Before quietCutoff: unmatched readback advances next_check into the future so dueForReadback() is empty.
+        final Instant futureCheck = now.plusSeconds(120);
+        final Instant cutoff = now.minusSeconds(600);
+        botEdits.recordReadbackPresent(
+                id, "en", now.plusSeconds(1), now.plusSeconds(2), revA, null, cutoff, futureCheck);
+        assertEquals(
+                AnnouncementEdit.State.UNSETTLED, steward.edits(id).getFirst().state());
+        assertEquals(futureCheck, steward.edits(id).getFirst().nextCheck());
+        assertTrue(botEdits.dueForReadback().isEmpty(), "future next_check must stop immediate polling");
+
+        // Unedited (discordEditedAt == null) or older discordEditedAt never settles UNSETTLED edit as APPLIED.
+        final long revB = submitB.revision();
+        botEdits.recordReadbackPresent(
+                id, "en", now.plusSeconds(3), now.plusSeconds(4), revB, null, cutoff, futureCheck);
+        assertEquals(
+                AnnouncementEdit.State.UNSETTLED, steward.edits(id).getFirst().state());
+        botEdits.recordReadbackPresent(
+                id, "en", now.plusSeconds(5), now.plusSeconds(6), revB, now.minusSeconds(60), cutoff, futureCheck);
+        assertEquals(
+                AnnouncementEdit.State.UNSETTLED, steward.edits(id).getFirst().state());
+
+        // At/after quietCutoff: next_check clears to NULL and dueForReadback() stays empty.
+        botEdits.recordReadbackPresent(
+                id, "en", now.plusSeconds(7), now.plusSeconds(8), revA, null, now.plusSeconds(60), futureCheck);
+        assertNull(steward.edits(id).getFirst().nextCheck());
+        assertTrue(botEdits.dueForReadback().isEmpty(), "next_check = NULL must stop polling");
+    }
+
+    @Test
+    void commitEditFallbackRevisionPinsAnnouncementDeliveryRevision() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final long id = createAndPostEnglish(database, "9001");
+
+        final AnnouncementEdit.SubmitResult queued = steward.submitEdit(
+                id,
+                new AnnouncementEdit.SubmitRequest(DOC_B, Map.of("en", "222"), "k-fallback", null, Map.of()),
+                ADMIN_1,
+                WITHIN,
+                null,
+                _ -> null);
+        assertEquals(AnnouncementEdit.SubmitResult.Status.QUEUED, queued.status());
+        assertNotNull(queued.revision());
+        assertEquals(queued.revision(), steward.find(id).orElseThrow().deliveryRevision());
+    }
+
+    @Test
+    void adoptPostedReplacementClearsStaleDeletedObservation() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final AnnouncementEdits botEdits = AnnouncementEdits.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final long id = createAndPostEnglish(database, "9001");
+        final Instant now = Instant.now();
+        botEdits.recordReadbackPresent(
+                id,
+                "en",
+                now,
+                now,
+                steward.find(id).orElseThrow().deliveryRevision(),
+                now,
+                now.minusSeconds(600),
+                now.plusSeconds(60));
+        botEdits.recordReadbackDeleted(id, "en", now.plusSeconds(1), now.plusSeconds(1));
+        assertEquals(
+                AnnouncementEdit.ObservedState.DELETED,
+                steward.find(id).orElseThrow().targets().getFirst().observedState());
+
+        final long newRev = org.jdbi.v3.core.Jdbi.create(database.dataSource()).withHandle(h -> {
+            final long rev = h.createQuery(
+                            "INSERT INTO announcement_delivery_revision (announcement, source) VALUES (:id, 'rep') RETURNING id")
+                    .bind("id", id)
+                    .mapTo(Long.class)
+                    .one();
+            h.createUpdate(
+                            "INSERT INTO announcement_delivery_target (revision, language, channel, payload) VALUES (:rev, 'en', '222', CAST(:payload AS jsonb))")
+                    .bind("rev", rev)
+                    .bind("payload", "{\"components\":[{\"type\":10,\"content\":\"Replaced\"}]}")
+                    .execute();
+            return rev;
+        });
+        final long replacementPostId = org.jdbi.v3.core.Jdbi.create(database.dataSource())
+                .withHandle(h -> h.createQuery("""
+                                INSERT INTO announcement_post (announcement, language, channel, revision, state)
+                                VALUES (:id, 'en', '222', :rev, 'UNSETTLED') RETURNING id""")
+                        .bind("id", id)
+                        .bind("rev", newRev)
+                        .mapTo(Long.class)
+                        .one());
+        assertTrue(botPosts.reconcilePosted(replacementPostId, "9002", true, "9001"));
+        final AnnouncementBook.Target target =
+                steward.find(id).orElseThrow().targets().getFirst();
+        assertEquals("9002", target.discordMessageId());
+        assertEquals(AnnouncementEdit.ObservedState.PRESENT, target.observedState());
+        assertEquals(newRev, target.observedRevision());
+        assertNull(target.observedDiscordEditedAt());
     }
 }

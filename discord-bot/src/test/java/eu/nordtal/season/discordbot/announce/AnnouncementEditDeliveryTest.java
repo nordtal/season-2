@@ -53,7 +53,8 @@ class AnnouncementEditDeliveryTest {
 
     private static final Actor ADMIN = Actor.person(DiscordId.of("400000000000000001"));
     private static final Schedule WITHIN = Schedule.within(Duration.ofMinutes(5));
-    private static final Clock FIXED = Clock.fixed(Instant.parse("2026-12-06T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock FIXED = Clock.fixed(
+            Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(10), ZoneOffset.UTC);
     private static final Document DOC_A = Document.decode("""
             {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Version A"}}]}]}""");
     private static final Document DOC_B = Document.decode("""
@@ -447,6 +448,279 @@ class AnnouncementEditDeliveryTest {
         assertEquals(
                 AnnouncementEdit.ObservedState.DELETED,
                 steward.find(id).orElseThrow().targets().getFirst().observedState());
+    }
+
+    @Test
+    void editReconcilerAdvancesNextCheckAndDoesNotSpinOnUnmatchedPresentReadback() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementEdits botEdits = AnnouncementEdits.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final Inbox<BotRequest> botInbox =
+                Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
+        final long id = createAndPost(database, "9001");
+        steward.submitEdit(
+                id,
+                new AnnouncementEdit.SubmitRequest(DOC_B, Map.of("en", "222"), "key-spin", null, Map.of()),
+                ADMIN,
+                WITHIN,
+                null,
+                _ -> draftOf("src-b", PAYLOAD_B));
+        final long editId = botEdits.claimEdit(botInbox.claim().orElseThrow().id(), "en", UUID.randomUUID())
+                .orElseThrow();
+        final Instant now = Instant.now();
+        assertTrue(botEdits.completeAmbiguous(editId, BotRequest.DeliveryError.TIMED_OUT, now));
+
+        final var reads = new java.util.concurrent.atomic.AtomicInteger(0);
+        final AtomicReference<Instant> clockNow = new AtomicReference<>(now.plusSeconds(10));
+        final AnnouncementReconciler.History countingHistory = new AnnouncementReconciler.History() {
+            @Override
+            public Optional<String> selfUserId() {
+                return Optional.of("900000000000000001");
+            }
+
+            @Override
+            public PageResult pageAfter(final String channelId, final String afterSnowflake, final int limit) {
+                return new PageResult.Page(List.of());
+            }
+
+            @Override
+            public boolean deleteMessage(final String channelId, final String messageId) {
+                return false;
+            }
+
+            @Override
+            public ReadMessageResult readMessage(final String channelId, final String messageId) {
+                reads.incrementAndGet();
+                return new ReadMessageResult.Present(null, FrozenMessage.contentFingerprint(PAYLOAD_A));
+            }
+        };
+        final var reconciler = new AnnouncementEditReconciler(botEdits, countingHistory, mutableClock(clockNow), LOG);
+
+        reconciler.reconcile();
+        assertEquals(1, reads.get());
+        final Instant nextCheck = steward.edits(id).getFirst().nextCheck();
+        assertNotNull(nextCheck, "before quietCutoff next_check must advance into the future");
+        assertTrue(nextCheck.isAfter(now.plusSeconds(10)));
+
+        // Immediate second reconcile must not spin.
+        reconciler.reconcile();
+        assertEquals(1, reads.get(), "second reconcile before next_check must not re-read Discord");
+    }
+
+    @Test
+    void editReconcilerDoesNotMarkUnsettledRepeatedContentAppliedWhenUnedited() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final AnnouncementEdits botEdits = AnnouncementEdits.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final Inbox<BotRequest> botInbox =
+                Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
+        final long id = createAndPost(database, "9001");
+        final long revA = steward.find(id).orElseThrow().targets().getFirst().observedRevision();
+
+        // Submit an edit whose rendered content equals the initial post, then fail ambiguously (never reached Discord).
+        steward.submitEdit(
+                id,
+                new AnnouncementEdit.SubmitRequest(DOC_A, Map.of("en", "222"), "key-same", null, Map.of()),
+                ADMIN,
+                WITHIN,
+                null,
+                _ -> draftOf("src-a-repeat", PAYLOAD_A));
+        final long editId = botEdits.claimEdit(botInbox.claim().orElseThrow().id(), "en", UUID.randomUUID())
+                .orElseThrow();
+        final Instant now = Instant.now();
+        assertTrue(botEdits.completeAmbiguous(editId, BotRequest.DeliveryError.TIMED_OUT, now));
+
+        final AtomicReference<AnnouncementReconciler.History.ReadMessageResult> nextRead =
+                new AtomicReference<>(new AnnouncementReconciler.History.ReadMessageResult.Present(
+                        null, FrozenMessage.contentFingerprint(PAYLOAD_A)));
+        final AtomicReference<Instant> clockNow = new AtomicReference<>(now.plusSeconds(10));
+        final var reconciler =
+                new AnnouncementEditReconciler(botEdits, readbackHistory(nextRead), mutableClock(clockNow), LOG);
+
+        reconciler.reconcile();
+        assertEquals(
+                AnnouncementEdit.State.UNSETTLED,
+                steward.edits(id).getFirst().state(),
+                "unedited Discord message must never settle an UNSETTLED edit as APPLIED");
+        assertEquals(
+                revA,
+                steward.find(id).orElseThrow().targets().getFirst().observedRevision(),
+                "unedited Discord message must match the original posted revision");
+
+        // An earlier edit timestamp older than the unsettled edit's claim/creation must also not settle it.
+        org.jdbi.v3.core.Jdbi.create(database.dataSource())
+                .useHandle(h -> h.execute("UPDATE announcement_edit SET next_check = now() - interval '1 second'"));
+        nextRead.set(new AnnouncementReconciler.History.ReadMessageResult.Present(
+                now.minusSeconds(120), FrozenMessage.contentFingerprint(PAYLOAD_A)));
+        clockNow.set(now.plusSeconds(30));
+        reconciler.reconcile();
+        assertEquals(
+                AnnouncementEdit.State.UNSETTLED,
+                steward.edits(id).getFirst().state(),
+                "older Discord edit timestamp must never settle a newer UNSETTLED edit as APPLIED");
+        assertEquals(revA, steward.find(id).orElseThrow().targets().getFirst().observedRevision());
+    }
+
+    @Test
+    void unknownChannel10003OnPatchMarksDeletedTargetConsistentlyWithReadback() {
+        final TestDatabase database = TestDatabase.fresh();
+        final AnnouncementBook steward = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.STEWARD));
+        final Inbox<BotRequest> botInbox =
+                Inbox.over(database.dataSourceAs(DatabaseRole.DISCORD_BOT), BotRequest.TABLE);
+        final long id = createAndPost(database, "9001");
+        steward.submitEdit(
+                id,
+                new AnnouncementEdit.SubmitRequest(DOC_B, Map.of("en", "222"), "key-10003", null, Map.of()),
+                ADMIN,
+                WITHIN,
+                null,
+                _ -> draftOf("src-b", PAYLOAD_B));
+        final Request<BotRequest> claimed = botInbox.claim().orElseThrow();
+        final var editReq = (BotRequest.EditAnnouncement) claimed.payload();
+
+        final ErrorResponseException unknownChannel = ErrorResponseException.create(
+                ErrorResponse.UNKNOWN_CHANNEL, new Response(null, 404, "Not Found", -1, Set.of()));
+        final Announcements channels =
+                stubChannels(_ -> CompletableFuture.failedFuture(unknownChannel), new ArrayList<>());
+
+        final Outcome outcome =
+                service(database, channels, botInbox, Duration.ofSeconds(1)).edit(claimed.id(), editReq);
+        assertInstanceOf(Outcome.Done.class, outcome);
+        assertEquals(
+                AnnouncementEdit.State.DELETED_TARGET,
+                steward.edits(id).getFirst().state());
+        assertEquals(
+                AnnouncementEdit.ObservedState.DELETED,
+                steward.find(id).orElseThrow().targets().getFirst().observedState());
+    }
+
+    @Test
+    void editReturnsOpenAndSkipsSettlementWhenAllDbCompletionWritesFail() {
+        final List<Outcome> settled = new ArrayList<>();
+        final Announcements channels = stubChannels(
+                call -> CompletableFuture.completedFuture(new Announcements.EditOutcome(
+                        call.messageId(), FIXED.instant().plusSeconds(5), FrozenMessage.contentFingerprint(PAYLOAD_B))),
+                new ArrayList<>());
+        final var svc = new AdminAnnouncements(
+                channels,
+                LOG,
+                _ -> Optional.empty(),
+                null,
+                stubEditStore(List.of(new AnnouncementBook.FrozenTarget("en", "222", PAYLOAD_B)), true),
+                UUID.randomUUID(),
+                FIXED,
+                Duration.ofSeconds(1),
+                Runnable::run,
+                (_, outcome) -> settled.add(outcome));
+
+        final Outcome outcome = svc.edit(
+                10L,
+                new BotRequest.EditAnnouncement(
+                        1L, 7L, List.of(new BotRequest.EditAnnouncement.Target("en", "222", "9001"))));
+        assertEquals(Outcome.open(), outcome, "DB failure must leave inbox open");
+        assertTrue(settled.isEmpty(), "DB failure must skip settleInbox");
+    }
+
+    @Test
+    void multiTargetAsyncEditDoesNotDoubleOrPrematurelySettleWhenFirstTargetCompletesEarly() {
+        final List<Outcome> settled = new ArrayList<>();
+        final CompletableFuture<Announcements.EditOutcome> target1Future = new CompletableFuture<>();
+        final Announcements channels = stubChannels(
+                call -> {
+                    if (call.channelId().equals("222")) {
+                        return target1Future;
+                    }
+                    // Complete target 1 on completionLane while target 2 is dispatching.
+                    target1Future.complete(new Announcements.EditOutcome(
+                            "9001", FIXED.instant().plusSeconds(5), FrozenMessage.contentFingerprint(PAYLOAD_B)));
+                    assertTrue(settled.isEmpty(), "target 1 completing early must not settle inbox before target 2");
+                    return CompletableFuture.completedFuture(new Announcements.EditOutcome(
+                            "9002", FIXED.instant().plusSeconds(6), FrozenMessage.contentFingerprint(PAYLOAD_B)));
+                },
+                new ArrayList<>());
+        final var svc = new AdminAnnouncements(
+                channels,
+                LOG,
+                _ -> Optional.empty(),
+                null,
+                stubEditStore(
+                        List.of(
+                                new AnnouncementBook.FrozenTarget("en", "222", PAYLOAD_B),
+                                new AnnouncementBook.FrozenTarget("de", "111", PAYLOAD_B)),
+                        false),
+                UUID.randomUUID(),
+                FIXED,
+                Duration.ofMillis(10),
+                Runnable::run,
+                (_, outcome) -> settled.add(outcome));
+
+        final Outcome returned = svc.edit(
+                20L,
+                new BotRequest.EditAnnouncement(
+                        1L,
+                        7L,
+                        List.of(
+                                new BotRequest.EditAnnouncement.Target("en", "222", "9001"),
+                                new BotRequest.EditAnnouncement.Target("de", "111", "9002"))));
+        final int totalSettlements = (returned instanceof Outcome.Done ? 1 : 0) + settled.size();
+        assertEquals(1, totalSettlements, "must settle exactly once, never double-settle");
+        final var done = returned instanceof Outcome.Done d ? d : (Outcome.Done) settled.getFirst();
+        final var answer = assertInstanceOf(BotRequest.EditAnnouncement.Answer.class, done.answer());
+        assertEquals(2, answer.targets().size());
+    }
+
+    private static AdminAnnouncements.EditStore stubEditStore(
+            final List<AnnouncementBook.FrozenTarget> targets, final boolean failWrites) {
+        return new AdminAnnouncements.EditStore() {
+            @Override
+            public Optional<AnnouncementBook.FrozenDelivery> deliveryRevision(final long revision) {
+                return Optional.of(new AnnouncementBook.FrozenDelivery("src-b", targets));
+            }
+
+            @Override
+            public Optional<Long> claimEdit(final long requestId, final String language, final UUID holder) {
+                return Optional.of(language.equals("en") ? 101L : 102L);
+            }
+
+            @Override
+            public boolean completeApplied(
+                    final long editId,
+                    final Instant discordEditedAt,
+                    final Instant observedStarted,
+                    final Instant observedAt,
+                    final Long observedRevision) {
+                if (failWrites) {
+                    throw new RuntimeException("db down");
+                }
+                return true;
+            }
+
+            @Override
+            public boolean completeDeletedTarget(
+                    final long editId, final Instant observedStarted, final Instant observedAt) {
+                if (failWrites) {
+                    throw new RuntimeException("db down");
+                }
+                return true;
+            }
+
+            @Override
+            public boolean completeFailed(final long editId, final BotRequest.DeliveryError error) {
+                if (failWrites) {
+                    throw new RuntimeException("db down");
+                }
+                return true;
+            }
+
+            @Override
+            public boolean completeAmbiguous(
+                    final long editId, final BotRequest.DeliveryError error, final Instant observedAt) {
+                if (failWrites) {
+                    throw new RuntimeException("db down");
+                }
+                return true;
+            }
+        };
     }
 
     private static AnnouncementReconciler.History readbackHistory(

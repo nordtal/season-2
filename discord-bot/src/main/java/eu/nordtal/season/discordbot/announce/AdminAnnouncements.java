@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -286,14 +287,25 @@ public final class AdminAnnouncements {
             return failAllUnclaimed(requestId, request, BotRequest.DeliveryError.ANNOUNCEMENT_MISSING);
         }
         final List<BotRequest.EditAnnouncement.Edited> answers = Collections.synchronizedList(new ArrayList<>());
-        final AtomicInteger pendingAsync = new AtomicInteger(0);
+        final AtomicInteger pending = new AtomicInteger(1);
+        final AtomicBoolean anyUnrecorded = new AtomicBoolean(false);
         for (final BotRequest.EditAnnouncement.Target target : request.targets()) {
-            editTarget(requestId, request.announcement(), revision, approval.get(), target, answers, pendingAsync);
+            editTarget(
+                    requestId,
+                    request.announcement(),
+                    revision,
+                    approval.get(),
+                    target,
+                    answers,
+                    pending,
+                    anyUnrecorded);
         }
-        if (pendingAsync.get() > 0) {
-            return Outcome.open();
+        if (pending.decrementAndGet() == 0) {
+            return anyUnrecorded.get()
+                    ? Outcome.open()
+                    : Outcome.done(new BotRequest.EditAnnouncement.Answer(List.copyOf(answers)));
         }
-        return Outcome.done(new BotRequest.EditAnnouncement.Answer(List.copyOf(answers)));
+        return Outcome.open();
     }
 
     private void editTarget(
@@ -303,7 +315,8 @@ public final class AdminAnnouncements {
             final AnnouncementBook.FrozenDelivery approval,
             final BotRequest.EditAnnouncement.Target target,
             final List<BotRequest.EditAnnouncement.Edited> answers,
-            final AtomicInteger pendingAsync) {
+            final AtomicInteger pending,
+            final AtomicBoolean anyUnrecorded) {
         final EditStore store = Objects.requireNonNull(edits);
         final Optional<Long> editId = store.claimEdit(requestId, target.language(), holder);
         if (editId.isEmpty()) {
@@ -326,7 +339,7 @@ public final class AdminAnnouncements {
             answers.add(new BotRequest.EditAnnouncement.Edited(target.language(), false, dispatchError.get()));
             return;
         }
-        dispatchClaimedEdit(requestId, editId.get(), revision, target, message, answers, pendingAsync);
+        dispatchClaimedEdit(requestId, editId.get(), revision, target, message, answers, pending, anyUnrecorded);
     }
 
     private void dispatchClaimedEdit(
@@ -336,7 +349,8 @@ public final class AdminAnnouncements {
             final BotRequest.EditAnnouncement.Target target,
             final MessageCreateData message,
             final List<BotRequest.EditAnnouncement.Edited> answers,
-            final AtomicInteger pendingAsync) {
+            final AtomicInteger pending,
+            final AtomicBoolean anyUnrecorded) {
         final Instant started = clock.instant();
         final CompletableFuture<Announcements.EditOutcome> future;
         try {
@@ -346,38 +360,46 @@ public final class AdminAnnouncements {
                     message,
                     started.plus(CALL_DEADLINE).toEpochMilli());
         } catch (final RuntimeException syncFailure) {
-            answers.add(finishEditSync(editId, revision, target, started, message, null, syncFailure));
+            recordSyncEdit(editId, revision, target, started, message, null, syncFailure, answers, anyUnrecorded);
             return;
         }
         try {
             final Announcements.EditOutcome outcome = future.get(syncWait.toMillis(), TimeUnit.MILLISECONDS);
-            answers.add(finishEditSync(editId, revision, target, started, message, outcome, null));
+            recordSyncEdit(editId, revision, target, started, message, outcome, null, answers, anyUnrecorded);
         } catch (final ExecutionException failed) {
-            answers.add(finishEditSync(editId, revision, target, started, message, null, failed));
+            recordSyncEdit(editId, revision, target, started, message, null, failed, answers, anyUnrecorded);
         } catch (final TimeoutException stillInFlight) {
-            pendingAsync.incrementAndGet();
+            pending.incrementAndGet();
             attachAsyncEditCompletion(
-                    requestId, editId, revision, target, started, message, future, answers, pendingAsync);
+                    requestId, editId, revision, target, started, message, future, answers, pending, anyUnrecorded);
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            pendingAsync.incrementAndGet();
+            pending.incrementAndGet();
             attachAsyncEditCompletion(
-                    requestId, editId, revision, target, started, message, future, answers, pendingAsync);
+                    requestId, editId, revision, target, started, message, future, answers, pending, anyUnrecorded);
         }
     }
 
-    private BotRequest.EditAnnouncement.Edited finishEditSync(
+    private void recordSyncEdit(
             final long editId,
             final long revision,
             final BotRequest.EditAnnouncement.Target target,
             final Instant started,
             final MessageCreateData message,
             final Announcements.@Nullable EditOutcome outcome,
-            final @Nullable Throwable failure) {
+            final @Nullable Throwable failure,
+            final List<BotRequest.EditAnnouncement.Edited> answers,
+            final AtomicBoolean anyUnrecorded) {
+        final BotRequest.EditAnnouncement.@Nullable Edited recorded;
         try {
-            return tryFinishEdit(editId, revision, target, started, outcome, failure);
+            recorded = tryFinishEdit(editId, revision, target, started, outcome, failure);
         } finally {
             closeQuietly(message);
+        }
+        if (recorded == null) {
+            anyUnrecorded.set(true);
+        } else {
+            answers.add(recorded);
         }
     }
 
@@ -390,14 +412,24 @@ public final class AdminAnnouncements {
             final MessageCreateData message,
             final CompletableFuture<Announcements.EditOutcome> future,
             final List<BotRequest.EditAnnouncement.Edited> answers,
-            final AtomicInteger pendingAsync) {
+            final AtomicInteger pending,
+            final AtomicBoolean anyUnrecorded) {
         final var _ = future.whenCompleteAsync(
                 (outcome, failure) -> {
+                    boolean recorded = false;
                     try {
-                        answers.add(tryFinishEdit(editId, revision, target, started, outcome, failure));
+                        final BotRequest.EditAnnouncement.@Nullable Edited result =
+                                tryFinishEdit(editId, revision, target, started, outcome, failure);
+                        if (result != null) {
+                            answers.add(result);
+                            recorded = true;
+                        }
                     } finally {
+                        if (!recorded) {
+                            anyUnrecorded.set(true);
+                        }
                         closeQuietly(message);
-                        if (pendingAsync.decrementAndGet() == 0) {
+                        if (pending.decrementAndGet() == 0 && !anyUnrecorded.get()) {
                             settleInbox.accept(
                                     requestId,
                                     Outcome.done(new BotRequest.EditAnnouncement.Answer(List.copyOf(answers))));
@@ -407,7 +439,7 @@ public final class AdminAnnouncements {
                 completionLane);
     }
 
-    private BotRequest.EditAnnouncement.Edited tryFinishEdit(
+    private BotRequest.EditAnnouncement.@Nullable Edited tryFinishEdit(
             final long editId,
             final long revision,
             final BotRequest.EditAnnouncement.Target target,
@@ -434,8 +466,7 @@ public final class AdminAnnouncements {
                 editId,
                 last == null ? "unknown" : last.getMessage(),
                 last);
-        return new BotRequest.EditAnnouncement.Edited(
-                target.language(), false, BotRequest.DeliveryError.DELIVERY_FAILED);
+        return null;
     }
 
     private BotRequest.EditAnnouncement.Edited finishEdit(

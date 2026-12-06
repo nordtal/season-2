@@ -506,31 +506,6 @@ final class AnnouncementLifecycle {
         notifyChange(handle);
     }
 
-    /** Records per-language edit outcomes on {@code announcement_channel}. */
-    static void edited(final Handle handle, final long id, final List<BotRequest.EditAnnouncement.Edited> results) {
-        for (final BotRequest.EditAnnouncement.Edited result : results) {
-            if (result.edited()) {
-                handle.createUpdate("""
-                                UPDATE announcement_channel SET edited_at = now(), last_error = NULL
-                                WHERE announcement = :id AND language = :language""")
-                        .bind("id", id)
-                        .bind("language", result.language())
-                        .execute();
-            } else {
-                handle.createUpdate("""
-                                UPDATE announcement_channel SET last_error = :error
-                                WHERE announcement = :id AND language = :language""")
-                        .bind("id", id)
-                        .bind("language", result.language())
-                        .bind(
-                                "error",
-                                result.error() == null ? null : result.error().name())
-                        .execute();
-            }
-        }
-        notifyChange(handle);
-    }
-
     private static List<String> cancelForRemoval(
             final Handle handle,
             final Inbox<BotRequest> bot,

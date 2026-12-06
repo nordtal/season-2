@@ -48,6 +48,11 @@ export function EditReceiptsList({
                 <span className="text-caption text-muted-foreground tabular-nums">
                   {t("steward.announcements.edit-revision", { revision: edit.revision })}
                 </span>
+                {edit.discordEditedAt ? (
+                  <span className="text-caption text-muted-foreground tabular-nums">
+                    {t("steward.announcements.discord-edited-at", { time: dateTime(edit.discordEditedAt) })}
+                  </span>
+                ) : null}
                 <span className="flex-1" />
                 <span className="text-caption text-muted-foreground tabular-nums">{dateTime(edit.created)}</span>
               </div>

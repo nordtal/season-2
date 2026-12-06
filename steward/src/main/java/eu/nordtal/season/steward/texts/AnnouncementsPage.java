@@ -315,6 +315,9 @@ public interface AnnouncementsPage {
     @Name("Observed timestamp")
     MessageRef observedAt(@Arg("time") @Example("Nov 1, 18:12") String time);
 
+    @Name("Discord edit timestamp")
+    MessageRef discordEditedAt(@Arg("time") @Example("Nov 1, 18:11") String time);
+
     @Name("Observed content uncertain")
     MessageRef observedUncertain();
 

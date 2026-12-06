@@ -616,7 +616,7 @@
     "steward.game.unlock": ["network","services","system"],
     "steward.game.unlock-ask": ["network","services","system"],
     "steward.game.unlocked": ["network","services","system"],
-    "steward.identity.copy": ["journal","network","services","npcs","translations","announcements","users","payments","operations"],
+    "steward.identity.copy": ["journal","network","services","npcs","translations","announcements","users","payments","operations","account"],
     "steward.identity.discord-id": ["journal","network","services","npcs","translations","announcements","users","payments","operations"],
     "steward.identity.host": ["journal","network","services","npcs","translations","announcements","users","operations"],
     "steward.identity.minecraft-uuid": ["journal","network","services","npcs","translations","announcements","users","payments","operations"],

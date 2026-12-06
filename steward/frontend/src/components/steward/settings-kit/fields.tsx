@@ -578,7 +578,10 @@ export function DaysSetting<G extends GroupId>({
               type="button"
               size="sm"
               variant={on ? "secondary" : "outline"}
-              className={cn("px-0", on && !inactive && "border-border-strong font-medium text-foreground")}
+              className={cn(
+                "px-0",
+                on && !inactive && "border-foreground bg-foreground font-medium text-background hover:bg-foreground/90",
+              )}
               aria-pressed={on}
               disabled={field.disabled}
               onClick={() =>

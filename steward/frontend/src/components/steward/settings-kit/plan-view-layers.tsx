@@ -20,12 +20,18 @@ export type PolygonLabelPlacement = {
   baseline: "auto" | "central"
 }
 
+function boxesOverlap(a: PlacedBox, b: PlacedBox): boolean {
+  return a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 2 && a.bottom + 2 > b.top
+}
+
 /** Projects editable polygons to screen coordinates and computes collision-free label placements. */
 export function computePolygonLabels(
   sortedPolygons: PlanPolygon[],
   selection: PlanSelection,
   toScreen: (point: PlanPoint) => { x: number; y: number },
+  viewportHeight = Infinity,
 ): { polygon: PlanPolygon; points: { x: number; y: number }[]; box?: PlacedBox; label?: PolygonLabelPlacement }[] {
+  const placed: PlacedBox[] = []
   return sortedPolygons.map((polygon) => {
     const points = polygon.corners.map(toScreen)
     const selected = selection?.polygon === polygon.id
@@ -39,25 +45,42 @@ export function computePolygonLabels(
       const boxW = maxX - minX
       const boxH = maxY - minY
       const estWidth = Math.max(polygon.label.length * 7.2 + 8, 40)
+      const lx = (minX + maxX) / 2
+      const cx = xs.reduce((sum, v) => sum + v, 0) / points.length
+      const cy = ys.reduce((sum, v) => sum + v, 0) / points.length
+      const candidates: { label: PolygonLabelPlacement; box: PlacedBox; inBounds: boolean }[] = []
       if (boxW >= estWidth + 28 && boxH >= 40) {
-        const cx = xs.reduce((sum, v) => sum + v, 0) / points.length
-        const cy = ys.reduce((sum, v) => sum + v, 0) / points.length
-        return {
-          polygon,
-          points,
+        candidates.push({
           label: { x: cx, y: cy, anchor: "middle", baseline: "central" },
           box: { left: cx - estWidth / 2, right: cx + estWidth / 2, top: cy - 8, bottom: cy + 8 },
-        }
+          inBounds: cy - 8 >= 20 && cy + 8 <= viewportHeight - 6,
+        })
       }
-      const lx = (minX + maxX) / 2
-      const above = minY >= 44
-      const ly = above ? minY - 24 : maxY + 26
-      return {
-        polygon,
-        points,
-        label: { x: lx, y: ly, anchor: "middle", baseline: "auto" },
-        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: ly - 14, bottom: ly + 2 },
-      }
+      const aboveY = minY - 24
+      candidates.push({
+        label: { x: lx, y: aboveY, anchor: "middle", baseline: "auto" },
+        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: aboveY - 14, bottom: aboveY + 2 },
+        inBounds: aboveY - 14 >= 20 && aboveY + 2 <= viewportHeight - 6,
+      })
+      const belowY = maxY + 26
+      candidates.push({
+        label: { x: lx, y: belowY, anchor: "middle", baseline: "auto" },
+        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: belowY - 14, bottom: belowY + 2 },
+        inBounds: belowY - 14 >= 20 && belowY + 2 <= viewportHeight - 6,
+      })
+      const insideTopY = minY + 18
+      candidates.push({
+        label: { x: lx, y: insideTopY, anchor: "middle", baseline: "auto" },
+        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: insideTopY - 14, bottom: insideTopY + 2 },
+        inBounds: insideTopY - 14 >= 20 && insideTopY + 2 <= viewportHeight - 6,
+      })
+      const chosen =
+        candidates.find((c) => c.inBounds && !placed.some((other) => boxesOverlap(c.box, other))) ??
+        candidates.find((c) => c.inBounds) ??
+        candidates.find((c) => !placed.some((other) => boxesOverlap(c.box, other))) ??
+        candidates[0]
+      placed.push(chosen.box)
+      return { polygon, points, label: chosen.label, box: chosen.box }
     }
     return { polygon, points }
   })

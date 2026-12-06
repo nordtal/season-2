@@ -98,7 +98,9 @@ describe("PersonPage - one person on an address of their own", () => {
     draw(<PersonPage />, `/users/${BOB}`)
 
     expect(await screen.findByText("Not chosen")).toBeTruthy()
-    expect(screen.getAllByText("Default").length).toBeGreaterThanOrEqual(1)
+    const timeZoneCard = screen.getByText("Time zone").parentElement
+    expect(timeZoneCard).toBeTruthy()
+    expect(within(timeZoneCard!).getByText("Default")).toBeTruthy()
   })
 
   it("keeps Grant access in the header, rare/destructive actions in overflow, and inline edit buttons on stats", async () => {

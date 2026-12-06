@@ -1,14 +1,13 @@
-import { CopyIcon, GearIcon, SignOutIcon } from "@/components/ui/icons"
+import { GearIcon, SignOutIcon } from "@/components/ui/icons"
 import { useState } from "react"
-import { toast } from "sonner"
 
 import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
 import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/app/security-keys"
 import { StepUpHolding, UserAvatar, signOutSession } from "@/app/user-menu"
+import { CopyIdentity } from "@/components/steward/identity"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
-import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { notify } from "@/lib/notify"
 import { useMe, useWebPushDevices } from "@/lib/queries"
@@ -62,22 +61,11 @@ export function AccountPage() {
                       {me?.name ?? t("steward.shell.unknown")}
                     </span>
                     {me?.id ? (
-                      <Hint tip={t("steward.people.copy-discord-id")}>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label={t("steward.people.copy-discord-id")}
-                          onClick={() => {
-                            if (!me?.id) return
-                            void navigator.clipboard
-                              ?.writeText(me.id)
-                              .then(() => toast.success(t("steward.people.discord-id-copied")))
-                          }}
-                        >
-                          <CopyIcon aria-hidden />
-                        </Button>
-                      </Hint>
+                      <CopyIdentity
+                        value={me.id}
+                        label={t("steward.people.copy-discord-id")}
+                        copied={t("steward.people.discord-id-copied")}
+                      />
                     ) : null}
                   </div>
                 </div>

@@ -95,7 +95,9 @@ function ResourcePackContent({
           {status.main ? (
             <ShaCode sha1={status.main.sha1} />
           ) : (
-            <span className="text-label text-muted-foreground">{t("steward.game.pack-none")}</span>
+            <span id={`${reasonsId}-NO_PUBLISHED_PACK`} className="text-label text-muted-foreground">
+              {t("steward.game.pack-none")}
+            </span>
           )}
 
           {metadataText ? <span className="text-caption text-muted-foreground tnum">{metadataText}</span> : null}

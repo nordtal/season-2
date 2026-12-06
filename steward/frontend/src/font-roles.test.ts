@@ -90,6 +90,7 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/texts.tsx", { count: 1, reason: "message key in warning" }],
   ["pages/account.tsx", { count: 1, reason: "Discord snowflake identifier" }],
   ["components/steward/restore-dialog.tsx", { count: 1, reason: "restore target identifier" }],
+  ["pages/operations.tsx", { count: 1, reason: "local build SHA-256 digest identifier" }],
   ["pages/payments.tsx", { count: 1, reason: "payment reference identifier" }],
   ["pages/person.tsx", { count: 1, reason: "grant payment reference" }],
   ["pages/updates.tsx", { count: 1, reason: "image tag and version identifier" }],

@@ -201,10 +201,35 @@ describe("ServicePage - the head and the tabs", () => {
     vi.stubGlobal("EventSource", SilentEventSource)
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       switch (urlOf(input)) {
+        case "/api/updates/preview?service=smp":
         case "/api/updates/available":
           return Promise.resolve(
             json(200, {
+              scope: ["smp"],
+              evaluatedAt: "2026-09-24T00:00:00Z",
+              resolvedAt: "2026-09-24T00:00:00Z",
+              resolverRevision: "res-1",
+              previewRevision: "prev-1",
+              seasonPrerelease: false,
+              coverage: "COMPLETE",
+              hasWork: true,
+              hasFailures: false,
+              precondition: "plan-smp",
+              items: [
+                {
+                  workKey: "artifact:smp:Chunky",
+                  kind: "ARTIFACT",
+                  service: "smp",
+                  artifact: "Chunky",
+                  disposition: "READY",
+                  blockingReasons: [],
+                  lookupStatus: "OUTDATED",
+                },
+              ],
               changes: [{ service: "smp", artifact: "Chunky", status: "OUTDATED", work: true, held: false }],
+              findings: [],
+              steps: [],
+              localReplacements: [],
             }),
           )
         case "/api/services/smp/plugins":
@@ -230,10 +255,35 @@ describe("ServicePage - the head and the tabs", () => {
     const base = backend(row("smp", { hasPlugins: true, state: "exited", drift: "UP_TO_DATE" }))
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       switch (urlOf(input)) {
+        case "/api/updates/preview?service=smp":
         case "/api/updates/available":
           return Promise.resolve(
             json(200, {
+              scope: ["smp"],
+              evaluatedAt: "2026-09-24T00:00:00Z",
+              resolvedAt: "2026-09-24T00:00:00Z",
+              resolverRevision: "res-1",
+              previewRevision: "prev-1",
+              seasonPrerelease: false,
+              coverage: "COMPLETE",
+              hasWork: true,
+              hasFailures: false,
+              precondition: "plan-smp",
+              items: [
+                {
+                  workKey: "artifact:smp:old-plugin",
+                  kind: "RETIRE_PLUGIN",
+                  service: "smp",
+                  artifact: "old-plugin",
+                  disposition: "READY",
+                  blockingReasons: [],
+                  lookupStatus: "OUTDATED",
+                },
+              ],
               changes: [{ service: "smp", artifact: "Chunky", status: "OUTDATED", work: true, held: false }],
+              findings: [],
+              steps: [],
+              localReplacements: [],
             }),
           )
         case "/api/services/smp/plugins":
@@ -256,8 +306,27 @@ describe("ServicePage - the head and the tabs", () => {
     cleanup()
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       switch (urlOf(input)) {
+        case "/api/updates/preview?service=smp":
         case "/api/updates/available":
-          return Promise.resolve(json(200, { changes: [] }))
+          return Promise.resolve(
+            json(200, {
+              scope: ["smp"],
+              evaluatedAt: "2026-09-24T00:00:00Z",
+              resolvedAt: "2026-09-24T00:00:00Z",
+              resolverRevision: "res-1",
+              previewRevision: "prev-1",
+              seasonPrerelease: false,
+              coverage: "COMPLETE",
+              hasWork: false,
+              hasFailures: false,
+              precondition: "plan-empty",
+              items: [],
+              changes: [],
+              findings: [],
+              steps: [],
+              localReplacements: [],
+            }),
+          )
         case "/api/services/smp/plugins":
           return Promise.resolve(json(200, { mounted: true, plugins: [] }))
         default:

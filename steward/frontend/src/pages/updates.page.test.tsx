@@ -76,14 +76,24 @@ function backend(
         return (over.put ?? (() => json(200, configSaved(stewardConfig()))))(JSON.parse(init?.body ?? ""))
       return json(200, over.config ?? stewardConfig())
     }
-    if (url.startsWith("/api/updates/available")) {
+    if (url.startsWith("/api/updates/preview") || url.startsWith("/api/updates/available")) {
+      const now = new Date().toISOString()
       return json(200, {
-        resolvedAt: new Date().toISOString(),
+        scope: [],
+        evaluatedAt: now,
+        resolvedAt: now,
+        resolverRevision: "res-1",
+        previewRevision: "prev-1",
         seasonPrerelease: false,
+        coverage: "COMPLETE",
         hasWork: false,
         hasFailures: false,
+        precondition: "plan-empty",
+        items: [],
         changes: [],
+        findings: [],
         steps: [],
+        localReplacements: [],
       })
     }
     if (url.startsWith("/api/updates")) {

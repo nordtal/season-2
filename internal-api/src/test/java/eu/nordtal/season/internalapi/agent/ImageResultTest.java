@@ -101,11 +101,22 @@ class ImageResultTest {
     @Test
     void whatWasBuiltHereTravelsWithTheImagesAndSaysWhichJars() {
         final ImageResult result = ImageResult.of(Map.of("smp", ImageResult.State.UP_TO_DATE))
-                .withLocalBuilds(Map.of("smp", new ImageResult.LocalBuild(null, List.of("smp-0.17.0.jar"))));
+                .withLocalBuilds(Map.of(
+                        "smp",
+                        new ImageResult.LocalBuild(
+                                "ghcr.io/nordtal/smp:0.17.0",
+                                List.of("smp-0.17.0.jar"),
+                                "sha256:img123",
+                                Map.of("smp-0.17.0.jar", "deadbeef"))))
+                .withIdentities(
+                        Map.of("smp", new ImageResult.Identity("ghcr.io/nordtal/smp:0.17.0", "sha256:img123", null)));
 
         final ImageResult read = Json.decode(Json.encode(result), ImageResult.class);
 
         assertEquals(List.of("smp-0.17.0.jar"), read.localBuilds().get("smp").jars());
+        assertEquals("sha256:img123", read.localBuilds().get("smp").imageId());
+        assertEquals("deadbeef", read.localBuilds().get("smp").jarDigest("smp-0.17.0.jar"));
+        assertEquals("sha256:img123", read.identity("smp").imageId());
         assertEquals(ImageResult.State.UP_TO_DATE, read.state("smp"), "a local jar says nothing about the image");
     }
 }

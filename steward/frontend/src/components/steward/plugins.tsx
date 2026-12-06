@@ -5,15 +5,15 @@ import { toast } from "sonner"
 
 import { ApiError, errorMessage } from "@/lib/api"
 import { notify } from "@/lib/notify"
-import type { AvailableChange, PluginHit, ServicePlugin } from "@/lib/api"
-import { count } from "@/lib/format"
+import type { AvailableChange, PluginHit, ServicePlugin, UpdatePreviewItem } from "@/lib/api"
+import { count, relative } from "@/lib/format"
 import {
-  useAvailable,
+  useCheckUpdates,
   useInstallPlugin,
   usePluginSearch,
   usePlugins,
-  useRefreshAvailable,
   useRemovePlugin,
+  useUpdatePreview,
 } from "@/lib/queries"
 import { StewardMark } from "@/app/steward-mark"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -32,6 +32,7 @@ import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/
 import { Hint, runKind, StatusBadge } from "@/components/steward/status"
 import { pluginFileId } from "@/lib/settings-tree"
 import { choice, t } from "@/lib/texts"
+import { artifactWorkKey } from "@/lib/update-preview"
 
 export function ServicePlugins({
   service,
@@ -43,8 +44,8 @@ export function ServicePlugins({
   updateAction?: ReactNode
 }) {
   const plugins = usePlugins(service)
-  const available = useAvailable()
-  const refresh = useRefreshAvailable()
+  const preview = useUpdatePreview(service)
+  const check = useCheckUpdates(service)
   const [adding, setAdding] = useState(false)
 
   /**
@@ -52,9 +53,11 @@ export function ServicePlugins({
    */
   if (plugins.error instanceof ApiError && plugins.error.status === 404) return null
 
-  // Unknown is not "up to date". When reading failed, no row says anything about updates.
-  const unchecked = available.isError || refresh.isError
-  const changes = unchecked ? undefined : available.data?.changes
+  // Retain prior preview rows and timestamp when a manual refresh fails; hide row statuses only when no preview loaded.
+  const priorPreview = preview.data
+  const changes = priorPreview?.changes
+  const items = priorPreview?.items
+  const checkError = check.error ?? (preview.isError && !priorPreview ? preview.error : null)
 
   /** One bounded column keeps each row's config, source and removal beside the plugin they concern. */
   return (
@@ -65,15 +68,9 @@ export function ServicePlugins({
           {t("steward.service-page.add-plugin")}
         </Button>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={refresh.isPending}
-            onClick={() => refresh.mutate()}
-          >
-            {refresh.isPending ? (
-              <SpinnerIcon className="animate-spin" aria-hidden />
+          <Button type="button" variant="outline" size="sm" disabled={check.isPending} onClick={() => check.mutate()}>
+            {check.isPending ? (
+              <SpinnerIcon className="motion-safe:animate-spin" aria-hidden />
             ) : (
               <TERM_ICON.checkForUpdates aria-hidden />
             )}
@@ -83,10 +80,15 @@ export function ServicePlugins({
         </div>
       </div>
 
-      {unchecked ? (
-        <p className="text-sm text-muted-foreground">
-          {t("steward.service-page.uncheckable", { error: errorMessage(available.error ?? refresh.error) })}
-        </p>
+      {checkError ? (
+        <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">
+          <p>{t("steward.service-page.uncheckable", { error: errorMessage(checkError) })}</p>
+          {priorPreview?.resolvedAt ? (
+            <p className="text-xs">
+              {t("steward.service-page.last-checked", { when: relative(priorPreview.resolvedAt) })}
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       <QueryState query={plugins}>
@@ -108,7 +110,7 @@ export function ServicePlugins({
                         key={plugin.fileName ?? plugin.artifact ?? plugin.name}
                         service={service}
                         plugin={plugin}
-                        status={pluginStatus(service, plugin, changes, answer.gameVersion)}
+                        status={pluginStatus(service, plugin, changes, answer.gameVersion, items)}
                         absence={absence(service, plugin, changes, answer.gameVersion)}
                         onOpenFile={onOpenFile}
                       />
@@ -211,13 +213,25 @@ export function pluginStatus(
   plugin: ServicePlugin,
   changes: AvailableChange[] | undefined,
   gameVersion?: string,
+  items?: UpdatePreviewItem[],
 ): PluginStatus | undefined {
   if (!changes || !plugin.running || !plugin.fileName) return undefined
   const change = changes.find((it) => it.service === service && it.installed === plugin.fileName)
   if (!change) return undefined
+  const workKey = artifactWorkKey(service, change.artifact)
+  const item = items?.find((entry) => entry.workKey === workKey)
   switch (change.status) {
     case "OUTDATED": {
-      if (change.held) return { tone: "idle", text: t("steward.service-page.held-back") }
+      if (item?.disposition === "HELD" || change.held) {
+        const heldDown = item?.blockingReasons.includes("ADMINISTRATIVE_HOLD") === true
+        return {
+          tone: "idle",
+          text: heldDown ? t("steward.service-page.held-down") : t("steward.service-page.held-back"),
+        }
+      }
+      if (item?.disposition === "NEEDS_REPLACEMENT_CONFIRMATION") {
+        return { tone: "warn", text: t("steward.service-page.local-build-replace") }
+      }
       const from = plugin.version ?? versionOf(plugin.fileName)
       const to = versionOf(change.fileName) ?? change.version
       return { tone: "warn", text: from && to ? `${from} → ${to}` : t("steward.service-page.update-available") }

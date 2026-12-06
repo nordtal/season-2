@@ -5,7 +5,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
-import { useAlerts, useAvailable, useConfigs, useMetrics, useService } from "@/lib/queries"
+import { useAlerts, useConfigs, useMetrics, useService, useUpdatePreview } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { ResourcePackSection } from "@/components/steward/resource-pack-section"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
@@ -202,12 +202,15 @@ function ServiceView({
       serviceAlerts.some((alert) => alert.type === "service"))
   const tabs = useServiceTabs(name, gateFirst)
   const [tab, setTab] = useRouteTab(TABS, { fallback: defaultTab, available: tabs, keep: { settings: ["file"] } })
-  const available = useAvailable(service.data?.hasPlugins === true)
+  const preview = useUpdatePreview(name, service.data?.hasPlugins === true)
   const pluginUpdate =
     service.data?.hasPlugins === true &&
-    !available.isError &&
-    available.data?.changes.some(
-      (change) => change.service === name && change.status === "OUTDATED" && !change.held,
+    !preview.isError &&
+    preview.data?.items.some(
+      (item) =>
+        item.service === name &&
+        (item.kind === "ARTIFACT" || item.kind === "SERVER_JAR" || item.kind === "RETIRE_PLUGIN") &&
+        (item.disposition === "READY" || item.disposition === "NEEDS_REPLACEMENT_CONFIRMATION"),
     ) === true
   const { run } = useRunLock()
 

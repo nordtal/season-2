@@ -1,5 +1,14 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { UseQueryOptions } from "@tanstack/react-query"
+import {
+  QueryObserver,
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type UseQueryOptions,
+} from "@tanstack/react-query"
 
 import {
   api,
@@ -29,6 +38,9 @@ import {
   type PluginSearch,
   type ServicePlugins,
   type Available,
+  type UpdatePreview,
+  type UpdateCheckAttempt,
+  type UpdatePreconditionConflict,
   type Run,
   type ActiveRun,
   type Incident,
@@ -42,7 +54,7 @@ import {
 import { browserHasSecurityKeys, createSecurityKey, whyTheKeyFailed } from "@/lib/webauthn"
 import { setDraftAccount } from "@/lib/drafts"
 import { holdTheKey } from "@/lib/hold-key"
-import { live } from "@/lib/live"
+import { RECONCILE, live, type Topic } from "@/lib/live"
 import type { CreationOptionsJson } from "@/lib/webauthn"
 import { SECOND, keys } from "@/lib/query-keys"
 import { t } from "@/lib/texts"
@@ -296,6 +308,130 @@ export function useRefreshAvailable() {
   })
 }
 
+/** Shared read-only planner preview for the whole stack or a single service. */
+export function useUpdatePreview(service?: string, enabled = true) {
+  const path = service ? `/api/updates/preview?service=${encodeURIComponent(service)}` : "/api/updates/preview"
+  return useQuery({
+    queryKey: keys.updatePreview(service),
+    queryFn: () => api<UpdatePreview>(path),
+    ...live("UPDATES", "RUNS"),
+    staleTime: 5 * 60 * SECOND,
+    enabled,
+  })
+}
+
+function isTerminalUpdateCheck(attempt: UpdateCheckAttempt | undefined): attempt is UpdateCheckAttempt {
+  return attempt !== undefined && attempt.status !== "PENDING"
+}
+
+function updateCheckQuery(id: string) {
+  return queryOptions({
+    queryKey: keys.updateCheck(id),
+    queryFn: () => api<UpdateCheckAttempt>(`/api/updates/checks/${encodeURIComponent(id)}`),
+    meta: { topics: ["UPDATES"] satisfies Topic[] },
+    refetchIntervalInBackground: true,
+    refetchInterval: (query) => {
+      if (query.state.error) return false
+      return isTerminalUpdateCheck(query.state.data) ? false : RECONCILE
+    },
+  })
+}
+
+function finalUpdateCheck(client: QueryClient, id: string): Promise<UpdateCheckAttempt> {
+  const observer = new QueryObserver(client, updateCheckQuery(id))
+  return new Promise((resolve, reject) => {
+    const stop = observer.subscribe((result) => {
+      if (result.error) reject(result.error)
+      else if (isTerminalUpdateCheck(result.data)) resolve(result.data)
+      else return
+      stop()
+    })
+  })
+}
+
+const updateCheckMutationKey = (service?: string) =>
+  service ? (["update-check-action", service] as const) : (["update-check-action"] as const)
+
+/** Starts or joins a manual update check attempt and refreshes cached previews only when the attempt produces data. */
+export function useCheckUpdates(service?: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: updateCheckMutationKey(service),
+    mutationFn: async () => {
+      const started = await api<UpdateCheckAttempt>("/api/updates/checks", {
+        method: "POST",
+        body: service ? { service } : {},
+      })
+      const settled = started.status === "PENDING" ? await finalUpdateCheck(client, started.id) : started
+      if (settled.status === "FAILED") {
+        throw new Error(settled.error || t("steward.updates.check-again-failed"))
+      }
+      await client.refetchQueries({ queryKey: keys.updatePreview(service) }, { throwOnError: true })
+      void client.invalidateQueries({ queryKey: ["update-preview"] })
+      void client.invalidateQueries({ queryKey: keys.available })
+      return settled
+    },
+  })
+}
+
+/** Returns the error of the most recent manual check attempt for `service` (or whole stack) when it failed. */
+export function useLastUpdateCheckError(service?: string): Error | null {
+  const states = useMutationState({
+    filters: { mutationKey: updateCheckMutationKey(service), exact: true },
+    select: (mutation) => ({ status: mutation.state.status, error: mutation.state.error }),
+  })
+  const latest = states.at(-1)
+  if (!latest || latest.status !== "error" || !latest.error) return null
+  return latest.error instanceof Error ? latest.error : new Error(String(latest.error))
+}
+
+const CONFLICT_REASONS: ReadonlySet<string> = new Set([
+  "PLAN_CHANGED",
+  "LOCAL_REPLACEMENT_CHANGED",
+  "LOCAL_REPLACEMENT_CONFIRMATION_REQUIRED",
+  "NO_ELIGIBLE_WORK",
+  "INVALID_PRECONDITION",
+])
+
+function isConflictReason(value: unknown): value is UpdatePreconditionConflict["conflictReason"] {
+  return typeof value === "string" && CONFLICT_REASONS.has(value)
+}
+
+function isPreviewPayload(value: unknown): value is UpdatePreview {
+  if (typeof value !== "object" || value === null) return false
+  return (
+    "precondition" in value &&
+    typeof value.precondition === "string" &&
+    "items" in value &&
+    Array.isArray(value.items) &&
+    "changes" in value &&
+    Array.isArray(value.changes)
+  )
+}
+
+/** Extracts a structured 409 precondition conflict payload from an ApiError when present. */
+export function preconditionConflictOf(error: unknown): UpdatePreconditionConflict | null {
+  if (!(error instanceof ApiError) || error.status !== 409 || error.code !== "UPDATE_PRECONDITION_FAILED") {
+    return null
+  }
+  const body = error.body
+  if (
+    !body ||
+    typeof body.error !== "string" ||
+    typeof body.code !== "string" ||
+    !isConflictReason(body.conflictReason) ||
+    !isPreviewPayload(body.preview)
+  ) {
+    return null
+  }
+  return {
+    error: body.error,
+    code: body.code,
+    conflictReason: body.conflictReason,
+    preview: body.preview,
+  }
+}
+
 export function useRuns(limit = 20, enabled = true) {
   return useQuery({
     queryKey: keys.runs(limit),
@@ -490,10 +626,13 @@ export function useAskForRun() {
       packPublicationId?: number
       /** For a live swap: exact published main pack SHA-1 approved by the admin. */
       packSha1?: string
+      /** For an update: opaque reviewed plan precondition verified before enqueue and execution. */
+      precondition?: string
     }) => api<Run>("/api/updates", { method: "POST", body: ask }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["runs"] })
       void client.invalidateQueries({ queryKey: keys.pack })
+      void client.invalidateQueries({ queryKey: ["update-preview"] })
     },
   })
 }

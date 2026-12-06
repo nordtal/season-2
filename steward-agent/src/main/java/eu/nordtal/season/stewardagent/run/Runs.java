@@ -64,6 +64,19 @@ public final class Runs {
             final AgentWire.Topology topology,
             final UpdatePlan plan,
             final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins) {
+        return apply(config, environment, topology, plan, plugins, java.util.Map.of());
+    }
+
+    /**
+     * Fetches everything the plan calls for and moves it into place after verifying any pinned local jars.
+     */
+    public static ApplyResult apply(
+            final RunSpec config,
+            final AgentEnvironmentSpec environment,
+            final AgentWire.Topology topology,
+            final UpdatePlan plan,
+            final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins,
+            final java.util.Map<String, java.util.Map<String, String>> pinnedLocalJars) {
         final ApplyResult result = new Applier(
                         environment,
                         new Downloads(SourceHttp.client(
@@ -71,7 +84,7 @@ public final class Runs {
                                 "",
                                 Waiting.on(NetworkTime.clock()))),
                         topology)
-                .apply(plan);
+                .apply(plan, pinnedLocalJars);
         record(result, Release.ownVersion(), plugins);
         return result;
     }

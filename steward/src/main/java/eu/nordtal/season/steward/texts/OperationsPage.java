@@ -80,9 +80,6 @@ public interface OperationsPage {
     @Name("No updates pending")
     MessageRef updateNonePending();
 
-    @Name("Local builds an update replaces")
-    MessageRef localBuilds(@Arg("builds") @Example("smp,proxy") List<String> builds);
-
     @Name("For some services")
     MessageRef scoped(
             @Arg("ask") @Example("Update") String ask, @Arg("services") @Example("smp,proxy") List<String> services);
@@ -149,6 +146,36 @@ public interface OperationsPage {
 
     @Name("Notes")
     MessageRef notes();
+
+    @Name("Confirm local replacements")
+    MessageRef confirmLocalReplacements();
+
+    @Name("Local replacements heading")
+    MessageRef localReplacementsHeading();
+
+    @Name("Plan changed conflict")
+    MessageRef planChangedConflict();
+
+    @Name("No eligible updates conflict")
+    MessageRef noEligibleUpdatesConflict();
+
+    @Name("Local replacement required")
+    MessageRef localReplacementRequired();
+
+    @Name("Local jar replacement entry")
+    MessageRef localReplacementJar(
+            @Arg("service") @Example("SMP") String service,
+            @Arg("installed") @Example("smp-0.17.0.jar") String installed,
+            @Arg("proposed") @Example("smp-0.18.0.jar") String proposed);
+
+    @Name("Local image replacement entry")
+    MessageRef localReplacementImage(
+            @Arg("service") @Example("SMP") String service,
+            @Arg("installed") @Example("sha256:1111") String installed,
+            @Arg("proposed") @Example("ghcr.io/nordtal/minecraft:latest") String proposed);
+
+    @Name("Local replacement digest")
+    MessageRef localReplacementDigest(@Arg("digest") @Example("1234567890ab") String digest);
 
     @Name("A stage on the rail")
     MessageRef stage(@Arg("stage") Stage stage);

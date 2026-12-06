@@ -75,12 +75,44 @@ const PLUGINS = {
   ],
 }
 
-const AVAILABLE = {
+const PREVIEW = {
+  scope: ["smp"],
+  evaluatedAt: "2026-09-24T00:00:00Z",
   resolvedAt: "2026-09-24T00:00:00Z",
+  resolverRevision: "res-1",
+  previewRevision: "prev-1",
   seasonPrerelease: false,
+  coverage: "COMPLETE",
   hasWork: true,
   hasFailures: false,
+  precondition: "plan-smp",
+  items: [
+    {
+      workKey: "artifact:smp:packetevents",
+      kind: "ARTIFACT",
+      service: "smp",
+      artifact: "packetevents",
+      installed: "packetevents-spigot-2.13.0.jar",
+      proposedFileName: "packetevents-spigot-2.14.0.jar",
+      disposition: "READY",
+      blockingReasons: [],
+      lookupStatus: "OUTDATED",
+    },
+    {
+      workKey: "artifact:smp:coreprotect",
+      kind: "ARTIFACT",
+      service: "smp",
+      artifact: "coreprotect",
+      proposed: "24.1",
+      proposedFileName: "CoreProtect-CE-24.1.jar",
+      disposition: "READY",
+      blockingReasons: [],
+      lookupStatus: "MISSING",
+    },
+  ],
+  findings: [],
   steps: [],
+  localReplacements: [],
   changes: [
     {
       service: "smp",
@@ -88,6 +120,7 @@ const AVAILABLE = {
       status: "OUTDATED",
       work: true,
       failure: false,
+      held: false,
       installed: "packetevents-spigot-2.13.0.jar",
       fileName: "packetevents-spigot-2.14.0.jar",
     },
@@ -97,6 +130,7 @@ const AVAILABLE = {
       status: "UP_TO_DATE",
       work: false,
       failure: false,
+      held: false,
       installed: "Chunky-Bukkit-1.5.3.jar",
       fileName: "Chunky-Bukkit-1.5.3.jar",
     },
@@ -106,29 +140,53 @@ const AVAILABLE = {
       status: "MISSING",
       work: true,
       failure: false,
+      held: false,
       version: "24.1",
       fileName: "CoreProtect-CE-24.1.jar",
     },
-    { service: "smp", artifact: "smp", status: "UNRESOLVED", work: false, failure: true, installed: "smp-0.9.4.jar" },
+    {
+      service: "smp",
+      artifact: "smp",
+      status: "UNRESOLVED",
+      work: false,
+      failure: true,
+      held: false,
+      installed: "smp-0.9.4.jar",
+    },
     {
       service: "limbo",
       artifact: "chunky",
       status: "UNSUPPORTED",
       work: false,
       failure: false,
+      held: false,
       installed: "Chunky-Bukkit-1.5.3.jar",
     },
   ],
 }
 
-function backend(available: () => Response) {
-  return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string) => {
+function backend(preview: () => Response, onCheck?: () => Response) {
+  return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string, init?: RequestInit) => {
     if (url === "/api/services/smp/plugins") return json(200, PLUGINS)
     if (url.startsWith("/api/people")) {
       return json(200, { items: [{ discordId: "300000000000000077", discordDisplayName: "Alex" }], total: 1 })
     }
     if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
-    if (url.startsWith("/api/updates/available")) return available()
+    if (url === "/api/updates/checks" && init?.method === "POST") {
+      return onCheck
+        ? onCheck()
+        : json(202, {
+            id: "chk-smp-1",
+            status: "SUCCEEDED",
+            attemptedAt: "2026-09-24T00:05:00Z",
+            completedAt: "2026-09-24T00:05:01Z",
+            service: "smp",
+            resolverRevision: "res-2",
+            previewRevision: "prev-2",
+            lastUsableResolvedAt: "2026-09-24T00:05:00Z",
+          })
+    }
+    if (url.startsWith("/api/updates/preview")) return preview()
     return json(404, { error: `not stubbed: ${url}` })
   })
 }
@@ -158,7 +216,7 @@ describe("ServicePlugins", () => {
   it("draws Nordtal, Preinstalled and Added in that order, each alphabetical", async () => {
     vi.stubGlobal(
       "fetch",
-      backend(() => json(200, AVAILABLE)),
+      backend(() => json(200, PREVIEW)),
     )
     draw()
 
@@ -166,7 +224,6 @@ describe("ServicePlugins", () => {
     const headings = screen.getAllByRole("heading").map((heading) => heading.textContent)
     expect(headings).toEqual(["Nordtal", "Preinstalled", "Added"])
 
-    // The name-tag fork is Nordtal's own and leads that list. The rest is alphabetical.
     expect(namesIn("Nordtal")).toEqual(["Display Tags", "SMP"])
     expect(namesIn("Preinstalled")).toEqual(["Chunky", "CoreProtect", "packetevents"])
   })
@@ -174,13 +231,12 @@ describe("ServicePlugins", () => {
   it("puts the update check's answer on the row it belongs to", async () => {
     vi.stubGlobal(
       "fetch",
-      backend(() => json(200, AVAILABLE)),
+      backend(() => json(200, PREVIEW)),
     )
     draw()
 
     expect(await screen.findByText("2.13.0 → 2.14.0")).toBeTruthy()
     expect(screen.queryByText("up to date")).toBeNull()
-    // The plugin is not on the disk, and the row says so, with Modrinth's picture and name.
     const coreprotect = screen.getByText("CoreProtect").closest("li")!
     expect(within(coreprotect).getByText("not installed")).toBeTruthy()
     expect(coreprotect.querySelector("img")).toBeTruthy()
@@ -190,7 +246,7 @@ describe("ServicePlugins", () => {
   it("shows who added a plugin as their profile", async () => {
     vi.stubGlobal(
       "fetch",
-      backend(() => json(200, AVAILABLE)),
+      backend(() => json(200, PREVIEW)),
     )
     draw()
 
@@ -201,7 +257,7 @@ describe("ServicePlugins", () => {
   it("names the release that installed a jar, and none where no run noted one", async () => {
     vi.stubGlobal(
       "fetch",
-      backend(() => json(200, AVAILABLE)),
+      backend(() => json(200, PREVIEW)),
     )
     draw()
 
@@ -214,8 +270,8 @@ describe("ServicePlugins", () => {
 
   it("says there is no build when nothing resolves for a plugin that is not installed", async () => {
     const unsupported = {
-      ...AVAILABLE,
-      changes: AVAILABLE.changes.map((change) =>
+      ...PREVIEW,
+      changes: PREVIEW.changes.map((change) =>
         change.artifact === "coreprotect" ? { ...change, status: "UNSUPPORTED", work: false } : change,
       ),
     }
@@ -232,7 +288,7 @@ describe("ServicePlugins", () => {
   it("offers removal only for what somebody added, and Modrinth only for Modrinth plugins", async () => {
     vi.stubGlobal(
       "fetch",
-      backend(() => json(200, AVAILABLE)),
+      backend(() => json(200, PREVIEW)),
     )
     draw()
 
@@ -247,7 +303,7 @@ describe("ServicePlugins", () => {
     ])
   })
 
-  it("says nothing about updates when they cannot be checked", async () => {
+  it("says nothing about updates when initial load fails", async () => {
     vi.stubGlobal(
       "fetch",
       backend(() => json(503, { error: "no GitHub" })),
@@ -260,33 +316,49 @@ describe("ServicePlugins", () => {
     expect(screen.queryByText(/→/)).toBeNull()
   })
 
-  it("takes the old answer off the rows when a check fails", async () => {
-    let calls = 0
+  it("retains the prior preview and shows Last checked when a manual check attempt fails", async () => {
     vi.stubGlobal(
       "fetch",
-      backend(() => (++calls === 1 ? json(200, AVAILABLE) : json(503, { error: "no GitHub" }))),
+      backend(
+        () => json(200, PREVIEW),
+        () =>
+          json(202, {
+            id: "chk-fail",
+            status: "FAILED",
+            attemptedAt: "2026-09-24T00:05:00Z",
+            completedAt: "2026-09-24T00:05:01Z",
+            service: "smp",
+            lastUsableResolvedAt: PREVIEW.resolvedAt,
+            error: "no GitHub",
+          }),
+      ),
     )
     draw()
 
     await screen.findByText("2.13.0 → 2.14.0")
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }))
 
-    expect(await screen.findByText(/^Could not check for updates: /)).toBeTruthy()
-    expect(screen.queryByText(/→/)).toBeNull()
+    expect(await screen.findByText(/^Could not check for updates: no GitHub/)).toBeTruthy()
+    expect(screen.getByText(/^Last checked /)).toBeTruthy()
+    expect(screen.getByText("2.13.0 → 2.14.0")).toBeTruthy()
   })
 
-  it("checks for updates by asking again, and writes nothing", async () => {
-    const fetch = backend(() => json(200, AVAILABLE))
+  it("starts a scoped check attempt when Check for updates is clicked", async () => {
+    const fetch = backend(() => json(200, PREVIEW))
     vi.stubGlobal("fetch", fetch)
     draw()
 
     await screen.findByText("2.13.0 → 2.14.0")
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }))
 
-    await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === "/api/updates/available?refresh")).toBe(true))
-    for (const call of fetch.mock.calls) {
-      expect(call[1]?.method ?? "GET").toBe("GET")
-    }
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(
+          ([url, init]) =>
+            url === "/api/updates/checks" && init?.method === "POST" && init?.body === '{"service":"smp"}',
+        ),
+      ).toBe(true),
+    )
   })
 
   it("gives both single-file and multi-file config buttons accessible names, tooltips and multi-file affordance", async () => {
@@ -317,7 +389,7 @@ describe("ServicePlugins", () => {
       "fetch",
       vi.fn<(url: string) => Promise<Response>>(async (url) => {
         if (url === "/api/services/smp/plugins") return json(200, withConfigs)
-        if (url.startsWith("/api/updates/available")) return json(200, AVAILABLE)
+        if (url.startsWith("/api/updates/preview")) return json(200, PREVIEW)
         return json(404, {})
       }),
     )
@@ -341,5 +413,31 @@ describe("ServicePlugins", () => {
     const lpBtn = screen.getByRole("button", { name: "Config files for LuckPerms" })
     expect(tipOf(lpBtn)).toBe("Config files for LuckPerms")
     expect(lpBtn.textContent).toContain("2")
+  })
+
+  it("joins held and local-build replacement dispositions by canonical work key", async () => {
+    const heldAndLocal = {
+      ...PREVIEW,
+      items: [
+        {
+          workKey: "artifact:smp:packetevents",
+          kind: "ARTIFACT",
+          service: "smp",
+          artifact: "packetevents",
+          installed: "packetevents-spigot-2.13.0.jar",
+          proposedFileName: "packetevents-spigot-2.14.0.jar",
+          disposition: "HELD",
+          blockingReasons: ["ADMINISTRATIVE_HOLD"],
+          lookupStatus: "OUTDATED",
+        },
+      ],
+    }
+    vi.stubGlobal(
+      "fetch",
+      backend(() => json(200, heldAndLocal)),
+    )
+    draw()
+
+    expect(await screen.findByText("held down")).toBeTruthy()
   })
 })

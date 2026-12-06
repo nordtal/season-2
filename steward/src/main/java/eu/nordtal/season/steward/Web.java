@@ -320,7 +320,15 @@ public final class Web {
         this.authFlow = new AuthFlow(
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
         final PackEligibility packEligibility = packEligibilityOf(data, stack);
-        this.updates = new Updates(data, signedIn, secondFactor::requireStepUp, actors, clock, packEligibility);
+        this.updates = Updates.forWeb(
+                data,
+                signedIn,
+                secondFactor::requireStepUp,
+                actors,
+                clock,
+                packEligibility,
+                agent,
+                stack::recordFreshPreview);
         this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility, clock);
         this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());

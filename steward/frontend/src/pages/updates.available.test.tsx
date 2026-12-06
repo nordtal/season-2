@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router"
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { AvailableOperations, AvailableOperationsActions } from "@/pages/updates"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import type { Available, AvailableChange } from "@/lib/api"
+import type { AvailableChange, UpdateCheckAttempt, UpdatePreview, UpdatePreviewItem } from "@/lib/api"
+import { dateTime } from "@/lib/format"
+import { artifactWorkKey, imageWorkKey } from "@/lib/update-preview"
 
 function requestUrl(input: RequestInfo | URL): string {
   if (typeof input === "string") return input
@@ -30,23 +32,87 @@ function change(over: Partial<AvailableChange> & { artifact: string; status: str
   }
 }
 
-function available(over: Partial<Available> = {}): Available {
+function itemFromChange(ch: AvailableChange, over: Partial<UpdatePreviewItem> = {}): UpdatePreviewItem {
+  const service = ch.service
   return {
-    resolvedAt: new Date().toISOString(),
-    seasonPrerelease: false,
-    hasWork: true,
-    hasFailures: false,
-    changes: [],
-    steps: [],
+    workKey: artifactWorkKey(service, ch.artifact),
+    kind: ch.artifact === "resource-pack" ? "RESOURCE_PACK" : "ARTIFACT",
+    service,
+    artifact: ch.artifact,
+    installed: ch.installed,
+    proposed: ch.version,
+    proposedFileName: ch.fileName,
+    disposition: ch.held ? "HELD" : "READY",
+    blockingReasons: ch.held ? ["SIBLING_LOOKUP_FAILURE"] : [],
+    lookupStatus: ch.status,
+    reason: ch.reason,
     ...over,
   }
 }
 
-function backend(plan: Available, fresh?: Available): { fetch: typeof fetch; asked: () => unknown[] } {
-  const mock = vi.fn<typeof fetch>(async (input) => {
+function preview(over: Partial<UpdatePreview> = {}): UpdatePreview {
+  const now = new Date().toISOString()
+  const changes = over.changes ?? []
+  const items = over.items ?? changes.filter((ch) => ch.work).map((ch) => itemFromChange(ch))
+  return {
+    scope: [],
+    evaluatedAt: now,
+    resolvedAt: now,
+    resolverRevision: "res-1",
+    previewRevision: "prev-1",
+    seasonPrerelease: false,
+    coverage: over.hasFailures ? "INCOMPLETE" : "COMPLETE",
+    hasWork: items.some(
+      (entry) => entry.disposition === "READY" || entry.disposition === "NEEDS_REPLACEMENT_CONFIRMATION",
+    ),
+    hasFailures: false,
+    precondition: "precond-1",
+    items,
+    changes,
+    findings: [],
+    steps: [],
+    localReplacements: [],
+    ...over,
+  }
+}
+
+function checkAttempt(over: Partial<UpdateCheckAttempt> = {}): UpdateCheckAttempt {
+  const now = new Date().toISOString()
+  return {
+    id: "chk-1",
+    status: "SUCCEEDED",
+    attemptedAt: now,
+    completedAt: now,
+    resolverRevision: "res-2",
+    previewRevision: "prev-2",
+    lastUsableResolvedAt: now,
+    ...over,
+  }
+}
+
+function backend(
+  initial: UpdatePreview | (() => Response),
+  options: {
+    fresh?: UpdatePreview
+    checkPost?: () => Response
+    checkGet?: () => Response
+  } = {},
+): { fetch: typeof fetch; asked: () => string[] } {
+  let checked = false
+  const mock = vi.fn<typeof fetch>(async (input, init) => {
     const url = requestUrl(input)
-    if (url === "/api/updates/available?refresh") return json(200, fresh ?? plan)
-    if (url === "/api/updates/available") return json(200, plan)
+    if (url === "/api/updates/checks" && init?.method === "POST") {
+      checked = true
+      return options.checkPost ? options.checkPost() : json(202, checkAttempt())
+    }
+    if (url.startsWith("/api/updates/checks/")) {
+      return options.checkGet ? options.checkGet() : json(200, checkAttempt())
+    }
+    if (url.startsWith("/api/updates/preview")) {
+      if (checked && options.fresh) return json(200, options.fresh)
+      return typeof initial === "function" ? initial() : json(200, initial)
+    }
+    if (url === "/api/updates/active") return json(200, { run: null })
     if (url.startsWith("/api/updates")) return json(200, [])
     if (url === "/api/setting-groups") return json(200, [])
     if (url === "/api/services") {
@@ -106,13 +172,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** Shows what a run would install without running one. */
+/** Shows what a run would install from the shared planner preview without running one. */
 describe("the available card", () => {
-  it("names the jump rather than the filename and the version", async () => {
+  it("names the jump rather than the filename and hides Last check on a clean check", async () => {
     vi.stubGlobal(
       "fetch",
       backend(
-        available({
+        preview({
           changes: [
             change({
               artifact: "chunky",
@@ -128,19 +194,19 @@ describe("the available card", () => {
     draw()
 
     await screen.findByText("chunky")
+    expect(screen.getAllByRole("row")).toHaveLength(2)
     expect(screen.getByText("1.5.3")).toBeTruthy()
     expect(screen.getByText("1.5.4")).toBeTruthy()
     expect(screen.getByText("outdated")).toBeTruthy()
-    /** The filename column is gone, because the version was being read out of it by eye. */
     expect(screen.queryByText("Chunky-Bukkit-1.5.3.jar")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Last check" })).toBeNull()
   })
 
   it("leaves out everything a run would not touch", async () => {
-    /** Up-to-date rows are absent. */
     vi.stubGlobal(
       "fetch",
       backend(
-        available({
+        preview({
           changes: [
             change({
               artifact: "chunky",
@@ -162,19 +228,24 @@ describe("the available card", () => {
     expect(screen.queryByText("viaversion")).toBeNull()
   })
 
-  it("draws a plan's stages as the run page does, a warned one open with its steps' facts", async () => {
+  it("renders warning-only state with amber banner and expanded Last check even when table is empty", async () => {
     vi.stubGlobal(
       "fetch",
       backend(
-        available({
-          changes: [
-            change({
-              artifact: "chunky",
-              status: "OUTDATED",
-              installed: "Chunky-Bukkit-1.5.3.jar",
-              version: "1.5.4",
-              fileName: "Chunky-Bukkit-1.5.4.jar",
-            }),
+        preview({
+          hasWork: false,
+          hasFailures: false,
+          changes: [],
+          items: [],
+          findings: [
+            {
+              service: "limbo",
+              workKeys: [],
+              outcome: "WARNING",
+              reason: "UNCLAIMED",
+              sourceFailure: false,
+              message: { key: "run.reason", args: { reason: { kind: "choice", value: "unclaimed" } } },
+            },
           ],
           steps: [
             {
@@ -190,98 +261,82 @@ describe("the available card", () => {
     )
     draw()
 
-    await screen.findByText("chunky")
+    expect(await screen.findByText("Nothing to install")).toBeTruthy()
+    expect(screen.getByText("Check finished with warnings")).toBeTruthy()
+    expect(screen.getByText("Version check finished with warnings. Review the notes below.")).toBeTruthy()
     expect(screen.getByRole("heading", { name: "Last check" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Version lookup" }).getAttribute("aria-expanded")).toBe("true")
-    // Once as the stage's pill, once as its step's line below the step and its service.
-    expect(screen.getAllByText("No artefact claims this jar.")).toHaveLength(2)
     expect(screen.getByText("Look up versions on limbo")).toBeTruthy()
   })
 
-  it("says so plainly when there is nothing rather than drawing an empty table", async () => {
+  it("distinguishes explicit source failure from non-source incomplete checks", async () => {
     vi.stubGlobal(
       "fetch",
       backend(
-        available({
-          hasWork: false,
-          changes: [change({ artifact: "vulcan", status: "UP_TO_DATE", installed: "Vulcan-2.9.0.jar" })],
-        }),
-      ).fetch,
-    )
-    draw()
-
-    expect(await screen.findByText("Nothing to install")).toBeTruthy()
-  })
-
-  it("does not let an unreachable source read as nothing to do", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend(
-        available({
+        preview({
           hasWork: false,
           hasFailures: true,
+          coverage: "INCOMPLETE",
           changes: [
-            change({ artifact: "smp", status: "UP_TO_DATE", installed: "smp-0.9.1.jar" }),
             change({
               artifact: "packetevents",
               status: "UNRESOLVED",
               reason: { key: "report.words", args: { text: { kind: "text", value: "modrinth timed out" } } },
             }),
           ],
-        }),
-      ).fetch,
-    )
-    draw()
-
-    await screen.findByText("packetevents")
-    expect(screen.getByText("could not ask")).toBeTruthy()
-    expect(screen.getByText(/incomplete/)).toBeTruthy()
-  })
-
-  it("does not call a status it does not know a source it could not ask", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend(
-        available({
-          hasWork: false,
-          hasFailures: true,
-          changes: [change({ artifact: "packetevents", status: "SOMETHING_NEW", failure: true })],
-        }),
-      ).fetch,
-    )
-    draw()
-
-    await screen.findByText("packetevents")
-    expect(screen.getByText("unknown")).toBeTruthy()
-    expect(screen.queryByText("could not ask")).toBeNull()
-  })
-
-  it("says what a run would install when nothing is installed yet", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend(
-        available({
-          changes: [
-            change({ artifact: "chunky", status: "MISSING", version: "1.6.0", fileName: "Chunky-Bukkit-1.6.0.jar" }),
+          findings: [
+            {
+              service: "smp",
+              workKeys: [artifactWorkKey("smp", "packetevents")],
+              outcome: "FAILED",
+              reason: "UNRESOLVED",
+              sourceFailure: true,
+              message: { key: "report.words", args: { text: { kind: "text", value: "modrinth timed out" } } },
+            },
           ],
         }),
       ).fetch,
     )
     draw()
 
-    await screen.findByText("chunky")
-    expect(screen.getByText("nothing")).toBeTruthy()
-    expect(screen.getByText("1.6.0")).toBeTruthy()
-  })
+    await screen.findByText("packetevents")
+    expect(screen.getByText("A source did not respond")).toBeTruthy()
+    expect(screen.getByText("Update information is incomplete: a source did not respond.")).toBeTruthy()
 
-  it("keeps the artefact with no build for this version, and calls it unsupported", async () => {
-    /**
-     * Still listed though it is neither work nor a failure, because it answers why CoreProtect has no update.
-     */
+    cleanup()
     vi.stubGlobal(
       "fetch",
       backend(
-        available({
+        preview({
+          hasWork: false,
+          hasFailures: true,
+          coverage: "INCOMPLETE",
+          changes: [change({ artifact: "smp", status: "MOUNT_MISSING" })],
+          findings: [
+            {
+              service: "smp",
+              workKeys: [artifactWorkKey("smp", "smp")],
+              outcome: "FAILED",
+              reason: "MOUNT_MISSING",
+              sourceFailure: false,
+            },
+          ],
+        }),
+      ).fetch,
+    )
+    draw()
+
+    await screen.findByText("no volume")
+    expect(screen.getAllByText("Check incomplete").length).toBeGreaterThan(0)
+    expect(screen.getByText("Update information is incomplete. Review the notes below.")).toBeTruthy()
+    expect(screen.queryByText("A source did not respond")).toBeNull()
+  })
+
+  it("keeps unsupported artefacts without NO_VALUE dashes and reaches their reason via Not installed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        preview({
           hasWork: false,
           hasFailures: false,
           changes: [
@@ -305,49 +360,136 @@ describe("the available card", () => {
 
     await screen.findByText("coreprotect")
     expect(screen.getByText("unsupported")).toBeTruthy()
-    expect(screen.queryByText(/incomplete/)).toBeNull()
-    /** The reason shows on a tap of the dash, so a phone reaches it too. */
-    expect(screen.queryByText(/no stable build/)).toBeNull()
-    const dash = [...document.querySelectorAll<HTMLElement>('span[tabindex="0"]')].find(
-      (element) => element.textContent === "\u2013",
-    )
-    expect(dash).toBeTruthy()
-    fireEvent.pointerDown(dash!, { pointerType: "touch" })
-    fireEvent.pointerUp(dash!, { pointerType: "touch" })
-    dash!.focus()
-    fireEvent.click(dash!)
+    expect(document.body.textContent).not.toContain("\u2013")
+
+    const trigger = screen.getByText("Not installed")
+    fireEvent.pointerDown(trigger, { pointerType: "touch" })
+    fireEvent.pointerUp(trigger, { pointerType: "touch" })
+    trigger.focus()
+    fireEvent.click(trigger)
     expect(
       (await screen.findAllByText(/coreprotect has no stable build for Minecraft 26\.2 on paper/)).length,
     ).toBeGreaterThan(0)
   })
 
-  it("says how old the reading is", async () => {
+  it("shows image-only planner rows with image identity, zero duplicate joins, and held count alongside warnings", async () => {
     vi.stubGlobal(
       "fetch",
       backend(
-        available({
-          resolvedAt: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
+        preview({
+          hasWork: true,
+          hasFailures: false,
           changes: [
             change({
-              artifact: "chunky",
+              service: "limbo",
+              artifact: "limbo",
               status: "OUTDATED",
-              installed: "Chunky-Bukkit-1.5.3.jar",
-              version: "1.5.4",
-              fileName: "Chunky-Bukkit-1.5.4.jar",
+              work: true,
+              held: true,
+              installed: "limbo-0.17.0.jar",
+              version: "0.18.0",
+              fileName: "limbo-0.18.0.jar",
             }),
+          ],
+          items: [
+            {
+              workKey: artifactWorkKey("limbo", "limbo"),
+              kind: "ARTIFACT",
+              service: "limbo",
+              artifact: "limbo",
+              installed: "limbo-0.17.0.jar",
+              proposed: "0.18.0",
+              proposedFileName: "limbo-0.18.0.jar",
+              disposition: "HELD",
+              blockingReasons: ["ADMINISTRATIVE_HOLD"],
+              lookupStatus: "OUTDATED",
+            },
+            {
+              workKey: imageWorkKey("postgres"),
+              kind: "FOREIGN_IMAGE",
+              service: "postgres",
+              artifact: "image",
+              installed: "postgres:18",
+              installedDigest: "sha256:1111222233334444",
+              proposed: "postgres:18",
+              proposedDigest: "sha256:aaaabbbbccccdddd",
+              disposition: "READY",
+              blockingReasons: [],
+            },
+          ],
+          findings: [
+            {
+              service: "limbo",
+              workKeys: [],
+              outcome: "WARNING",
+              reason: "UNCLAIMED",
+              sourceFailure: false,
+            },
           ],
         }),
       ).fetch,
     )
     draw()
 
-    expect(await screen.findByText("4 hours ago")).toBeTruthy()
+    await screen.findByText("Container image")
+    // Exactly 1 header row + 2 data rows (zero duplicates from work-key join).
+    expect(screen.getAllByRole("row")).toHaveLength(3)
+    expect(screen.getByText("postgres:18")).toBeTruthy()
+    expect(screen.getByText("111122223333")).toBeTruthy()
+    expect(screen.getByText("aaaabbbbcccc")).toBeTruthy()
+    expect(screen.getByText("Held")).toBeTruthy()
+    // Held count remains visible in Available card detail even when warnings coexist.
+    expect(screen.getByText("1 held")).toBeTruthy()
+    expect(screen.getByText("Check finished with warnings")).toBeTruthy()
+    expect(screen.getByText("1")).toBeTruthy()
   })
 
-  it("asks the sources again when the button is pressed, and redraws from that answer", async () => {
-    /** The only way to skip Steward's six-hour cache, so it must replace what is on screen. */
+  it("sorts the table ascending on first click and ranks HELD between MISSING and UNSUPPORTED", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        preview({
+          changes: [
+            change({ service: "smp", artifact: "chunky", status: "OUTDATED", installed: "a-1.0.jar", version: "1.1" }),
+            change({ service: "limbo", artifact: "zeta", status: "MISSING", version: "2.0" }),
+            change({
+              service: "proxy",
+              artifact: "held-plugin",
+              status: "OUTDATED",
+              held: true,
+              installed: "h-1.0.jar",
+              version: "1.2",
+            }),
+            change({ service: "smp", artifact: "old-plugin", status: "UNSUPPORTED" }),
+          ],
+        }),
+      ).fetch,
+    )
+    draw()
+
+    await screen.findByText("chunky")
+    // Default severity order: OUTDATED (1) -> MISSING (2) -> HELD (3) -> UNSUPPORTED (4).
+    const initialRows = screen.getAllByRole("row").slice(1)
+    expect(within(initialRows[0]).getByText("chunky")).toBeTruthy()
+    expect(within(initialRows[1]).getByText("zeta")).toBeTruthy()
+    expect(within(initialRows[2]).getByText("held-plugin")).toBeTruthy()
+    expect(within(initialRows[3]).getByText("old-plugin")).toBeTruthy()
+
+    const serviceHeader = screen.getByRole("button", { name: "Service" })
+    fireEvent.click(serviceHeader)
+    const rowsAsc = screen.getAllByRole("row").slice(1)
+    expect(within(rowsAsc[0]).getByText("Limbo")).toBeTruthy()
+
+    fireEvent.click(serviceHeader)
+    const rowsDesc = screen.getAllByRole("row").slice(1)
+    expect(within(rowsDesc[0]).getByText("SMP")).toBeTruthy()
+  })
+
+  it("tracks manual check attempts and retains prior data and resolvedAt when a manual check fails", async () => {
+    const fourHoursAgo = new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString()
     const wired = backend(
-      available({
+      preview({
+        resolvedAt: fourHoursAgo,
         changes: [
           change({
             artifact: "chunky",
@@ -358,17 +500,52 @@ describe("the available card", () => {
           }),
         ],
       }),
-      available({
+      {
+        checkPost: () => json(202, checkAttempt({ status: "FAILED", error: "GitHub unreachable" })),
+      },
+    )
+    vi.stubGlobal("fetch", wired.fetch)
+    draw()
+
+    expect(await screen.findByText("4 hours ago")).toBeTruthy()
+    await screen.findByText("1.5.4")
+
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }))
+    expect(await screen.findByText("GitHub unreachable")).toBeTruthy()
+    expect(screen.getByText("Last successful check")).toBeTruthy()
+    expect(screen.getByText(dateTime(fourHoursAgo))).toBeTruthy()
+    expect(screen.getByText("4 hours ago")).toBeTruthy()
+    expect(screen.getByText("1.5.4")).toBeTruthy()
+    expect(wired.asked()).toContain("/api/updates/checks")
+  })
+
+  it("refreshes the preview after Check again succeeds via an explicit check attempt", async () => {
+    const wired = backend(
+      preview({
         changes: [
           change({
             artifact: "chunky",
             status: "OUTDATED",
             installed: "Chunky-Bukkit-1.5.3.jar",
-            version: "1.6.0",
-            fileName: "Chunky-Bukkit-1.6.0.jar",
+            version: "1.5.4",
+            fileName: "Chunky-Bukkit-1.5.4.jar",
           }),
         ],
       }),
+      {
+        fresh: preview({
+          previewRevision: "prev-2",
+          changes: [
+            change({
+              artifact: "chunky",
+              status: "OUTDATED",
+              installed: "Chunky-Bukkit-1.5.3.jar",
+              version: "1.6.0",
+              fileName: "Chunky-Bukkit-1.6.0.jar",
+            }),
+          ],
+        }),
+      },
     )
     vi.stubGlobal("fetch", wired.fetch)
     draw()
@@ -377,28 +554,7 @@ describe("the available card", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check again" }))
 
     expect(await screen.findByText("1.6.0")).toBeTruthy()
-    expect(wired.asked()).toContain("/api/updates/available?refresh")
-  })
-
-  it("only reads - it never asks for a run", async () => {
-    const wired = backend(
-      available({
-        changes: [
-          change({
-            artifact: "chunky",
-            status: "OUTDATED",
-            installed: "Chunky-Bukkit-1.5.3.jar",
-            version: "1.5.4",
-            fileName: "Chunky-Bukkit-1.5.4.jar",
-          }),
-        ],
-      }),
-    )
-    vi.stubGlobal("fetch", wired.fetch)
-    draw()
-
-    await screen.findByText("chunky")
-    expect(wired.asked()).toContain("/api/updates/available")
+    expect(wired.asked()).toContain("/api/updates/checks")
     expect(wired.asked()).not.toContain("/api/updates")
   })
 
@@ -406,7 +562,7 @@ describe("the available card", () => {
     vi.stubGlobal(
       "fetch",
       backend(
-        available({
+        preview({
           changes: [
             change({
               service: undefined,
@@ -434,5 +590,14 @@ describe("the available card", () => {
     expect(packCells.length).toBeGreaterThanOrEqual(2)
     expect(packCells[0].parentElement?.querySelector("svg")).not.toBeNull()
     expect(screen.getByText("Paper")).toBeTruthy()
+  })
+
+  it("shows Failure with Retry on initial transport error while keeping Next live", async () => {
+    vi.stubGlobal("fetch", backend(() => json(503, { error: "Agent offline", where: "steward-agent" })).fetch)
+    draw()
+
+    expect(await screen.findByText(/Agent offline/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
+    expect(screen.getByText("Not scheduled")).toBeTruthy()
   })
 })

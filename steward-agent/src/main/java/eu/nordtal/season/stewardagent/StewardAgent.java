@@ -16,6 +16,7 @@ import eu.nordtal.season.database.pack.PackBuildStore;
 import eu.nordtal.season.database.pack.PackOfferStore;
 import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.database.update.ServiceHold;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.internalapi.InternalServer;
 import eu.nordtal.season.internalapi.agent.AgentWire;
@@ -44,6 +45,7 @@ import eu.nordtal.season.stewardagent.pack.PackBuilds;
 import eu.nordtal.season.stewardagent.plugin.PluginDirectory;
 import eu.nordtal.season.stewardagent.run.Bootstrap;
 import eu.nordtal.season.stewardagent.run.PluginRemoval;
+import eu.nordtal.season.stewardagent.run.PreconditionStore;
 import eu.nordtal.season.stewardagent.run.Runner;
 import eu.nordtal.season.stewardagent.run.UpdateServer;
 import eu.nordtal.season.stewardagent.schema.Schema;
@@ -267,6 +269,7 @@ public final class StewardAgent {
             // Constructed lazily from this image's pack files so pending migrations run before pack tables are read.
             final AtomicReference<@Nullable PackBuilds> oneShotPack = new AtomicReference<>();
             final Runner.PackBuild deferredPack = deferredOneShotPack(server, database, scheduler, clock, oneShotPack);
+            final PreconditionStore preconditions = preconditionStore(pathsOf(server, environment), clock);
             try {
                 final Runner runner = runner(
                                 server,
@@ -280,7 +283,8 @@ public final class StewardAgent {
                                 updates,
                                 PluginRemoval.NONE)
                         .asOneShot()
-                        .buildingPack(deferredPack, schemaCurrent);
+                        .buildingPack(deferredPack, schemaCurrent)
+                        .withPreconditions(preconditions);
                 final UpdateServer handed = new UpdateServer(updates, runner, docker::isRunning, clock);
                 return handed.carryOutHanded(id, compose.oneShotName()) ? 0 : 1;
             } finally {
@@ -310,6 +314,33 @@ public final class StewardAgent {
         });
     }
 
+    private static LocalStack localStack(
+            final InternalServer server,
+            final Compose compose,
+            final Docker docker,
+            final ComposeTopology topology,
+            final AgentApi.Paths paths,
+            final Clock clock) {
+        final LocalJars localJars = new LocalJars(paths.volumesRoot());
+        final Containers.Jars jarReader = new Containers.Jars() {
+            @Override
+            public List<String> localOf(final String service) {
+                return localJars.of(service);
+            }
+
+            @Override
+            public java.util.Map<String, String> digestsOf(final String service) {
+                return localJars.digestsOf(service);
+            }
+        };
+        return new LocalStack(
+                docker,
+                new Containers(docker, compose.projectName(), compose::hashes, jarReader, clock),
+                topology,
+                compose,
+                Boolean.parseBoolean(server.setting("SHARED_DOCKER", "false")));
+    }
+
     private static Runner runner(
             final InternalServer server,
             final Compose compose,
@@ -324,13 +355,7 @@ public final class StewardAgent {
         final AgentApi.Paths paths = pathsOf(server, environment);
         final ComposeTopology topology =
                 new ComposeTopology(compose::definitions, paths.backupSources().toString(), clock);
-        final LocalStack stack = new LocalStack(
-                docker,
-                new Containers(
-                        docker, compose.projectName(), compose::hashes, new LocalJars(paths.volumesRoot())::of, clock),
-                topology,
-                compose,
-                Boolean.parseBoolean(server.setting("SHARED_DOCKER", "false")));
+        final LocalStack stack = localStack(server, compose, docker, topology, paths, clock);
         return new Runner(
                 runs.get(),
                 backup::get,
@@ -380,7 +405,7 @@ public final class StewardAgent {
                 log.error("settings unreadable, runs skipped: cause={}", broken.getMessage());
                 return 1;
             }
-            return serveWithDatabase(
+            return serveWithDatabase(new ServeContext(
                     server,
                     compose,
                     docker,
@@ -391,7 +416,7 @@ public final class StewardAgent {
                     settings,
                     runs,
                     backup,
-                    environment);
+                    environment));
         }
     }
 
@@ -454,63 +479,51 @@ public final class StewardAgent {
                         "BACKUPS", AgentApi.Paths.DEFAULTS.backups().toString())));
     }
 
-    private static int serveWithDatabase(
-            final InternalServer server,
-            final Compose compose,
-            final Docker docker,
-            final Scheduler scheduler,
-            final Clock clock,
-            final Database database,
-            final DatabaseSpec databaseConfig,
-            final DatabaseSettings settings,
-            final Setting<RunSpec> runs,
-            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
-            final AgentEnvironmentSpec environment) {
-        final String project = compose.projectName();
-        final AgentApi.Paths paths = pathsOf(server, environment);
-        final PluginDirectory plugins = PluginDirectory.using(database.dataSource());
-        final AgentApi api =
-                new AgentApi(docker, project, compose::definitions, compose::hashes, paths, clock, scheduler);
-        final RunRoutes runRoutes = new RunRoutes(runs::get, environment, plugins, clock, api.topology()::read);
-        if (!docker.isReachable()) {
+    private record ServeContext(
+            InternalServer server,
+            Compose compose,
+            Docker docker,
+            Scheduler scheduler,
+            Clock clock,
+            Database database,
+            DatabaseSpec databaseConfig,
+            DatabaseSettings settings,
+            Setting<RunSpec> runs,
+            Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
+            AgentEnvironmentSpec environment) {}
+
+    private static PreconditionStore preconditionStore(final AgentApi.Paths paths, final Clock clock) {
+        return PreconditionStore.inDirectory(
+                paths.backups().resolve(RunLog.FOLDER).resolve("preconditions"), clock::instant);
+    }
+
+    private static int serveWithDatabase(final ServeContext ctx) {
+        final AgentApi.Paths paths = pathsOf(ctx.server(), ctx.environment());
+        final PluginDirectory plugins = PluginDirectory.using(ctx.database().dataSource());
+        final AgentApi api = new AgentApi(
+                ctx.docker(),
+                ctx.compose().projectName(),
+                ctx.compose()::definitions,
+                ctx.compose()::hashes,
+                paths,
+                ctx.clock(),
+                ctx.scheduler());
+        final UpdateDirectory updates = Schema.updates(ctx.database());
+        final PreconditionStore preconditions = preconditionStore(paths, ctx.clock());
+        final AtomicReference<Supplier<List<String>>> resting = new AtomicReference<>(List::of);
+        final RunRoutes runRoutes = runRoutesOf(ctx, plugins, api, paths, updates, resting, preconditions);
+        if (!ctx.docker().isReachable()) {
             log.warn("docker socket not answering");
         }
         api.start();
         // The agent refuses to start without its secret.
-        final Javalin app = server.start(AgentWire.PORT, config -> {
+        final Javalin app = ctx.server().start(AgentWire.PORT, config -> {
             api.register(config);
             runRoutes.register(config);
         });
-        final Scheduler.Task dailyPurge = scheduleRequestPurge(scheduler, () -> clearOldRequests(database));
+        final Scheduler.Task dailyPurge = scheduleRequestPurge(ctx.scheduler(), () -> clearOldRequests(ctx.database()));
         try (api) {
-            final SettingStore settingStore = SettingStore.using(database.dataSource());
-            // Before the bootstrap, so a fresh stack's proxy starts with a pack to offer.
-            final Optional<PackBuilds> pack =
-                    packBuilds(server, database, scheduler, clock, PackBuildStore.OwnerKind.RESIDENT);
-            pack.ifPresent(PackBuilds::start);
-            final TerrainStore terrain =
-                    startTerrainAndMaps(server, paths, project, database, settingStore, scheduler, clock);
-            maybeBootstrap(runs.get(), environment, database, api, clock, compose);
-            if (!Readiness.onDefaultPath(clock, log::warn).keepBeating(scheduler)) {
-                log.error("readiness marker not written");
-            }
-            final UpdateDirectory updates = Schema.updates(database);
-            final Runner runner = runner(
-                            server,
-                            compose,
-                            docker,
-                            clock,
-                            database,
-                            runs,
-                            backup,
-                            environment,
-                            updates,
-                            runRoutes.removal())
-                    .buildingPack(packBefore(pack))
-                    .afterBackup(terrain::triggerAfterBackup);
-            // Before the first run, so no run starts from two game servers.
-            runner.restInactive();
-            serveLoop(database, databaseConfig, docker, settings, runs, backup, updates, runner, pack, clock);
+            runServedAgent(ctx, paths, api, updates, preconditions, resting, runRoutes);
         } finally {
             dailyPurge.cancel();
             app.stop();
@@ -518,29 +531,93 @@ public final class StewardAgent {
         return 0;
     }
 
+    private static void runServedAgent(
+            final ServeContext ctx,
+            final AgentApi.Paths paths,
+            final AgentApi api,
+            final UpdateDirectory updates,
+            final PreconditionStore preconditions,
+            final AtomicReference<Supplier<List<String>>> resting,
+            final RunRoutes runRoutes) {
+        final SettingStore settingStore = SettingStore.using(ctx.database().dataSource());
+        // Before the bootstrap, so a fresh stack's proxy starts with a pack to offer.
+        final Optional<PackBuilds> pack =
+                packBuilds(ctx.server(), ctx.database(), ctx.scheduler(), ctx.clock(), PackBuildStore.OwnerKind.RESIDENT);
+        pack.ifPresent(PackBuilds::start);
+        final TerrainStore terrain = startTerrainAndMaps(
+                ctx.server(),
+                paths,
+                ctx.compose().projectName(),
+                ctx.database(),
+                settingStore,
+                ctx.scheduler(),
+                ctx.clock());
+        maybeBootstrap(ctx.runs().get(), ctx.environment(), ctx.database(), api, ctx.clock(), ctx.compose());
+        if (!Readiness.onDefaultPath(ctx.clock(), log::warn).keepBeating(ctx.scheduler())) {
+            log.error("readiness marker not written");
+        }
+        final Runner runner = runner(
+                        ctx.server(),
+                        ctx.compose(),
+                        ctx.docker(),
+                        ctx.clock(),
+                        ctx.database(),
+                        ctx.runs(),
+                        ctx.backup(),
+                        ctx.environment(),
+                        updates,
+                        runRoutes.removal())
+                .buildingPack(packBefore(pack))
+                .afterBackup(terrain::triggerAfterBackup)
+                .withPreconditions(preconditions);
+        resting.set(runner::resting);
+        // Before the first run, so no run starts from two game servers.
+        runner.restInactive();
+        serveLoop(ctx, updates, runner, preconditions, pack);
+    }
+
+    private static RunRoutes runRoutesOf(
+            final ServeContext ctx,
+            final PluginDirectory plugins,
+            final AgentApi api,
+            final AgentApi.Paths paths,
+            final UpdateDirectory updates,
+            final AtomicReference<Supplier<List<String>>> resting,
+            final PreconditionStore preconditions) {
+        return new RunRoutes(
+                ctx.runs()::get,
+                ctx.environment(),
+                plugins,
+                ctx.clock(),
+                api.topology()::read,
+                localStack(ctx.server(), ctx.compose(), ctx.docker(), api.topology(), paths, ctx.clock()),
+                () -> updates.holds().stream().map(ServiceHold::service).toList(),
+                () -> {
+                    final Supplier<List<String>> current = resting.get();
+                    return current == null ? List.of() : current.get();
+                },
+                preconditions);
+    }
+
     private static void serveLoop(
-            final Database database,
-            final DatabaseSpec databaseConfig,
-            final Docker docker,
-            final DatabaseSettings settings,
-            final Setting<RunSpec> runs,
-            final Setting<eu.nordtal.season.settings.network.BackupSpec> backup,
+            final ServeContext ctx,
             final UpdateDirectory updates,
             final Runner runner,
-            final Optional<PackBuilds> pack,
-            final Clock clock) {
+            final PreconditionStore preconditions,
+            final Optional<PackBuilds> pack) {
         try (SignalHub signals = SignalHub.open(
-                        databaseConfig.jdbcUrl(),
-                        databaseConfig.username(),
-                        databaseConfig.password(),
-                        databaseConfig.queryTimeoutSeconds(),
+                        ctx.databaseConfig().jdbcUrl(),
+                        ctx.databaseConfig().username(),
+                        ctx.databaseConfig().password(),
+                        ctx.databaseConfig().queryTimeoutSeconds(),
                         "steward-agent-signals",
                         log);
-                UpdateServer loop = new UpdateServer(updates, runner, docker::isRunning, clock);
-                GameAssets icons = gameAssets(database, runs, clock)) {
+                UpdateServer loop =
+                        new UpdateServer(updates, runner, ctx.docker()::isRunning, ctx.clock(), preconditions);
+                GameAssets icons = gameAssets(ctx.database(), ctx.runs(), ctx.clock())) {
             loop.listen(signals);
             icons.listen(signals);
-            settings.listen(signals, () -> reload(runs, backup));
+            ctx.settings().listen(signals, () -> reload(ctx.runs(), ctx.backup()));
             pack.ifPresent(builds -> builds.listen(signals));
             signals.start();
             pack.ifPresent(PackBuilds::catchUp);

@@ -67,7 +67,10 @@ public enum Topic {
     ANNOUNCEMENTS(false),
 
     /** The remote backup accounts, series choices and repositories. */
-    BACKUP_DESTINATIONS(false);
+    BACKUP_DESTINATIONS(false),
+
+    /** The shared update planner preview and manual check attempts. */
+    UPDATES(false);
 
     private final boolean timed;
 
@@ -109,6 +112,7 @@ public enum Topic {
             case NPCS -> Set.of(Channel.NPC);
             case CONTENT -> Set.of(Channel.MESSAGES, Channel.SETTINGS);
             case ANNOUNCEMENTS -> Set.of(Channel.BOT, Channel.ANNOUNCE);
+            case UPDATES -> Set.of(Channel.UPDATE);
         };
     }
 

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The loop of steward-agent that turns the rows of the run inbox into runs.
@@ -36,6 +37,7 @@ public final class UpdateServer implements AutoCloseable {
     private final Doorbell doorbell = new Doorbell();
     private final Duration longestWait;
     private final Clock clock;
+    private final @Nullable PreconditionStore preconditions;
 
     private volatile boolean running = true;
 
@@ -44,7 +46,16 @@ public final class UpdateServer implements AutoCloseable {
             final RequestRunner runner,
             final Predicate<String> stillRunning,
             final Clock clock) {
-        this(directory, runner, stillRunning, SignalHub.RECONCILIATION, clock);
+        this(directory, runner, stillRunning, SignalHub.RECONCILIATION, clock, null);
+    }
+
+    public UpdateServer(
+            final UpdateDirectory directory,
+            final RequestRunner runner,
+            final Predicate<String> stillRunning,
+            final Clock clock,
+            final @Nullable PreconditionStore preconditions) {
+        this(directory, runner, stillRunning, SignalHub.RECONCILIATION, clock, preconditions);
     }
 
     /** Package-visible so a test can bound the wait without the hub. */
@@ -54,11 +65,22 @@ public final class UpdateServer implements AutoCloseable {
             final Predicate<String> stillRunning,
             final Duration longestWait,
             final Clock clock) {
+        this(directory, runner, stillRunning, longestWait, clock, null);
+    }
+
+    UpdateServer(
+            final UpdateDirectory directory,
+            final RequestRunner runner,
+            final Predicate<String> stillRunning,
+            final Duration longestWait,
+            final Clock clock,
+            final @Nullable PreconditionStore preconditions) {
         this.directory = directory;
         this.runner = runner;
         this.stillRunning = stillRunning;
         this.longestWait = longestWait;
         this.clock = clock;
+        this.preconditions = preconditions;
     }
 
     /** Wakes the loop on every signal, connect and reconciliation of {@code signals}. */
@@ -211,6 +233,12 @@ public final class UpdateServer implements AutoCloseable {
             final int settled = directory.settleOrphans(stillRunning);
             if (settled > 0) {
                 log.info("abandoned requests settled: count={}", settled);
+            }
+            if (preconditions != null) {
+                preconditions.pruneSettled(runId -> directory
+                        .find(runId)
+                        .map(row -> row.status() == UpdateStatus.PENDING || row.status() == UpdateStatus.RUNNING)
+                        .orElse(false));
             }
         } catch (final RuntimeException failure) {
             // The stale rows are cosmetic, and refusing to start over them is worse.

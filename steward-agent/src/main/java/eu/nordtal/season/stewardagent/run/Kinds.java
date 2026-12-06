@@ -70,43 +70,44 @@ final class Kinds {
         }
     }
 
+    private record UpdateContext(
+            UpdatePlan fullPlan,
+            UpdatePlan plan,
+            Work planned,
+            ImageResult images,
+            AgentWire.Topology topology,
+            List<String> scope,
+            List<String> holds,
+            List<String> resting,
+            List<String> foreign,
+            List<Work.Finding> missingSecrets,
+            PreconditionStore.@Nullable Bound bound) {}
+
     static Planned update(
             final Runner runner, final UpdateRequest request, final Consumer<RunStage> progress, final Steps record) {
         final Steps.Step resolving = record.begin(RunStep.Kind.RESOLVE);
-        // The image check belongs in the plan that a person confirms.
         final ImageResult images = runner.containers.images();
         final List<String> scope = runner.directory.scopeOf(request.id());
-        // Held services are removed first, since starting one to verify it is what the hold forbids.
         final List<String> holds = runner.held();
         final AgentWire.Topology topology = runner.topology();
-        final UpdatePlan plan = Runs.resolve(runner.config, runner.environment, topology, runner.plugins)
-                .onlyServices(scope)
-                .withoutServices(holds);
+        final UpdatePlan fullPlan = Runs.resolve(runner.config, runner.environment, topology, runner.plugins);
+        final UpdatePlan plan = fullPlan.onlyServices(scope).withoutServices(holds);
+        final List<Work.Finding> missingSecrets = MissingSecrets.of(runner.containers, topology, scope, holds);
         final Work planned = ForeignImages.withImages(Work.of(plan), images, topology, scope)
                 .without(holds)
-                .with(MissingSecrets.of(runner.containers, topology, scope, holds));
-        skippedHeld(record, holds, scope);
-        Resolved.services(record, planned);
-        Release.changed(plan.seasonTag(), Release.ownVersion())
-                .ifPresent(release -> resolving.change(RELEASE, Release.ownVersion(), release, null));
-        // A resting server takes its files but is neither stopped, started nor recreated.
+                .with(missingSecrets);
+        recordResolveFacts(record, resolving, holds, scope, plan, planned);
         final List<String> resting = runner.resting();
         final List<String> foreign = renewed(
                 ForeignImages.staleForeign(topology, images),
                 scope,
                 Stream.concat(holds.stream(), resting.stream()).toList());
-
-        // A build made on this host is replaced only when the request said so.
-        final Release.Standing standing = Release.of(plan.seasonTag(), Release.ownVersion());
-        final List<String> replacedLocal =
-                LocalBuilds.replaced(images, plan, planned, foreign, standing == Release.Standing.NEWER, scope, holds);
-        if (standing != Release.Standing.OLDER && !replacedLocal.isEmpty() && !replacesLocal(runner, request)) {
-            log.info("local builds kept, request refused: request={} services={}", request.id(), replacedLocal);
-            resolving.failed(RunStep.Reason.REFUSED_LOCAL_BUILD);
+        final PreconditionStore.@Nullable Bound bound = boundPrecondition(runner, request);
+        final UpdateContext ctx = updateContext(
+                fullPlan, plan, planned, images, topology, scope, holds, resting, foreign, missingSecrets, bound);
+        if (refusedUpdate(runner, request, ctx, resolving)) {
             return failed();
         }
-
-        // An agent carries out only runs of its own release and never recreates itself.
         final Planned elsewhere = elsewhere(runner, request, plan, planned, images, scope, record, resolving);
         if (elsewhere != null) {
             return elsewhere;
@@ -118,17 +119,88 @@ final class Kinds {
         if (!planned.isWork() && foreign.isEmpty()) {
             return movingNothing(runner, request.id(), plan, packChange.orElse(null), packDeferred, record);
         }
-
-        // A resting server takes its files, so an update of nothing else stops nobody and warns nobody.
         final List<String> awake = awake(planned.moving(), resting);
         final boolean onlyResting = !planned.moving().isEmpty() && awake.isEmpty() && foreign.isEmpty();
         final Run.Payload payload = updatePayload(
-                runner, request.id(), plan, planned, resting, awake.isEmpty(), progress, record, packDeferred);
+                runner, request.id(), plan, planned, resting, awake.isEmpty(), progress, record, packDeferred, bound);
         final Run.Plan runPlan = Run.Plan.of(
                         awake, pruningImages(runner.containers, payload, record), true, Runner.Doubt.FAILS_THE_RUN)
                 .announced(!onlyResting)
                 .renewing(planned.services(), images, foreign, plan.hasFailures());
         return Planned.plan(runPlan).withPackChange(packChange.orElse(null));
+    }
+
+    private static PreconditionStore.@Nullable Bound boundPrecondition(
+            final Runner runner, final UpdateRequest request) {
+        return runner.preconditions.findForRun(request.id()).orElse(null);
+    }
+
+    private static UpdateContext updateContext(
+            final UpdatePlan fullPlan,
+            final UpdatePlan plan,
+            final Work planned,
+            final ImageResult images,
+            final AgentWire.Topology topology,
+            final List<String> scope,
+            final List<String> holds,
+            final List<String> resting,
+            final List<String> foreign,
+            final List<Work.Finding> missingSecrets,
+            final PreconditionStore.@Nullable Bound bound) {
+        return new UpdateContext(
+                fullPlan, plan, planned, images, topology, scope, holds, resting, foreign, missingSecrets, bound);
+    }
+
+    private static void recordResolveFacts(
+            final Steps record,
+            final Steps.Step resolving,
+            final List<String> holds,
+            final List<String> scope,
+            final UpdatePlan plan,
+            final Work planned) {
+        skippedHeld(record, holds, scope);
+        Resolved.services(record, planned);
+        Release.changed(plan.seasonTag(), Release.ownVersion())
+                .ifPresent(release -> resolving.change(RELEASE, Release.ownVersion(), release, null));
+    }
+
+    private static boolean refusedUpdate(
+            final Runner runner, final UpdateRequest request, final UpdateContext ctx, final Steps.Step resolving) {
+        if (ctx.bound() != null) {
+            final @Nullable String mismatch = PreconditionStore.verify(
+                    runner.environment.volumesRoot(),
+                    ctx.fullPlan(),
+                    ctx.images(),
+                    ctx.topology(),
+                    ctx.scope(),
+                    ctx.holds(),
+                    ctx.resting(),
+                    ctx.missingSecrets(),
+                    runner.waiting.now(),
+                    Release.ownVersion(),
+                    runner.oneShot,
+                    ctx.bound());
+            if (mismatch != null) {
+                log.info("update precondition mismatched, run refused: request={} cause={}", request.id(), mismatch);
+                resolving.refused(mismatch);
+                return true;
+            }
+        }
+        final Release.Standing standing = Release.of(ctx.plan().seasonTag(), Release.ownVersion());
+        final List<String> replacedLocal = LocalBuilds.replaced(
+                ctx.images(),
+                ctx.plan(),
+                ctx.planned(),
+                ctx.foreign(),
+                standing == Release.Standing.NEWER,
+                ctx.scope(),
+                ctx.holds());
+        if (standing != Release.Standing.OLDER && !replacedLocal.isEmpty() && !replacesLocal(runner, request)) {
+            log.info("local builds kept, request refused: request={} services={}", request.id(), replacedLocal);
+            resolving.failed(RunStep.Reason.REFUSED_LOCAL_BUILD);
+            return true;
+        }
+        return false;
     }
 
     private static Run.Payload updatePayload(
@@ -140,9 +212,20 @@ final class Kinds {
             final boolean noneStopped,
             final Consumer<RunStage> progress,
             final Steps record,
-            final boolean packDeferred) {
+            final boolean packDeferred,
+            final PreconditionStore.@Nullable Bound bound) {
         if (planned.isWork()) {
-            return install(runner, runId, plan, planned, resting, noneStopped, progress, record, packDeferred);
+            return install(
+                    runner,
+                    runId,
+                    plan,
+                    planned,
+                    resting,
+                    noneStopped,
+                    progress,
+                    record,
+                    packDeferred,
+                    PreconditionStore.pinnedLocalJarsOf(bound));
         }
         return runner.oneShot ? migrateOnly(runner, runId, record, packDeferred) : Run.Payload.NONE;
     }
@@ -183,7 +266,7 @@ final class Kinds {
         return moving.stream().filter(service -> !resting.contains(service)).toList();
     }
 
-    private static List<String> renewed(final List<String> stale, final List<String> scope, final List<String> holds) {
+    static List<String> renewed(final List<String> stale, final List<String> scope, final List<String> holds) {
         return stale.stream()
                 .filter(service -> scope.isEmpty() || scope.contains(service))
                 // Recreating a held service's container is starting it.
@@ -337,12 +420,13 @@ final class Kinds {
             final boolean noneStopped,
             final Consumer<RunStage> progress,
             final Steps record,
-            final boolean packDeferred) {
+            final boolean packDeferred,
+            final java.util.Map<String, java.util.Map<String, String>> pinnedLocalJars) {
         return (steps, state) -> {
             progress.accept(RunStage.INSTALLING);
             final boolean packChanged = migrate(runner, runId, record, packDeferred);
-            final ApplyResult result =
-                    Runs.apply(runner.config, runner.environment, runner.topology(), plan, runner.plugins);
+            final ApplyResult result = Runs.apply(
+                    runner.config, runner.environment, runner.topology(), plan, runner.plugins, pinnedLocalJars);
             final List<String> installed = new ArrayList<>(state.services());
             installed.addAll(resting);
             Installed.record(record, planned, result, installed);

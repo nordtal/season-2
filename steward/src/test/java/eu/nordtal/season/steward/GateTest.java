@@ -92,6 +92,7 @@ class GateTest extends WebFixture {
             Map.entry("PUT /api/announcements/{id}/schedule", Gate.KEY_FRESH),
             // These changes are easily undone or touch only the admin's session, notifications or preview.
             Map.entry("POST /api/updates", Gate.KEY_HELD),
+            Map.entry("POST /api/updates/checks", Gate.KEY_HELD),
             Map.entry("POST /api/updates/{id}/retry", Gate.KEY_HELD),
             Map.entry("POST /api/updates/{id}/rollback/{service}", Gate.KEY_HELD),
             Map.entry("POST /api/updates/cancel", Gate.KEY_HELD),

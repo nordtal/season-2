@@ -75,6 +75,21 @@ public final class AgentWire {
      */
     public static final String PLAN = "/api/plan";
 
+    /** Read-only planner preview for stack scope or one {@code ?service=} without side effects. */
+    public static final String PLAN_PREVIEW = "/api/plan/preview";
+
+    /** Verifies and reserves an update precondition before Steward enqueues a Web UI update run. */
+    public static final String PLAN_PRECONDITIONS = "/api/plan/preconditions";
+
+    /** Binds a reserved update precondition to its queued run id. */
+    public static final String PLAN_PRECONDITION_BIND = PLAN_PRECONDITIONS + "/{token}/bind/{runId}";
+
+    /** Releases an unused update precondition reservation. */
+    public static final String PLAN_PRECONDITION_RELEASE = PLAN_PRECONDITIONS + "/{token}/release";
+
+    /** Clears a bound update precondition when its queued run is cancelled before execution. */
+    public static final String PLAN_PRECONDITION_CLEAR_RUN = PLAN_PRECONDITIONS + "/runs/{runId}/clear";
+
     /** The plugins that an admin added to one server, and those the network gives. POST adds one. */
     public static final String PLUGINS = "/api/plugins/{name}";
 
@@ -733,6 +748,35 @@ public final class AgentWire {
 
     /** A plugin to add and who asked. {@code steward} takes the actor from the session, never from the browser. */
     public record AddPlugin(PluginAsk plugin, Actor by) {}
+
+    /** Read-only update planner preview covering artefacts, images, holds, findings, and canonical precondition. */
+    public record UpdatePreview(
+            List<String> scope,
+            Instant evaluatedAt,
+            Instant resolvedAt,
+            String resolverRevision,
+            @Nullable String previewRevision,
+            @Nullable String seasonTag,
+            boolean seasonPrerelease,
+            UpdatePreviewWire.Coverage coverage,
+            boolean hasWork,
+            boolean hasFailures,
+            String precondition,
+            List<UpdatePreviewWire.PreviewItem> items,
+            List<ResolvedChange> changes,
+            List<UpdatePreviewWire.PreviewFinding> findings,
+            List<PlannedStep> steps,
+            List<UpdatePreviewWire.LocalReplacement> localReplacements) {
+
+        public UpdatePreview {
+            scope = scope == null ? List.of() : List.copyOf(scope);
+            items = items == null ? List.of() : List.copyOf(items);
+            changes = changes == null ? List.of() : List.copyOf(changes);
+            findings = findings == null ? List.of() : List.copyOf(findings);
+            steps = steps == null ? List.of() : List.copyOf(steps);
+            localReplacements = localReplacements == null ? List.of() : List.copyOf(localReplacements);
+        }
+    }
 
     /** An answer other than the one asked for: the sentence to show and where it came from. */
     public record Refusal(String error, String where) {}

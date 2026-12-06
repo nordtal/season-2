@@ -16,6 +16,8 @@ import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
+import eu.nordtal.season.internalapi.agent.AgentWire;
+import eu.nordtal.season.internalapi.agent.UpdatePreviewWire;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.steward.QueryLimit;
 import eu.nordtal.season.steward.auth.ActorRef;
@@ -59,12 +61,47 @@ public final class Updates {
 
     private static final Logger log = LoggerFactory.getLogger(Updates.class);
 
+    /** Verifies, reserves, binds and releases update preconditions with steward-agent. */
+    public interface PreconditionVerifier {
+
+        UpdatePreviewWire.PreconditionResult reserve(UpdatePreviewWire.PreconditionCheck check);
+
+        void bind(String token, long runId);
+
+        void release(String token);
+
+        /** Clears a bound precondition when its queued run is cancelled before execution. */
+        default void clearRun(final long runId) {}
+
+        /** Stores a freshly evaluated conflict preview in Steward's cache and returns the stamped preview. */
+        default AgentWire.UpdatePreview recordFresh(
+                final @Nullable String service, final AgentWire.UpdatePreview preview) {
+            return preview;
+        }
+
+        /** Wires precondition checks to {@code agent} and refreshes Steward's cache through {@code recorder}. */
+        static PreconditionVerifier using(
+                final eu.nordtal.season.internalapi.agent.AgentClient agent,
+                final java.util.function.BiFunction<@Nullable String, AgentWire.UpdatePreview, AgentWire.UpdatePreview>
+                        recorder) {
+            return UpdatePreconditions.using(agent, recorder);
+        }
+    }
+
+    /** Structured 409 conflict response returned when a submitted update precondition no longer matches the plan. */
+    public record PreconditionConflict(
+            String error,
+            String code,
+            UpdatePreviewWire.PreconditionConflictReason conflictReason,
+            AgentWire.UpdatePreview preview) {}
+
     private final Data data;
     private final ActorRef.Resolver actors;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Consumer<Context> stepUp;
     private final Clock clock;
-    private final PackEligibility packEligibility;
+    private final @Nullable PackEligibility packEligibility;
+    private final @Nullable PreconditionVerifier preconditions;
 
     /** @param stepUp refuses a request whose session's step-up has ended, for the kinds that need one */
     public Updates(
@@ -74,12 +111,67 @@ public final class Updates {
             final ActorRef.Resolver actors,
             final Clock clock,
             final PackEligibility packEligibility) {
+        this(data, accounts, stepUp, actors, clock, Objects.requireNonNull(packEligibility, "packEligibility"), null);
+    }
+
+    /** Creates the updates routes with precondition verification before enqueueing Web UI update runs. */
+    public Updates(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
+            final @Nullable PreconditionVerifier preconditions) {
+        this(data, accounts, stepUp, actors, Clock.systemUTC(), null, preconditions);
+    }
+
+    /** Creates the updates routes with precondition verification and clock for keyset paging. */
+    public Updates(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
+            final Clock clock,
+            final @Nullable PreconditionVerifier preconditions) {
+        this(data, accounts, stepUp, actors, clock, null, preconditions);
+    }
+
+    /** Creates the updates routes wired directly to {@code agent} and a fresh-preview cache recorder. */
+    public static Updates forWeb(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
+            final Clock clock,
+            final PackEligibility packEligibility,
+            final eu.nordtal.season.internalapi.agent.AgentClient agent,
+            final java.util.function.BiFunction<@Nullable String, AgentWire.UpdatePreview, AgentWire.UpdatePreview>
+                    recorder) {
+        return new Updates(
+                data,
+                accounts,
+                stepUp,
+                actors,
+                clock,
+                Objects.requireNonNull(packEligibility, "packEligibility"),
+                PreconditionVerifier.using(agent, recorder));
+    }
+
+    /** Creates the updates routes with pack eligibility, precondition verification and clock for keyset paging. */
+    public Updates(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
+            final Clock clock,
+            final @Nullable PackEligibility packEligibility,
+            final @Nullable PreconditionVerifier preconditions) {
         this.data = data;
         this.actors = actors;
         this.accounts = accounts;
         this.stepUp = stepUp;
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.packEligibility = Objects.requireNonNull(packEligibility, "packEligibility");
+        this.packEligibility = packEligibility;
+        this.preconditions = preconditions;
     }
 
     public void list(final Context ctx) {
@@ -432,17 +524,31 @@ public final class Updates {
         if (replaceLocal && kind != UpdateKind.UPDATE) {
             throw new BadRequestResponse("replaceLocal is for an UPDATE only, the one run that replaces a build");
         }
+        final @Nullable String precondition = ask.precondition();
+        if (precondition != null && kind != UpdateKind.UPDATE) {
+            throw new BadRequestResponse("precondition is for an UPDATE only");
+        }
+        if (precondition != null && precondition.isBlank()) {
+            throw new BadRequestResponse("precondition must not be blank");
+        }
         final UpdateRequest written;
         if (kind == UpdateKind.LIVE_SWAP) {
             written = submitLiveSwap(ask, who.actor(), delay);
         } else {
-            try {
-                written = replaceLocal
-                        ? data.updates().submit(new StewardRequest.Update(true), ask.services(), who.actor(), delay)
-                        : data.updates().submit(kind, who.actor(), delay, ask.services());
-            } catch (final IllegalArgumentException named) {
-                throw new BadRequestResponse(named.getMessage());
+            final @Nullable String reservationToken = UpdatePreconditions.reserveOrConflict(
+                    preconditions, ctx, precondition, ask.services(), replaceLocal, who.actor());
+            if (precondition != null && reservationToken == null) {
+                return;
             }
+            written = UpdatePreconditions.submitRun(
+                    data.updates(),
+                    preconditions,
+                    kind,
+                    ask.services(),
+                    replaceLocal,
+                    who.actor(),
+                    delay,
+                    reservationToken);
         }
         log.info(
                 "run submitted: actor=\"{}\" kind={} request={} services=\"{}\"",
@@ -466,14 +572,15 @@ public final class Updates {
                 || ask.packSha1().isBlank()) {
             throw new BadRequestResponse("LIVE_SWAP requires packPublicationId and packSha1");
         }
-        final Optional<PublishedPack> current = packEligibility.mainPublication();
+        final PackEligibility eligibility = Objects.requireNonNull(packEligibility, "packEligibility");
+        final Optional<PublishedPack> current = eligibility.mainPublication();
         if (current.isPresent()
                 && current.get().publicationId() != null
                 && (!ask.packPublicationId().equals(current.get().publicationId())
                         || !ask.packSha1().equalsIgnoreCase(current.get().sha1()))) {
             throw new RequestRefused(409, ANSWER.packChanged(), "PACK_CHANGED", false);
         }
-        final PackEligibility.ActionEligibility check = packEligibility.apply();
+        final PackEligibility.ActionEligibility check = eligibility.apply();
         if (!check.eligible() || current.isEmpty() || current.get().publicationId() == null) {
             final GameTexts.PackBlockReason reason = check.reasons().isEmpty()
                     ? GameTexts.PackBlockReason.NO_PUBLISHED_PACK
@@ -507,6 +614,9 @@ public final class Updates {
                 id == null ? data.updates().cancelCountdown() : data.updates().cancelCountdown(id);
         if (cancelled.isEmpty()) {
             throw new RequestRefused(409, ANSWER.tooLate());
+        }
+        if (cancelled.get().kind() == UpdateKind.UPDATE) {
+            UpdatePreconditions.clearRun(preconditions, cancelled.get().id());
         }
         Journaling.line(
                 ctx,
@@ -722,6 +832,7 @@ public final class Updates {
      * @param replaceLocal for an update, true confirms that the update replaces builds made on the host
      * @param packPublicationId for a live swap, exact published main pack publication id approved by the admin
      * @param packSha1 for a live swap, exact published main pack SHA-1 approved by the admin
+     * @param precondition for an update, opaque reviewed plan precondition revalidated before enqueue and execution
      */
     public record Ask(
             @Nullable String kind,
@@ -729,14 +840,15 @@ public final class Updates {
             @Nullable List<String> services,
             @Nullable Boolean replaceLocal,
             @Nullable Long packPublicationId,
-            @Nullable String packSha1) {
+            @Nullable String packSha1,
+            @Nullable String precondition) {
 
         public Ask(
                 final @Nullable String kind,
                 final @Nullable Long delaySeconds,
                 final @Nullable List<String> services,
                 final @Nullable Boolean replaceLocal) {
-            this(kind, delaySeconds, services, replaceLocal, null, null);
+            this(kind, delaySeconds, services, replaceLocal, null, null, null);
         }
     }
 

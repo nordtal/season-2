@@ -66,6 +66,9 @@ public final class Runner implements RequestRunner {
     /** Invoked after a verified backup finishes restarting servers, outside the stop window. */
     final Runnable afterBackup;
 
+    /** Holds verified preconditions between enqueue and execution under the run lock. */
+    final PreconditionStore preconditions;
+
     /** Builds the pack from this agent's image now, unless the active pack is already drawn from it. */
     @FunctionalInterface
     public interface PackBuild {
@@ -210,7 +213,8 @@ public final class Runner implements RequestRunner {
                 false,
                 PackBuild.NONE,
                 () -> true,
-                () -> {});
+                () -> {},
+                PreconditionStore.inMemory(waiting::now));
     }
 
     private Runner(
@@ -227,11 +231,13 @@ public final class Runner implements RequestRunner {
             final boolean oneShot,
             final PackBuild pack,
             final BooleanSupplier schemaCurrent,
-            final Runnable afterBackup) {
+            final Runnable afterBackup,
+            final PreconditionStore preconditions) {
         this.oneShot = oneShot;
         this.pack = pack;
         this.schemaCurrent = Objects.requireNonNull(schemaCurrent, "schemaCurrent");
         this.afterBackup = Objects.requireNonNull(afterBackup, "afterBackup");
+        this.preconditions = Objects.requireNonNull(preconditions, "preconditions");
         this.plugins = plugins;
         this.removal = removal;
         this.config = config;
@@ -259,7 +265,8 @@ public final class Runner implements RequestRunner {
                 true,
                 pack,
                 schemaCurrent,
-                afterBackup);
+                afterBackup,
+                preconditions);
     }
 
     /** Returns this runner building the pack with {@code builds} before an update's countdown. */
@@ -286,7 +293,8 @@ public final class Runner implements RequestRunner {
                 oneShot,
                 builds,
                 schemaCurrent,
-                afterBackup);
+                afterBackup,
+                preconditions);
     }
 
     /** Returns this runner calling {@code hook} after a verified backup finishes restarting servers. */
@@ -305,7 +313,28 @@ public final class Runner implements RequestRunner {
                 oneShot,
                 pack,
                 schemaCurrent,
-                hook);
+                hook,
+                preconditions);
+    }
+
+    /** Returns this runner reading bound update preconditions from {@code store}. */
+    public Runner withPreconditions(final PreconditionStore store) {
+        return new Runner(
+                config,
+                backupConfig,
+                environment,
+                database,
+                containers,
+                backups,
+                directory,
+                waiting,
+                plugins,
+                removal,
+                oneShot,
+                pack,
+                schemaCurrent,
+                afterBackup,
+                store);
     }
 
     @Override
@@ -321,11 +350,15 @@ public final class Runner implements RequestRunner {
             if (!runtime.reached()) {
                 log.warn("runtime unreachable: request={} cause={}", request.id(), unreachableMessage(runtime));
                 record.ended(RunStep.Kind.RUNTIME, null, RunStep.Outcome.FAILED, RunStep.Reason.UNREACHABLE);
+                preconditions.clearRun(request.id());
                 return Outcome.failed();
             }
             // The row is the lock: the inbox holds one open run at a time.
             final Kinds.Planned planned = plan(request, progress, record);
             if (planned.outcome() != null) {
+                if (!planned.outcome().isHandedOver()) {
+                    preconditions.clearRun(request.id());
+                }
                 return withSwapTarget(planned.outcome(), planned);
             }
             if (first != RunStage.PLANNED) {
@@ -333,12 +366,14 @@ public final class Runner implements RequestRunner {
             }
             final Outcome carried =
                     new Run(this, steps, runtime, progress).carryOut(request, Objects.requireNonNull(planned.plan()));
+            preconditions.clearRun(request.id());
             if (oneShot && carried.stage() == RunStage.CANCELLED && planned.packChange() != null) {
                 // Nothing of the release went in, so its pack does not either. Intervening publications survive.
                 UpdatePack.restore(this, request, planned.packChange());
             }
             return withSwapTarget(carried, planned);
         } catch (final RuntimeException failure) {
+            preconditions.clearRun(request.id());
             log.error("request failed: request={} kind={}", request.id(), request.kind(), failure);
             record.endOpen(RunStep.Outcome.FAILED, RunStep.Reason.UNEXPECTED);
             return Outcome.failed();
@@ -513,7 +548,7 @@ public final class Runner implements RequestRunner {
      *
      * An admin wakes it by hand with a start run, and a switch onto its mode does.
      */
-    List<String> resting() {
+    public List<String> resting() {
         return ModeServers.resting(ModeServers.active(season()), containers.runtime());
     }
 

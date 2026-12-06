@@ -307,6 +307,34 @@ class UpdateServerTest {
                 UpdateStatus.FAILED, directory.find(first.id()).orElseThrow().status());
     }
 
+    @Test
+    void orphanSettlementPrunesBoundPreconditionFilesOfFailedRuns(
+            @org.junit.jupiter.api.io.TempDir final java.nio.file.Path dir) {
+        final PreconditionStore store = PreconditionStore.inDirectory(dir, () -> NOW);
+        final UpdateRequest orphaned = directory.submit(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO);
+        final String orphanToken = store.reserve(List.of("smp"), "plan-orphan", true, Actor.HOST, List.of());
+        assertTrue(store.bind(orphanToken, orphaned.id()));
+
+        final java.util.concurrent.atomic.AtomicBoolean alive = new java.util.concurrent.atomic.AtomicBoolean(true);
+        final UpdateServer server = new UpdateServer(
+                directory,
+                (request, progress) -> {
+                    directory.handOver(request.id(), "nordtal-s2-steward-agent-run");
+                    return Outcome.handedOver();
+                },
+                runner -> alive.get(),
+                POLL,
+                fixedClock(),
+                store);
+        server.drain();
+        assertTrue(store.findForRun(orphaned.id()).isPresent(), "live one-shot keeps its bound precondition");
+
+        alive.set(false);
+        server.drain();
+        assertTrue(store.findForRun(orphaned.id()).isEmpty(), "settled orphan precondition must be cleaned up");
+        assertFalse(java.nio.file.Files.exists(dir.resolve("run-" + orphaned.id() + ".json")));
+    }
+
     private UpdateServer server(final RequestRunner runner) {
         return server(runner, oneShot -> false);
     }

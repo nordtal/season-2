@@ -72,6 +72,11 @@ public final class Containers {
         Jars NONE = service -> List.of();
 
         List<String> localOf(String service);
+
+        /** Returns SHA-256 hex digests per local jar filename when available, or empty when unread. */
+        default Map<String, String> digestsOf(final String service) {
+            return Map.of();
+        }
     }
 
     public Containers(final Docker docker, final String project) {
@@ -347,57 +352,77 @@ public final class Containers {
             final Set<String> unverifiable = new LinkedHashSet<>();
             // Apart from the state, every image and jar built here is named: a run that replaces one loses it.
             final Map<String, ImageResult.LocalBuild> builds = new HashMap<>();
+            final Map<String, ImageResult.Identity> identities = new HashMap<>();
             // One answer per image, not per container: several services can run the same image.
             final Map<String, ImageCheck> asked = new HashMap<>();
             for (final Docker.Container container : docker.containers(project)) {
-                final String service = container.service();
-                if (service == null) {
-                    continue;
-                }
-                final List<String> localJars = jars.localOf(service);
-                if (!localJars.isEmpty()) {
-                    builds.putIfAbsent(service, new ImageResult.LocalBuild(null, localJars));
-                }
-                if (!container.isRunning()) {
-                    continue;
-                }
-                final String hash = wanted.get(service);
-                if (hash != null && !hash.equals(container.configHash())) {
-                    states.put(service, ImageResult.State.OUTDATED);
-                    if (builtHere(container.imageId())) {
-                        builds.put(service, withImage(builds.get(service), String.valueOf(container.image())));
-                    }
-                    continue;
-                }
-                String reference = container.image();
-                if (reference == null || reference.isBlank()) {
-                    states.put(service, ImageResult.State.UNKNOWN);
-                    unverifiable.add(service);
-                    continue;
-                }
-                if (isOrphanedShortId(reference, container.imageId())) {
-                    // A retagged local rebuild prints a bare short id; ask Config for the compose name.
-                    final String friendly = docker.inspect(container.id()).image();
-                    if (friendly != null && !friendly.isBlank()) {
-                        reference = friendly;
-                    }
-                }
-                final String resolvedReference = reference;
-                final ImageCheck check = asked.computeIfAbsent(
-                        resolvedReference + "@" + container.imageId(),
-                        ignored -> check(resolvedReference, container.imageId()));
-                states.put(service, check.state());
-                if (check.state() == ImageResult.State.UNKNOWN) {
-                    unverifiable.add(service);
-                }
-                if (check.state() == ImageResult.State.LOCAL) {
-                    builds.put(service, withImage(builds.get(service), resolvedReference));
-                }
+                inspectContainerImage(container, wanted, states, unverifiable, builds, identities, asked);
             }
-            return ImageResult.of(states, unverifiable).withLocalBuilds(builds);
+            return ImageResult.of(states, unverifiable).withLocalBuilds(builds).withIdentities(identities);
         } catch (DockerException e) {
             log.warn("images not compared with registries", e);
             return ImageResult.unreachable(messageOf(e));
+        }
+    }
+
+    private void inspectContainerImage(
+            final Docker.Container container,
+            final Map<String, String> wanted,
+            final Map<String, ImageResult.State> states,
+            final Set<String> unverifiable,
+            final Map<String, ImageResult.LocalBuild> builds,
+            final Map<String, ImageResult.Identity> identities,
+            final Map<String, ImageCheck> asked) {
+        final String service = container.service();
+        if (service == null) {
+            return;
+        }
+        final List<String> localJars = jars.localOf(service);
+        final Map<String, String> jarDigests = localJars.isEmpty() ? Map.of() : jars.digestsOf(service);
+        if (!localJars.isEmpty()) {
+            builds.putIfAbsent(
+                    service,
+                    new ImageResult.LocalBuild(null, localJars, null, jarDigests.isEmpty() ? null : jarDigests));
+        }
+        if (!container.isRunning()) {
+            return;
+        }
+        final String hash = wanted.get(service);
+        if (hash != null && !hash.equals(container.configHash())) {
+            states.put(service, ImageResult.State.OUTDATED);
+            identities.put(service, new ImageResult.Identity(container.image(), container.imageId(), null));
+            if (builtHere(container.imageId())) {
+                builds.put(
+                        service,
+                        withImage(builds.get(service), String.valueOf(container.image()), container.imageId()));
+            }
+            return;
+        }
+        String reference = container.image();
+        if (reference == null || reference.isBlank()) {
+            states.put(service, ImageResult.State.UNKNOWN);
+            unverifiable.add(service);
+            identities.put(service, new ImageResult.Identity(null, container.imageId(), null));
+            return;
+        }
+        if (isOrphanedShortId(reference, container.imageId())) {
+            // A retagged local rebuild prints a bare short id; ask Config for the compose name.
+            final String friendly = docker.inspect(container.id()).image();
+            if (friendly != null && !friendly.isBlank()) {
+                reference = friendly;
+            }
+        }
+        final String resolvedReference = reference;
+        final ImageCheck check = asked.computeIfAbsent(
+                resolvedReference + "@" + container.imageId(),
+                ignored -> check(resolvedReference, container.imageId()));
+        states.put(service, check.state());
+        identities.put(service, new ImageResult.Identity(resolvedReference, container.imageId(), check.remoteDigest()));
+        if (check.state() == ImageResult.State.UNKNOWN) {
+            unverifiable.add(service);
+        }
+        if (check.state() == ImageResult.State.LOCAL) {
+            builds.put(service, withImage(builds.get(service), resolvedReference, container.imageId()));
         }
     }
 
@@ -430,8 +455,12 @@ public final class Containers {
     }
 
     private static ImageResult.LocalBuild withImage(
-            final ImageResult.@Nullable LocalBuild jarsOnly, final String image) {
-        return new ImageResult.LocalBuild(image, jarsOnly == null ? List.of() : jarsOnly.jars());
+            final ImageResult.@Nullable LocalBuild jarsOnly, final String image, final @Nullable String imageId) {
+        return new ImageResult.LocalBuild(
+                image,
+                jarsOnly == null ? List.of() : jarsOnly.jars(),
+                imageId,
+                jarsOnly == null ? null : jarsOnly.jarDigests());
     }
 
     /**
@@ -501,12 +530,19 @@ public final class Containers {
         }
         final String wanted = remote.get();
         final boolean carriesIt = local.stream().anyMatch(digest -> digest.endsWith("@" + wanted));
-        return new ImageCheck(carriesIt ? ImageResult.State.UP_TO_DATE : ImageResult.State.OUTDATED, null);
+        return new ImageCheck(carriesIt ? ImageResult.State.UP_TO_DATE : ImageResult.State.OUTDATED, null, wanted);
     }
 
-    /** The state, and why it could not be established when that is the answer. */
+    /** The state, why it could not be established when that is the answer, and the registry digest when read. */
     public record ImageCheck(
-            ImageResult.State state, @Nullable String reason) {}
+            ImageResult.State state,
+            @Nullable String reason,
+            @Nullable String remoteDigest) {
+
+        public ImageCheck(final ImageResult.State state, final @Nullable String reason) {
+            this(state, reason, null);
+        }
+    }
 
     private static String shortId(final String containerId) {
         return containerId.length() > 12 ? containerId.substring(0, 12) : containerId;

@@ -73,6 +73,26 @@ public interface UpdateDirectory {
             @Nullable Duration delay);
 
     /**
+     * Writes a request and runs {@code beforeCommit} with its assigned run id before committing.
+     * Any runtime exception thrown by {@code beforeCommit} rolls back or withdraws the request.
+     */
+    default UpdateRequest submit(
+            final eu.nordtal.season.database.inbox.StewardRequest request,
+            final java.util.@Nullable List<String> services,
+            final Actor actor,
+            final @Nullable Duration delay,
+            final java.util.function.LongConsumer beforeCommit) {
+        final UpdateRequest written = submit(request, services, actor, delay);
+        try {
+            beforeCommit.accept(written.id());
+        } catch (final RuntimeException failed) {
+            cancelCountdown(written.id());
+            throw failed;
+        }
+        return written;
+    }
+
+    /**
      * Writes a finished run beside any open one, for the install when steward-agent starts.
      *
      * @param status {@link UpdateStatus#DONE} or {@link UpdateStatus#FAILED}

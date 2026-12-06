@@ -1,5 +1,6 @@
 package eu.nordtal.season.smp.pack;
 
+import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.database.access.PackExemptions;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
@@ -22,6 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
@@ -57,6 +59,8 @@ public final class PackSwap implements Listener {
     private final PackExemptions exemptions;
     private final PackOfferStore offers;
     private final Clock clock;
+    private final Scheduler mainThread;
+    private final Executor dbExecutor;
     private final Logger log;
     private final UUID generation = UUID.randomUUID();
     private final AtomicBoolean permitOpen = new AtomicBoolean(false);
@@ -66,12 +70,32 @@ public final class PackSwap implements Listener {
     private final SwapHolds holds = new SwapHolds();
 
     public PackSwap(final Plugin plugin, final DataSource pool, final Clock clock) {
+        this(
+                plugin,
+                pool,
+                clock,
+                PaperScheduler.of(Objects.requireNonNull(plugin, "plugin")).mainThread(),
+                PaperScheduler.of(plugin).serial());
+    }
+
+    PackSwap(
+            final Plugin plugin,
+            final DataSource pool,
+            final Clock clock,
+            final Scheduler mainThread,
+            final Executor dbExecutor) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.inbox = Inbox.over(pool, SmpRequest.TABLE);
         this.exemptions = PackExemptions.using(pool);
         this.offers = PackOfferStore.using(pool);
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.mainThread = Objects.requireNonNull(mainThread, "mainThread");
+        this.dbExecutor = Objects.requireNonNull(dbExecutor, "dbExecutor");
         this.log = plugin.getLogger();
+    }
+
+    UUID generation() {
+        return generation;
     }
 
     /** Registers this Paper process generation and reconciles offers from earlier generations before inbox takeover. */
@@ -149,7 +173,7 @@ public final class PackSwap implements Listener {
         final Set<UUID> paused = offers.pausedPlayers();
         final Map<UUID, UUID> eligible = new LinkedHashMap<>();
         snapshot.forEach((playerId, sessionId) -> {
-            if (!exempt.contains(playerId) && !paused.contains(playerId)) {
+            if (!exempt.contains(playerId) && (!paused.contains(playerId) || holds.holds(playerId, sessionId))) {
                 eligible.put(playerId, sessionId);
             }
         });
@@ -160,8 +184,7 @@ public final class PackSwap implements Listener {
         }
         offers.recordPossibleRecipientsAndMarkSending(offerId, eligible, clock.instant());
         final ResourcePackRequest pack = buildPackRequest(swap, mainProtocolId);
-        PaperScheduler.of(plugin)
-                .onMain(() -> sendOnMain(request, swap, offerId, mainProtocolId, deadline, eligible, pack));
+        mainThread.execute(() -> sendOnMain(request, swap, offerId, mainProtocolId, deadline, eligible, pack));
         return Answer.open();
     }
 
@@ -173,8 +196,10 @@ public final class PackSwap implements Listener {
             final Instant deadline,
             final Map<UUID, UUID> eligible,
             final ResourcePackRequest pack) {
-        if (!permitOpen.get() || !clock.instant().isBefore(deadline)) {
-            PaperScheduler.of(plugin).execute(() -> {
+        if (!permitOpen.get()
+                || !generation.equals(swap.targetGeneration())
+                || !clock.instant().isBefore(deadline)) {
+            dbExecutor.execute(() -> {
                 offers.refuseOfferZeroProved(offerId, ServerRefusal.PACK_OFFER_STALE.name(), clock.instant());
                 inbox.settle(request, Outcome.refused(ServerRefusal.PACK_OFFER_STALE.with()));
             });
@@ -191,13 +216,13 @@ public final class PackSwap implements Listener {
                 continue;
             }
             holds.hold(uuid, expectedSession, request, offerId, mainProtocolId, swap.mapProtocolId(), System.nanoTime())
-                    .ifPresent(this::settleDone);
+                    .ifPresent(this::completeSuperseded);
             player.sendResourcePacks(pack);
             sentPlayers.add(uuid);
         }
         recordDispatchOutcomes(request, offerId, swap, sentPlayers, skippedPlayers);
         if (!sentPlayers.isEmpty()) {
-            PaperScheduler.of(plugin).onMainAfter(HOLD, () -> release(request, offerId));
+            mainThread.after(HOLD, () -> release(request, offerId));
         }
     }
 
@@ -209,7 +234,7 @@ public final class PackSwap implements Listener {
             final List<UUID> skippedPlayers) {
         log.info("pack swap sent: request=" + request + " offer=" + offerId + " players=" + sentPlayers.size()
                 + " skipped=" + skippedPlayers.size() + " sha1=" + swap.sha1() + " map_sha1=" + swap.mapSha1());
-        PaperScheduler.of(plugin).execute(() -> {
+        dbExecutor.execute(() -> {
             final Instant now = clock.instant();
             for (final UUID skipped : skippedPlayers) {
                 offers.markRecipientSkipped(offerId, skipped, now);
@@ -240,7 +265,7 @@ public final class PackSwap implements Listener {
 
     private Map<UUID, UUID> onMainSessions() {
         final CompletableFuture<Map<UUID, UUID>> online = new CompletableFuture<>();
-        PaperScheduler.of(plugin).onMain(() -> {
+        mainThread.execute(() -> {
             final Map<UUID, UUID> snapshot = new LinkedHashMap<>();
             for (final Player player : plugin.getServer().getOnlinePlayers()) {
                 final UUID id = player.getUniqueId();
@@ -265,8 +290,8 @@ public final class PackSwap implements Listener {
     }
 
     private void recordReceipt(final SwapHolds.Answered answered, final String playerName, final Status status) {
-        final RecipientState state = receiptState(status, answered.allDone());
-        PaperScheduler.of(plugin).execute(() -> {
+        final RecipientState state = receiptState(answered.mainStatus(), answered.mapStatus(), answered.allDone());
+        dbExecutor.execute(() -> {
             if (answered.offerId() != null) {
                 offers.recordRecipientReceipt(
                         answered.offerId(),
@@ -289,13 +314,22 @@ public final class PackSwap implements Listener {
         });
     }
 
-    private static RecipientState receiptState(final Status status, final boolean allDone) {
-        return switch (status) {
-            case SUCCESSFULLY_LOADED -> allDone ? RecipientState.LOADED : RecipientState.SENT;
-            case DECLINED -> RecipientState.DECLINED;
-            case FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD, DISCARDED -> RecipientState.FAILED;
-            case ACCEPTED, DOWNLOADED -> RecipientState.SENT;
-        };
+    static RecipientState receiptState(
+            final @Nullable String mainStatus, final @Nullable String mapStatus, final boolean allDone) {
+        if (isFailedStatus(mainStatus) || isFailedStatus(mapStatus)) {
+            return RecipientState.FAILED;
+        }
+        if (Status.DECLINED.name().equals(mainStatus) || Status.DECLINED.name().equals(mapStatus)) {
+            return RecipientState.DECLINED;
+        }
+        return allDone ? RecipientState.LOADED : RecipientState.SENT;
+    }
+
+    private static boolean isFailedStatus(final @Nullable String status) {
+        return Status.FAILED_DOWNLOAD.name().equals(status)
+                || Status.INVALID_URL.name().equals(status)
+                || Status.FAILED_RELOAD.name().equals(status)
+                || Status.DISCARDED.name().equals(status);
     }
 
     @EventHandler
@@ -303,7 +337,7 @@ public final class PackSwap implements Listener {
         final UUID playerId = event.getPlayer().getUniqueId();
         sessions.remove(playerId);
         holds.leave(playerId)
-                .ifPresent(released -> PaperScheduler.of(plugin).execute(() -> {
+                .ifPresent(released -> dbExecutor.execute(() -> {
                     if (released.offerId() != null) {
                         offers.recordRecipientReceipt(
                                 released.offerId(),
@@ -344,7 +378,7 @@ public final class PackSwap implements Listener {
             return;
         }
         log.warning("pack swap hold expired: request=" + request + " offer=" + offerId + " players=" + released.size());
-        PaperScheduler.of(plugin).execute(() -> {
+        dbExecutor.execute(() -> {
             final Instant now = clock.instant();
             for (final SwapHolds.Released entry : released) {
                 offers.recordRecipientReceipt(offerId, entry.player(), RecipientState.TIMED_OUT, null, null, now);
@@ -354,8 +388,13 @@ public final class PackSwap implements Listener {
         });
     }
 
-    private void settleDone(final long request) {
-        PaperScheduler.of(plugin).execute(() -> settleDoneSync(request));
+    private void completeSuperseded(final SwapHolds.Completed superseded) {
+        dbExecutor.execute(() -> {
+            if (superseded.offerId() != null) {
+                offers.markOfferCompleted(superseded.offerId(), false, clock.instant());
+            }
+            settleDoneSync(superseded.request());
+        });
     }
 
     private void settleDoneSync(final long request) {

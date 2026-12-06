@@ -297,10 +297,11 @@ final class JdbiPackBuildStore implements PackBuildStore {
     }
 
     @Override
-    public void releaseLane(final UUID ownerToken, final long fencingEpoch) {
+    public void releaseLane(final UUID ownerToken, final long fencingEpoch, final Instant now) {
         jdbi.useHandle(handle -> handle.createUpdate("""
-                        UPDATE pack_build_lane SET expires_at = now() - interval '1 second'
+                        UPDATE pack_build_lane SET expires_at = :expired
                         WHERE one = true AND owner_token = :token AND fencing_epoch = :epoch""")
+                .bind("expired", at(Objects.requireNonNull(now, "now").minusSeconds(1)))
                 .bind("token", ownerToken)
                 .bind("epoch", fencingEpoch)
                 .execute());
@@ -464,11 +465,15 @@ final class JdbiPackBuildStore implements PackBuildStore {
                 announce(handle);
                 return new PublishOutcome(false, null, null, null);
             }
-            final String snapshot = handle.createQuery("SELECT input_snapshot FROM pack_build_attempt WHERE id = :id")
+            final Optional<Attempt> building = handle.createQuery(
+                            ATTEMPT_COLUMNS + " WHERE id = :id AND state = 'BUILDING' FOR UPDATE")
                     .bind("id", attemptId)
-                    .mapTo(String.class)
-                    .findOne()
-                    .orElse(null);
+                    .map((rows, ctx) -> attemptOf(rows))
+                    .findOne();
+            if (building.isEmpty()) {
+                return new PublishOutcome(false, null, null, null);
+            }
+            final String snapshot = building.get().inputSnapshot();
             final long buildId = insertActiveBuild(
                     handle,
                     attemptId,
@@ -532,7 +537,7 @@ final class JdbiPackBuildStore implements PackBuildStore {
                 .bind("builtAt", at(finishedAt))
                 .bind("image", builderImage)
                 .execute();
-        handle.createUpdate("""
+        final int updated = handle.createUpdate("""
                         UPDATE pack_build_attempt
                         SET state = 'PUBLISHED', build_id = :buildId, publication_id = :pubId,
                             published_sha1 = :sha1, finished_at = :finishedAt, error = NULL
@@ -543,6 +548,9 @@ final class JdbiPackBuildStore implements PackBuildStore {
                 .bind("sha1", sha1)
                 .bind("finishedAt", at(finishedAt))
                 .execute();
+        if (updated != 1) {
+            throw new IllegalStateException("attempt " + attemptId + " left BUILDING before publication commit");
+        }
         handle.createUpdate("""
                         UPDATE pack_build_lane
                         SET input_error = NULL, input_error_at = NULL, input_error_snapshot = NULL
@@ -611,11 +619,15 @@ final class JdbiPackBuildStore implements PackBuildStore {
                 announce(handle);
                 return false;
             }
-            final String snapshot = handle.createQuery("SELECT input_snapshot FROM pack_build_attempt WHERE id = :id")
+            final Optional<Attempt> building = handle.createQuery(
+                            ATTEMPT_COLUMNS + " WHERE id = :id AND state = 'BUILDING' FOR UPDATE")
                     .bind("id", attemptId)
-                    .mapTo(String.class)
-                    .findOne()
-                    .orElse(null);
+                    .map((rows, ctx) -> attemptOf(rows))
+                    .findOne();
+            if (building.isEmpty()) {
+                return false;
+            }
+            final String snapshot = building.get().inputSnapshot();
             final long durationMs =
                     Math.max(0L, Duration.between(startedAt, finishedAt).toMillis());
             final long buildId = handle.createUpdate("""

@@ -64,7 +64,7 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ],
   [
     "components/steward/resource-pack-section.tsx",
-    { count: 4, reason: "published and unresolved pack SHA-1 prefixes" },
+    { count: 2, reason: "published and unresolved pack SHA-1 prefixes and inspectable hashes" },
   ],
   [
     "components/steward/settings-kit/area-plan-editor.tsx",

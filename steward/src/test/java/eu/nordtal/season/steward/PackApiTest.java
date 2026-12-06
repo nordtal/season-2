@@ -35,6 +35,8 @@ class PackApiTest extends WebTestSupport {
         sql("DELETE FROM smp_send_pack");
         sql("DELETE FROM smp_inbox");
         sql("DELETE FROM steward_live_swap");
+        sql("DELETE FROM journal_entry WHERE run IN (SELECT id FROM steward_inbox WHERE kind = 'LIVE_SWAP')");
+        sql("DELETE FROM steward_inbox WHERE kind = 'LIVE_SWAP'");
         sql("DELETE FROM pack_offer_recipient");
         sql("DELETE FROM pack_offer");
         sql("DELETE FROM pack_artifact_reservation");
@@ -137,6 +139,39 @@ class PackApiTest extends WebTestSupport {
         final PackBuildStore builds = PackBuildStore.using(postgres.dataSource());
         final UUID owner = UUID.randomUUID();
         final Instant now = Instant.now();
+        final long failedId = failOneAttempt(builds, owner, now);
+
+        final JsonObject status = GSON.fromJson(get("/api/pack").body(), JsonObject.class);
+        assertTrue(status.getAsJsonObject("retry").get("eligible").getAsBoolean());
+        assertEquals(
+                failedId, status.getAsJsonObject("retry").get("failedAttemptId").getAsLong());
+
+        final long retryAttemptId = assertRetryAccepted("{\"failedAttemptId\":" + failedId + "}");
+        assertTrue(retryAttemptId > failedId);
+
+        // Repeat submissions targeting the same failed attempt are idempotent while QUEUED.
+        assertEquals(retryAttemptId, assertRetryAccepted("{\"failedAttemptId\":" + failedId + "}"));
+
+        // Repeat submissions remain idempotent after promotion to BUILDING.
+        final PackBuildStore.LaneLease nextLease = builds.claimLane(
+                        owner, PackBuildStore.OwnerKind.RESIDENT, null, Duration.ofMinutes(2), now.plusSeconds(3))
+                .orElseThrow();
+        final PackBuildStore.Attempt promoted = builds.startAttempt(
+                        owner, nextLease.fencingEpoch(), "101:101:", now.plusSeconds(4), retryAttemptId)
+                .orElseThrow();
+        assertEquals(retryAttemptId, promoted.id());
+
+        assertEquals(retryAttemptId, assertRetryAccepted("{\"failedAttemptId\":" + failedId + "}"));
+        assertEquals(retryAttemptId, assertRetryAccepted("{}"));
+
+        // A retry targeting a different failed attempt is refused.
+        final HttpResponse<String> staleTarget =
+                post("/api/pack/build", "{\"failedAttemptId\":" + (failedId + 999L) + "}");
+        assertEquals(409, staleTarget.statusCode(), staleTarget.body());
+        assertTrue(staleTarget.body().contains("\"code\":\"PACK_RETRY_UNAVAILABLE\""), staleTarget.body());
+    }
+
+    private long failOneAttempt(final PackBuildStore builds, final UUID owner, final Instant now) {
         final PackBuildStore.LaneLease lease = builds.claimLane(
                         owner, PackBuildStore.OwnerKind.RESIDENT, null, Duration.ofMinutes(2), now)
                 .orElseThrow();
@@ -154,22 +189,72 @@ class PackApiTest extends WebTestSupport {
                 "[]",
                 "img:1",
                 "missing texture");
-        builds.releaseLane(owner, lease.fencingEpoch());
+        builds.releaseLane(owner, lease.fencingEpoch(), now.plusSeconds(2));
+        return failedId;
+    }
 
-        final JsonObject status = GSON.fromJson(get("/api/pack").body(), JsonObject.class);
-        assertTrue(status.getAsJsonObject("retry").get("eligible").getAsBoolean());
-        assertEquals(
-                failedId, status.getAsJsonObject("retry").get("failedAttemptId").getAsLong());
+    private long assertRetryAccepted(final String body) throws Exception {
+        final HttpResponse<String> response = post("/api/pack/build", body);
+        assertEquals(202, response.statusCode(), response.body());
+        return GSON.fromJson(response.body(), JsonObject.class).get("attemptId").getAsLong();
+    }
 
-        final HttpResponse<String> queued = post("/api/pack/build", "{\"failedAttemptId\":" + failedId + "}");
-        assertEquals(202, queued.statusCode(), queued.body());
-        final long retryAttemptId =
-                GSON.fromJson(queued.body(), JsonObject.class).get("attemptId").getAsLong();
-        assertTrue(retryAttemptId > failedId);
+    @Test
+    void resolveOfferClearsRecoveryGuardAndJournalsAction() throws Exception {
+        final PublishedPackStore packs = PublishedPackStore.using(postgres.dataSource());
+        final PackOfferStore offers = PackOfferStore.using(postgres.dataSource());
+        final Inbox<SmpRequest> smpInbox = Inbox.over(postgres.dataSource(), SmpRequest.TABLE);
+        final Instant now = Instant.now();
 
-        // Once queued, a second retry request sees RETRY_QUEUED and refuses with 409.
-        final HttpResponse<String> second = post("/api/pack/build", "{\"failedAttemptId\":" + failedId + "}");
-        assertEquals(409, second.statusCode(), second.body());
+        final Publication pub =
+                packs.publishMain("https://pack/" + SHA_1 + ".zip", SHA_1, 100L, now, "img:1", null, null);
+        final UUID gen1 = UUID.randomUUID();
+        offers.registerGeneration(gen1, PackOfferStore.CURRENT_EFFECT_VERSION, now);
+        final HttpResponse<String> accepted = post(
+                "/api/updates",
+                "{\"kind\":\"LIVE_SWAP\",\"packPublicationId\":" + pub.id() + ",\"packSha1\":\"" + SHA_1 + "\"}");
+        assertEquals(202, accepted.statusCode(), accepted.body());
+        final long runId =
+                GSON.fromJson(accepted.body(), JsonObject.class).get("id").getAsLong();
+
+        final PackOfferStore.HandoffResult handoff = offers.enqueueOffer(
+                runId,
+                StewardRequest.LiveSwap.Source.MANUAL,
+                pub.id(),
+                SHA_1,
+                Duration.ofMinutes(2),
+                Duration.ofMinutes(15),
+                now.plusSeconds(1),
+                Actor.STEWARD,
+                smpInbox);
+        final UUID offerId = handoff.offer().id();
+        assertTrue(offers.claimOffer(offerId, gen1, now.plusSeconds(2)));
+        settleOpenRuns();
+        offers.registerGeneration(UUID.randomUUID(), PackOfferStore.CURRENT_EFFECT_VERSION, now.plusSeconds(5));
+
+        final JsonObject guarded = GSON.fromJson(get("/api/pack").body(), JsonObject.class);
+        assertFalse(guarded.getAsJsonObject("apply").get("eligible").getAsBoolean());
+        assertTrue(guarded.getAsJsonObject("apply")
+                .getAsJsonArray("reasons")
+                .toString()
+                .contains("RECOVERY_GUARD"));
+        assertEquals(1, guarded.getAsJsonArray("unresolvedOffers").size());
+
+        final HttpResponse<String> resolved = post("/api/pack/offers/" + offerId + "/resolve", "{}");
+        assertEquals(200, resolved.statusCode(), resolved.body());
+        final JsonObject after = GSON.fromJson(resolved.body(), JsonObject.class);
+        assertTrue(after.getAsJsonObject("apply").get("eligible").getAsBoolean());
+        assertEquals(0, after.getAsJsonArray("unresolvedOffers").size());
+
+        final JsonArray journalItems = GSON.fromJson(
+                        get("/api/journal?limit=10").body(), JsonObject.class)
+                .getAsJsonArray("items");
+        assertTrue(journalItems.asList().stream()
+                .map(el -> el.getAsJsonObject()
+                        .getAsJsonObject("entry")
+                        .get("action")
+                        .getAsString())
+                .anyMatch("RESOLVE_PACK_OFFER"::equals));
     }
 
     @Test
@@ -244,7 +329,7 @@ class PackApiTest extends WebTestSupport {
                 200L,
                 "img:2",
                 null);
-        builds.releaseLane(owner, lease.fencingEpoch());
+        builds.releaseLane(owner, lease.fencingEpoch(), now.plusSeconds(2));
         return attemptId;
     }
 }

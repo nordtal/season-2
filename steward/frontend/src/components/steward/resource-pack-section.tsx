@@ -3,16 +3,17 @@ import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import { alertsForService, currentAlerts } from "@/lib/alerts"
-import type { PackStatus, Run } from "@/lib/api"
+import type { PackBlockReason, PackStatus, Run } from "@/lib/api"
 import { bytes, dateTime, parseInstant, time } from "@/lib/format"
 import { notify } from "@/lib/notify"
-import { useActiveRun, useAlerts, useBuildPackAgain, usePackStatus } from "@/lib/queries"
+import { useActiveRun, useAlerts, useBuildPackAgain, usePackStatus, useResolvePackOffer } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
 import { span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
+import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PackApplyDialog, packBlockReasonText } from "@/components/steward/pack-apply-dialog"
 import { QueryState } from "@/components/steward/query-state"
-import { AlertCue, Status } from "@/components/steward/status"
+import { AlertCue, Hint, Status } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { CancelButton, cancellable } from "@/pages/operations"
 import { Button } from "@/components/ui/button"
@@ -53,6 +54,7 @@ function ResourcePackContent({
   packAlerts: ReturnType<typeof alertsForService>
 }) {
   const retry = useBuildPackAgain()
+  const resolveOffer = useResolvePackOffer()
   const now = useNow()
   const reasonsId = useId()
   const applyButtonRef = useRef<HTMLButtonElement>(null)
@@ -61,13 +63,21 @@ function ResourcePackContent({
   const attempt = status.currentAttempt
   const building = attempt?.state === "BUILDING" || attempt?.state === "QUEUED"
   const failedAttempt =
-    attempt?.state === "FAILED"
-      ? attempt
+    attempt !== undefined
+      ? attempt.state === "FAILED"
+        ? attempt
+        : attempt.state === "QUEUED" && status.retry.failedAttemptId !== undefined
+          ? { id: status.retry.failedAttemptId, error: status.latest?.error }
+          : null
       : status.latest?.state === "FAILED"
         ? { id: status.retry.failedAttemptId ?? status.latest.id, error: status.latest.error }
         : null
   const canApply = status.apply.eligible && status.main !== undefined
-  const blockedReasons = canApply ? [] : status.apply.reasons
+  const applyReasons = canApply ? [] : status.apply.reasons
+  const retryReasons = failedAttempt !== null && !status.retry.eligible ? status.retry.reasons : []
+  const allReasons = Array.from(new Set<PackBlockReason>([...applyReasons, ...retryReasons]))
+  const describeIds = (reasons: readonly PackBlockReason[]) =>
+    reasons.length > 0 ? reasons.map((reason) => `${reasonsId}-${reason}`).join(" ") : undefined
 
   const metadataText = provenMetadata(status.main?.sizeBytes, status.main?.builtAt)
 
@@ -81,7 +91,7 @@ function ResourcePackContent({
           </h2>
 
           {status.main ? (
-            <code className="font-mono text-caption text-foreground">{status.main.sha1.slice(0, 8)}</code>
+            <ShaCode sha1={status.main.sha1} />
           ) : (
             <span className="text-label text-muted-foreground">{t("steward.game.pack-none")}</span>
           )}
@@ -91,7 +101,7 @@ function ResourcePackContent({
           {status.map ? (
             <span className="inline-flex items-baseline gap-1.5 text-caption text-muted-foreground">
               <span>{t("steward.game.pack-map")}</span>
-              <code className="font-mono text-foreground">{status.map.sha1.slice(0, 8)}</code>
+              <ShaCode sha1={status.map.sha1} />
             </span>
           ) : null}
 
@@ -112,6 +122,7 @@ function ResourcePackContent({
               variant="outline"
               size="xs"
               disabled={!status.retry.eligible || retry.isPending}
+              aria-describedby={describeIds(retryReasons)}
               onClick={() =>
                 retry.mutate(status.retry.failedAttemptId, {
                   onSuccess: () => toast.success(t("steward.game.pack-again-sent")),
@@ -130,7 +141,7 @@ function ResourcePackContent({
             variant="outline"
             size="xs"
             disabled={!canApply}
-            aria-describedby={blockedReasons.length > 0 ? reasonsId : undefined}
+            aria-describedby={describeIds(applyReasons)}
             onClick={() => setApplyOpen(true)}
           >
             <TERM_ICON.pack aria-hidden className="size-3.5" />
@@ -140,10 +151,12 @@ function ResourcePackContent({
         </div>
       </div>
 
-      {blockedReasons.length > 0 ? (
-        <ul id={reasonsId} className="flex flex-col gap-0.5 text-caption text-muted-foreground">
-          {blockedReasons.map((reason) => (
-            <li key={reason}>{packBlockReasonText(reason)}</li>
+      {allReasons.length > 0 ? (
+        <ul className="flex flex-col gap-0.5 text-caption text-muted-foreground">
+          {allReasons.map((reason) => (
+            <li key={reason} id={`${reasonsId}-${reason}`}>
+              {packBlockReasonText(reason)}
+            </li>
           ))}
         </ul>
       ) : null}
@@ -168,14 +181,14 @@ function ResourcePackContent({
         <div className="flex flex-col gap-1 text-caption text-warning">
           <span className="font-medium">{t("steward.game.pack-offer-unresolved")}</span>
           {status.unresolvedOffers.map((offer) => (
-            <div key={offer.offerId} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div key={offer.offerId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>
                 {offer.audienceUnknown
                   ? t("steward.game.pack-offer-audience-unknown")
                   : t("steward.game.pack-offer-paused-players", { count: offer.affectedPlayers.length })}
               </span>
-              <code className="font-mono text-foreground">{offer.mainSha1.slice(0, 8)}</code>
-              {offer.mapSha1 ? <code className="font-mono text-foreground">{offer.mapSha1.slice(0, 8)}</code> : null}
+              <ShaCode sha1={offer.mainSha1} />
+              {offer.mapSha1 ? <ShaCode sha1={offer.mapSha1} /> : null}
               {offer.runId !== undefined ? (
                 <Link
                   {...runPath({ id: offer.runId, kind: "LIVE_SWAP" })}
@@ -184,11 +197,44 @@ function ResourcePackContent({
                   {t("steward.overview.open-run")}
                 </Link>
               ) : null}
+              <AskThenAct
+                trigger={
+                  <Button type="button" variant="outline" size="xs">
+                    {t("steward.game.pack-offer-resolve")}
+                  </Button>
+                }
+                title={t("steward.game.pack-offer-resolve-ask")}
+                description={t("steward.game.pack-offer-resolve-note")}
+                action={t("steward.game.pack-offer-resolve")}
+                act={async () => {
+                  try {
+                    await resolveOffer.mutateAsync(offer.offerId)
+                    toast.success(t("steward.game.pack-offer-resolved"))
+                  } catch (error) {
+                    notify.failed(error, t("steward.game.pack-offer-resolve-failed"))
+                    throw error
+                  }
+                }}
+              />
             </div>
           ))}
         </div>
       ) : null}
     </div>
+  )
+}
+
+function ShaCode({ sha1 }: { sha1: string }) {
+  return (
+    <Hint tip={<code className="break-all font-mono">{sha1}</code>}>
+      <button
+        type="button"
+        aria-label={sha1}
+        className="rounded-sm font-mono text-caption text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {sha1.slice(0, 8)}
+      </button>
+    </Hint>
   )
 }
 

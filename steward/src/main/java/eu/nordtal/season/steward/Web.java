@@ -321,7 +321,7 @@ public final class Web {
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
         final PackEligibility packEligibility = packEligibilityOf(data, stack);
         this.updates = new Updates(data, signedIn, secondFactor::requireStepUp, actors, clock, packEligibility);
-        this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility);
+        this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility, clock);
         this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
         this.backupDestinations = backupDestinationsOf(config, webEnvironment, agentToken, data, clock);

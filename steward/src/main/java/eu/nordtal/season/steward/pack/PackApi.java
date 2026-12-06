@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.pack;
 
+import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.pack.PackBuildStore;
 import eu.nordtal.season.database.pack.PackBuildStore.Attempt;
 import eu.nordtal.season.database.pack.PackBuildStore.AttemptState;
@@ -12,11 +13,16 @@ import eu.nordtal.season.database.pack.PackOfferStore.RecipientState;
 import eu.nordtal.season.database.pack.PublishedPackStore.PublishedPack;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.steward.auth.Gate;
+import eu.nordtal.season.steward.journal.Journaled;
+import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.journal.Unjournaled;
+import eu.nordtal.season.steward.texts.GameTexts;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
+import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -34,11 +40,17 @@ public final class PackApi {
     private final PackBuildStore builds;
     private final PackOfferStore offers;
     private final PackEligibility eligibility;
+    private final Clock clock;
 
-    public PackApi(final PackBuildStore builds, final PackOfferStore offers, final PackEligibility eligibility) {
+    public PackApi(
+            final PackBuildStore builds,
+            final PackOfferStore offers,
+            final PackEligibility eligibility,
+            final Clock clock) {
         this.builds = Objects.requireNonNull(builds, "builds");
         this.offers = Objects.requireNonNull(offers, "offers");
         this.eligibility = Objects.requireNonNull(eligibility, "eligibility");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /** Authoritative snapshot of resource pack state, eligibility, unresolved offers and optional save watch. */
@@ -276,24 +288,73 @@ public final class PackApi {
     /** Queues an idempotent retry for the latest failed build attempt when retry eligibility allows it. */
     void again(final Context ctx) {
         final @Nullable RetryAsk body = ctx.body().isBlank() ? null : ctx.bodyAsClass(RetryAsk.class);
+        final @Nullable Long requestedId = body == null ? null : body.failedAttemptId();
+        final Optional<Attempt> openAttempt = PackEligibility.openAttempt(builds.currentAttempt());
+        if (openAttempt.isPresent() && openAttempt.get().retryOf() != null) {
+            if (requestedId == null || requestedId.equals(openAttempt.get().retryOf())) {
+                ctx.status(202).json(new RetryQueued(openAttempt.get().id()));
+                return;
+            }
+            throw new RequestRefused(
+                    409,
+                    ANSWER.packRetryUnavailable(GameTexts.PackBlockReason.FAILED_ATTEMPT_SUPERSEDED),
+                    "PACK_RETRY_UNAVAILABLE",
+                    false);
+        }
         final PackEligibility.RetryEligibility retry = eligibility.retry();
         if (!retry.eligible() || retry.failedAttemptId() == null) {
-            throw new RequestRefused(409, ANSWER.packRetryUnavailable(), "PACK_RETRY_UNAVAILABLE", false);
+            final GameTexts.PackBlockReason reason = retry.reasons().isEmpty()
+                    ? GameTexts.PackBlockReason.NO_FAILED_BUILD
+                    : toTextReason(retry.reasons().getFirst());
+            throw new RequestRefused(409, ANSWER.packRetryUnavailable(reason), "PACK_RETRY_UNAVAILABLE", false);
         }
-        if (body != null
-                && body.failedAttemptId() != null
-                && !body.failedAttemptId().equals(retry.failedAttemptId())) {
-            throw new RequestRefused(409, ANSWER.packRetryUnavailable(), "PACK_RETRY_UNAVAILABLE", false);
+        if (requestedId != null && !requestedId.equals(retry.failedAttemptId())) {
+            throw new RequestRefused(
+                    409,
+                    ANSWER.packRetryUnavailable(GameTexts.PackBlockReason.FAILED_ATTEMPT_SUPERSEDED),
+                    "PACK_RETRY_UNAVAILABLE",
+                    false);
         }
         final Optional<Long> queued = builds.requestRetry(retry.failedAttemptId());
         if (queued.isEmpty()) {
-            throw new RequestRefused(409, ANSWER.packRetryUnavailable(), "PACK_RETRY_UNAVAILABLE", false);
+            throw new RequestRefused(
+                    409,
+                    ANSWER.packRetryUnavailable(GameTexts.PackBlockReason.FAILED_ATTEMPT_SUPERSEDED),
+                    "PACK_RETRY_UNAVAILABLE",
+                    false);
         }
         ctx.status(202).json(new RetryQueued(queued.get()));
+    }
+
+    /** Clears an operator-investigated uncertain pack offer recovery guard. */
+    void resolveOffer(final Context ctx) {
+        final String raw = ctx.pathParam("id");
+        final UUID offerId;
+        try {
+            offerId = UUID.fromString(raw);
+        } catch (final IllegalArgumentException malformed) {
+            throw new BadRequestResponse(raw + " is not a pack offer id");
+        }
+        if (offers.offer(offerId).isEmpty()) {
+            throw new RequestRefused(404, ANSWER.noPackOffer(raw));
+        }
+        offers.resolveOffer(offerId, clock.instant());
+        Journaling.line(ctx, null, null);
+        ctx.json(read());
+    }
+
+    /** Converts a domain eligibility block reason into its message-spec enum counterpart. */
+    public static GameTexts.PackBlockReason toTextReason(final PackEligibility.BlockReason reason) {
+        return GameTexts.PackBlockReason.valueOf(reason.name());
     }
 
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/pack", this::status, Gate.KEY_HELD);
         cfg.routes.post("/api/pack/build", this::again, Gate.KEY_HELD, Unjournaled.RETRY);
+        cfg.routes.post(
+                "/api/pack/offers/{id}/resolve",
+                this::resolveOffer,
+                Gate.KEY_HELD,
+                Journaled.as(JournalAction.RESOLVE_PACK_OFFER));
     }
 }

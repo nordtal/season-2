@@ -58,9 +58,11 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The process that holds the Docker socket and the volumes, carries out every run and runs the migration.
@@ -263,27 +265,49 @@ public final class StewardAgent {
             final BooleanSupplier schemaCurrent = Schema.current(database);
             final UpdateDirectory updates = Schema.updates(database, schemaCurrent);
             // Constructed lazily from this image's pack files so pending migrations run before pack tables are read.
-            final Runner.PackBuild deferredPack = lazyPack(() -> {
-                final Optional<PackBuilds> pack =
-                        packBuilds(server, database, scheduler, clock, PackBuildStore.OwnerKind.ONE_SHOT);
-                return packBefore(pack);
-            });
-            final Runner runner = runner(
-                            server,
-                            compose,
-                            docker,
-                            clock,
-                            database,
-                            runs,
-                            backup,
-                            environment,
-                            updates,
-                            PluginRemoval.NONE)
-                    .asOneShot()
-                    .buildingPack(deferredPack, schemaCurrent);
-            final UpdateServer handed = new UpdateServer(updates, runner, docker::isRunning, clock);
-            return handed.carryOutHanded(id, compose.oneShotName()) ? 0 : 1;
+            final AtomicReference<@Nullable PackBuilds> oneShotPack = new AtomicReference<>();
+            final Runner.PackBuild deferredPack = deferredOneShotPack(server, database, scheduler, clock, oneShotPack);
+            try {
+                final Runner runner = runner(
+                                server,
+                                compose,
+                                docker,
+                                clock,
+                                database,
+                                runs,
+                                backup,
+                                environment,
+                                updates,
+                                PluginRemoval.NONE)
+                        .asOneShot()
+                        .buildingPack(deferredPack, schemaCurrent);
+                final UpdateServer handed = new UpdateServer(updates, runner, docker::isRunning, clock);
+                return handed.carryOutHanded(id, compose.oneShotName()) ? 0 : 1;
+            } finally {
+                final PackBuilds owned = oneShotPack.get();
+                if (owned != null) {
+                    owned.close();
+                }
+            }
         }
+    }
+
+    private static Runner.PackBuild deferredOneShotPack(
+            final InternalServer server,
+            final Database database,
+            final Scheduler scheduler,
+            final Clock clock,
+            final AtomicReference<@Nullable PackBuilds> oneShotPack) {
+        return lazyPack(() -> {
+            final PackBuilds existing = oneShotPack.get();
+            if (existing != null) {
+                return existing::beforeRun;
+            }
+            final Optional<PackBuilds> pack =
+                    packBuilds(server, database, scheduler, clock, PackBuildStore.OwnerKind.ONE_SHOT);
+            pack.ifPresent(oneShotPack::set);
+            return packBefore(pack);
+        });
     }
 
     private static Runner runner(

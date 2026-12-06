@@ -523,6 +523,23 @@ export function useBuildPackAgain() {
   })
 }
 
+/** Marks an investigated uncertain pack offer resolved so manual and automatic offers can resume. */
+export function useResolvePackOffer() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (offerId: string) =>
+      api<PackStatus>(`/api/pack/offers/${encodeURIComponent(offerId)}/resolve`, {
+        method: "POST",
+        body: {},
+      }),
+    onSuccess: (status) => {
+      client.setQueryData(keys.pack, status)
+      void client.invalidateQueries({ queryKey: ["runs"] })
+      void client.invalidateQueries({ queryKey: ["journal"] })
+    },
+  })
+}
+
 /** Takes back the pending run. A 409 means that the countdown ran out first. */
 export function useRetryRun() {
   const client = useQueryClient()

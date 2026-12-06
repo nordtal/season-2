@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import { ApiError, type PackBlockReason, type PackPublication } from "@/lib/api"
+import { api, ApiError, type PackBlockReason, type PackPublication, type PackStatus } from "@/lib/api"
+import { dismissPackToast } from "@/lib/pack-watch"
 import { useAskForRun, usePackStatus } from "@/lib/queries"
 import { keys } from "@/lib/query-keys"
 import { choice, span, t } from "@/lib/texts"
@@ -88,8 +89,9 @@ function PackApplyDialogOpen({
     (reasons: readonly PackBlockReason[]) => {
       if (closeLostHandled.current) return
       closeLostHandled.current = true
-      const detail = reasons.length > 0 ? packBlockReasonText(reasons[0]) : undefined
-      toast.warning(t("steward.game.pack-swap-lost"), detail ? { description: detail } : undefined)
+      const detail =
+        reasons.length > 0 ? packBlockReasonText(reasons[0]) : t("steward.game.pack-block-reason", { reason: "other" })
+      toast.warning(t("steward.game.pack-swap-lost", { reason: detail }))
       onOpenChange(false)
       queueMicrotask(() => restorePageFocus(resolveReturnFocus()))
     },
@@ -134,6 +136,7 @@ function PackApplyDialogOpen({
         packSha1: approved.sha1,
       })
       setPending(false)
+      dismissPackToast()
       onOpenChange(false)
       toast.success(t("steward.operations.entered", { kind: runKind("LIVE_SWAP"), run: run.id }))
     } catch (error) {
@@ -145,8 +148,18 @@ function PackApplyDialogOpen({
         return
       }
       if (error instanceof ApiError && error.status === 409 && error.code === "PACK_INELIGIBLE") {
-        await client.invalidateQueries({ queryKey: keys.pack })
-        closeWithReason(status?.apply.reasons ?? [])
+        let freshReasons = status?.apply.reasons ?? []
+        try {
+          const fresh = await client.fetchQuery({
+            queryKey: keys.pack,
+            queryFn: () => api<PackStatus>("/api/pack"),
+            staleTime: 0,
+          })
+          freshReasons = fresh.apply.reasons
+        } catch {
+          // Fall back to the last known reasons if refetch fails.
+        }
+        closeWithReason(freshReasons)
         return
       }
       setFailure(error)

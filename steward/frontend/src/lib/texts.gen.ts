@@ -469,6 +469,7 @@ export type TextArgs = {
   "journal.reset-track-because": {
     reason: Arg["text"]
   }
+  "journal.resolve-pack-offer": Record<string, never>
   "journal.revoke-access": {
     grants: Arg["number"]
   }
@@ -1024,6 +1025,9 @@ export type TextArgs = {
     player: Arg["text"]
   }
   "steward.answer.no-npc": Record<string, never>
+  "steward.answer.no-pack-offer": {
+    offer: Arg["text"]
+  }
   "steward.answer.no-preview": {
     key: Arg["text"]
   }
@@ -1083,8 +1087,12 @@ export type TextArgs = {
     problem: Arg["text"]
   }
   "steward.answer.pack-changed": Record<string, never>
-  "steward.answer.pack-ineligible": Record<string, never>
-  "steward.answer.pack-retry-unavailable": Record<string, never>
+  "steward.answer.pack-ineligible": {
+    reason: Arg["choice"]
+  }
+  "steward.answer.pack-retry-unavailable": {
+    reason: Arg["choice"]
+  }
   "steward.answer.playtime-range": {
     most: Arg["duration"]
   }
@@ -1598,6 +1606,11 @@ export type TextArgs = {
   "steward.game.pack-offer-paused-players": {
     count: Arg["number"]
   }
+  "steward.game.pack-offer-resolve": Record<string, never>
+  "steward.game.pack-offer-resolve-ask": Record<string, never>
+  "steward.game.pack-offer-resolve-failed": Record<string, never>
+  "steward.game.pack-offer-resolve-note": Record<string, never>
+  "steward.game.pack-offer-resolved": Record<string, never>
   "steward.game.pack-offer-unresolved": Record<string, never>
   "steward.game.pack-offer-zero-proved": Record<string, never>
   "steward.game.pack-published": Record<string, never>
@@ -1609,7 +1622,9 @@ export type TextArgs = {
     duration: Arg["text"]
   }
   "steward.game.pack-swap-hold": Record<string, never>
-  "steward.game.pack-swap-lost": Record<string, never>
+  "steward.game.pack-swap-lost": {
+    reason: Arg["text"]
+  }
   "steward.game.pack-swap-map": Record<string, never>
   "steward.game.pack-swap-note": Record<string, never>
   "steward.game.polygon-name": Record<string, never>

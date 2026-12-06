@@ -36,6 +36,7 @@ import org.jspecify.annotations.Nullable;
  * @param skins uploaded skin bytes by NPC id, empty when reconstructed from build history
  * @param pictures uploaded artwork bytes by NPC id, empty when reconstructed from build history
  * @param snapshot PostgreSQL {@code pg_current_snapshot()} text captured in the repeatable-read input transaction
+ * @param sourceRevision monotonic revision fingerprint of wheel settings and NPC versions in the same transaction
  */
 record PackInputs(
         String prizes,
@@ -43,7 +44,8 @@ record PackInputs(
         String artworks,
         Map<UUID, NpcSkin> skins,
         Map<UUID, NpcArtwork> pictures,
-        @Nullable String snapshot) {
+        @Nullable String snapshot,
+        @Nullable String sourceRevision) {
 
     static final String SERVICE = "smp";
     static final String GROUP = "wheel";
@@ -56,7 +58,7 @@ record PackInputs(
 
     /** Inputs without NPC skins and artworks to draw, as build history holds them. */
     PackInputs(final String prizes, final String npcs, final String artworks) {
-        this(prizes, npcs, artworks, Map.of(), Map.of(), null);
+        this(prizes, npcs, artworks, Map.of(), Map.of(), null, null);
     }
 
     /** Inputs with NPC skins and artworks and no MVCC snapshot (for unit tests). */
@@ -66,7 +68,7 @@ record PackInputs(
             final String artworks,
             final Map<UUID, NpcSkin> skins,
             final Map<UUID, NpcArtwork> pictures) {
-        this(prizes, npcs, artworks, skins, pictures, null);
+        this(prizes, npcs, artworks, skins, pictures, null, null);
     }
 
     /** Returns the inputs {@code build} drew, as far as its record holds them. */
@@ -85,9 +87,35 @@ record PackInputs(
             final String prizes = readPrizesWithin(handle, fallbackPrizes);
             final Map<UUID, NpcSkin> skins = readSkinsWithin(handle);
             final Map<UUID, NpcArtwork> pictures = readArtworksWithin(handle);
+            final String sourceRevision = readSourceRevisionWithin(handle);
             return new PackInputs(
-                    prizes, ids(skins, NpcSkin::id), ids(pictures, NpcArtwork::id), skins, pictures, snapshot);
+                    prizes,
+                    ids(skins, NpcSkin::id),
+                    ids(pictures, NpcArtwork::id),
+                    skins,
+                    pictures,
+                    snapshot,
+                    sourceRevision);
         });
+    }
+
+    private static String readSourceRevisionWithin(final Handle handle) {
+        final String wheel = handle.createQuery("""
+                        SELECT coalesce(max(changed)::text, '')
+                               || '|' || count(*)
+                               || '|' || coalesce(string_agg(
+                                   path || '=' || coalesce(setting_override_value(service, name, path)::text, ''),
+                                   ',' ORDER BY path), '')
+                        FROM setting_override
+                        WHERE service = :service AND name = :group""")
+                .bind("service", SERVICE)
+                .bind("group", GROUP)
+                .mapTo(String.class)
+                .one();
+        final long npcVersion = handle.createQuery("SELECT coalesce(max(id), 0) FROM npc_dialogue_version")
+                .mapTo(Long.class)
+                .one();
+        return wheel + "|" + npcVersion;
     }
 
     /** Reads effective inputs from stores without an MVCC snapshot. */
@@ -101,6 +129,7 @@ record PackInputs(
                 ids(pictures, NpcArtwork::id),
                 skins,
                 pictures,
+                null,
                 null);
     }
 

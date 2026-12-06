@@ -301,10 +301,14 @@ public interface StewardTexts {
             MessageRef packChanged();
 
             @Name("Resource pack cannot be applied now")
-            MessageRef packIneligible();
+            MessageRef packIneligible(@Arg("reason") GameTexts.PackBlockReason reason);
 
             @Name("Resource pack retry unavailable")
-            MessageRef packRetryUnavailable();
+            MessageRef packRetryUnavailable(
+                    @Arg("reason") @Example("no-failed-build") GameTexts.PackBlockReason reason);
+
+            @Name("No such pack offer")
+            MessageRef noPackOffer(@Arg("offer") @Example("00000000-0000-0000-0000-000000000000") String offer);
 
             @Name("Game mode switch open")
             MessageRef switchOpen();

@@ -55,7 +55,7 @@ public interface PackBuildStore {
     boolean refreshLane(UUID ownerToken, long fencingEpoch, Duration ttl, Instant now);
 
     /** Releases the lane lease early when {@code ownerToken} and {@code fencingEpoch} still own it. */
-    void releaseLane(UUID ownerToken, long fencingEpoch);
+    void releaseLane(UUID ownerToken, long fencingEpoch, Instant now);
 
     /** Returns the current build lane lease and input-read diagnostic row, if present. */
     Optional<LaneLease> lane();

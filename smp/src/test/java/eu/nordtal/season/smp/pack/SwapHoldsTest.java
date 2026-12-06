@@ -48,13 +48,16 @@ class SwapHoldsTest {
     @Test
     void delayedCallbackFromOfferACannotClearOfferBHoldInSameSession() {
         holds.hold(ANNA, SESSION_1, 1, OFFER_A, PROTO_A_MAIN, null, 0);
-        assertEquals(Optional.of(1L), holds.hold(ANNA, SESSION_1, 2, OFFER_B, PROTO_B_MAIN, null, 5));
+        assertEquals(
+                Optional.of(new SwapHolds.Completed(1L, OFFER_A)),
+                holds.hold(ANNA, SESSION_1, 2, OFFER_B, PROTO_B_MAIN, null, 5));
 
         // Delayed callback from offer A reports late receipt for A without clearing B's hold.
         final SwapHolds.Answered lateA = holds.answer(ANNA, SESSION_1, PROTO_A_MAIN, Status.SUCCESSFULLY_LOADED, 10)
                 .orElseThrow();
         assertEquals(OFFER_A, lateA.offerId());
         assertFalse(lateA.activeHold());
+        assertTrue(lateA.allDone());
         assertTrue(holds.holds(ANNA, SESSION_1));
 
         // Offer B's own protocol UUID clears B's hold.
@@ -67,15 +70,34 @@ class SwapHoldsTest {
     }
 
     @Test
-    void callbackFromDifferentSessionDoesNotClearActiveHold() {
+    void callbackFromDifferentSessionDoesNotClearActiveHoldOrOverwriteReceipt() {
         holds.hold(ANNA, SESSION_1, 1, OFFER_A, PROTO_A_MAIN, null, 0);
 
         assertFalse(holds.holds(ANNA, SESSION_2));
-        final SwapHolds.Answered mismatched = holds.answer(
-                        ANNA, SESSION_2, PROTO_A_MAIN, Status.SUCCESSFULLY_LOADED, 10)
-                .orElseThrow();
-        assertFalse(mismatched.activeHold());
+        assertTrue(holds.answer(ANNA, SESSION_2, PROTO_A_MAIN, Status.SUCCESSFULLY_LOADED, 10)
+                .isEmpty());
         assertTrue(holds.holds(ANNA, SESSION_1));
+    }
+
+    @Test
+    void dualPackFailureIsNotOverwrittenBySecondPackSuccess() {
+        holds.hold(ANNA, SESSION_1, 1, OFFER_A, PROTO_A_MAIN, PROTO_A_MAP, 0);
+
+        final SwapHolds.Answered first = holds.answer(ANNA, SESSION_1, PROTO_A_MAIN, Status.FAILED_DOWNLOAD, 1)
+                .orElseThrow();
+        assertFalse(first.allDone());
+        assertEquals(
+                eu.nordtal.season.database.pack.PackOfferStore.RecipientState.FAILED,
+                PackSwap.receiptState(first.mainStatus(), first.mapStatus(), first.allDone()));
+
+        final SwapHolds.Answered second = holds.answer(ANNA, SESSION_1, PROTO_A_MAP, Status.SUCCESSFULLY_LOADED, 2)
+                .orElseThrow();
+        assertTrue(second.allDone());
+        assertEquals("FAILED_DOWNLOAD", second.mainStatus());
+        assertEquals("SUCCESSFULLY_LOADED", second.mapStatus());
+        assertEquals(
+                eu.nordtal.season.database.pack.PackOfferStore.RecipientState.FAILED,
+                PackSwap.receiptState(second.mainStatus(), second.mapStatus(), second.allDone()));
     }
 
     @Test

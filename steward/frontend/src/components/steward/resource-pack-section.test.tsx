@@ -132,8 +132,12 @@ describe("ResourcePackSection", () => {
     expect(applyButton.hasAttribute("disabled")).toBe(true)
     const describedBy = applyButton.getAttribute("aria-describedby")
     expect(describedBy).toBeTruthy()
-    const reasonsEl = describedBy ? document.getElementById(describedBy) : null
-    expect(reasonsEl?.textContent).toContain("Another run is already in progress.")
+    const reasonsText = (describedBy ?? "")
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ")
+    expect(reasonsText).toContain("Another run is in progress.")
+    expect(screen.getByRole("button", { name: "Clear guard" })).toBeTruthy()
 
     // Zero decorative separators in rendered section text.
     const text = container.textContent ?? ""

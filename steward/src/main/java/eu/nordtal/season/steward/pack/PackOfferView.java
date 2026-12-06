@@ -91,7 +91,7 @@ public record PackOfferView(
         final List<UUID> affected = new ArrayList<>();
         for (final Recipient recipient : recipients) {
             final RecipientState state = recipient.state();
-            if (state != RecipientState.SKIPPED) {
+            if (state != RecipientState.SKIPPED && state != RecipientState.POSSIBLE) {
                 sent++;
             }
             switch (state) {

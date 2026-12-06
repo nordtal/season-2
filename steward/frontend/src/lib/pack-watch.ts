@@ -67,13 +67,17 @@ function emit() {
   for (const listener of listeners) listener()
 }
 
-/** Registers a newly committed pack-affecting save so the watcher tracks its covering build attempt. */
+/** Returns the latest synchronous snapshot of watches and toast state. */
+export function getPackWatchSnapshot(): PackWatchSnapshot {
+  return cached
+}
+
+/** Registers a newly committed pack-affecting save, replacing any older watch and withdrawing its outstanding toast. */
 export function registerPackWatch(watch: PackWatch, now = Date.now()): void {
   if (!watch.saveXid) return
   pruneExpired(now)
   if (watches.some((item) => item.saveXid === watch.saveXid)) return
   watches = [
-    ...watches,
     {
       saveXid: watch.saveXid,
       observedPublicationId: watch.observedPublicationId,
@@ -81,6 +85,7 @@ export function registerPackWatch(watch: PackWatch, now = Date.now()): void {
       registeredAt: now,
     },
   ]
+  activeToast = null
   emit()
 }
 
@@ -143,12 +148,13 @@ export function reconcilePackStatus(
     changed = true
   }
 
-  // Reconcile any existing action toast against supersession or lost eligibility.
+  // Reconcile any existing action toast against supersession, newer attempts, or lost eligibility.
   if (activeToast !== null) {
     const main: PackPublication | undefined = status.main
     const superseded =
       main !== undefined && (main.publicationId !== activeToast.publicationId || main.sha1 !== activeToast.sha1)
-    if (!status.apply.eligible || superseded || now >= activeToast.expiresAt) {
+    const newerAttempt = status.currentAttempt !== undefined && status.currentAttempt.id > activeToast.attemptId
+    if (!status.apply.eligible || superseded || newerAttempt || now >= activeToast.expiresAt) {
       activeToast = null
       changed = true
     }

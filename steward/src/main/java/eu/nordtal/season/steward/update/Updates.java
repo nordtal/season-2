@@ -24,8 +24,10 @@ import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.journal.Journaled;
 import eu.nordtal.season.steward.journal.Journaling;
+import eu.nordtal.season.steward.pack.PackApi;
 import eu.nordtal.season.steward.pack.PackEligibility;
 import eu.nordtal.season.steward.pack.PackOfferView;
+import eu.nordtal.season.steward.texts.GameTexts;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
@@ -358,7 +360,8 @@ public final class Updates {
         final UpdateRequest written =
                 updates.submit(request, scope, accounts.apply(ctx).actor(), Duration.ZERO);
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), null));
+        ctx.status(202)
+                .json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), null));
     }
 
     /** The last failure and the published versions it can roll back to, if any. */
@@ -453,7 +456,8 @@ public final class Updates {
                 ? PackOfferView.forRun(written.id(), data.updates(), data.packOffers())
                 : null;
         ctx.status(202)
-                .json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), packOffer));
+                .json(describe(
+                        written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), packOffer));
     }
 
     private UpdateRequest submitLiveSwap(final Ask ask, final Actor actor, final Duration delay) {
@@ -471,7 +475,10 @@ public final class Updates {
         }
         final PackEligibility.ActionEligibility check = packEligibility.apply();
         if (!check.eligible() || current.isEmpty() || current.get().publicationId() == null) {
-            throw new RequestRefused(409, ANSWER.packIneligible(), "PACK_INELIGIBLE", false);
+            final GameTexts.PackBlockReason reason = check.reasons().isEmpty()
+                    ? GameTexts.PackBlockReason.NO_PUBLISHED_PACK
+                    : PackApi.toTextReason(check.reasons().getFirst());
+            throw new RequestRefused(409, ANSWER.packIneligible(reason), "PACK_INELIGIBLE", false);
         }
         final PublishedPack target = current.get();
         return data.updates()

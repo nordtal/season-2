@@ -39,7 +39,7 @@ import org.slf4j.LoggerFactory;
  * Builds the main resource pack from wheel prizes, NPC skins, NPC artworks, and fixed image assets.
  * Uses a fenced build-lane owner token, MVCC input snapshots, and atomic shelf-and-database publication.
  */
-public final class PackBuilds {
+public final class PackBuilds implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(PackBuilds.class);
 
@@ -74,13 +74,17 @@ public final class PackBuilds {
     private final String baseUrl;
     private final Clock clock;
     private final OwnerKind ownerKind;
+    private final @Nullable Scheduler scheduler;
     private final UUID ownerToken = UUID.randomUUID();
 
     private volatile long fencingEpoch;
     private volatile @Nullable PackInputs built;
     private volatile @Nullable PackInputs wanted;
     private volatile @Nullable PackInputs building;
+    private volatile @Nullable String lastObservedRevision;
+    private volatile boolean hasInputError;
     private volatile boolean reading;
+    private volatile Scheduler.@Nullable Task laneRefresh;
 
     private @Nullable Debounce debounce;
     private List<Path> code = List.of();
@@ -96,7 +100,7 @@ public final class PackBuilds {
             final List<Path> roots,
             final String baseUrl,
             final Clock clock) {
-        this(source, record, packs, null, shelf, zipper, facts, roots, baseUrl, clock, OwnerKind.RESIDENT);
+        this(source, record, packs, null, shelf, zipper, facts, roots, baseUrl, clock, OwnerKind.RESIDENT, null);
     }
 
     PackBuilds(
@@ -110,7 +114,8 @@ public final class PackBuilds {
             final List<Path> roots,
             final String baseUrl,
             final Clock clock,
-            final OwnerKind ownerKind) {
+            final OwnerKind ownerKind,
+            final @Nullable Scheduler scheduler) {
         this.source = Objects.requireNonNull(source, "source");
         this.record = Objects.requireNonNull(record, "record");
         this.packs = Objects.requireNonNull(packs, "packs");
@@ -122,6 +127,7 @@ public final class PackBuilds {
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl").replaceAll("/+$", "");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.ownerKind = Objects.requireNonNull(ownerKind, "ownerKind");
+        this.scheduler = scheduler;
     }
 
     /** Returns pack builds from the files shipped in this agent's image. */
@@ -147,33 +153,44 @@ public final class PackBuilds {
                 List.of(image.resolve("base")),
                 baseUrl,
                 clock,
-                ownerKind);
+                ownerKind,
+                scheduler);
         builds.code = builderCode();
         builds.debounceWith(new Debounce(scheduler, QUIET, scheduler.serial(), builds::build));
         return builds;
     }
 
-    /** Builds the pack for an update run under a fenced lane lease, releasing one-shot ownership afterwards. */
+    /** Builds the pack for an update run under a fenced lane lease; one-shot ownership lasts until {@link #close()}. */
     public synchronized Optional<String> beforeRun(final @Nullable Long runId) {
         final Optional<LaneLease> lease = claimLane(runId, true);
         if (lease.isEmpty()) {
             log.warn("pack build lane held by higher-priority owner, pre-run build skipped");
             return active();
         }
-        try {
-            if (built == null) {
-                adoptSafe();
-            }
-            return buildInternal(runId);
-        } finally {
-            if (ownerKind == OwnerKind.ONE_SHOT) {
-                releaseLaneSafe();
-            }
+        if (ownerKind == OwnerKind.ONE_SHOT) {
+            startLaneRefresh();
         }
+        if (built == null) {
+            adoptSafe();
+        }
+        return buildInternal(runId);
     }
 
     synchronized Optional<String> beforeRun() {
         return beforeRun(null);
+    }
+
+    /** Stops lane refresh and releases one-shot lane ownership once an update run ends. */
+    @Override
+    public synchronized void close() {
+        final Scheduler.Task task = laneRefresh;
+        laneRefresh = null;
+        if (task != null) {
+            task.cancel();
+        }
+        if (ownerKind == OwnerKind.ONE_SHOT) {
+            releaseLaneSafe();
+        }
     }
 
     /** Listens only to wheel settings, NPCs, and pack retry signals (never texts or building blocks). */
@@ -248,16 +265,20 @@ public final class PackBuilds {
             log.warn("pack startup reconciliation failed: cause={}", failure.getMessage());
             return;
         }
-        requestIfChanged();
+        requestIfChanged(true);
     }
 
     /** Checks for input changes that occurred before the signal hub connected. */
     public void catchUp() {
-        requestIfChanged();
+        requestIfChanged(false);
     }
 
-    /** Schedules a build after the quiet window when inputs differ from the active or pending build. */
+    /** Schedules a build after the quiet window when inputs, source revision, or failure state require an attempt. */
     void requestIfChanged() {
+        requestIfChanged(false);
+    }
+
+    private void requestIfChanged(final boolean baseline) {
         final PackInputs now;
         try {
             now = source.read();
@@ -265,10 +286,23 @@ public final class PackBuilds {
             recordInputReadFailure(unreadable);
             return;
         }
+        clearInputErrorSafe();
+        final @Nullable String previousRevision = lastObservedRevision;
+        final boolean revisionChanged = now.sourceRevision() != null
+                && !baseline
+                && (previousRevision == null || !previousRevision.equals(now.sourceRevision()));
+        if (baseline && now.sourceRevision() != null) {
+            lastObservedRevision = now.sourceRevision();
+        }
         final PackInputs waiting = wanted;
         final PackInputs running = building;
         final PackInputs last = waiting != null ? waiting : running != null ? running : built;
-        if (!reading && last != null && last.drawsSame(now) && !hasQueuedRetry()) {
+        if (!reading
+                && last != null
+                && last.drawsSame(now)
+                && !revisionChanged
+                && !hasQueuedRetry()
+                && !latestAttemptIsFailed()) {
             return;
         }
         wanted = now;
@@ -297,6 +331,7 @@ public final class PackBuilds {
             recordInputReadFailure(unreadable);
             return active();
         }
+        clearInputErrorSafe();
         final Optional<Attempt> queuedRetry = readQueuedRetrySafe();
         final Optional<PublishedPack> current = readMainSafe();
         final boolean provenSame = built != null
@@ -305,6 +340,7 @@ public final class PackBuilds {
         if (provenSame) {
             reading = false;
             recordUnchangedAttempt(inputs, queuedRetry.orElse(null), current.get());
+            lastObservedRevision = inputs.sourceRevision();
             return active();
         }
         building = inputs;
@@ -318,7 +354,10 @@ public final class PackBuilds {
 
     private void recordUnchangedAttempt(
             final PackInputs inputs, final @Nullable Attempt queuedRetry, final PublishedPack current) {
-        if (inputs.snapshot() == null && queuedRetry == null) {
+        if (inputs.snapshot() == null
+                && inputs.sourceRevision() == null
+                && queuedRetry == null
+                && !latestAttemptIsFailed()) {
             return;
         }
         try {
@@ -380,6 +419,7 @@ public final class PackBuilds {
                 return active();
             }
             built = inputs;
+            lastObservedRevision = inputs.sourceRevision();
             markImage();
             log.info("pack built: attempt={} sha1={} bytes={}", attemptId, sha1, builtZip.sizeBytes());
             shelf.prune(packs, offers, sha1);
@@ -450,6 +490,7 @@ public final class PackBuilds {
 
     private void recordInputReadFailure(final Exception unreadable) {
         log.warn("pack inputs unreadable, active pack kept: cause={}", unreadable.getMessage());
+        hasInputError = true;
         try {
             if (fencingEpoch > 0) {
                 record.recordInputError(
@@ -460,13 +501,53 @@ public final class PackBuilds {
         }
     }
 
+    private void clearInputErrorSafe() {
+        if (!hasInputError || fencingEpoch <= 0) {
+            return;
+        }
+        try {
+            record.clearInputError(ownerToken, fencingEpoch);
+            hasInputError = false;
+        } catch (final RuntimeException failure) {
+            log.warn("pack input error not cleared: cause={}", failure.getMessage());
+        }
+    }
+
+    private void startLaneRefresh() {
+        final Scheduler activeScheduler = scheduler;
+        if (activeScheduler == null || laneRefresh != null) {
+            return;
+        }
+        final Duration period = LANE_TTL.dividedBy(3);
+        laneRefresh = activeScheduler.every(period, period, this::refreshLaneSafe);
+    }
+
+    private void refreshLaneSafe() {
+        final long epoch = fencingEpoch;
+        if (epoch <= 0) {
+            return;
+        }
+        try {
+            if (!record.refreshLane(ownerToken, epoch, LANE_TTL, clock.instant())) {
+                log.warn("one-shot pack build lane lost during refresh: epoch={}", epoch);
+            }
+        } catch (final RuntimeException failure) {
+            log.warn("one-shot pack build lane not refreshed: cause={}", failure.getMessage());
+        }
+    }
+
     private Optional<LaneLease> claimLane(final @Nullable Long runId, final boolean reconcile) {
         try {
             final Optional<LaneLease> lease = reconcile
                     ? record.reconcileAndClaimLane(
                             ownerToken, ownerKind, runId, LANE_TTL, clock.instant(), STRANDED_REASON)
                     : record.claimLane(ownerToken, ownerKind, runId, LANE_TTL, clock.instant());
-            lease.ifPresent(held -> fencingEpoch = held.fencingEpoch());
+            lease.ifPresent(held -> {
+                fencingEpoch = held.fencingEpoch();
+                if (held.inputError() != null) {
+                    hasInputError = true;
+                }
+            });
             return lease;
         } catch (final RuntimeException failure) {
             log.warn("pack build lane claim failed: cause={}", failure.getMessage());
@@ -477,7 +558,7 @@ public final class PackBuilds {
     private void releaseLaneSafe() {
         try {
             if (fencingEpoch > 0) {
-                record.releaseLane(ownerToken, fencingEpoch);
+                record.releaseLane(ownerToken, fencingEpoch, clock.instant());
             }
         } catch (final RuntimeException failure) {
             log.warn("pack build lane not released: cause={}", failure.getMessage());
@@ -514,6 +595,16 @@ public final class PackBuilds {
 
     private boolean hasQueuedRetry() {
         return readQueuedRetrySafe().isPresent();
+    }
+
+    private boolean latestAttemptIsFailed() {
+        try {
+            return record.latestNonQueuedAttempt()
+                    .filter(attempt -> attempt.state() == PackBuildStore.AttemptState.FAILED)
+                    .isPresent();
+        } catch (final RuntimeException unreadable) {
+            return false;
+        }
     }
 
     private Optional<Attempt> readQueuedRetrySafe() {

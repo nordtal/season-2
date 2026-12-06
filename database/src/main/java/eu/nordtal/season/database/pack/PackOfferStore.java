@@ -163,15 +163,6 @@ public interface PackOfferStore {
     /** Marks an interrupted offer {@code UNCERTAIN} so affected players or the SMP path remain guarded. */
     void markOfferUncertain(UUID offerId, boolean audienceUnknown, Instant now);
 
-    /** Records an unresolved guard for an orphaned legacy {@code SEND_PACK} row without an offer id. */
-    void recordLegacyOrphanGuard(
-            UUID offerId,
-            String mainSha1,
-            String mainUrl,
-            @Nullable String mapSha1,
-            @Nullable String mapUrl,
-            Instant now);
-
     /** Marks an unresolved offer explicitly resolved by an operator. */
     boolean resolveOffer(UUID offerId, Instant now);
 

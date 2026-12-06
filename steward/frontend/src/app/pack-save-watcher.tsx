@@ -6,6 +6,7 @@ import { onLiveReconnect, onLiveTopic } from "@/lib/live"
 import {
   closePackApplyDialog,
   dismissPackToast,
+  getPackWatchSnapshot,
   markWatchStale,
   openPackApplyDialog,
   pruneExpired,
@@ -38,6 +39,7 @@ export function PackSaveWatcher() {
   const backoffIndex = useRef(0)
   const retryTimer = useRef<number | null>(null)
   const inFlight = useRef(false)
+  const pendingRecheck = useRef(false)
   const checkRef = useRef<() => Promise<void>>(async () => {})
 
   const clearRetryTimer = useCallback(() => {
@@ -49,9 +51,13 @@ export function PackSaveWatcher() {
 
   const checkWatches = useCallback(async () => {
     pruneExpired()
-    if (inFlight.current) return
-    const currentWatches = state.watches
-    const hasToast = state.toast !== null
+    if (inFlight.current) {
+      pendingRecheck.current = true
+      return
+    }
+    const latest = getPackWatchSnapshot()
+    const currentWatches = latest.watches
+    const hasToast = latest.toast !== null
     if (currentWatches.length === 0 && !hasToast) return
 
     inFlight.current = true
@@ -80,18 +86,24 @@ export function PackSaveWatcher() {
       }, delay)
     } finally {
       inFlight.current = false
+      if (pendingRecheck.current) {
+        pendingRecheck.current = false
+        void checkRef.current()
+      }
     }
-  }, [client, clearRetryTimer, state.watches, state.toast])
+  }, [client, clearRetryTimer])
 
   useEffect(() => {
     checkRef.current = checkWatches
   }, [checkWatches])
 
-  // Check immediately when a new watch is registered.
+  const latestWatchXid = state.watches[state.watches.length - 1]?.saveXid ?? null
+
+  // Check immediately whenever a newer watch is registered.
   useEffect(() => {
-    if (state.watches.length === 0) return
+    if (!latestWatchXid) return
     void checkRef.current()
-  }, [state.watches.length])
+  }, [latestWatchXid])
 
   // Re-check on PACK live topic updates and live stream reconnects.
   useEffect(() => {

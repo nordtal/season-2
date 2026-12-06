@@ -297,6 +297,64 @@ class PackOfferAndAttributionIntegrationTest {
                 .id();
         final HandoffResult guarded = enqueueManual(agentOffers, smpInbox, run3, main.id(), T0.plusSeconds(21));
         assertEquals(HandoffStatus.RECOVERY_GUARD, guarded.status());
+
+        // Operator resolution clears both the unknown-audience guard and paused players.
+        final PackOfferStore stewardOffers = PackOfferStore.using(db.dataSourceAs(DatabaseRole.STEWARD));
+        assertTrue(stewardOffers.resolveOffer(enq2.offer().id(), T0.plusSeconds(22)));
+        assertFalse(stewardOffers.resolveOffer(enq2.offer().id(), T0.plusSeconds(23)));
+        assertFalse(agentOffers.hasUnknownAudienceGuard());
+        assertTrue(stewardOffers.resolveOffer(enq1.offer().id(), T0.plusSeconds(24)));
+        assertTrue(smpOffers.pausedPlayers().isEmpty());
+    }
+
+    @Test
+    void reservationCheckAndNonBuildingAttemptGuardsHoldInEdgeCases() {
+        final TestDatabase db = TestDatabase.fresh();
+        final PublishedPackStore packs = PublishedPackStore.using(db.dataSource());
+        final PackOfferStore agentOffers = PackOfferStore.using(db.dataSource());
+        final PackOfferStore smpOffers = PackOfferStore.using(db.dataSourceAs(DatabaseRole.SMP));
+        final PackBuildStore builds = PackBuildStore.using(db.dataSource());
+        final Inbox<StewardRequest> runs = Inbox.over(db.dataSource(), StewardRequest.TABLE);
+        final Inbox<SmpRequest> smpInbox = Inbox.over(db.dataSource(), SmpRequest.TABLE);
+        final Jdbi owner = Jdbi.create(db.dataSource());
+
+        // Identical main and map SHA-1 still satisfies hasActiveReservation.
+        final Publication main =
+                packs.publishMain("https://pack/" + SHA_A + ".zip", SHA_A, 100L, T0, "img:1", null, null);
+        packs.publishMap("https://pack/" + SHA_A + ".zip", SHA_A, 100L, T0);
+        smpOffers.registerGeneration(UUID.randomUUID(), PackOfferStore.CURRENT_EFFECT_VERSION, T0);
+        final long runId = runs.submit(StewardRequest.LiveSwap.manual(main.id(), SHA_A), ADMIN)
+                .id();
+        final HandoffResult enq = enqueueManual(agentOffers, smpInbox, runId, main.id(), T0.plusSeconds(1));
+        assertEquals(HandoffStatus.ENQUEUED, enq.status());
+        assertTrue(smpOffers.hasActiveReservation(enq.offer().id(), T0.plusSeconds(2)));
+
+        // commitPublishedAttempt refuses an attempt that is no longer BUILDING, and releaseLane honors passed clock.
+        final UUID token = UUID.randomUUID();
+        final LaneLease lease = builds.claimLane(token, OwnerKind.RESIDENT, null, Duration.ofMinutes(5), T0)
+                .orElseThrow();
+        final Attempt attempt = builds.startAttempt(token, lease.fencingEpoch(), snapshot(owner), T0, null)
+                .orElseThrow();
+        assertTrue(builds.markAttemptSuperseded(attempt.id(), T0.plusSeconds(1)));
+        final PublishOutcome refused = builds.commitPublishedAttempt(
+                attempt.id(),
+                token,
+                lease.fencingEpoch(),
+                T0,
+                T0.plusSeconds(2),
+                "[]",
+                "{}",
+                "{}",
+                "https://pack/" + SHA_B + ".zip",
+                SHA_B,
+                100L,
+                "img:1",
+                null);
+        assertFalse(refused.committed());
+        assertEquals(SHA_A, packs.read(Kind.MAIN).orElseThrow().sha1());
+
+        builds.releaseLane(token, lease.fencingEpoch(), T0.plusSeconds(5));
+        assertTrue(builds.lane().orElseThrow().expiresAt().isBefore(T0.plusSeconds(5)));
     }
 
     private static HandoffResult enqueueManual(

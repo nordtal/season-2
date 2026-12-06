@@ -37,12 +37,16 @@ final class SwapHolds {
     /** A player released when their hold expired or they disconnected. */
     record Released(long request, @Nullable UUID offerId, UUID player, boolean lastOfRequest) {}
 
+    /** An earlier offer whose last held player moved to a newer offer. */
+    record Completed(long request, @Nullable UUID offerId) {}
+
     /** Protocol slot identity recorded for late callback attribution after a hold moved on. */
-    private record SlotRef(long request, @Nullable UUID offerId, UUID player, UUID sessionId, boolean isMain) {}
+    private record SlotRef(Held entry, boolean isMain) {}
 
     private static final class Held {
         final long request;
         final @Nullable UUID offerId;
+        final UUID player;
         final UUID sessionId;
         final @Nullable UUID mainProtocolId;
         final @Nullable UUID mapProtocolId;
@@ -58,6 +62,7 @@ final class SwapHolds {
         Held(
                 final long request,
                 final @Nullable UUID offerId,
+                final UUID player,
                 final UUID sessionId,
                 final @Nullable UUID mainProtocolId,
                 final @Nullable UUID mapProtocolId,
@@ -65,6 +70,7 @@ final class SwapHolds {
                 final long sentNanos) {
             this.request = request;
             this.offerId = offerId;
+            this.player = player;
             this.sessionId = sessionId;
             this.mainProtocolId = mainProtocolId;
             this.mapProtocolId = mapProtocolId;
@@ -84,9 +90,9 @@ final class SwapHolds {
     /**
      * Holds {@code player} in {@code sessionId} for the offer's distinct protocol UUIDs.
      *
-     * @return the older request when replacing this player's hold left zero players on the older request
+     * @return the older request and offer when replacing this player's hold left zero players on the older request
      */
-    Optional<Long> hold(
+    Optional<Completed> hold(
             final UUID player,
             final UUID sessionId,
             final long request,
@@ -96,23 +102,25 @@ final class SwapHolds {
             final long nanos) {
         final Set<UUID> packs = new HashSet<>();
         packs.add(mainProtocolId);
-        protocolSlots.put(mainProtocolId, new SlotRef(request, offerId, player, sessionId, true));
         if (mapProtocolId != null) {
             packs.add(mapProtocolId);
-            protocolSlots.put(mapProtocolId, new SlotRef(request, offerId, player, sessionId, false));
         }
-        final Held before =
-                held.put(player, new Held(request, offerId, sessionId, mainProtocolId, mapProtocolId, packs, nanos));
+        final Held next = new Held(request, offerId, player, sessionId, mainProtocolId, mapProtocolId, packs, nanos);
+        protocolSlots.put(mainProtocolId, new SlotRef(next, true));
+        if (mapProtocolId != null) {
+            protocolSlots.put(mapProtocolId, new SlotRef(next, false));
+        }
+        final Held before = held.put(player, next);
         if (before == null || before.request == request) {
             return Optional.empty();
         }
-        return doneIfNoneLeft(before.request);
+        return doneIfNoneLeft(before.request).map(doneReq -> new Completed(doneReq, before.offerId));
     }
 
     /** Returns whether {@code player} is currently held in {@code sessionId}. */
     boolean holds(final UUID player, final @Nullable UUID sessionId) {
         final Held current = held.get(player);
-        return current != null && (sessionId == null || current.sessionId.equals(sessionId));
+        return current != null && current.sessionId.equals(sessionId);
     }
 
     /** Returns whether {@code player} currently has any active hold. */
@@ -141,13 +149,11 @@ final class SwapHolds {
             final UUID packProtocolId,
             final Status status,
             final long nanos) {
-        if (!isFinal(status)) {
+        if (!isFinal(status) || currentSessionId == null) {
             return Optional.empty();
         }
         final Held mine = held.get(player);
-        if (mine != null
-                && (currentSessionId == null || mine.sessionId.equals(currentSessionId))
-                && mine.pending.remove(packProtocolId)) {
+        if (mine != null && mine.sessionId.equals(currentSessionId) && mine.pending.remove(packProtocolId)) {
             final boolean isMain = packProtocolId.equals(mine.mainProtocolId);
             if (isMain) {
                 mine.mainStatus = status.name();
@@ -173,15 +179,23 @@ final class SwapHolds {
                     true));
         }
         final SlotRef late = protocolSlots.get(packProtocolId);
-        if (late != null && late.player.equals(player)) {
+        if (late != null
+                && late.entry.player.equals(player)
+                && late.entry.sessionId.equals(currentSessionId)
+                && late.entry.pending.remove(packProtocolId)) {
+            if (late.isMain) {
+                late.entry.mainStatus = status.name();
+            } else {
+                late.entry.mapStatus = status.name();
+            }
             return Optional.of(new Answered(
-                    late.request,
-                    late.offerId,
+                    late.entry.request,
+                    late.entry.offerId,
                     player,
-                    late.isMain ? status.name() : null,
-                    late.isMain ? null : status.name(),
+                    late.entry.mainStatus,
+                    late.entry.mapStatus,
                     late.isMain,
-                    false,
+                    late.entry.pending.isEmpty(),
                     0L,
                     false,
                     false));

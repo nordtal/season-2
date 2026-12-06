@@ -16,6 +16,7 @@ final class JournalLines {
             case GRANT_ADMIN -> TEXTS.journal().grantAdmin();
             case ENFORCE_PACK -> TEXTS.journal().enforcePack();
             case EXEMPT_PACK -> TEXTS.journal().exemptPack();
+            case RESOLVE_PACK_OFFER -> TEXTS.journal().resolvePackOffer();
             case LINK -> TEXTS.journal().link();
             case ADD_AUTHENTICATOR -> TEXTS.journal().addAuthenticator();
             case WEB_PUSH_SUBSCRIBE -> TEXTS.journal().webPushSubscribe();

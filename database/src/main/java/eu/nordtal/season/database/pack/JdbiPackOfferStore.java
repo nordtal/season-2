@@ -307,17 +307,32 @@ final class JdbiPackOfferStore implements PackOfferStore {
     @Override
     public void refuseOfferZeroProved(final UUID offerId, final String refusalReason, final Instant now) {
         jdbi.useTransaction(handle -> {
-            handle.createUpdate("""
+            final int updated = handle.createUpdate("""
                             UPDATE pack_offer
                             SET state = 'REFUSED', refusal_reason = :reason, zero_offer_proved = true,
                                 completed_at = :now
-                            WHERE id = :id AND state IN ('QUEUED', 'CLAIMED')""")
+                            WHERE id = :id
+                              AND (state IN ('QUEUED', 'CLAIMED')
+                                   OR (state = 'SENDING'
+                                       AND NOT EXISTS (
+                                           SELECT 1 FROM pack_offer_recipient r
+                                           WHERE r.offer_id = pack_offer.id AND r.state <> 'POSSIBLE'
+                                       )))""")
                     .bind("id", offerId)
                     .bind("reason", refusalReason)
                     .bind("now", at(now))
                     .execute();
-            releaseReservationWithin(handle, offerId, now);
-            notifyPack(handle);
+            if (updated > 0) {
+                handle.createUpdate("""
+                                UPDATE pack_offer_recipient
+                                SET state = 'SKIPPED', updated_at = :now
+                                WHERE offer_id = :id AND state = 'POSSIBLE'""")
+                        .bind("id", offerId)
+                        .bind("now", at(now))
+                        .execute();
+                releaseReservationWithin(handle, offerId, now);
+                notifyPack(handle);
+            }
         });
     }
 
@@ -358,7 +373,7 @@ final class JdbiPackOfferStore implements PackOfferStore {
             final UUID offerId, final UUID playerUuid, final RecipientState state, final Instant now) {
         jdbi.useHandle(handle -> handle.createUpdate("""
                         UPDATE pack_offer_recipient SET state = :state, updated_at = :now
-                        WHERE offer_id = :offerId AND player_uuid = :player""")
+                        WHERE offer_id = :offerId AND player_uuid = :player AND state = 'POSSIBLE'""")
                 .bind("state", state.name())
                 .bind("now", at(now))
                 .bind("offerId", offerId)
@@ -376,7 +391,12 @@ final class JdbiPackOfferStore implements PackOfferStore {
             final Instant now) {
         jdbi.useHandle(handle -> handle.createUpdate("""
                         UPDATE pack_offer_recipient
-                        SET state = :state,
+                        SET state = CASE
+                                WHEN :state = 'SENT'
+                                     AND state IN ('LOADED', 'DECLINED', 'FAILED', 'DISCONNECTED', 'TIMED_OUT')
+                                THEN state
+                                ELSE :state
+                            END,
                             main_status = COALESCE(:mainStatus, main_status),
                             map_status = COALESCE(:mapStatus, map_status),
                             updated_at = :now
@@ -424,42 +444,14 @@ final class JdbiPackOfferStore implements PackOfferStore {
     }
 
     @Override
-    public void recordLegacyOrphanGuard(
-            final UUID offerId,
-            final String mainSha1,
-            final String mainUrl,
-            final @Nullable String mapSha1,
-            final @Nullable String mapUrl,
-            final Instant now) {
-        jdbi.useTransaction(handle -> {
-            handle.createUpdate("""
-                            INSERT INTO pack_offer
-                                (id, source, effect_version, main_sha1, main_url, main_protocol_id,
-                                 map_sha1, map_url, map_protocol_id, deadline, state, zero_offer_proved,
-                                 audience_unknown, created_at, completed_at)
-                            VALUES (:id, 'LEGACY', :version, :mainSha1, :mainUrl, :mainProto,
-                                    :mapSha1, :mapUrl, :mapProto, :now, 'UNCERTAIN', false,
-                                    true, :now, :now)""")
-                    .bind("id", offerId)
-                    .bind("version", CURRENT_EFFECT_VERSION)
-                    .bind("mainSha1", mainSha1)
-                    .bind("mainUrl", mainUrl)
-                    .bind("mainProto", UUID.randomUUID())
-                    .bind("mapSha1", mapSha1)
-                    .bind("mapUrl", mapUrl)
-                    .bind("mapProto", mapSha1 == null ? null : UUID.randomUUID())
-                    .bind("now", at(now))
-                    .execute();
-            notifyPack(handle);
-        });
-    }
-
-    @Override
     public boolean resolveOffer(final UUID offerId, final Instant now) {
         return jdbi.inTransaction(handle -> {
             final int updated = handle.createUpdate("""
                             UPDATE pack_offer SET resolved_at = :now
-                            WHERE id = :id AND resolved_at IS NULL""")
+                            WHERE id = :id
+                              AND state IN ('CLAIMED', 'SENDING', 'UNCERTAIN')
+                              AND NOT zero_offer_proved
+                              AND resolved_at IS NULL""")
                     .bind("id", offerId)
                     .bind("now", at(now))
                     .execute();
@@ -561,15 +553,23 @@ final class JdbiPackOfferStore implements PackOfferStore {
             if (offer.isEmpty()) {
                 return false;
             }
-            final int needed = offer.get().mapSha1() == null ? 1 : 2;
+            final Set<String> needed = new HashSet<>();
+            needed.add(offer.get().mainSha1());
+            if (offer.get().mapSha1() != null) {
+                needed.add(offer.get().mapSha1());
+            }
             final int reserved = handle.createQuery("""
-                            SELECT count(DISTINCT sha1) FROM pack_artifact_reservation
-                            WHERE offer_id = :offerId AND released_at IS NULL AND expires_at > :now""")
+                            SELECT count(DISTINCT trim(sha1)) FROM pack_artifact_reservation
+                            WHERE offer_id = :offerId
+                              AND trim(sha1) = ANY(:sha1s)
+                              AND released_at IS NULL
+                              AND expires_at > :now""")
                     .bind("offerId", offerId)
+                    .bindArray("sha1s", String.class, List.copyOf(needed))
                     .bind("now", at(now))
                     .mapTo(Integer.class)
                     .one();
-            return reserved >= needed;
+            return reserved >= needed.size();
         });
     }
 

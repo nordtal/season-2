@@ -367,7 +367,7 @@ public interface GameTexts {
     MessageRef packSwapChanged();
 
     @Name("Apply resource pack lost")
-    MessageRef packSwapLost();
+    MessageRef packSwapLost(@Arg("reason") @Example("SMP is not running.") String reason);
 
     @Name("Apply resource pack published")
     MessageRef packPublished();
@@ -396,6 +396,21 @@ public interface GameTexts {
 
     @Name("Pack offer zero proved")
     MessageRef packOfferZeroProved();
+
+    @Name("Clear pack offer guard")
+    MessageRef packOfferResolve();
+
+    @Name("Clear pack offer guard question")
+    MessageRef packOfferResolveAsk();
+
+    @Name("Clear pack offer guard note")
+    MessageRef packOfferResolveNote();
+
+    @Name("Pack offer guard cleared")
+    MessageRef packOfferResolved();
+
+    @Name("Clear pack offer guard failed")
+    MessageRef packOfferResolveFailed();
 
     @Name("Enchantment")
     MessageRef enchantment(@Arg("name") @Example("Sharpness") String name, @Arg("level") @Example("V") String level);
@@ -534,7 +549,8 @@ public interface GameTexts {
         SMP_GENERATION_INCOMPATIBLE,
         RECOVERY_GUARD,
         NO_FAILED_BUILD,
-        RETRY_QUEUED
+        RETRY_QUEUED,
+        FAILED_ATTEMPT_SUPERSEDED
     }
 
     /** The slots an item's attribute applies in, as the game names them. */

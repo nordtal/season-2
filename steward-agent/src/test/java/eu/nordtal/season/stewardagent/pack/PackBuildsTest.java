@@ -237,6 +237,76 @@ class PackBuildsTest {
 
         assertEquals("db read failed", record.inputError);
         assertFalse(record.calls.stream().anyMatch(c -> c.startsWith("failAttempt")));
+
+        // A clean read with unchanged pack inputs clears the lane input error.
+        unreadable = false;
+        builds.requestIfChanged();
+        assertEquals(null, record.inputError);
+        assertTrue(record.calls.contains("clearInputError"));
+    }
+
+    @Test
+    void noOpSaveAndRevertAfterFailureRecordUnchangedAttemptWithoutRebuilding() {
+        final PackBuilds builds = builds();
+        inputs.set(new PackInputs(
+                "[{\"item\":\"diamond\",\"amount\":2}]", "{}", "{}", Map.of(), Map.of(), "10:10:", "rev1"));
+        final String first = builds.build().orElseThrow();
+        assertEquals(1, zips.get());
+
+        // No-op save changes revision/snapshot while drawing the same pack -> UNCHANGED without re-zipping.
+        inputs.set(new PackInputs(
+                "[{\"item\":\"diamond\",\"amount\":2}]", "{}", "{}", Map.of(), Map.of(), "11:11:", "rev2"));
+        builds.requestIfChanged();
+        scheduler.runPending();
+        assertEquals(1, zips.get());
+        assertEquals(1, record.calls.stream().filter("unchanged"::equals).count());
+
+        // Failed build followed by revert to active pack -> UNCHANGED without re-zipping.
+        inputs.set(new PackInputs(
+                "[{\"item\":\"emerald\",\"amount\":1}]", "{}", "{}", Map.of(), Map.of(), "12:12:", "rev3"));
+        failing = true;
+        builds.build();
+        assertEquals(2, zips.get());
+        failing = false;
+        inputs.set(new PackInputs(
+                "[{\"item\":\"diamond\",\"amount\":2}]", "{}", "{}", Map.of(), Map.of(), "13:13:", "rev4"));
+        builds.requestIfChanged();
+        scheduler.runPending();
+        assertEquals(2, zips.get());
+        assertEquals(2, record.calls.stream().filter("unchanged"::equals).count());
+        assertEquals(first, PackState.read(settings).sha1());
+    }
+
+    @Test
+    void oneShotHoldsAndRefreshesLaneUntilClosed() {
+        final PackBuilds oneShot = new PackBuilds(
+                inputs::get,
+                record,
+                settings,
+                null,
+                new PackShelf(shelfDir, 5, Clock.systemUTC()),
+                (facts, prizes, zip, roots) -> {
+                    zips.incrementAndGet();
+                    Files.writeString(zip, Files.readString(prizes), StandardCharsets.UTF_8);
+                },
+                shelfDir.resolve("facts.zip"),
+                List.of(),
+                "https://pack.example/",
+                Clock.fixed(Instant.parse("2026-11-13T12:00:00Z"), ZoneOffset.UTC),
+                PackBuildStore.OwnerKind.ONE_SHOT,
+                scheduler);
+        oneShot.beforeRun(42L);
+        assertFalse(record.calls.contains("releaseLane"));
+
+        assertEquals(
+                List.of(PackBuilds.LANE_TTL.dividedBy(3)),
+                scheduler.pending().stream().map(ManualScheduler.Pending::delay).toList());
+        scheduler.runPending();
+        assertTrue(record.calls.contains("refreshLane"));
+        assertFalse(record.calls.contains("releaseLane"));
+
+        oneShot.close();
+        assertTrue(record.calls.contains("releaseLane"));
     }
 
     @Test
@@ -429,11 +499,14 @@ class PackBuildsTest {
         @Override
         public boolean refreshLane(
                 final UUID ownerToken, final long fencingEpoch, final Duration ttl, final Instant now) {
+            calls.add("refreshLane");
             return true;
         }
 
         @Override
-        public void releaseLane(final UUID ownerToken, final long fencingEpoch) {}
+        public void releaseLane(final UUID ownerToken, final long fencingEpoch, final Instant now) {
+            calls.add("releaseLane");
+        }
 
         @Override
         public Optional<LaneLease> lane() {
@@ -455,6 +528,7 @@ class PackBuildsTest {
         @Override
         public boolean clearInputError(final UUID ownerToken, final long fencingEpoch) {
             this.inputError = null;
+            calls.add("clearInputError");
             return true;
         }
 
@@ -488,6 +562,9 @@ class PackBuildsTest {
             return Optional.empty();
         }
 
+        @Nullable
+        Attempt latestAttempt;
+
         @Override
         public boolean completeAttemptUnchanged(
                 final long attemptId,
@@ -497,6 +574,20 @@ class PackBuildsTest {
                 final @Nullable String activeSha1,
                 final Instant finishedAt) {
             calls.add("unchanged");
+            latestAttempt = new Attempt(
+                    attemptId,
+                    AttemptState.UNCHANGED,
+                    ownerToken,
+                    OwnerKind.RESIDENT,
+                    fencingEpoch,
+                    null,
+                    null,
+                    activePublicationId,
+                    activeSha1,
+                    null,
+                    finishedAt,
+                    finishedAt,
+                    null);
             return true;
         }
 
@@ -523,6 +614,20 @@ class PackBuildsTest {
                     packs.publishMain(url, sha1, sizeBytes, finishedAt, builderImage, attemptId, runId);
             active = Optional.of(activeRow(sha1, prizes));
             calls.add("commit " + sha1);
+            latestAttempt = new Attempt(
+                    attemptId,
+                    AttemptState.PUBLISHED,
+                    ownerToken,
+                    OwnerKind.RESIDENT,
+                    fencingEpoch,
+                    null,
+                    null,
+                    pub.id(),
+                    sha1,
+                    null,
+                    startedAt,
+                    finishedAt,
+                    null);
             return new PublishOutcome(true, pub.id(), pub.previousId(), ids.incrementAndGet());
         }
 
@@ -539,6 +644,20 @@ class PackBuildsTest {
                 final @Nullable String builderImage,
                 final String error) {
             calls.add("failAttempt " + error);
+            latestAttempt = new Attempt(
+                    attemptId,
+                    AttemptState.FAILED,
+                    ownerToken,
+                    OwnerKind.RESIDENT,
+                    fencingEpoch,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    startedAt,
+                    finishedAt,
+                    error);
             return true;
         }
 
@@ -554,12 +673,12 @@ class PackBuildsTest {
 
         @Override
         public Optional<Attempt> currentAttempt() {
-            return Optional.empty();
+            return Optional.ofNullable(latestAttempt);
         }
 
         @Override
         public Optional<Attempt> latestNonQueuedAttempt() {
-            return Optional.empty();
+            return Optional.ofNullable(latestAttempt);
         }
 
         @Override

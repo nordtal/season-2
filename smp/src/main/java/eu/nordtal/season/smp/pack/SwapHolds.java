@@ -1,7 +1,6 @@
 package eu.nordtal.season.smp.pack;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,13 +8,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Tracks movement holds per player, session, offer, and offer-specific protocol UUIDs.
  * Delayed callbacks from an earlier offer cannot clear a newer offer's hold even for identical pack bytes.
- * Not thread-safe: {@link PackSwap} uses it on the main thread only.
+ * {@link PackSwap} mutates holds on the main thread; {@link #holds} reads are safe from the inbox thread.
  */
 final class SwapHolds {
 
@@ -79,7 +79,7 @@ final class SwapHolds {
         }
     }
 
-    private final Map<UUID, Held> held = new HashMap<>();
+    private final Map<UUID, Held> held = new ConcurrentHashMap<>();
     private final Map<UUID, SlotRef> protocolSlots = new LinkedHashMap<>() {
         @Override
         protected boolean removeEldestEntry(final Map.Entry<UUID, SlotRef> eldest) {

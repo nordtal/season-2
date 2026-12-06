@@ -292,7 +292,7 @@ public final class Web {
         this.sessions = new Sessions(data.dataSource(), Duration.ofDays(config.sessionDays()));
         final ActorRef.Resolver actors = new ActorRef.Resolver(this.sessions, data.access());
         final Credentials localCredentials = new Credentials(data.dataSource());
-        final WebAuthn localWebauthn = webAuthnOf(config, localCredentials);
+        final WebAuthn localWebauthn = WebWiring.webAuthnOf(config, localCredentials);
         final Authenticators localApps = authenticatorsOf(webEnvironment.totpKey(), data, clock);
         this.secondFactor = new SecondFactor(
                 this::requireSession, localCredentials, this.sessions, localWebauthn, localApps, clock);
@@ -311,7 +311,7 @@ public final class Web {
         this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(config, data, stack, clock);
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
-        this.worldMap = worldMapOf(mapTilesDir, data, gameData, clock);
+        this.worldMap = WebWiring.worldMapOf(mapTilesDir, data, gameData, clock);
         this.npcs = npcsOf(data, actors, stack, commands, signedIn, texts.messages(), gameData);
         this.access = new AccessApi(data, signedIn);
         this.roster = new RosterRoutes(data, admins, texts.messages(), signedIn, actors);
@@ -321,8 +321,8 @@ public final class Web {
         this.packExemptionApi = new PackExemptionApi(PackExemptions.using(data.dataSource()), signedIn);
         this.authFlow = new AuthFlow(
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
-        final PackEligibility packEligibility = packEligibilityOf(data, stack);
-        this.updates = updatesOf(data, signedIn, secondFactor, actors, clock, packEligibility, agent, stack);
+        final PackEligibility packEligibility = WebWiring.packEligibilityOf(data, stack);
+        this.updates = WebWiring.updatesOf(data, signedIn, secondFactor, actors, clock, packEligibility, agent, stack);
         this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility, clock);
         this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
@@ -340,42 +340,6 @@ public final class Web {
         this.overrides = MessageOverrideStore.using(data.dataSource());
     }
 
-    private static PackEligibility packEligibilityOf(final Data data, final StackApi stack) {
-        return new PackEligibility(
-                data.publishedPacks(), data.packBuilds(), data.packOffers(), data.updates(), stack::smpRuntime);
-    }
-
-    private static Updates updatesOf(
-            final Data data,
-            final Function<Context, DiscordAuth.Account> signedIn,
-            final SecondFactor secondFactor,
-            final ActorRef.Resolver actors,
-            final Clock clock,
-            final PackEligibility packEligibility,
-            final AgentClient agent,
-            final StackApi stack) {
-        return Updates.forWeb(
-                data,
-                signedIn,
-                secondFactor::requireStepUp,
-                actors,
-                clock,
-                packEligibility,
-                agent,
-                stack::recordFreshPreview);
-    }
-
-    private static WorldMapApi worldMapOf(
-            final java.nio.file.Path mapTilesDir, final Data data, final GameDataRoutes gameData, final Clock clock) {
-        final eu.nordtal.season.database.setting.SettingStore settingStore =
-                eu.nordtal.season.database.setting.SettingStore.using(data.dataSource());
-        return new WorldMapApi(
-                mapTilesDir,
-                () -> WorldMapApi.readConfiguredWorlds(settingStore),
-                () -> gameData.read().worlds().getOrDefault("smp", List.of()),
-                clock);
-    }
-
     private SeasonRoutes seasonRoutesOf(
             final Data data,
             final StackApi stack,
@@ -389,10 +353,6 @@ public final class Web {
                 agent::proxyStatuses,
                 secondFactor::requireStepUp,
                 clock);
-    }
-
-    private static WebAuthn webAuthnOf(final WebSpec config, final Credentials credentials) {
-        return new WebAuthn(config.webauthn().relyingPartyId(), config.publicUrl(), credentials);
     }
 
     private PushEndpoints pushEndpointsOf(

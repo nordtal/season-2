@@ -6,12 +6,12 @@ import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.database.announce.AnnouncementBook;
+import eu.nordtal.season.database.announce.AnnouncementEdit;
 import eu.nordtal.season.database.announce.AnnouncementPost;
 import eu.nordtal.season.database.announce.AnnouncementPost.Lock;
 import eu.nordtal.season.database.announce.AnnouncementPost.RemovalConsequence;
 import eu.nordtal.season.database.inbox.BotRequest.DeliveryError;
 import eu.nordtal.season.database.inbox.Schedule;
-import eu.nordtal.season.messages.PackagedTexts;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.document.Value;
 import eu.nordtal.season.steward.EditorialRevision;
@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -150,12 +151,15 @@ public final class Announcements {
             @Nullable Actor scheduledBy,
             List<AnnouncementTarget> targets,
             @Nullable Map<String, JsonObject> frozenPreviews,
+            @Nullable Map<String, JsonObject> observedPreviews,
+            @Nullable Long approvedRevision,
             @Nullable Boolean sourceChanged,
             @Nullable Instant removed,
             List<AnnouncementDeliveryApi.PostReceipt> posts,
+            List<AnnouncementDeliveryApi.EditReceipt> edits,
             List<RemovalConsequence> removalConsequences) {}
 
-    /** One language of an announcement, its channel, Discord message id, delivery state and active lock. */
+    /** One announcement target: channel, Discord message id, delivery state, active lock and observation. */
     public record AnnouncementTarget(
             String language,
             String channel,
@@ -168,7 +172,16 @@ public final class Announcements {
             @Nullable Lock lock,
             @Nullable Instant expires,
             @Nullable Instant nextCheck,
-            @Nullable String reasonChannel) {}
+            @Nullable String reasonChannel,
+            @Nullable Long approvedEditRevision,
+            AnnouncementEdit.@Nullable ObservedState observedState,
+            @Nullable Long observedRevision,
+            @Nullable Instant observedAt,
+            @Nullable Instant observedDiscordEditedAt,
+            boolean readbackRequested,
+            @Nullable Long unresolvedEditId,
+            AnnouncementEdit.@Nullable State unresolvedEditState,
+            @Nullable Long unresolvedEditRevision) {}
 
     /** A saved copy-on-create announcement template. */
     public record AnnouncementTemplateView(long id, String name, Document document, Instant changed) {}
@@ -209,9 +222,17 @@ public final class Announcements {
 
     /** {@code GET /api/announcements} answers every active announcement, template, default channel and template doc. */
     public void list(final Context ctx) {
+        final List<AnnouncementBook.Announcement> active = book.all();
         final Map<Long, List<AnnouncementPost.Post>> allPosts = book.allPosts();
-        final List<AnnouncementView> all = book.all().stream()
-                .map(one -> view(one, allPosts.getOrDefault(one.id(), List.of())))
+        final Map<Long, List<AnnouncementEdit.Edit>> allEdits = book.allEdits();
+        final Map<Long, AnnouncementBook.FrozenDelivery> revisions =
+                book.deliveryRevisions(AnnouncementDeliveryApi.neededRevisionIds(active));
+        final List<AnnouncementView> all = active.stream()
+                .map(one -> view(
+                        one,
+                        allPosts.getOrDefault(one.id(), List.of()),
+                        allEdits.getOrDefault(one.id(), List.of()),
+                        revisions))
                 .toList();
         final List<AnnouncementTemplateView> savedTemplates =
                 book.templates().stream().map(Announcements::templateView).toList();
@@ -238,7 +259,9 @@ public final class Announcements {
         final long id = idOf(ctx);
         final AnnouncementBook.Announcement found =
                 book.findIncludingRemoved(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
-        ctx.json(view(found, book.posts(id)));
+        final Map<Long, AnnouncementBook.FrozenDelivery> revisions =
+                book.deliveryRevisions(AnnouncementDeliveryApi.neededRevisionIds(List.of(found)));
+        ctx.json(view(found, book.posts(id), book.edits(id), revisions));
     }
 
     /** {@code POST /api/announcements} writes a new draft. */
@@ -336,37 +359,50 @@ public final class Announcements {
         }
     }
 
-    /** {@code POST /api/announcements/{id}/edit} edits a sent announcement in place on Discord. */
+    /** {@code POST /api/announcements/{id}/edit} approves an immutable live PATCH on posted Discord messages. */
     public void edit(final Context ctx) {
+        final long id = idOf(ctx);
+        final DiscordAuth.Account who = accounts.apply(ctx);
+        if (!isAdmin.test(DiscordId.of(who.id()))) {
+            throw new RequestRefused(403, ANSWER.notAdmin());
+        }
+        final AnnouncementBook.Announcement found =
+                book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
+        if (found.sent() == null) {
+            throw new RequestRefused(409, ANSWER.announcementNotEditable());
+        }
+        final AnnouncementEdit.SubmitRequest request = AnnouncementDeliveryApi.parseEditRequest(ctx.body());
+        validateDraftFields(request.document(), Objects.requireNonNull(request.channels()), found);
+        final AnnouncementEdit.SubmitResult result;
+        try {
+            result = book.submitEdit(
+                    id,
+                    request,
+                    who.actor(),
+                    Schedule.within(CommandApi.PATIENCE),
+                    EditorialRevision.time(ctx),
+                    this::freezeDelivery);
+        } catch (final IllegalArgumentException missing) {
+            throw new RequestRefused(
+                    400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
+        }
+        AnnouncementDeliveryApi.writeEditResult(ctx, id, found, request, result, onChange);
+    }
+
+    /** {@code POST /api/announcements/{id}/inspect} requests a fresh Discord readback on posted targets. */
+    public void inspect(final Context ctx) {
         final long id = idOf(ctx);
         final AnnouncementBook.Announcement found =
                 book.find(id).orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
         if (found.sent() == null) {
             throw new RequestRefused(409, ANSWER.announcementNotEditable());
         }
-        final AnnouncementDraft draft = draftOf(ctx, found);
-        final AnnouncementBook.Sent edited;
-        try {
-            edited = book.editSent(
-                            id,
-                            draft.document(),
-                            draft.channels(),
-                            accounts.apply(ctx).actor(),
-                            Schedule.within(CommandApi.PATIENCE),
-                            EditorialRevision.time(ctx),
-                            this::freezeDelivery)
-                    .orElseThrow(EditorialRevision::changed);
-        } catch (final IllegalArgumentException missing) {
-            throw new RequestRefused(
-                    400, ANSWER.documentRefused("discord/announcement", String.valueOf(missing.getMessage())));
-        }
-        if (edited.request().isEmpty()) {
+        final @Nullable Set<String> targetLanguages = AnnouncementDeliveryApi.parseLanguages(ctx.body());
+        if (!book.requestReadback(id, targetLanguages)) {
             throw new RequestRefused(409, ANSWER.announcementNotEditable());
         }
         onChange.run();
-        final Map<String, String> ids = new LinkedHashMap<>();
-        edited.requests().forEach((tag, request) -> ids.put(tag, "announce:" + request + ":" + tag));
-        ctx.status(202).json(new AnnouncementsAsked(ids));
+        ctx.status(202);
     }
 
     /** {@code POST /api/announcements/{id}/cancel} withdraws unclaimed queued sends per language. */
@@ -603,10 +639,12 @@ public final class Announcements {
     }
 
     private AnnouncementView view(
-            final AnnouncementBook.Announcement announcement, final List<AnnouncementPost.Post> posts) {
-        final AnnouncementBook.@Nullable FrozenDelivery approved = announcement.deliveryRevision() == null
-                ? null
-                : book.deliveryOf(announcement).orElse(null);
+            final AnnouncementBook.Announcement announcement,
+            final List<AnnouncementPost.Post> posts,
+            final List<AnnouncementEdit.Edit> edits,
+            final Map<Long, AnnouncementBook.FrozenDelivery> revisions) {
+        final AnnouncementBook.@Nullable FrozenDelivery approved =
+                announcement.deliveryRevision() == null ? null : revisions.get(announcement.deliveryRevision());
         final Map<String, JsonObject> previews = new LinkedHashMap<>();
         if (approved != null) {
             approved.targets()
@@ -626,24 +664,18 @@ public final class Announcements {
                 announcement.scheduledAt(),
                 announcement.scheduledBy(),
                 announcement.targets().stream()
-                        .map(target -> new AnnouncementTarget(
-                                target.language(),
-                                target.channel(),
-                                target.delivery(),
-                                target.discordMessageId(),
-                                target.editedAt(),
-                                target.lastError(),
-                                target.editing(),
-                                target.postId(),
-                                target.lock(),
-                                target.expires(),
-                                target.nextCheck(),
-                                target.reasonChannel()))
+                        .map(AnnouncementDeliveryApi::targetView)
                         .toList(),
                 approved == null ? null : previews,
-                approved == null ? null : !approvedSourceMatches(approved, announcement),
+                AnnouncementDeliveryApi.observedPreviews(announcement, revisions),
+                announcement.deliveryRevision(),
+                approved == null
+                        ? null
+                        : !AnnouncementDeliveryApi.approvedSourceMatches(
+                                approved, announcement, deliverySource, book::templates, render),
                 announcement.removed(),
                 AnnouncementDeliveryApi.toReceipts(posts),
+                AnnouncementDeliveryApi.toEditReceipts(edits),
                 consequences);
     }
 
@@ -655,64 +687,15 @@ public final class Announcements {
                         .toList());
         return draft == null
                 ? null
-                : new AnnouncementBook.DeliveryDraft(draft.source() + authorSource(announcement), draft.payloads());
-    }
-
-    private boolean approvedSourceMatches(
-            final AnnouncementBook.FrozenDelivery approved, final AnnouncementBook.Announcement announcement) {
-        final String deps = deliverySource.apply(announcement.document());
-        if (approved.source().contains("#")) {
-            return approved.source().equals(deps + authorSource(announcement));
-        }
-        if (!approved.source().equals(deps + templateSource(announcement))) {
-            return false;
-        }
-        return payloadsMatch(approved, announcement);
-    }
-
-    private boolean payloadsMatch(
-            final AnnouncementBook.FrozenDelivery approved, final AnnouncementBook.Announcement announcement) {
-        final List<String> targetLanguages = approved.targets().stream()
-                .map(AnnouncementBook.FrozenTarget::language)
-                .toList();
-        final AnnouncementBook.@Nullable DeliveryDraft current;
-        try {
-            current = render.apply(announcement.document(), targetLanguages);
-        } catch (final RuntimeException unreadable) {
-            return false;
-        }
-        if (current == null) {
-            return false;
-        }
-        for (final AnnouncementBook.FrozenTarget target : approved.targets()) {
-            final @Nullable String rendered = current.payloads().get(target.language());
-            if (rendered == null || !Json.tree(target.payload()).equals(Json.tree(rendered))) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private String authorSource(final AnnouncementBook.Announcement announcement) {
-        return templateSource(announcement) + "#"
-                + PackagedTexts.hash(List.of(announcement.document().json()));
+                : new AnnouncementBook.DeliveryDraft(
+                        draft.source() + AnnouncementDeliveryApi.authorSource(announcement, book::templates),
+                        draft.payloads());
     }
 
     private static Map<String, String> channelsOf(final AnnouncementBook.Announcement announcement) {
         final Map<String, String> channels = new LinkedHashMap<>();
         announcement.targets().forEach(target -> channels.put(target.language(), target.channel()));
         return channels;
-    }
-
-    private String templateSource(final AnnouncementBook.Announcement announcement) {
-        final @Nullable Long id = announcement.sourceTemplate();
-        return id == null
-                ? ""
-                : book.templates().stream()
-                        .filter(template -> template.id() == id)
-                        .findFirst()
-                        .map(template -> "/" + id + "/" + template.changed())
-                        .orElse("/" + id + "/deleted");
     }
 
     private static AnnouncementTemplateView templateView(final AnnouncementBook.Template template) {
@@ -737,7 +720,15 @@ public final class Announcements {
         if (draft == null || draft.document() == null || draft.channels() == null) {
             throw new RequestRefused(400, ANSWER.empty());
         }
-        for (final Map.Entry<String, String> channel : draft.channels().entrySet()) {
+        validateDraftFields(draft.document(), draft.channels(), existing);
+        return draft;
+    }
+
+    private void validateDraftFields(
+            final Document document,
+            final Map<String, String> channels,
+            final AnnouncementBook.@Nullable Announcement existing) {
+        for (final Map.Entry<String, String> channel : channels.entrySet()) {
             if (!Locales.isValidTag(channel.getKey())
                     || channel.getValue() == null
                     || !CHANNEL.matcher(channel.getValue()).matches()) {
@@ -748,17 +739,16 @@ public final class Announcements {
                 ? configuredLanguages()
                 : allowedFor(channelsOf(existing).keySet());
         if (existing != null) {
-            AnnouncementDeliveryApi.checkEditableChannels(existing, draft.channels(), allowed);
+            AnnouncementDeliveryApi.checkEditableChannels(existing, channels, allowed);
         } else {
-            for (final String language : draft.channels().keySet()) {
+            for (final String language : channels.keySet()) {
                 if (!allowed.contains(language)) {
                     throw new RequestRefused(400, ANSWER.announcementLanguage(language));
                 }
             }
         }
-        checkDocumentLanguages(draft.document(), allowed);
-        check.accept(draft.document());
-        return draft;
+        checkDocumentLanguages(document, allowed);
+        check.accept(document);
     }
 
     private Set<String> allowedFor(final Set<String> existingTargets) {

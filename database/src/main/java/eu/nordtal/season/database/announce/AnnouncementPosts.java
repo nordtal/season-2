@@ -606,25 +606,25 @@ public final class AnnouncementPosts {
                 .bind("postId", target.postId())
                 .execute();
         handle.createUpdate("""
-                        INSERT INTO announcement_channel (announcement, language, channel, posted, discord_message_id, last_error)
-                        VALUES (:announcement, :language, :channel, now(), :messageId, NULL)
+                        INSERT INTO announcement_channel (announcement, language, channel, posted, discord_message_id,
+                            last_error, observed_state, observed_revision, observed_at, observed_started_at)
+                        VALUES (:announcement, :language, :channel, now(), :messageId, NULL, 'PRESENT', :revision, now(), now())
                         ON CONFLICT (announcement, language) DO UPDATE
-                        SET channel = CASE
-                                          WHEN :replace OR announcement_channel.discord_message_id IS NULL
-                                              THEN EXCLUDED.channel
-                                          ELSE announcement_channel.channel
-                                      END,
+                        SET channel = CASE WHEN :replace OR announcement_channel.discord_message_id IS NULL
+                                           THEN EXCLUDED.channel ELSE announcement_channel.channel END,
                             posted = coalesce(announcement_channel.posted, EXCLUDED.posted),
-                            discord_message_id = CASE
-                                                     WHEN :replace THEN EXCLUDED.discord_message_id
-                                                     ELSE coalesce(announcement_channel.discord_message_id,
-                                                                   EXCLUDED.discord_message_id)
-                                                 END,
+                            discord_message_id = CASE WHEN :replace THEN EXCLUDED.discord_message_id
+                                                      ELSE coalesce(announcement_channel.discord_message_id, EXCLUDED.discord_message_id) END,
+                            observed_state = coalesce(announcement_channel.observed_state, EXCLUDED.observed_state),
+                            observed_revision = coalesce(announcement_channel.observed_revision, EXCLUDED.observed_revision),
+                            observed_at = coalesce(announcement_channel.observed_at, EXCLUDED.observed_at),
+                            observed_started_at = coalesce(announcement_channel.observed_started_at, EXCLUDED.observed_started_at),
                             last_error = NULL""")
                 .bind("announcement", target.announcement())
                 .bind("language", target.language())
                 .bind("channel", target.channel())
                 .bind("messageId", messageId)
+                .bind("revision", target.revision())
                 .bind("replace", replaceLink)
                 .execute();
         handle.createUpdate("UPDATE announcement SET sent = coalesce(sent, now()) WHERE id = :announcement")
@@ -675,13 +675,15 @@ public final class AnnouncementPosts {
                 .mapTo(Long.class)
                 .findOne();
         return handle.createQuery("""
-                        SELECT id, announcement, language, channel FROM announcement_post WHERE id = :postId FOR UPDATE""")
+                        SELECT id, announcement, language, channel, revision
+                        FROM announcement_post WHERE id = :postId FOR UPDATE""")
                 .bind("postId", postId)
                 .map((rows, _) -> new PostTarget(
                         rows.getLong("id"),
                         rows.getLong("announcement"),
                         rows.getString("language"),
-                        rows.getString("channel")))
+                        rows.getString("channel"),
+                        rows.getObject("revision", Long.class)))
                 .findOne();
     }
 
@@ -782,7 +784,12 @@ public final class AnnouncementPosts {
                 .one();
     }
 
-    private record PostTarget(long postId, long announcement, String language, String channel) {}
+    private record PostTarget(
+            long postId,
+            long announcement,
+            String language,
+            String channel,
+            @Nullable Long revision) {}
 
     private record RecoveredAttempt(long post, @Nullable Long request) {}
 

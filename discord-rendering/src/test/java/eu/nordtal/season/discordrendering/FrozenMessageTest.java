@@ -1,6 +1,7 @@
 package eu.nordtal.season.discordrendering;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -66,5 +67,37 @@ class FrozenMessageTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> FrozenMessage.openWithMarker(empty, _ -> Optional.empty(), FrozenMessage.MARKER_BASE + 2));
+    }
+
+    @Test
+    void contentFingerprintMatchesFrozenPayloadAndMarkedComponentsWithNormalizedAttachments() {
+        final String frozenWithBanner = """
+                {"components":[{"type":10,"content":"Approved text"},{"type":12,"items":[
+                    {"media":{"url":"upload://12"}},{"media":{"url":"attachment://link.png"}}]}]}""";
+        final String discordReadback = """
+                {"components":[{"type":10,"id":1000042,"content":"Approved text"},{"type":12,"id":9,"items":[
+                    {"media":{"url":"https://cdn.discordapp.com/attachments/1/2/upload-12.png?ex=abc","proxy_url":"https://media.discordapp.net/x","width":640,"height":360}},
+                    {"media":{"url":"https://cdn.discordapp.com/attachments/1/2/link.png?ex=def","size":1234}}]}]}""";
+        assertEquals(
+                FrozenMessage.contentFingerprint(frozenWithBanner), FrozenMessage.contentFingerprint(discordReadback));
+
+        final String frozenUploadOnly = """
+                {"components":[{"type":10,"content":"Approved text"},{"type":12,"items":[
+                    {"media":{"url":"upload://12"}}]}]}""";
+        try (MessageCreateData opened = FrozenMessage.openWithMarker(
+                frozenUploadOnly,
+                _ -> Optional.of(FileUpload.fromData(new byte[] {1}, "upload-12.png")),
+                FrozenMessage.MARKER_BASE + 42)) {
+            assertEquals(
+                    FrozenMessage.contentFingerprint(frozenUploadOnly),
+                    FrozenMessage.contentFingerprint("", opened.getComponents()));
+        }
+    }
+
+    @Test
+    void contentFingerprintDistinguishesDifferentRevisions() {
+        final String revA = "{\"components\":[{\"type\":10,\"content\":\"Revision A\"}]}";
+        final String revB = "{\"components\":[{\"type\":10,\"content\":\"Revision B\"}]}";
+        assertNotEquals(FrozenMessage.contentFingerprint(revA), FrozenMessage.contentFingerprint(revB));
     }
 }

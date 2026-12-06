@@ -10,6 +10,8 @@ import eu.nordtal.season.database.access.AccessDirectory;
 import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.alert.AlertBook;
 import eu.nordtal.season.database.announce.AnnouncementBook;
+import eu.nordtal.season.database.announce.AnnouncementEdit;
+import eu.nordtal.season.database.announce.AnnouncementEdits;
 import eu.nordtal.season.database.announce.AnnouncementPost;
 import eu.nordtal.season.database.announce.AnnouncementPosts;
 import eu.nordtal.season.database.audit.AuditDirectory;
@@ -39,6 +41,7 @@ import eu.nordtal.season.discordbot.access.discord.RedemptionLimit;
 import eu.nordtal.season.discordbot.access.payment.BookingReaction;
 import eu.nordtal.season.discordbot.access.payment.Purchases;
 import eu.nordtal.season.discordbot.announce.AdminAnnouncements;
+import eu.nordtal.season.discordbot.announce.AnnouncementEditReconciler;
 import eu.nordtal.season.discordbot.announce.AnnouncementReconciler;
 import eu.nordtal.season.discordbot.config.AccessSpec;
 import eu.nordtal.season.discordbot.config.BotSettings;
@@ -66,7 +69,6 @@ import eu.nordtal.season.discordrendering.DocumentRenderer;
 import eu.nordtal.season.discordrendering.FrozenMessage;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Palette;
-import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.DatabaseSpec;
@@ -252,11 +254,12 @@ public class AccessBot implements AutoCloseable {
         schedule(accessConfig, wiring.roles(), wiring.onboarding());
 
         final AnnouncementPosts announcementPosts = takeOverAnnouncementPosts();
+        final AnnouncementEdits announcementEdits = takeOverAnnouncementEdits();
         final Inbox<BotRequest> inbox = Inbox.takeOver(database.dataSource(), BotRequest.TABLE, "the bot");
         announcementPosts.settleRequests();
-        final BotInbox botInbox = openBotInbox(core, wiring, updateFeed, announcementPosts, inbox);
-        final AnnouncementReconciler reconciler = new AnnouncementReconciler(
-                announcementPosts, AnnouncementReconciler.History.of(jda, guildId, log), clock, log);
+        announcementEdits.settleRequests();
+        final BotInbox botInbox = openBotInbox(core, wiring, updateFeed, announcementPosts, announcementEdits, inbox);
+        final AnnouncementReconciler reconciler = openReconciler(guildId, announcementPosts, announcementEdits);
         // Last, because it refreshes on connect and uses JDA.
         final SignalHub hub = listen(
                 databaseConfig,
@@ -270,6 +273,7 @@ public class AccessBot implements AutoCloseable {
                 wiring.purchaseFlow(),
                 () -> {
                     announcementPosts.settleRequests();
+                    announcementEdits.settleRequests();
                     inbox.drain(botInbox);
                 },
                 () -> announceLane.execute(reconciler::reconcile),
@@ -284,6 +288,13 @@ public class AccessBot implements AutoCloseable {
         final var _ = Readiness.onDefaultPath(clock, log::warn).keepBeating(scheduler);
 
         return hub;
+    }
+
+    private AnnouncementReconciler openReconciler(
+            final String guildId, final AnnouncementPosts posts, final AnnouncementEdits edits) {
+        final AnnouncementReconciler.History history = AnnouncementReconciler.History.of(jda, guildId, log);
+        final var editReconciler = new AnnouncementEditReconciler(edits, history, clock, log);
+        return new AnnouncementReconciler(posts, editReconciler, history, clock, log);
     }
 
     private AnnouncementPosts takeOverAnnouncementPosts() {
@@ -301,15 +312,28 @@ public class AccessBot implements AutoCloseable {
         return announcementPosts;
     }
 
+    private AnnouncementEdits takeOverAnnouncementEdits() {
+        final AnnouncementEdits announcementEdits = AnnouncementEdits.using(database.dataSource());
+        final AnnouncementEdit.TakeOver taken = announcementEdits.takeOverHolder(holder);
+        if (taken.unsettledEdits() > 0 || taken.legacyCancelled() > 0) {
+            log.warn(
+                    "announcement edits taken over: unsettled={} legacy_cancelled={}",
+                    taken.unsettledEdits(),
+                    taken.legacyCancelled());
+        }
+        return announcementEdits;
+    }
+
     private BotInbox openBotInbox(
             final CoreServices core,
             final DiscordWiring wiring,
             final UpdateFeed updateFeed,
             final AnnouncementPosts announcementPosts,
+            final AnnouncementEdits announcementEdits,
             final Inbox<BotRequest> inbox) {
         final Bookings booked = new Bookings(database.dataSource());
         final AdminAnnouncements adminAnnouncements =
-                adminAnnouncements(core, wiring.announcements(), announcementPosts, inbox);
+                adminAnnouncements(core, wiring.announcements(), announcementPosts, announcementEdits, inbox);
         return new BotInbox(
                 wiring.inboxEffects(),
                 adminAnnouncements::post,
@@ -334,32 +358,20 @@ public class AccessBot implements AutoCloseable {
                 preview.text()));
     }
 
-    /** Posts an admin's announcement drawn as the draft of the announcement document, in each of its languages. */
+    /** Posts and edits an admin's announcement in each of its channels from immutable approved revisions. */
     private AdminAnnouncements adminAnnouncements(
             final CoreServices core,
             final eu.nordtal.season.discordbot.announce.Announcements channels,
             final AnnouncementPosts announcementPosts,
+            final AnnouncementEdits announcementEdits,
             final Inbox<BotRequest> inbox) {
         final AnnouncementBook book = AnnouncementBook.using(database.dataSource());
         return new AdminAnnouncements(
-                id -> book.find(id).map(AnnouncementBook.Announcement::document),
-                (document, language) -> core.renderer()
-                        .message(
-                                core.documents()
-                                        .drafted(new DocumentPreview(
-                                                StoredDocuments.NAMESPACE,
-                                                eu.nordtal.season.discordbot.announce.Announcements.DRAFT.name(),
-                                                language,
-                                                Display.DISCORD_MESSAGE,
-                                                document)),
-                                List.of(core.languages().get().locales()),
-                                Locales.parse(language)),
                 channels,
-                book::edited,
                 log,
-                book::delivery,
                 core.documents()::upload,
                 AdminAnnouncements.PostStore.of(announcementPosts, book),
+                AdminAnnouncements.EditStore.of(announcementEdits, book),
                 holder,
                 clock,
                 AdminAnnouncements.SYNC_WAIT,

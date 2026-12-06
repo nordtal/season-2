@@ -67,11 +67,11 @@ class BotInboxTest {
                 carriedOut.add("post language " + requestId + " post=" + post.post());
                 return post.post() == 99L ? Outcome.open() : Outcome.done(null);
             },
-            announcement -> {
+            (requestId, announcement) -> {
                 carriedOut.add("edit announcement " + announcement.announcement());
-                return new BotRequest.EditAnnouncement.Answer(announcement.targets().stream()
+                return Outcome.done(new BotRequest.EditAnnouncement.Answer(announcement.targets().stream()
                         .map(target -> new BotRequest.EditAnnouncement.Edited(target.language(), true, null))
-                        .toList());
+                        .toList()));
             },
             alert -> {
                 carriedOut.add("alert " + alert.entry() + " " + alert.mention());

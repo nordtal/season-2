@@ -126,6 +126,7 @@ class DatabaseRoleIntegrationTest {
         cases.addAll(journal());
         cases.addAll(botPreviewPayload());
         cases.addAll(announcementPosts());
+        cases.addAll(announcementEdits());
         cases.addAll(serverInboxes());
         cases.addAll(npcs());
         cases.addAll(bankInbox());
@@ -197,6 +198,44 @@ class DatabaseRoleIntegrationTest {
                         "INSERT INTO journal_stray_announcement (entry, channel, channel_name, message_id)"
                                 + " SELECT gen_random_uuid(), '1', 'announcements', '2' WHERE false"),
                 mayNot(DatabaseRole.SMP, "SELECT count(*) FROM journal_stray_announcement"));
+    }
+
+    /** Steward queues announcement edits; the bot records execution and observed Discord state. */
+    private static List<Case> announcementEdits() {
+        final String insertEdit = "INSERT INTO announcement_edit (announcement, language, channel, message_id,"
+                + " revision, actor_kind, state) SELECT 0, 'en', '1', '2', 0, 'STEWARD', 'PENDING' WHERE false";
+        final String insertEditRequest = "INSERT INTO bot_edit_announcement (request, announcement, revision)"
+                + " SELECT 0, 0, NULL WHERE false";
+        return List.of(
+                may(DatabaseRole.STEWARD, insertEdit),
+                mayNot(DatabaseRole.DISCORD_BOT, insertEdit),
+                mayNot(DatabaseRole.SMP, insertEdit),
+                may(
+                        DatabaseRole.STEWARD,
+                        "UPDATE announcement_edit SET state = 'SUPERSEDED', settled = now(), next_check = NULL"
+                                + " WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE announcement_edit SET holder = gen_random_uuid() WHERE false"),
+                may(
+                        DatabaseRole.DISCORD_BOT,
+                        "UPDATE announcement_edit SET state = 'APPLIED', holder = gen_random_uuid(),"
+                                + " discord_edited_at = now(), claimed = now(), settled = now() WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "UPDATE announcement_edit SET revision = 1 WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "DELETE FROM announcement_edit WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "DELETE FROM announcement_edit WHERE false"),
+                may(DatabaseRole.STEWARD, insertEditRequest),
+                mayNot(DatabaseRole.DISCORD_BOT, insertEditRequest),
+                may(
+                        DatabaseRole.DISCORD_BOT,
+                        "UPDATE announcement_channel SET observed_state = 'PRESENT', observed_revision = NULL,"
+                                + " observed_at = now(), observed_discord_edited_at = now(),"
+                                + " observed_started_at = now(), readback_requested_at = NULL WHERE false"),
+                mayNot(
+                        DatabaseRole.DISCORD_BOT,
+                        "UPDATE announcement_channel SET approved_edit_revision = NULL WHERE false"),
+                may(
+                        DatabaseRole.STEWARD,
+                        "UPDATE announcement_channel SET approved_edit_revision = NULL,"
+                                + " readback_requested_at = now() WHERE false"));
     }
 
     /** Prism runs inside smp and makes its own tables and functions in its schema, and nowhere else. */

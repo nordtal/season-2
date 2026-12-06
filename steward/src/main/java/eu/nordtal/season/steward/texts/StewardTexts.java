@@ -271,6 +271,18 @@ public interface StewardTexts {
             @Name("Announcement removal consequences changed")
             MessageRef announcementConsequencesChanged();
 
+            @Name("Announcement edit requires unresolved write acknowledgement")
+            MessageRef announcementEditAcknowledgementRequired();
+
+            @Name("Announcement edit targets changed")
+            MessageRef announcementEditTargetsChanged();
+
+            @Name("Announcement edit state changed")
+            MessageRef announcementEditStateChanged();
+
+            @Name("Announcement deleted in Discord")
+            MessageRef announcementDeletedInDiscord();
+
             @Name("Invalid configuration file")
             MessageRef invalidConfigFile(
                     @Arg("format") @Example("YAML") String format,

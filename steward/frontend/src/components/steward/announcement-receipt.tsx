@@ -1,13 +1,76 @@
 import { ArrowSquareOutIcon } from "@/components/ui/icons"
 import type { ReactNode } from "react"
 
-import type { AnnouncementView } from "@/lib/api"
+import type { AnnouncementView, EditReceipt } from "@/lib/api"
 import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import { useGuildChannels } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { DeliveryPills } from "@/components/steward/announcement-templates"
 import { StatusBadge } from "@/components/steward/status"
+
+/** Flat list of independent live PATCH receipts for one announcement. */
+export function EditReceiptsList({
+  edits,
+  channelName,
+}: {
+  edits: EditReceipt[]
+  channelName: (channelId: string) => string
+}) {
+  if (edits.length === 0) return null
+  return (
+    <section aria-label={t("steward.announcements.edit-receipts-heading")} className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-label font-medium text-foreground">{t("steward.announcements.edit-receipts-heading")}</h3>
+      <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
+        {edits.map((edit) => {
+          const tone =
+            edit.state === "APPLIED"
+              ? "ok"
+              : edit.state === "FAILED"
+                ? "down"
+                : edit.state === "DELETED_TARGET" || edit.state === "UNSETTLED"
+                  ? "warn"
+                  : "idle"
+          const detail =
+            edit.state === "DELETED_TARGET"
+              ? t("steward.announcements.deleted-in-discord-note")
+              : edit.state !== "SUPERSEDED" && edit.error
+                ? t("steward.announcements.delivery-error", { error: choice(edit.error) })
+                : undefined
+          return (
+            <li key={edit.id} className="flex flex-col gap-1 px-3 py-2 text-label">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="font-medium text-foreground">{languageName(edit.language)}</span>
+                <span className="text-caption text-muted-foreground">{channelName(edit.channel)}</span>
+                <StatusBadge tone={tone}>
+                  {t("steward.announcements.edit-state", { state: choice(edit.state) })}
+                </StatusBadge>
+                <span className="text-caption text-muted-foreground tabular-nums">
+                  {t("steward.announcements.edit-revision", { revision: edit.revision })}
+                </span>
+                <span className="flex-1" />
+                <span className="text-caption text-muted-foreground tabular-nums">{dateTime(edit.created)}</span>
+              </div>
+              {detail ? (
+                <p
+                  className={
+                    edit.state === "FAILED"
+                      ? "text-caption text-destructive"
+                      : edit.state === "DELETED_TARGET" || edit.state === "UNSETTLED"
+                        ? "text-caption text-warning"
+                        : "text-caption text-muted-foreground"
+                  }
+                >
+                  {detail}
+                </p>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
 
 /** Read-only receipt view of an announcement kept readable after safe removal. */
 export function AnnouncementReceipt({
@@ -106,6 +169,7 @@ export function AnnouncementReceipt({
             })}
           </ul>
         </section>
+        <EditReceiptsList edits={announcement.edits ?? []} channelName={channelName} />
       </div>
     </article>
   )

@@ -112,6 +112,8 @@ public final class GameRoutes {
                 Gate.KEY_FRESH,
                 Unjournaled.IN_THE_CHANGE);
         cfg.routes.post(
+                "/api/announcements/{id}/inspect", announcements::inspect, Gate.KEY_HELD, Unjournaled.SHOWN_TO_ONESELF);
+        cfg.routes.post(
                 "/api/announcement-templates",
                 editorial.lock(announcements::createTemplate),
                 Gate.KEY_HELD,

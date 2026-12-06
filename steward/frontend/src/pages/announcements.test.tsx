@@ -40,6 +40,7 @@ const LIST: AnnouncementList = {
       changed: "2026-11-30T10:00:00Z",
       targets: [],
       posts: [],
+      edits: [],
       removalConsequences: [],
     },
   ],
@@ -126,8 +127,18 @@ describe("a delivered announcement", () => {
         document: { parts: [{ type: "TEXT", lines: [{ text: { en: "Season live", de: "Saison live" } }] }] },
         changed: "2026-11-30T10:00:00Z",
         sent: "2026-11-30T10:05:00Z",
-        targets: [{ language: "en", channel: "222", delivery: "POSTED", discordMessageId: "m", editing: false }],
+        targets: [
+          {
+            language: "en",
+            channel: "222",
+            delivery: "POSTED",
+            discordMessageId: "m",
+            editing: false,
+            readbackRequested: false,
+          },
+        ],
         posts: [],
+        edits: [],
         removalConsequences: [],
       },
     ]

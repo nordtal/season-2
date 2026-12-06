@@ -52,6 +52,122 @@ public final class FrozenMessage {
         return uniqueId > MARKER_BASE ? OptionalInt.of(uniqueId) : OptionalInt.empty();
     }
 
+    /** Returns a canonical content fingerprint of a stored frozen Discord payload for readback matching. */
+    public static String contentFingerprint(final String frozenPayloadJson) {
+        final DataObject data = DataObject.fromJson(frozenPayloadJson);
+        if (data.isNull("components")) {
+            return "content:" + data.getString("content", "");
+        }
+        final DataArray normalized = normalizeArray(data.getArray("components"));
+        return "components:" + normalized;
+    }
+
+    /** Returns the matching canonical fingerprint for a live Discord message's content and Components V2 tree. */
+    public static String contentFingerprint(
+            final String rawContent, final List<? extends MessageTopLevelComponent> components) {
+        if (components.isEmpty()) {
+            return "content:" + rawContent;
+        }
+        final DataObject built = new MessageCreateBuilder()
+                .useComponentsV2()
+                .setComponents(List.copyOf(components))
+                .build()
+                .toData();
+        return "components:" + normalizeArray(built.getArray("components"));
+    }
+
+    private static DataArray normalizeArray(final DataArray source) {
+        final DataArray out = DataArray.empty();
+        for (int index = 0; index < source.length(); index++) {
+            if (source.isType(index, DataType.OBJECT)) {
+                out.add(normalizeObject(source.getObject(index)));
+            } else if (source.isType(index, DataType.ARRAY)) {
+                out.add(normalizeArray(source.getArray(index)));
+            } else if (source.isType(index, DataType.STRING)) {
+                out.add(source.getString(index));
+            } else if (source.isType(index, DataType.INT)) {
+                out.add(source.getLong(index));
+            } else if (source.isType(index, DataType.FLOAT)) {
+                out.add(source.getDouble(index));
+            } else if (source.isType(index, DataType.BOOLEAN)) {
+                out.add(source.getBoolean(index));
+            } else {
+                out.add(null);
+            }
+        }
+        return out;
+    }
+
+    private static DataObject normalizeObject(final DataObject source) {
+        final DataObject out = DataObject.empty();
+        final List<String> keys = new ArrayList<>(source.keys());
+        keys.sort(String::compareTo);
+        for (final String key : keys) {
+            if (isTransientKey(key) || source.isNull(key)) {
+                continue;
+            }
+            if (key.equals("spoiler") && source.isType(key, DataType.BOOLEAN) && !source.getBoolean(key)) {
+                continue;
+            }
+            if (key.equals("disabled") && source.isType(key, DataType.BOOLEAN) && !source.getBoolean(key)) {
+                continue;
+            }
+            if (key.equals("url") && source.isType(key, DataType.STRING)) {
+                out.put(key, normalizeUrl(source.getString(key)));
+            } else if (source.isType(key, DataType.OBJECT)) {
+                out.put(key, normalizeObject(source.getObject(key)));
+            } else if (source.isType(key, DataType.ARRAY)) {
+                out.put(key, normalizeArray(source.getArray(key)));
+            } else {
+                out.put(key, source.get(key));
+            }
+        }
+        return out;
+    }
+
+    private static boolean isTransientKey(final String key) {
+        return key.equals("id")
+                || key.equals("proxy_url")
+                || key.equals("width")
+                || key.equals("height")
+                || key.equals("size")
+                || key.equals("content_type")
+                || key.equals("placeholder")
+                || key.equals("placeholder_version")
+                || key.equals("loading_state")
+                || key.equals("flags");
+    }
+
+    private static String normalizeUrl(final String raw) {
+        final String stripped = raw.startsWith(ATTACHMENT + UPLOAD) ? raw.substring(ATTACHMENT.length()) : raw;
+        if (stripped.startsWith(UPLOAD)) {
+            return "upload:" + stripped.substring(UPLOAD.length());
+        }
+        if (stripped.startsWith(ATTACHMENT)) {
+            return normalizeAttachmentName(stripped.substring(ATTACHMENT.length()));
+        }
+        final int attachmentsIndex = stripped.indexOf("/attachments/");
+        if (attachmentsIndex >= 0) {
+            final int query = stripped.indexOf('?', attachmentsIndex);
+            final String path = query >= 0 ? stripped.substring(0, query) : stripped;
+            final int slash = path.lastIndexOf('/');
+            if (slash >= 0 && slash + 1 < path.length()) {
+                return normalizeAttachmentName(path.substring(slash + 1));
+            }
+        }
+        return stripped;
+    }
+
+    private static String normalizeAttachmentName(final String filename) {
+        if (filename.startsWith("upload-")) {
+            final int dot = filename.indexOf('.', "upload-".length());
+            final String id =
+                    dot > 0 ? filename.substring("upload-".length(), dot) : filename.substring("upload-".length());
+            return "upload:" + id;
+        }
+        return "attachment:" + filename;
+    }
+
     private static MessageCreateData openInternal(
             final String payload, final Function<String, Optional<FileUpload>> uploads, final OptionalInt marker) {
         final DataObject data = DataObject.fromJson(payload);

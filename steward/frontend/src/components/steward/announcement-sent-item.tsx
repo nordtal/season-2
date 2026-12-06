@@ -5,11 +5,13 @@ import { toast } from "sonner"
 
 import type {
   AnnouncementTarget,
+  AnnouncementUnresolvedEdit,
   AnnouncementView,
   Document,
   DocumentProblem,
   DocumentValue,
   DocumentView,
+  EditTargetExpectation,
 } from "@/lib/api"
 import { notify } from "@/lib/notify"
 import {
@@ -21,19 +23,21 @@ import {
 } from "@/lib/announcement-drafts"
 import { channelsOf, closeOnConflict, isConflict, missing, same, viewFor } from "@/lib/announcements"
 import type { PartPath } from "@/lib/document-edit"
+import { dateTime } from "@/lib/format"
 import { languageName } from "@/lib/language-names"
 import type { Language } from "@/lib/message-text"
 import {
   useCancelAnnouncement,
-  useEditSentAnnouncement,
   useGuildChannels,
+  useInspectAnnouncement,
   useSaveAnnouncement,
   useSendAnnouncement,
 } from "@/lib/queries"
 import { choice, t } from "@/lib/texts"
 import { ChannelField } from "@/components/steward/announcement-channels"
 import { AnnouncementConflict } from "@/components/steward/announcement-conflict"
-import { UpdateWhere } from "@/components/steward/announcement-templates"
+import { UpdateDiscordDialog } from "@/components/steward/announcement-dialogs"
+import { EditReceiptsList } from "@/components/steward/announcement-receipt"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DocumentEditor } from "@/components/steward/document-editor"
 import { firstBlockingProblem, useDocumentValidation } from "@/components/steward/document-validation"
@@ -60,6 +64,11 @@ export function DeliveryProblem({
       {problem.text}
     </button>
   )
+}
+
+/** Whether a posted language's original Discord message was verified deleted in Discord. */
+export function isDeletedTarget(target: AnnouncementTarget): boolean {
+  return target.observedState === "DELETED" || target.lastError === "MESSAGE_NOT_FOUND"
 }
 
 /** Whether a language's target channel is pinned by a schedule, an active send, or a posted Discord message. */
@@ -117,7 +126,99 @@ export function TargetDeliveryNote({
   return null
 }
 
-/** Detail body of a sent announcement: target channels, delivery state, live Discord edits and partial retries. */
+/** Per-target independently observed Discord state, latest approval and unresolved write details. */
+function TargetObservationNote({
+  target,
+  inspecting,
+  onInspect,
+}: {
+  target: AnnouncementTarget
+  inspecting: boolean
+  onInspect: () => void
+}) {
+  if (target.delivery !== "POSTED") return null
+  if (isDeletedTarget(target)) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-caption text-warning">
+        <StatusBadge tone="warn">{t("steward.announcements.deleted-in-discord")}</StatusBadge>
+        <span>{t("steward.announcements.deleted-in-discord-note")}</span>
+      </div>
+    )
+  }
+  const differsFromApproval =
+    target.observedState === "PRESENT" &&
+    target.observedRevision !== undefined &&
+    target.approvedEditRevision !== undefined &&
+    target.observedRevision !== target.approvedEditRevision
+  const unknownRevision = target.observedState === "PRESENT" && target.observedRevision === undefined
+  const showInspect =
+    target.observedState === "UNCERTAIN" ||
+    differsFromApproval ||
+    unknownRevision ||
+    target.unresolvedEditId !== undefined ||
+    target.approvedEditRevision !== undefined
+  return (
+    <div className="flex flex-col gap-1">
+      {target.unresolvedEditId !== undefined ? (
+        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+          <StatusBadge tone={target.unresolvedEditState === "UNSETTLED" ? "warn" : "idle"}>
+            {t("steward.announcements.edit-state", { state: choice(target.unresolvedEditState ?? "PENDING") })}
+          </StatusBadge>
+          {target.unresolvedEditRevision !== undefined ? (
+            <span className="tabular-nums">
+              {t("steward.announcements.edit-revision", { revision: target.unresolvedEditRevision })}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {target.observedState === "UNCERTAIN" ? (
+        <p className="text-caption text-warning">
+          {target.observedAt
+            ? t("steward.announcements.observed-uncertain-at", { time: dateTime(target.observedAt) })
+            : t("steward.announcements.observed-uncertain")}
+        </p>
+      ) : target.observedState === "PRESENT" ? (
+        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+          {target.observedAt ? (
+            <span className="tabular-nums">
+              {t("steward.announcements.observed-at", { time: dateTime(target.observedAt) })}
+            </span>
+          ) : null}
+          {target.observedRevision !== undefined ? (
+            <span className="tabular-nums">
+              {t("steward.announcements.observed-revision", { revision: target.observedRevision })}
+            </span>
+          ) : (
+            <span>{t("steward.announcements.observed-unknown-revision")}</span>
+          )}
+          {target.approvedEditRevision !== undefined ? (
+            <span className="tabular-nums">
+              {t("steward.announcements.latest-approved", { revision: target.approvedEditRevision })}
+            </span>
+          ) : null}
+        </div>
+      ) : target.approvedEditRevision !== undefined ? (
+        <p className="text-caption text-muted-foreground tabular-nums">
+          {t("steward.announcements.latest-approved", { revision: target.approvedEditRevision })}
+        </p>
+      ) : null}
+      {differsFromApproval ? (
+        <p className="text-caption text-warning">{t("steward.announcements.observed-differs")}</p>
+      ) : null}
+      {target.readbackRequested ? (
+        <p className="text-caption text-muted-foreground">{t("steward.announcements.inspect-requested")}</p>
+      ) : showInspect ? (
+        <div>
+          <Button type="button" size="xs" variant="outline" disabled={inspecting} onClick={onInspect}>
+            {t("steward.announcements.inspect-discord")}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Detail body of a sent announcement: target channels, observed vs approved state, live PATCHes and partial retries. */
 export function SentItem({
   announcement,
   template,
@@ -150,10 +251,10 @@ export function SentItem({
   const [channelOverrides, setChannelOverrides] = useState<Record<string, string>>({})
   const [cancellingAsk, setCancellingAsk] = useState(false)
   const document = storedEdit?.document ?? announcement.document
-  const edit = useEditSentAnnouncement()
   const save = useSaveAnnouncement()
   const send = useSendAnnouncement()
   const cancel = useCancelAnnouncement()
+  const inspect = useInspectAnnouncement()
   const guild = useGuildChannels()
   const open = missing(announcement)
   const serverChannels = channelsOf(announcement)
@@ -168,22 +269,64 @@ export function SentItem({
   const view = viewFor(template, announcement.document)
   const documentChanged = !same(document, announcement.document)
   const changed = documentChanged || !same(channels, serverChannels)
-  const canEditSent = announcement.targets.some((target) => Boolean(target.discordMessageId))
+  const postedTargets = announcement.targets.filter((target) => Boolean(target.discordMessageId))
+  const editablePostedTargets: EditTargetExpectation[] = postedTargets
+    .filter((target) => !isDeletedTarget(target))
+    .map((target) => ({
+      language: target.language,
+      channel: target.channel,
+      messageId: target.discordMessageId!,
+    }))
+  const allPostedDeleted = postedTargets.length > 0 && editablePostedTargets.length === 0
+  const canEditSent = editablePostedTargets.length > 0
+  const anyObservedDiffers = announcement.targets.some(
+    (target) =>
+      target.observedState === "PRESENT" &&
+      target.observedRevision !== undefined &&
+      target.approvedEditRevision !== undefined &&
+      target.observedRevision !== target.approvedEditRevision,
+  )
+  const unresolvedEdits: AnnouncementUnresolvedEdit[] = (announcement.edits ?? [])
+    .filter((item) => item.state === "PENDING" || item.state === "IN_FLIGHT" || item.state === "UNSETTLED")
+    .map((item) => ({
+      id: item.id,
+      language: item.language,
+      channel: item.channel,
+      messageId: item.messageId,
+      revision: item.revision,
+      state: item.state,
+      created: item.created,
+    }))
+  for (const target of announcement.targets) {
+    if (
+      target.unresolvedEditId !== undefined &&
+      target.discordMessageId &&
+      !unresolvedEdits.some((item) => item.id === target.unresolvedEditId)
+    ) {
+      unresolvedEdits.push({
+        id: target.unresolvedEditId,
+        language: target.language,
+        channel: target.channel,
+        messageId: target.discordMessageId,
+        revision: target.unresolvedEditRevision ?? announcement.approvedRevision ?? 0,
+        state: target.unresolvedEditState ?? "PENDING",
+        created: announcement.changed,
+      })
+    }
+  }
   const errors = announcement.targets.filter(
-    (target) => target.lastError && target.delivery !== "SENDING" && target.lock === undefined,
+    (target) =>
+      target.lastError && !isDeletedTarget(target) && target.delivery !== "SENDING" && target.lock === undefined,
   )
   const queued = announcement.targets.filter((target) => target.editing).map((target) => languageName(target.language))
   const queuedSends = announcement.targets.filter((target) => target.lock === "QUEUED").map((target) => target.language)
-  const updating = edit.isPending || queued.length > 0
   const [confirming, setConfirming] = useState(false)
-  const editConflict = isConflict(edit.error)
-  const saveConflict = isConflict(save.error)
-  const conflict = editConflict || saveConflict
+  const conflict = isConflict(save.error)
   const channelName = (channelId: string) =>
     `#${guild.data?.entries.find((entry) => entry.id === channelId)?.name ?? channelId}`
 
   const updateEdit = (next: Document | undefined) => {
-    if (!next || (!edit.isPending && !save.isPending && same(next, announcement.document))) {
+    if (!next || (!save.isPending && same(next, announcement.document))) {
       setSentAnnouncementDraft(announcement.id, undefined)
     } else {
       setSentAnnouncementDraft(announcement.id, {
@@ -193,14 +336,6 @@ export function SentItem({
     }
   }
 
-  const submitEdit = (revision = storedEdit?.revision ?? announcement.changed, snapshot = storedEdit) =>
-    edit.mutateAsync({ id: announcement.id, draft: { document, channels }, revision }).then(() => {
-      if (clearSavedAnnouncementDraft(sentAnnouncementDraftKey(announcement.id), snapshot)) {
-        setEditing(false)
-      }
-      setChannelOverrides({})
-      toast.success(t("steward.announcements.updated-discord"))
-    })
   const saveDraft = (revision = storedEdit?.revision ?? announcement.changed, snapshot = storedEdit) =>
     save
       .mutateAsync({
@@ -218,28 +353,24 @@ export function SentItem({
     setSentAnnouncementDraft(announcement.id, undefined)
     setChannelOverrides({})
     setEditing(false)
-    edit.reset()
     save.reset()
     cancel.reset()
   }
   const keepMine = () => {
     const mine = { document, revision: announcement.changed }
     setSentAnnouncementDraft(announcement.id, mine)
-    if (editConflict) {
-      edit.reset()
-      save.reset()
-      submitEdit(announcement.changed, mine).catch(() => {})
-    } else {
-      save.reset()
-      void saveDraft(announcement.changed, mine)
-    }
+    save.reset()
+    void saveDraft(announcement.changed, mine)
   }
 
   const validation = useDocumentValidation(view.declaration, document, language)
   const problem = firstBlockingProblem(validation.problems ?? [], language)
-  const canSave = changed && !problem && !save.isPending && !edit.isPending && !conflict
+  const canSave = changed && !problem && !save.isPending && !conflict
   const canUpdate =
-    canEditSent && (documentChanged || announcement.sourceChanged === true) && !problem && !updating && !conflict
+    canEditSent &&
+    (documentChanged || announcement.sourceChanged === true || anyObservedDiffers) &&
+    !problem &&
+    !conflict
   const scopeId = useAnnouncementScope(
     editing && changed,
     () => {
@@ -257,8 +388,9 @@ export function SentItem({
             <h3 className="text-label font-medium text-foreground">{t("steward.announcements.channels")}</h3>
             <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
               {announcement.targets.map((target) => {
+                const deleted = isDeletedTarget(target)
                 const jumpUrl =
-                  guildId && target.discordMessageId
+                  !deleted && guildId && target.discordMessageId
                     ? `https://discord.com/channels/${guildId}/${target.channel}/${target.discordMessageId}`
                     : undefined
                 return (
@@ -284,7 +416,14 @@ export function SentItem({
                         </a>
                       ) : null}
                     </div>
-                    {target.lock ? <TargetDeliveryNote target={target} channelName={channelName} /> : null}
+                    {target.lock && target.lock !== "UPDATING" ? (
+                      <TargetDeliveryNote target={target} channelName={channelName} />
+                    ) : null}
+                    <TargetObservationNote
+                      target={target}
+                      inspecting={inspect.isPending}
+                      onInspect={() => inspect.mutate({ id: announcement.id, languages: [target.language] })}
+                    />
                   </li>
                 )
               })}
@@ -305,6 +444,7 @@ export function SentItem({
           </ul>
         ) : null}
         {send.error ? <Failure error={send.error} write /> : null}
+        {inspect.error ? <Failure error={inspect.error} write /> : null}
         {cancel.error && !cancellingAsk ? <Failure error={cancel.error} write /> : null}
         {announcement.sourceChanged ? (
           <p role="status" className="text-caption text-warning">
@@ -321,12 +461,12 @@ export function SentItem({
             mine={document}
             saved={announcement.document}
             languages={languages}
-            busy={updating || save.isPending}
+            busy={save.isPending}
             onReload={reloadSaved}
             onKeep={keepMine}
           />
-        ) : edit.error || save.error ? (
-          <Failure error={edit.error ?? save.error} write />
+        ) : save.error ? (
+          <Failure error={save.error} write />
         ) : null}
         {editing ? (
           <>
@@ -337,7 +477,7 @@ export function SentItem({
                     key={tag}
                     tag={tag}
                     channel={channels[tag] ?? ""}
-                    disabled={save.isPending || edit.isPending}
+                    disabled={save.isPending}
                     onChange={(channel) => setChannelOverrides((current) => ({ ...current, [tag]: channel }))}
                   />
                 ))}
@@ -356,12 +496,17 @@ export function SentItem({
             />
           </>
         ) : null}
+        <EditReceiptsList edits={announcement.edits ?? []} channelName={channelName} />
       </div>
       <EditorFooter
         scopeId={scopeId}
         status={
           editing && problem ? (
             <DeliveryProblem problem={problem} onJump={onJumpToProblem} />
+          ) : allPostedDeleted ? (
+            <span className="text-caption text-warning">
+              {t("steward.announcements.deleted-in-discord-update-blocked")}
+            </span>
           ) : !canEditSent ? (
             <span className="text-caption text-muted-foreground">{t("steward.announcements.edit-unavailable")}</span>
           ) : null
@@ -369,20 +514,14 @@ export function SentItem({
       >
         {editing ? (
           <>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={edit.isPending || save.isPending}
-              onClick={reloadSaved}
-            >
+            <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={reloadSaved}>
               {t("steward.document-editor.discard")}
             </Button>
             <Button type="button" size="sm" variant="secondary" disabled={!canSave} onClick={() => void saveDraft()}>
               {t("steward.document-editor.save")}
             </Button>
             <Button type="button" size="sm" disabled={!canUpdate} onClick={() => setConfirming(true)}>
-              <RequestIcon request={edit} icon={PencilSimpleIcon} />
+              <PencilSimpleIcon aria-hidden />
               {t("steward.announcements.update-discord")}
             </Button>
           </>
@@ -454,16 +593,20 @@ export function SentItem({
           )
         }
       />
-      <AskThenAct
+      <UpdateDiscordDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={t("steward.announcements.update-ask")}
-        description={<UpdateWhere announcement={announcement} />}
-        action={t("steward.announcements.update-discord")}
-        acting={t("steward.form.waiting")}
-        act={() => {
-          setConfirming(false)
-          submitEdit().catch(() => {})
+        id={announcement.id}
+        revision={storedEdit?.revision ?? announcement.changed}
+        document={document}
+        channels={channels}
+        targets={editablePostedTargets}
+        unresolvedEdits={unresolvedEdits}
+        onAccepted={() => {
+          if (clearSavedAnnouncementDraft(sentAnnouncementDraftKey(announcement.id), storedEdit)) {
+            setEditing(false)
+          }
+          setChannelOverrides({})
         }}
       />
     </>

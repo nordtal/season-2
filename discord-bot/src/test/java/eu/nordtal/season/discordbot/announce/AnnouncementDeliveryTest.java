@@ -11,6 +11,7 @@ import eu.nordtal.season.common.language.Languages;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.announce.AnnouncementBook;
+import eu.nordtal.season.database.announce.AnnouncementEdits;
 import eu.nordtal.season.database.announce.AnnouncementPost;
 import eu.nordtal.season.database.announce.AnnouncementPosts;
 import eu.nordtal.season.database.inbox.BotRequest;
@@ -112,16 +113,14 @@ class AnnouncementDeliveryTest {
             final Inbox<BotRequest> botInbox,
             final Duration syncWait) {
         final AnnouncementPosts posts = AnnouncementPosts.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final AnnouncementEdits edits = AnnouncementEdits.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         final AnnouncementBook book = AnnouncementBook.using(database.dataSourceAs(DatabaseRole.DISCORD_BOT));
         return new AdminAnnouncements(
-                _ -> Optional.empty(),
-                (_, _) -> MessageCreateData.fromContent("unused"),
                 channels,
-                book::edited,
                 LOG,
-                book::delivery,
                 _ -> Optional.empty(),
                 AdminAnnouncements.PostStore.of(posts, book),
+                AdminAnnouncements.EditStore.of(edits, book),
                 UUID.randomUUID(),
                 FIXED,
                 syncWait,
@@ -349,14 +348,11 @@ class AnnouncementDeliveryTest {
         final List<Outcome> settled = new ArrayList<>();
         final Announcements channels = stubChannels(_ -> Optional.empty(), _ -> deferred, new ArrayList<>());
         final AdminAnnouncements admin = new AdminAnnouncements(
-                _ -> Optional.empty(),
-                (_, _) -> MessageCreateData.fromContent("unused"),
                 channels,
-                (_, _) -> {},
                 LOG,
                 _ -> Optional.empty(),
-                _ -> Optional.empty(),
                 failingCompletePostedStore(post),
+                null,
                 UUID.randomUUID(),
                 FIXED,
                 Duration.ofMillis(10),
@@ -444,14 +440,11 @@ class AnnouncementDeliveryTest {
             final Duration syncWait,
             final java.util.function.BiConsumer<Long, Outcome> settleInbox) {
         return new AdminAnnouncements(
-                _ -> Optional.empty(),
-                (_, _) -> MessageCreateData.fromContent("unused"),
                 channels,
-                (_, _) -> {},
                 LOG,
                 _ -> Optional.empty(),
-                _ -> Optional.empty(),
                 store,
+                null,
                 UUID.randomUUID(),
                 FIXED,
                 syncWait,

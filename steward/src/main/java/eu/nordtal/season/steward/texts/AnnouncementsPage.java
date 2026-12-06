@@ -159,9 +159,6 @@ public interface AnnouncementsPage {
     @Name("Update Discord")
     MessageRef updateDiscord();
 
-    @Name("Updated Discord")
-    MessageRef updatedDiscord();
-
     @Name("Edited at")
     MessageRef editedAt(@Arg("time") @Example("Nov 1, 18:10") String time);
 
@@ -240,13 +237,6 @@ public interface AnnouncementsPage {
     @Name("Ask before a live edit")
     MessageRef updateAsk();
 
-    @Name("Where a live edit lands")
-    MessageRef updateWhere(@Arg("targets") @Example("Deutsch in #news") String targets);
-
-    @Name("One target of a live edit")
-    MessageRef updateTarget(
-            @Arg("language") @Example("Deutsch") String language, @Arg("channel") @Example("#news") String channel);
-
     @Name("Base template note")
     MessageRef baseTemplateNote();
 
@@ -309,4 +299,67 @@ public interface AnnouncementsPage {
 
     @Name("Post state label")
     MessageRef postState(@Arg("state") eu.nordtal.season.database.announce.AnnouncementPost.State state);
+
+    @Name("Deleted in Discord badge")
+    MessageRef deletedInDiscord();
+
+    @Name("Deleted in Discord caption")
+    MessageRef deletedInDiscordNote();
+
+    @Name("Deleted in Discord update blocked")
+    MessageRef deletedInDiscordUpdateBlocked();
+
+    @Name("Observed preview option")
+    MessageRef previewObserved();
+
+    @Name("Observed timestamp")
+    MessageRef observedAt(@Arg("time") @Example("Nov 1, 18:12") String time);
+
+    @Name("Observed content uncertain")
+    MessageRef observedUncertain();
+
+    @Name("Observed content uncertain timestamp")
+    MessageRef observedUncertainAt(@Arg("time") @Example("Nov 1, 18:12") String time);
+
+    @Name("Observed content differs from latest approval")
+    MessageRef observedDiffers();
+
+    @Name("Observed content unrecognized")
+    MessageRef observedUnknownRevision();
+
+    @Name("Inspect message on Discord")
+    MessageRef inspectDiscord();
+
+    @Name("Inspect requested")
+    MessageRef inspectRequested();
+
+    @Name("Unresolved earlier update warning")
+    MessageRef updateUnresolvedWarning();
+
+    @Name("Unresolved earlier update acknowledgement")
+    MessageRef updateUnresolvedAck();
+
+    @Name("Update state changed while confirming")
+    MessageRef updateStateChanged();
+
+    @Name("One target of a live edit with message id")
+    MessageRef updateTargetId(
+            @Arg("language") @Example("Deutsch") String language,
+            @Arg("channel") @Example("#news") String channel,
+            @Arg("messageId") @Example("9001") String messageId);
+
+    @Name("Edit receipts heading")
+    MessageRef editReceiptsHeading();
+
+    @Name("Edit state label")
+    MessageRef editState(@Arg("state") eu.nordtal.season.database.announce.AnnouncementEdit.State state);
+
+    @Name("Revision number label")
+    MessageRef editRevision(@Arg("revision") @Example("7") long revision);
+
+    @Name("Latest approved revision label")
+    MessageRef latestApproved(@Arg("revision") @Example("7") long revision);
+
+    @Name("Observed revision label")
+    MessageRef observedRevision(@Arg("revision") @Example("6") long revision);
 }

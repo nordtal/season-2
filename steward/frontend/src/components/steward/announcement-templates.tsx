@@ -360,18 +360,21 @@ export function DeliveryPills({ announcement, short }: { announcement: Announcem
     <ul className="flex shrink-0 flex-wrap gap-2">
       {announcement.targets.map((target) => {
         const name = languageName(target.language)
+        const deleted = target.observedState === "DELETED" || target.lastError === "MESSAGE_NOT_FOUND"
         const [label, tone] =
           target.lock === "BLOCKED"
             ? [t("steward.announcements.sending-paused"), "warn" as const]
-            : target.editing || target.lock === "UPDATING"
-              ? [t("steward.announcements.editing", { languages: name }), "idle" as const]
-              : target.delivery === "POSTED"
-                ? [t("steward.announcements.posted", { language: name }), "ok" as const]
-                : target.delivery === "SENDING" || target.delivery === "UNSENT"
-                  ? [t("steward.announcements.posting", { language: name }), "idle" as const]
-                  : [t("steward.announcements.not-posted", { language: name }), "down" as const]
+            : deleted
+              ? [t("steward.announcements.deleted-in-discord"), "warn" as const]
+              : target.editing || target.lock === "UPDATING"
+                ? [t("steward.announcements.editing", { languages: name }), "idle" as const]
+                : target.delivery === "POSTED"
+                  ? [t("steward.announcements.posted", { language: name }), "ok" as const]
+                  : target.delivery === "SENDING" || target.delivery === "UNSENT"
+                    ? [t("steward.announcements.posting", { language: name }), "idle" as const]
+                    : [t("steward.announcements.not-posted", { language: name }), "down" as const]
         const errorText =
-          target.delivery !== "SENDING" && target.lock === undefined && target.lastError
+          !deleted && target.delivery !== "SENDING" && target.lock === undefined && target.lastError
             ? t("steward.announcements.delivery-error", { error: choice(target.lastError) })
             : undefined
         const tip = errorText ? `${label}: ${errorText}` : short ? label : undefined
@@ -394,18 +397,4 @@ export function Where({ channels }: { channels: Record<string, string> }) {
     (id) => `#${guild.data?.entries.find((entry) => entry.id === id)?.name ?? id}`,
   )
   return <>{t("steward.announcements.where", { channels: named.join(", ") })}</>
-}
-
-/** The language and channel of each posted message a live edit changes, by channel name where the guild's list knows it. */
-export function UpdateWhere({ announcement }: { announcement: AnnouncementView }) {
-  const guild = useGuildChannels()
-  const targets = announcement.targets
-    .filter((target) => Boolean(target.discordMessageId))
-    .map((target) =>
-      t("steward.announcements.update-target", {
-        language: languageName(target.language),
-        channel: `#${guild.data?.entries.find((entry) => entry.id === target.channel)?.name ?? target.channel}`,
-      }),
-    )
-  return <>{t("steward.announcements.update-where", { targets: targets.join(", ") })}</>
 }

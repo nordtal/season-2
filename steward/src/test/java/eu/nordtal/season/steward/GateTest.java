@@ -109,6 +109,7 @@ class GateTest extends WebFixture {
             Map.entry("DELETE /api/announcements/{id}", Gate.KEY_HELD),
             Map.entry("POST /api/announcements/{id}/cancel", Gate.KEY_HELD),
             Map.entry("POST /api/announcements/{id}/duplicate", Gate.KEY_HELD),
+            Map.entry("POST /api/announcements/{id}/inspect", Gate.KEY_HELD),
             Map.entry("POST /api/announcement-templates", Gate.KEY_HELD),
             Map.entry("PUT /api/announcement-templates/{id}", Gate.KEY_HELD),
             Map.entry("DELETE /api/announcement-templates/{id}", Gate.KEY_HELD),

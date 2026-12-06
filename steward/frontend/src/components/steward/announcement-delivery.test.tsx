@@ -21,7 +21,14 @@ describe("announcement delivery states, cancel feedback and expiry refetch", () 
     const checkingSent: AnnouncementView = {
       ...sent(14, text("Checking notice", "Checking notice DE")),
       targets: [
-        { language: "en", channel: "222", delivery: "POSTED", discordMessageId: "msg-en", editing: false },
+        {
+          language: "en",
+          channel: "222",
+          delivery: "POSTED",
+          discordMessageId: "msg-en",
+          editing: false,
+          readbackRequested: false,
+        },
         {
           language: "de",
           channel: "111",
@@ -30,6 +37,7 @@ describe("announcement delivery states, cancel feedback and expiry refetch", () 
           lock: "CHECKING",
           lastError: "TIMED_OUT",
           postId: 21,
+          readbackRequested: false,
         },
       ],
     }
@@ -70,8 +78,23 @@ describe("announcement delivery states, cancel feedback and expiry refetch", () 
     const partialQueued: AnnouncementView = {
       ...sent(15, text("Partial send", "Partial send DE")),
       targets: [
-        { language: "en", channel: "222", delivery: "POSTED", discordMessageId: "msg-en", editing: false },
-        { language: "de", channel: "111", delivery: "SENDING", editing: false, lock: "QUEUED", postId: 22 },
+        {
+          language: "en",
+          channel: "222",
+          delivery: "POSTED",
+          discordMessageId: "msg-en",
+          editing: false,
+          readbackRequested: false,
+        },
+        {
+          language: "de",
+          channel: "111",
+          delivery: "SENDING",
+          editing: false,
+          lock: "QUEUED",
+          postId: 22,
+          readbackRequested: false,
+        },
       ],
     }
     backend({ drafts: [], sent: [partialQueued] })
@@ -109,6 +132,7 @@ describe("announcement delivery states, cancel feedback and expiry refetch", () 
             lock: "QUEUED",
             expires: expiresSoon,
             postId: 31,
+            readbackRequested: false,
           },
           {
             language: "de",
@@ -118,6 +142,7 @@ describe("announcement delivery states, cancel feedback and expiry refetch", () 
             lock: "QUEUED",
             expires: expiresLater,
             postId: 32,
+            readbackRequested: false,
           },
         ],
       }
@@ -156,6 +181,7 @@ describe("announcement delivery states, cancel feedback and expiry refetch", () 
           editing: false,
           lock: "QUEUED",
           postId: 44,
+          readbackRequested: false,
         },
       ],
     }

@@ -597,6 +597,7 @@ final class AnnouncementLifecycle {
     private static boolean hasHistoryRows(final Handle handle, final long announcementId) {
         return handle.createQuery("""
                         SELECT EXISTS (SELECT 1 FROM announcement_post WHERE announcement = :id)
+                            OR EXISTS (SELECT 1 FROM announcement_edit WHERE announcement = :id)
                             OR EXISTS (SELECT 1 FROM bot_post_announcement WHERE announcement = :id)
                             OR EXISTS (SELECT 1 FROM bot_edit_announcement WHERE announcement = :id)""")
                 .bind("id", announcementId)
@@ -620,6 +621,71 @@ final class AnnouncementLifecycle {
                         rs.getString("language"), rs.getLong("request"), "RUNNING".equals(rs.getString("status"))))
                 .forEach(entry -> map.putIfAbsent(entry.language(), entry));
         return map;
+    }
+
+    static @Nullable Long pinForSchedule(
+            final Handle handle,
+            final AnnouncementBook.Announcement current,
+            final Function<AnnouncementBook.Announcement, AnnouncementBook.@Nullable DeliveryDraft> freeze) {
+        final AnnouncementBook.@Nullable DeliveryDraft draft = freeze.apply(current);
+        if (draft == null) {
+            return null;
+        }
+        final @Nullable Long pinned = current.deliveryRevision();
+        if (pinned != null) {
+            final Optional<AnnouncementBook.FrozenDelivery> existing =
+                    AnnouncementDelivery.read(handle, "r.id = :id", pinned);
+            if (existing.isPresent() && AnnouncementDelivery.matches(existing.get(), current.targets(), draft)) {
+                return pinned;
+            }
+        }
+        return AnnouncementDelivery.pin(handle, current, draft);
+    }
+
+    static boolean unscheduleIf(
+            final Handle handle,
+            final long id,
+            final Instant expectedScheduledAt,
+            final Actor expectedScheduledBy,
+            final @Nullable Instant expected) {
+        Objects.requireNonNull(expectedScheduledAt, "expectedScheduledAt");
+        Objects.requireNonNull(expectedScheduledBy, "expectedScheduledBy");
+        final int updated = handle.createUpdate("""
+                        UPDATE announcement SET scheduled_at = NULL, scheduled_by_kind = NULL,
+                            scheduled_by_id = NULL, delivery_revision = NULL,
+                            changed = greatest(clock_timestamp(), changed + interval '1 microsecond')
+                        WHERE id = :id AND sent IS NULL AND removed IS NULL
+                          AND (CAST(:expected AS timestamptz) IS NULL OR changed = :expected)
+                          AND scheduled_at = :expectedAt
+                          AND scheduled_by_kind = :expectedKind
+                          AND scheduled_by_id IS NOT DISTINCT FROM :expectedBy""")
+                .bind("id", id)
+                .bind("expected", expected == null ? null : Timestamp.from(expected))
+                .bind("expectedAt", Timestamp.from(expectedScheduledAt))
+                .bind("expectedKind", expectedScheduledBy.kind().name())
+                .bind("expectedBy", expectedScheduledBy.id())
+                .execute();
+        if (updated == 0) {
+            return false;
+        }
+        notifyChange(handle);
+        return true;
+    }
+
+    static List<AnnouncementBook.Due> dueScheduled(final Handle handle, final Instant now) {
+        Objects.requireNonNull(now, "now");
+        return handle.createQuery("""
+                        SELECT id, scheduled_at, scheduled_by_kind, scheduled_by_id, changed
+                        FROM announcement
+                        WHERE sent IS NULL AND removed IS NULL AND scheduled_at IS NOT NULL AND scheduled_at <= :now
+                        ORDER BY scheduled_at, id""")
+                .bind("now", Timestamp.from(now))
+                .map((rows, _) -> new AnnouncementBook.Due(
+                        rows.getLong("id"),
+                        rows.getTimestamp("scheduled_at").toInstant(),
+                        Actor.of(rows.getString("scheduled_by_kind"), rows.getString("scheduled_by_id")),
+                        rows.getTimestamp("changed").toInstant()))
+                .list();
     }
 
     private static boolean matches(final AnnouncementBook.Announcement announcement, final @Nullable Instant expected) {

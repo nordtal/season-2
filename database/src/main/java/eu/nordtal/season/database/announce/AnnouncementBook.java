@@ -1,12 +1,8 @@
 package eu.nordtal.season.database.announce;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.database.AnnouncementDetail;
 import eu.nordtal.season.database.Jdbis;
 import eu.nordtal.season.database.LayoutImages;
-import eu.nordtal.season.database.audit.AuditLine;
-import eu.nordtal.season.database.audit.Journal;
-import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Schedule;
@@ -70,7 +66,7 @@ public final class AnnouncementBook {
     }
 
     /**
-     * One language of an announcement, its channel, Discord message id, delivery state and active lock.
+     * One language of an announcement, its channel, Discord message id, delivery state, active lock and observation.
      *
      * @param editing whether a live edit of the posted message waits for the bot
      * @param postId the latest {@code announcement_post.id} for this language, if any
@@ -88,7 +84,16 @@ public final class AnnouncementBook {
             AnnouncementPost.@Nullable Lock lock,
             @Nullable Instant expires,
             @Nullable Instant nextCheck,
-            @Nullable String reasonChannel) {
+            @Nullable String reasonChannel,
+            @Nullable Long approvedEditRevision,
+            AnnouncementEdit.@Nullable ObservedState observedState,
+            @Nullable Long observedRevision,
+            @Nullable Instant observedAt,
+            @Nullable Instant observedDiscordEditedAt,
+            boolean readbackRequested,
+            @Nullable Long unresolvedEditId,
+            AnnouncementEdit.@Nullable State unresolvedEditState,
+            @Nullable Long unresolvedEditRevision) {
 
         public Target {
             Objects.requireNonNull(language, "language");
@@ -114,6 +119,15 @@ public final class AnnouncementBook {
                     editing,
                     null,
                     null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
                     null,
                     null,
                     null);
@@ -226,6 +240,22 @@ public final class AnnouncementBook {
         return jdbi.withHandle(handle -> AnnouncementPosts.byAnnouncement(handle, null));
     }
 
+    /** Returns all recorded {@code announcement_edit} receipts for one announcement. */
+    public List<AnnouncementEdit.Edit> edits(final long id) {
+        return jdbi.withHandle(
+                handle -> AnnouncementEditApproval.byAnnouncement(handle, id).getOrDefault(id, List.of()));
+    }
+
+    /** Returns all recorded {@code announcement_edit} receipts grouped by announcement id. */
+    public Map<Long, List<AnnouncementEdit.Edit>> allEdits() {
+        return jdbi.withHandle(handle -> AnnouncementEditApproval.byAnnouncement(handle, null));
+    }
+
+    /** Requests a fresh Discord readback on posted targets of {@code id} and wakes reconciliation. */
+    public boolean requestReadback(final long id, final @Nullable Set<String> languages) {
+        return jdbi.inTransaction(handle -> AnnouncementEditApproval.requestReadback(handle, id, languages));
+    }
+
     /** Returns one {@code announcement_post} by its id, or empty if absent. */
     public Optional<AnnouncementPost.Post> findPost(final long postId) {
         return jdbi.withHandle(handle -> AnnouncementPosts.find(handle, postId));
@@ -320,7 +350,7 @@ public final class AnnouncementBook {
             }
             final @Nullable Long revision = current.scheduledAt() != null && current.deliveryRevision() != null
                     ? current.deliveryRevision()
-                    : pinForSchedule(handle, current, freeze);
+                    : AnnouncementLifecycle.pinForSchedule(handle, current, freeze);
             final Optional<Timestamp> changed = handle.createQuery("""
                             UPDATE announcement SET scheduled_at = :at,
                                 scheduled_by_kind = :kind, scheduled_by_id = :actorId, delivery_revision = :revision,
@@ -364,59 +394,18 @@ public final class AnnouncementBook {
 
     /** Clears a draft only when its scheduled time and actor still match. */
     public boolean unscheduleIf(final long id, final Instant expectedScheduledAt, final Actor expectedScheduledBy) {
-        return unscheduleIf(id, expectedScheduledAt, expectedScheduledBy, null);
+        return jdbi.inTransaction(handle ->
+                AnnouncementLifecycle.unscheduleIf(handle, id, expectedScheduledAt, expectedScheduledBy, null));
     }
 
     public boolean unscheduleIf(final Due due) {
-        return unscheduleIf(due.id(), due.scheduledAt(), due.scheduledBy(), due.revision());
-    }
-
-    private boolean unscheduleIf(
-            final long id,
-            final Instant expectedScheduledAt,
-            final Actor expectedScheduledBy,
-            final @Nullable Instant expected) {
-        Objects.requireNonNull(expectedScheduledAt, "expectedScheduledAt");
-        Objects.requireNonNull(expectedScheduledBy, "expectedScheduledBy");
-        return jdbi.inTransaction(handle -> {
-            final int updated = handle.createUpdate("""
-                            UPDATE announcement SET scheduled_at = NULL, scheduled_by_kind = NULL,
-                                scheduled_by_id = NULL, delivery_revision = NULL,
-                                changed = greatest(clock_timestamp(), changed + interval '1 microsecond')
-                            WHERE id = :id AND sent IS NULL AND removed IS NULL
-                              AND (CAST(:expected AS timestamptz) IS NULL OR changed = :expected)
-                              AND scheduled_at = :expectedAt
-                              AND scheduled_by_kind = :expectedKind
-                              AND scheduled_by_id IS NOT DISTINCT FROM :expectedBy""")
-                    .bind("id", id)
-                    .bind("expected", timestamp(expected))
-                    .bind("expectedAt", Timestamp.from(expectedScheduledAt))
-                    .bind("expectedKind", expectedScheduledBy.kind().name())
-                    .bind("expectedBy", expectedScheduledBy.id())
-                    .execute();
-            if (updated == 0) {
-                return false;
-            }
-            notifyChange(handle);
-            return true;
-        });
+        return jdbi.inTransaction(handle -> AnnouncementLifecycle.unscheduleIf(
+                handle, due.id(), due.scheduledAt(), due.scheduledBy(), due.revision()));
     }
 
     /** Returns unsent active drafts whose scheduled send time is at or before {@code now}. */
     public List<Due> dueScheduled(final Instant now) {
-        Objects.requireNonNull(now, "now");
-        return jdbi.withHandle(handle -> handle.createQuery("""
-                        SELECT id, scheduled_at, scheduled_by_kind, scheduled_by_id, changed
-                        FROM announcement
-                        WHERE sent IS NULL AND removed IS NULL AND scheduled_at IS NOT NULL AND scheduled_at <= :now
-                        ORDER BY scheduled_at, id""")
-                .bind("now", Timestamp.from(now))
-                .map((rows, _) -> new Due(
-                        rows.getLong("id"),
-                        rows.getTimestamp("scheduled_at").toInstant(),
-                        Actor.of(rows.getString("scheduled_by_kind"), rows.getString("scheduled_by_id")),
-                        rows.getTimestamp("changed").toInstant()))
-                .list());
+        return jdbi.withHandle(handle -> AnnouncementLifecycle.dueScheduled(handle, now));
     }
 
     /** Copies any announcement's document and channels into a new draft. */
@@ -577,78 +566,51 @@ public final class AnnouncementBook {
             final Schedule schedule,
             final @Nullable Instant expected,
             final Function<Announcement, @Nullable DeliveryDraft> freeze) {
-        Objects.requireNonNull(document, "document");
+        final AnnouncementEdit.SubmitResult result = submitEdit(
+                id,
+                new AnnouncementEdit.SubmitRequest(document, channels, null, null, Map.of()),
+                actor,
+                schedule,
+                expected,
+                freeze);
+        if (result.accepted()) {
+            return Optional.of(new Sent(result.requests()));
+        }
+        if (result.status() == AnnouncementEdit.SubmitResult.Status.NO_EDITABLE_TARGETS) {
+            return Optional.of(new Sent(Map.of()));
+        }
+        return Optional.empty();
+    }
+
+    /** Approves a live PATCH under lock with idempotency, target recheck and unresolved-edit acknowledgement. */
+    public AnnouncementEdit.SubmitResult submitEdit(
+            final long id,
+            final AnnouncementEdit.SubmitRequest request,
+            final Actor actor,
+            final Schedule schedule,
+            final @Nullable Instant expected,
+            final Function<Announcement, @Nullable DeliveryDraft> freeze) {
+        Objects.requireNonNull(request, "request");
         Objects.requireNonNull(actor, "actor");
         Objects.requireNonNull(schedule, "schedule");
         Objects.requireNonNull(freeze, "freeze");
-        return jdbi.inTransaction(handle -> {
-            LayoutImages.requireStored(handle, document);
-            final Optional<Announcement> found = find(handle, id, true, false);
-            if (found.isEmpty()) {
-                return Optional.empty();
-            }
-            AnnouncementPosts.settleRequestsWithin(handle, id);
-            final Announcement announcement = find(handle, id, false, false).orElseThrow();
-            if (announcement.sent() == null || !matches(announcement, expected)) {
-                return Optional.empty();
-            }
-            if (channels != null) {
-                if (!AnnouncementLifecycle.channelsAllowed(announcement, channels)) {
-                    return Optional.empty();
+        try {
+            return jdbi.inTransaction(handle -> {
+                final Optional<Announcement> found = find(handle, id, true, false);
+                if (found.isEmpty()) {
+                    return new AnnouncementEdit.SubmitResult(
+                            AnnouncementEdit.SubmitResult.Status.NOT_FOUND, Map.of(), null, null, List.of(), List.of());
                 }
-                AnnouncementLifecycle.applyChannelEdits(handle, announcement, channels);
-            }
-            final Announcement withChannels = channels == null
-                    ? announcement
-                    : find(handle, id, false, false).orElseThrow();
-            final List<BotRequest.EditAnnouncement.Target> editable = withChannels.targets().stream()
-                    .filter(target -> target.discordMessageId() != null)
-                    .map(target -> new BotRequest.EditAnnouncement.Target(
-                            target.language(), target.channel(), Objects.requireNonNull(target.discordMessageId())))
-                    .toList();
-            if (editable.isEmpty()) {
-                return Optional.of(new Sent(Optional.empty(), List.of()));
-            }
-            final @Nullable Long revision = AnnouncementDelivery.pinDocument(handle, withChannels, document, freeze);
-            handle.createUpdate("""
-                            UPDATE announcement SET document = CAST(:document AS jsonb),
-                                delivery_revision = :revision,
-                                changed = greatest(clock_timestamp(), changed + interval '1 microsecond')
-                            WHERE id = :id""")
-                    .bind("document", document.json())
-                    .bind("revision", revision)
-                    .bind("id", id)
-                    .execute();
-            final List<String> languages = editable.stream()
-                    .map(BotRequest.EditAnnouncement.Target::language)
-                    .toList();
-            Journal.write(
-                    handle,
-                    AuditLine.of(JournalAction.ANNOUNCE, actor, new AnnouncementDetail.Announced(id, languages)));
-            final long request = bot.submitWithin(
-                            handle, new BotRequest.EditAnnouncement(id, editable), actor, schedule)
-                    .id();
-            notifyChange(handle);
-            return Optional.of(new Sent(Optional.of(request), languages));
-        });
-    }
-
-    private static @Nullable Long pinForSchedule(
-            final Handle handle,
-            final Announcement current,
-            final Function<Announcement, @Nullable DeliveryDraft> freeze) {
-        final @Nullable DeliveryDraft draft = freeze.apply(current);
-        if (draft == null) {
-            return null;
+                AnnouncementPosts.settleRequestsWithin(handle, id);
+                AnnouncementEditApproval.settleRequestsWithin(handle, id);
+                final Announcement settled = find(handle, id, false, false).orElseThrow();
+                return AnnouncementEditApproval.submit(
+                        handle, bot, settled, request, actor, schedule, expected, freeze);
+            });
+        } catch (final AnnouncementLifecycle.Race raced) {
+            return jdbi.withHandle(handle -> AnnouncementEditApproval.raceResult(
+                    handle, id, find(handle, id, false, false).orElseThrow()));
         }
-        final @Nullable Long pinned = current.deliveryRevision();
-        if (pinned != null) {
-            final Optional<FrozenDelivery> existing = AnnouncementDelivery.read(handle, "r.id = :id", pinned);
-            if (existing.isPresent() && AnnouncementDelivery.matches(existing.get(), current.targets(), draft)) {
-                return pinned;
-            }
-        }
-        return AnnouncementDelivery.pin(handle, current, draft);
     }
 
     /** Records legacy per-language post outcomes on {@code announcement_channel} and sets {@code sent} on success. */
@@ -714,6 +676,11 @@ public final class AnnouncementBook {
     /** Reads an observed immutable approval even if the announcement has since changed. */
     public Optional<FrozenDelivery> deliveryRevision(final long revision) {
         return jdbi.withHandle(handle -> AnnouncementDelivery.read(handle, "r.id = :id", revision));
+    }
+
+    /** Batch-reads immutable approvals by revision id for rendering approved and observed previews. */
+    public Map<Long, FrozenDelivery> deliveryRevisions(final Set<Long> revisions) {
+        return jdbi.withHandle(handle -> AnnouncementDelivery.readMany(handle, revisions));
     }
 
     private static void notifyChange(final Handle handle) {

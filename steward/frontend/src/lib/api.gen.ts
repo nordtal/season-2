@@ -391,9 +391,12 @@ export type AnnouncementView = {
   scheduledBy?: Actor
   targets: AnnouncementTarget[]
   frozenPreviews?: Record<string, Record<string, unknown>>
+  observedPreviews?: Record<string, Record<string, unknown>>
+  approvedRevision?: number
   sourceChanged?: boolean
   removed?: string
   posts: PostReceipt[]
+  edits: EditReceipt[]
   removalConsequences: AnnouncementRemovalConsequence[]
 }
 
@@ -456,6 +459,26 @@ export type AnnouncementRemovalDrift = {
   changed: string
   scheduledAt?: string
   consequences: AnnouncementRemovalConsequence[]
+}
+
+export type AnnouncementEditRequest = {
+  document: Document
+  channels: Record<string, string>
+  approvalKey?: string
+  expectedTargets?: EditTargetExpectation[]
+  acknowledgements?: Record<string, EditAcknowledgement>
+}
+
+export type AnnouncementEditConflict = {
+  code: string
+  message: MessageRef
+  changed: string
+  currentTargets: EditTargetExpectation[]
+  unresolvedEdits: AnnouncementUnresolvedEdit[]
+}
+
+export type AnnouncementInspectRequest = {
+  languages?: string[]
 }
 
 export type AccessRequest = {
@@ -1381,6 +1404,15 @@ export type AnnouncementTarget = {
   expires?: string
   nextCheck?: string
   reasonChannel?: string
+  approvedEditRevision?: number
+  observedState?: AnnouncementObservedState
+  observedRevision?: number
+  observedAt?: string
+  observedDiscordEditedAt?: string
+  readbackRequested: boolean
+  unresolvedEditId?: number
+  unresolvedEditState?: AnnouncementEditState
+  unresolvedEditRevision?: number
 }
 
 export type PostReceipt = {
@@ -1400,10 +1432,48 @@ export type PostReceipt = {
   attempts: PostAttemptReceipt[]
 }
 
+export type EditReceipt = {
+  id: number
+  language: string
+  channel: string
+  messageId: string
+  revision: number
+  request?: number
+  actor: Actor
+  acknowledgedEdit?: number
+  state: AnnouncementEditState
+  error?: DeliveryError
+  discordEditedAt?: string
+  created: string
+  claimed?: string
+  settled?: string
+}
+
 export type AnnouncementRemovalConsequence = {
   language: string
   channel: string
   consequence: AnnouncementRemovalConsequenceKind
+}
+
+export type EditTargetExpectation = {
+  language: string
+  channel: string
+  messageId: string
+}
+
+export type EditAcknowledgement = {
+  editId: number
+  state?: AnnouncementEditState
+}
+
+export type AnnouncementUnresolvedEdit = {
+  id: number
+  language: string
+  channel: string
+  messageId: string
+  revision: number
+  state: AnnouncementEditState
+  created: string
 }
 
 export type SettleOutcome = "BOOKED" | "NOT_OPEN" | "UNKNOWN"
@@ -2208,6 +2278,17 @@ export type DeliveryError =
   | "LEGACY_UNVERIFIABLE"
 
 export type AnnouncementLock = "QUEUED" | "POSTING" | "CHECKING" | "BLOCKED" | "UPDATING"
+
+export type AnnouncementObservedState = "UNKNOWN" | "PRESENT" | "UNCERTAIN" | "DELETED"
+
+export type AnnouncementEditState =
+  | "PENDING"
+  | "IN_FLIGHT"
+  | "UNSETTLED"
+  | "APPLIED"
+  | "FAILED"
+  | "DELETED_TARGET"
+  | "SUPERSEDED"
 
 export type AnnouncementPostState = "PENDING" | "IN_FLIGHT" | "UNSETTLED" | "POSTED" | "ABSENT"
 

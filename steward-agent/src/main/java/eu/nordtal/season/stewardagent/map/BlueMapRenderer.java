@@ -109,9 +109,9 @@ public interface BlueMapRenderer {
                 ProcessHandle.current().info().command().orElse("java"),
                 "-Xmx1536m",
                 "-jar",
-                cliJar.toString(),
+                cliJar.toAbsolutePath().toString(),
                 "-c",
-                configDir.toString(),
+                configDir.toAbsolutePath().toString(),
                 "-r");
         runProcess(command, workDir, logFile, timeout);
     }

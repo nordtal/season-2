@@ -135,6 +135,7 @@ class DatabaseRoleIntegrationTest {
         cases.addAll(commandTrees());
         cases.addAll(prism());
         cases.addAll(packBuildsAndOffers());
+        cases.addAll(milestoneTrackState());
         assertAll(cases.stream().map(DatabaseRoleIntegrationTest::check));
     }
 
@@ -186,6 +187,61 @@ class DatabaseRoleIntegrationTest {
                 mayNot(DatabaseRole.SMP, "INSERT INTO pack_build_attempt (state) SELECT 'QUEUED' WHERE false"),
                 mayNot(DatabaseRole.PROXY, "INSERT INTO pack_build_attempt (state) SELECT 'QUEUED' WHERE false"),
                 mayNot(DatabaseRole.DISCORD_BOT, "UPDATE pack_offer SET resolved_at = now() WHERE false"));
+    }
+
+    /** Only smp writes its applied track snapshot and bootable pair; Steward reads only the applied projection. */
+    private static List<Case> milestoneTrackState() {
+        final List<Case> cases = new ArrayList<>(List.of(
+                may(DatabaseRole.SMP, "INSERT INTO smp_track_state (id, reset_generation) SELECT true, 1 WHERE false"),
+                may(DatabaseRole.SMP, "UPDATE smp_track_state SET reconcile_pending = true WHERE false"),
+                may(DatabaseRole.SMP, "DELETE FROM smp_applied_milestone WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "INSERT INTO smp_applied_milestone (key, ordinal, unlocks) SELECT 'a', 0, 'NOTHING' WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "INSERT INTO smp_applied_milestone_region (milestone_key, ordinal, region)"
+                                + " SELECT 'a', 0, 'r1' WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "INSERT INTO smp_applied_objective (milestone_key, key, ordinal, type, target)"
+                                + " SELECT 'a', 'o', 0, 'HAND_IN', 1 WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "INSERT INTO smp_applied_setting_node (group_name, path, node, kind, string)"
+                                + " SELECT 'milestones', 'milestones', 0, 'STRING', 'x' WHERE false"),
+                may(DatabaseRole.SMP, "DELETE FROM smp_applied_setting_node WHERE false"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM smp_track_state"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM smp_applied_milestone"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM smp_applied_milestone_region"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM smp_applied_objective"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE smp_track_state SET reconcile_pending = false WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "DELETE FROM smp_applied_milestone WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "SELECT count(*) FROM smp_applied_setting_node"),
+                mayNot(
+                        DatabaseRole.STEWARD,
+                        "INSERT INTO smp_applied_setting_node (group_name, path, node, kind, string)"
+                                + " SELECT 'milestones', 'milestones', 0, 'STRING', 'x' WHERE false"),
+                may(
+                        DatabaseRole.STEWARD,
+                        "INSERT INTO smp_complete_objective (request, key, milestone_key, reset_generation)"
+                                + " VALUES (0, 'iron', 'm1', 1)"),
+                may(
+                        DatabaseRole.STEWARD,
+                        "INSERT INTO smp_unlock_milestone (request, key, reset_generation) VALUES (0, 'm1', 1)"),
+                may(
+                        DatabaseRole.STEWARD,
+                        "INSERT INTO journal_objective (entry, milestone, objective)"
+                                + " SELECT gen_random_uuid(), 'm1', 'iron' WHERE false")));
+        for (final DatabaseRole role :
+                List.of(DatabaseRole.DISCORD_BOT, DatabaseRole.PROXY, DatabaseRole.LIMBO, DatabaseRole.HUNGER_GAMES)) {
+            cases.add(mayNot(role, "SELECT count(*) FROM smp_track_state"));
+            cases.add(mayNot(role, "SELECT count(*) FROM smp_applied_milestone"));
+            cases.add(mayNot(role, "SELECT count(*) FROM smp_applied_milestone_region"));
+            cases.add(mayNot(role, "SELECT count(*) FROM smp_applied_objective"));
+            cases.add(mayNot(role, "SELECT count(*) FROM smp_applied_setting_node"));
+        }
+        return cases;
     }
 
     /** Steward writes private test payloads; the bot and Steward only read them, and nobody edits or deletes them. */

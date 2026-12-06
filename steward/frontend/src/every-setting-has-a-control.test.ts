@@ -107,9 +107,10 @@ describe("every setting has a control", () => {
     for (const topic of TOPICS) {
       const files = [topic.source, ...(topic.extraSources ?? [])]
       const source = files.map((file) => readFileSync(join(SRC, file), "utf8")).join("\n")
+      const auto = new Set(Object.values(topic.autoManaged ?? {}).flatMap((fields) => fields ?? []))
       const missing = Object.values(topic.fields)
         .flatMap((fields) => fields ?? [])
-        .filter((field) => !names(source, field))
+        .filter((field) => !auto.has(field) && !names(source, field))
       expect({ source: topic.source, missing }).toEqual({ source: topic.source, missing: [] })
     }
   })

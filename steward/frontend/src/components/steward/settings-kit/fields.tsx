@@ -2,6 +2,7 @@ import { use, useCallback, useEffect, type ReactNode } from "react"
 
 import { ColourControl } from "@/components/steward/colour-control"
 import { Field, type FieldWidth } from "@/components/steward/field"
+import { GameIcon } from "@/components/steward/game-icon"
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { ChipCombobox } from "@/components/steward/settings-kit/chip-combobox"
 import { CurrencyInput, NumberBox } from "@/components/steward/settings-kit/number-inputs"
@@ -29,6 +30,7 @@ import {
   type SettingNode,
 } from "@/lib/setting-groups"
 import { setDraftValue, useDraft } from "@/lib/drafts"
+import { useGameData } from "@/lib/queries"
 import type { Json } from "@/lib/setting-rules"
 import { fieldOwner, requiresStepUp } from "@/lib/settings-registry"
 import type { SettingGroupState } from "@/lib/use-setting-group"
@@ -369,7 +371,7 @@ export function SwitchSetting<G extends GroupId>({
   )
 }
 
-/** A closed choice field backed by the spec's `@AllowedValues` and optional bundle labels, or by the options a topic offers. */
+/** A closed choice field backed by the spec's `@AllowedValues`, bundle labels and optional `@ChoiceNames` item icons. */
 export function SelectSetting<G extends GroupId>({
   group,
   path,
@@ -388,11 +390,31 @@ export function SelectSetting<G extends GroupId>({
 }) {
   const field = useField(group, path)
   const effectiveDisabled = field.disabled || disabled
-  const labels = group.choiceLabels(path)?.names
+  const meta = group.choiceLabels(path)
+  const labels = meta?.names
+  const choiceIcons = meta?.icons
+  const hasIcons = options === undefined && choiceIcons !== undefined && Object.keys(choiceIcons).length > 0
+  const game = useGameData(hasIcons)
+  const atlas = game.data?.icons
+  const renderChoice = (label: ReactNode, iconItem?: string) =>
+    iconItem ? (
+      <span className="inline-flex min-w-0 items-center gap-2">
+        <GameIcon icons={atlas} item={iconItem} size={16} />
+        <span className="truncate">{label}</span>
+      </span>
+    ) : (
+      label
+    )
   const offered =
-    options ?? (field.node.choices?.values ?? []).map((value) => ({ value, label: labels?.[value] ?? choice(value) }))
+    options ??
+    (field.node.choices?.values ?? []).map((value) => {
+      const iconItem = choiceIcons?.[value]
+      const text = labels?.[value] ?? choice(value)
+      return { value, label: renderChoice(text, iconItem) }
+    })
   const held = textOf(group.read(path))
-  const current = offered.some((option) => option.value === held) ? held : ""
+  const selected = offered.find((option) => option.value === held)
+  const current = selected ? held : ""
   return (
     <Shell group={group} path={path} {...field} disabled={effectiveDisabled} width={width} className={className}>
       <Select
@@ -401,7 +423,7 @@ export function SelectSetting<G extends GroupId>({
         onValueChange={(next) => (onWrite ? onWrite(next) : group.write(path, next))}
       >
         <SelectTrigger id={field.id} aria-invalid={field.error !== undefined} className="w-full">
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={placeholder}>{selected?.label}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {offered.map((option) => (
@@ -580,6 +602,7 @@ export function DaysSetting<G extends GroupId>({
 export function ReferenceSetting<G extends GroupId>({
   group,
   path,
+  label,
   sibling,
   action,
   onWrite,
@@ -587,12 +610,14 @@ export function ReferenceSetting<G extends GroupId>({
   width = "lg",
   className,
 }: Bound<G, string | string[]> & {
+  label?: string
   sibling?: string
   action?: ReactNode
   onWrite?: (value: string | string[]) => void
   disabled?: boolean
 }) {
   const field = useField(group, path)
+  const shownLabel = label ?? field.node.label
   const effectiveDisabled = field.disabled || disabled
   const held = group.read(path)
   const multi = Array.isArray(held)
@@ -605,7 +630,7 @@ export function ReferenceSetting<G extends GroupId>({
   const typed = multi ? (
     <StringListInput
       id={field.id}
-      label={field.node.label}
+      label={shownLabel}
       values={values}
       disabled={effectiveDisabled}
       invalid={field.error !== undefined}
@@ -628,6 +653,7 @@ export function ReferenceSetting<G extends GroupId>({
         group={group}
         path={path}
         {...field}
+        label={shownLabel}
         disabled={effectiveDisabled}
         width={multi ? "full" : width}
         className={className}
@@ -647,13 +673,14 @@ export function ReferenceSetting<G extends GroupId>({
       group={group}
       path={path}
       {...field}
+      label={shownLabel}
       disabled={effectiveDisabled}
       width={multi ? "full" : width}
       className={className}
     >
       <ReferencePicker
         id={field.id}
-        label={field.node.label}
+        label={shownLabel}
         reference={reference}
         values={values}
         multi={multi}

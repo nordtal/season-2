@@ -73,11 +73,15 @@ export type SettingValues = {
   "smp/milestones": {
     milestones: {
       key: string
+      name: string
+      "name-de": string
       unlocks: "BORDER" | "NETHER" | "END" | "NOTHING"
       "border-regions": string[]
       "admin-unlocked": boolean
       objectives: {
         key: string
+        name: string
+        "name-de": string
         type: "HAND_IN" | "STATISTIC" | "ADVANCEMENT"
         target: number
         "aura-budget": number

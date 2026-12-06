@@ -7,8 +7,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.sql.DataSource;
+import org.jdbi.v3.core.Handle;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -144,6 +146,20 @@ public interface SettingStore {
             Actor actor,
             Predicate<List<Value>> current);
 
+    /** Locked view of setting groups and overrides inside {@link #changeAllIf}. */
+    interface LockedTransaction {
+
+        /** Returns the active transaction handle for extra locks or reads, or {@code null} for in-memory stores. */
+        @Nullable
+        Handle handle();
+
+        /** Returns the current published group metadata for {@code service}/{@code name}. */
+        Optional<Group> group(String service, String name);
+
+        /** Returns the current override rows for {@code service}/{@code name}. */
+        List<Value> overrides(String service, String name);
+    }
+
     /**
      * Applies {@link #change} and returns the transaction save receipt when the write commits.
      *
@@ -173,4 +189,14 @@ public interface SettingStore {
         return conflict.map(name -> new BatchResult(name, null))
                 .orElseGet(() -> new BatchResult(null, batch.isEmpty() ? null : new PackSaveReceipt("0", null, null)));
     }
+
+    /**
+     * Locks all batch and extra groups in sorted order and commits only when {@code verify} returns empty.
+     * The check runs inside the same transaction with every group locked.
+     */
+    <T> Optional<T> changeAllIf(
+            List<BatchChange> batch,
+            Collection<String> extraLockedGroups,
+            Actor actor,
+            Function<LockedTransaction, Optional<T>> verify);
 }

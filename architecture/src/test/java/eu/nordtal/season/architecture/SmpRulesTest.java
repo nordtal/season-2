@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 class SmpRulesTest {
 
     private static final String PLUGIN = "eu.nordtal.season.smp.SmpPlugin";
+    private static final String COORDINATOR = "eu.nordtal.season.smp.TrackCoordinator";
     private static final String START = "eu.nordtal.season.smp.SmpStart";
     private static final String PLUGIN_BASE = "eu.nordtal.season.papercommon.plugin.NordtalPlugin";
     private static final String TRACK = "eu.nordtal.season.smp.milestone.MilestoneTrack";
@@ -90,8 +91,8 @@ class SmpRulesTest {
                         "ObjectiveEngine#<init>",
                         "StatisticPoller#<init>",
                         "GateHolders#<init>",
-                        "SmpPlugin#track"))
-                .andShould(callFrom("wireNpc", "ObjectivesMenu#<init>", "SmpPlugin#track"))
+                        "SmpPlugin#appliedSnapshot"))
+                .andShould(callFrom("wireNpc", "ObjectivesMenu#<init>", "SmpPlugin#appliedSnapshot"))
                 .check(classes);
         // A reload writes the field off the server thread, and every reader is on it.
         assertTrue(
@@ -100,31 +101,31 @@ class SmpRulesTest {
     }
 
     /**
-     * A start and a settings save check the track against the server through one method.
+     * A start and a settings save check the track against the server through one coordinator.
      * A reload is checked against the server and the rows, written, applied, and only then swept.
      */
     @Test
     void aReloadIsCheckedWrittenAppliedThenSwept() {
         classes()
                 .that(isListed(PLUGIN))
-                .should(callFrom("loadMilestoneTrack", "SmpPlugin#milestonesRefusal"))
-                .andShould(callFrom("refusesAtStart", "SmpPlugin#milestonesRefusal"))
-                .andShould(callFrom("milestonesRefusal", "TrackNames#validate"))
+                .should(callFrom("loadMilestoneTrack", "TrackCoordinator#activateAtStart"))
                 .andShould(callInOrder(
                         "reloadMilestoneTrack",
-                        "TrackValidation#validate",
-                        "TrackNames#validate",
-                        "List#isEmpty",
-                        "SmpPlugin#ensureRows",
+                        "TrackCoordinator#reloadPair",
                         "SmpPlugin#track",
                         "SmpPlugin#completeWhateverTheNewTargetsAlreadyReach"))
+                .because("the sweep decides against the targets in the rows, and a refused reload must never be"
+                        + " applied")
+                .check(classes);
+        classes()
+                .that(isListed(COORDINATOR))
+                .should(callInOrder("validateComposed", "TrackNames#validate", "TrackValidation#validate"))
                 .andShould(callOnOneLine(
-                        "reloadMilestoneTrack",
+                        "reloadPairLocked",
                         "StoredProgress#<init>",
                         "TrackDao#storedMilestones",
                         "TrackDao#storedObjectives"))
-                .because("the sweep decides against the targets in the rows, and a refused file must never be"
-                        + " applied")
+                .because("the reload checks against stored progress and the live registry before writing rows")
                 .check(classes);
     }
 
@@ -148,9 +149,9 @@ class SmpRulesTest {
     @Test
     void theRowsAreWrittenInOneTransaction() {
         classes()
-                .that(isListed(PLUGIN))
-                .should(callInOrder(
-                        "ensureRows", "Jdbi#useTransaction", "TrackDao#ensureMilestone", "TrackDao#ensureObjective"))
+                .that(isListed(COORDINATOR))
+                .should(callFrom("reloadPair", "Jdbi#inTransaction"))
+                .andShould(callInOrder("ensureRows", "TrackDao#ensureMilestone", "TrackDao#ensureObjective"))
                 .because("a reload that failed half way would leave the targets payouts are computed from mixed")
                 .check(classes);
     }

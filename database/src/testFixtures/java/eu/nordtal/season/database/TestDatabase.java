@@ -142,6 +142,9 @@ public final class TestDatabase {
         try (var connection = dataSource.getConnection();
                 var statement = connection.createStatement()) {
             statement.execute("ALTER TABLE smp_inbox ADD COLUMN IF NOT EXISTS outcome jsonb");
+            statement.execute("ALTER TABLE smp_complete_objective ADD COLUMN IF NOT EXISTS milestone_key text");
+            statement.execute("ALTER TABLE smp_complete_objective ADD COLUMN IF NOT EXISTS reset_generation bigint");
+            statement.execute("ALTER TABLE smp_unlock_milestone ADD COLUMN IF NOT EXISTS reset_generation bigint");
         } catch (final java.sql.SQLException failed) {
             throw new IllegalStateException("the inbox columns of this release could not be added", failed);
         }

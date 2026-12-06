@@ -230,7 +230,8 @@ class RosterApiTest extends WebTestSupport {
             statement.execute("INSERT INTO smp_milestone (key, state, unlocked) VALUES ('r-open', 'ACTIVE', NULL)");
         }
         try {
-            final HttpResponse<String> asked = post("/api/smp/milestone", "{\"key\": \"r-open\"}");
+            final HttpResponse<String> asked =
+                    post("/api/smp/milestone", "{\"key\": \"r-open\", \"resetGeneration\": 0}");
             assertEquals(202, asked.statusCode(), asked.body());
             final String id =
                     GSON.fromJson(asked.body(), JsonObject.class).get("id").getAsString();
@@ -242,7 +243,8 @@ class RosterApiTest extends WebTestSupport {
             assertEquals("UNLOCK_MILESTONE", row.get("kind"));
             assertEquals("PERSON", row.get("actor_kind"));
             assertEquals("1", row.get("actor_id"));
-            assertEquals(GSON.fromJson("{\"key\": \"r-open\"}", JsonObject.class), payload(row));
+            assertEquals(
+                    GSON.fromJson("{\"key\": \"r-open\", \"reset_generation\": 0}", JsonObject.class), payload(row));
         } finally {
             sql("DELETE FROM smp_inbox WHERE id IN (SELECT request FROM smp_unlock_milestone WHERE key = 'r-open')");
             sql("DELETE FROM smp_milestone WHERE key = 'r-open'");
@@ -477,28 +479,7 @@ class RosterApiTest extends WebTestSupport {
             assertEquals(1, byKey.get("t-later").getAsJsonArray("objectives").size(), track.toString());
             assertEquals(0, byKey.get("t-done").getAsJsonArray("objectives").size(), track.toString());
 
-            assertRefused(
-                    post("/api/smp/objective", "{\"key\":\"t-coal\"}"), ServerRefusal.NO_SUCH_OBJECTIVE.with("t-coal"));
-            assertRefused(
-                    post("/api/smp/objective", "{\"key\":\"t-gold\"}"), ServerRefusal.NO_SUCH_OBJECTIVE.with("t-gold"));
-            assertEquals(400, post("/api/smp/objective", "{}").statusCode());
-            assertRefused(
-                    post("/api/smp/milestone", "{\"key\":\"t-later\"}"),
-                    ServerRefusal.MILESTONE_NOT_ACTIVE.with("t-later", "t-open"));
-            assertRefused(
-                    post("/api/smp/milestone", "{\"key\":\"t-done\"}"),
-                    ServerRefusal.MILESTONE_NOT_ACTIVE.with("t-done", "t-open"));
-
-            assertRow(
-                    post("/api/smp/objective", "{\"key\":\"t-iron\"}"),
-                    "SMP",
-                    "COMPLETE_OBJECTIVE",
-                    "{\"key\":\"t-iron\"}");
-            assertRow(
-                    post("/api/smp/milestone", "{\"key\":\"t-open\"}"),
-                    "SMP",
-                    "UNLOCK_MILESTONE",
-                    "{\"key\":\"t-open\"}");
+            assertGuardedTrackActions();
         } finally {
             try (var connection = WebFixture.postgres.dataSource().getConnection();
                     var statement = connection.createStatement()) {
@@ -507,6 +488,40 @@ class RosterApiTest extends WebTestSupport {
                 statement.execute("DELETE FROM smp_milestone WHERE key LIKE 't-%'");
             }
         }
+    }
+
+    private void assertGuardedTrackActions() throws Exception {
+        assertRefused(
+                post("/api/smp/objective", "{\"milestoneKey\":\"t-open\",\"key\":\"t-coal\",\"resetGeneration\":0}"),
+                ServerRefusal.OBJECTIVE_ALREADY_COMPLETE.with("t-coal"));
+        assertRefused(
+                post("/api/smp/objective", "{\"milestoneKey\":\"t-later\",\"key\":\"t-gold\",\"resetGeneration\":0}"),
+                ServerRefusal.OBJECTIVE_PARENT_NOT_ACTIVE.with("t-later", "t-open"));
+        assertRefused(
+                post("/api/smp/objective", "{\"milestoneKey\":\"t-open\",\"key\":\"t-iron\",\"resetGeneration\":9}"),
+                ServerRefusal.TRACK_RESET_CHANGED.with());
+        assertEquals(400, post("/api/smp/objective", "{}").statusCode());
+        assertEquals(400, post("/api/smp/objective", "{\"key\":\"t-iron\"}").statusCode());
+        assertRefused(
+                post("/api/smp/milestone", "{\"key\":\"t-later\",\"resetGeneration\":0}"),
+                ServerRefusal.MILESTONE_NOT_ACTIVE.with("t-later", "t-open"));
+        assertRefused(
+                post("/api/smp/milestone", "{\"key\":\"t-done\",\"resetGeneration\":0}"),
+                ServerRefusal.MILESTONE_NOT_ACTIVE.with("t-done", "t-open"));
+        assertRefused(
+                post("/api/smp/milestone", "{\"key\":\"t-open\",\"resetGeneration\":9}"),
+                ServerRefusal.TRACK_RESET_CHANGED.with());
+
+        assertRow(
+                post("/api/smp/objective", "{\"milestoneKey\":\"t-open\",\"key\":\"t-iron\",\"resetGeneration\":0}"),
+                "SMP",
+                "COMPLETE_OBJECTIVE",
+                "{\"key\":\"t-iron\",\"milestone_key\":\"t-open\",\"reset_generation\":0}");
+        assertRow(
+                post("/api/smp/milestone", "{\"key\":\"t-open\",\"resetGeneration\":0}"),
+                "SMP",
+                "UNLOCK_MILESTONE",
+                "{\"key\":\"t-open\",\"reset_generation\":0}");
     }
 
     /** The start request holds whether the admin confirmed it. The server needs that below the recommended minimum. */

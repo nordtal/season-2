@@ -15,6 +15,7 @@ import eu.nordtal.season.smp.feedback.SmpSounds;
 import eu.nordtal.season.smp.milestone.Milestone;
 import eu.nordtal.season.smp.milestone.MilestoneTrack;
 import eu.nordtal.season.smp.milestone.ObjectiveRow;
+import eu.nordtal.season.smp.milestone.TrackSnapshot;
 import eu.nordtal.season.smp.port.Contributions;
 import eu.nordtal.season.smp.state.SeasonState;
 import java.util.ArrayList;
@@ -40,7 +41,7 @@ public final class ObjectivesMenu {
 
     private final Plugin plugin;
     private final SeasonState season;
-    private final Supplier<MilestoneTrack> track;
+    private final Supplier<TrackSnapshot> applied;
 
     private final Contributions contributions;
     private final Identities identities;
@@ -54,7 +55,7 @@ public final class ObjectivesMenu {
     public ObjectivesMenu(
             final Plugin plugin,
             final SeasonState season,
-            final Supplier<MilestoneTrack> track,
+            final Supplier<TrackSnapshot> applied,
             final Contributions contributions,
             final Identities identities,
             final MessageRenderer renderer,
@@ -64,7 +65,7 @@ public final class ObjectivesMenu {
             final BiConsumer<DiscordId, ItemStack> storePending) {
         this.plugin = plugin;
         this.season = season;
-        this.track = track;
+        this.applied = applied;
         this.contributions = contributions;
         this.identities = identities;
         this.renderer = renderer;
@@ -93,7 +94,8 @@ public final class ObjectivesMenu {
         final Locale locale = identities.languageOf(player.getUniqueId());
         final SeasonState.Active active = season.active();
         final String activeKey = active.key();
-        final MilestoneTrack currentTrack = track.get();
+        final TrackSnapshot snapshot = applied.get();
+        final MilestoneTrack currentTrack = snapshot.track();
         final Milestone milestone =
                 activeKey == null ? null : currentTrack.milestone(activeKey).orElse(null);
         final Optional<ObjectiveDialog.Empty> why =
@@ -107,6 +109,8 @@ public final class ObjectivesMenu {
                 player,
                 locale,
                 milestone,
+                snapshot.resetGeneration(),
+                snapshot.appliedRevision(),
                 currentTrack.size(),
                 currentTrack.positionOf(milestone.key()),
                 active.objectives(),
@@ -118,6 +122,8 @@ public final class ObjectivesMenu {
             final Player player,
             final Locale locale,
             final Milestone milestone,
+            final long resetGeneration,
+            final String appliedRevision,
             final int totalMilestones,
             final int currentMilestone,
             final List<ObjectiveRow> rows,
@@ -136,6 +142,8 @@ public final class ObjectivesMenu {
                                     dialogs,
                                     locale,
                                     milestone,
+                                    resetGeneration,
+                                    appliedRevision,
                                     totalMilestones,
                                     currentMilestone,
                                     rows,
@@ -170,6 +178,7 @@ public final class ObjectivesMenu {
         final List<ItemStack> taken = gui.apply(result);
         gui.crediting();
         final String objectiveKey = gui.objective().key();
+        final Contributions.Target targetBinding = gui.targetBinding();
         final long accepted = result.accepted();
         final DiscordId contributor = discordId.get();
 
@@ -177,7 +186,9 @@ public final class ObjectivesMenu {
             // Negative when the credit failed, which tells the window nothing about the objective.
             long credited;
             try {
-                credited = contributions.credit(contributor, objectiveKey, accepted, player.getUniqueId());
+                credited = targetBinding != null
+                        ? contributions.creditGuarded(targetBinding, contributor, accepted, player.getUniqueId())
+                        : contributions.credit(contributor, objectiveKey, accepted, player.getUniqueId());
             } catch (final RuntimeException failure) {
                 plugin.getLogger()
                         .severe("hand-in not credited, items returned: player=" + player.getName() + " key="

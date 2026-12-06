@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { createContext, use, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 
 import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
@@ -129,6 +130,8 @@ export function SettingsWorkspace({
   headerActions,
   beforeSave,
   beforeDiscard,
+  saveBarHost,
+  onJumpToErrorField,
   children,
 }: {
   title: string
@@ -151,6 +154,10 @@ export function SettingsWorkspace({
   beforeSave?: (proceed: () => void) => boolean
   /** Intercepts Discard when a confirmation is needed; returns false to hold off until `proceed` is called. */
   beforeDiscard?: (proceed: () => void) => boolean
+  /** Optional DOM container (e.g. an open phone inspector drawer footer) into which the single SaveBar portals. */
+  saveBarHost?: HTMLElement | null
+  /** Optional hook invoked before focusing an error field, e.g. to open a drawer or switch selection first. */
+  onJumpToErrorField?: (id: string) => void
   children: ReactNode
 }) {
   const headingId = useId()
@@ -433,6 +440,7 @@ export function SettingsWorkspace({
   }
   const focusTarget = useMemo(() => errorJump ?? { id: focus, seq: 0 }, [errorJump, focus])
   const jumpToErrorField = (id: string) => {
+    onJumpToErrorField?.(id)
     if (focusField(id)) return
     setErrorJump((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
   }
@@ -567,6 +575,47 @@ export function SettingsWorkspace({
     </>
   )
 
+  const saveBarElement = (
+    <SaveBar
+      scope={{ files: groups.map((group) => group.id), label: title }}
+      changes={totalChanges}
+      summaryLabel={
+        hasCrossTopic
+          ? t("steward.form.changed-across", {
+              count: totalChanges,
+              topics: crossTopic.topicNames.join(", "),
+            })
+          : undefined
+      }
+      saving={draft.saving || savingAll}
+      error={blockingError}
+      saveError={saveAllError?.message ?? draft.saveError}
+      saveErrorTopic={saveAllError?.topic}
+      onJumpToError={onJumpToError}
+      onJumpToSaveErrorTopic={onJumpToSaveErrorTopic}
+      onDiscard={() => {
+        if (beforeDiscard && !beforeDiscard(discardAll)) return
+        discardAll()
+      }}
+      onSave={() => {
+        if (beforeSave && !beforeSave(() => void saveAll())) return
+        void saveAll()
+      }}
+      extraActions={
+        conflicted ? (
+          <Button ref={reviewTrigger} type="button" variant="outline" size="sm" onClick={() => setReviewing(true)}>
+            {t("steward.settings-kit.review-conflict")}
+          </Button>
+        ) : undefined
+      }
+      saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
+      discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
+      className={
+        saveBarHost ? undefined : embedded ? undefined : fill ? "max-lg:sticky max-lg:bottom-0 max-lg:z-20" : PINNED
+      }
+    />
+  )
+
   return (
     <section
       id={sectionId}
@@ -632,42 +681,7 @@ export function SettingsWorkspace({
         </div>
       ))}
       {body}
-      <SaveBar
-        scope={{ files: groups.map((group) => group.id), label: title }}
-        changes={totalChanges}
-        summaryLabel={
-          hasCrossTopic
-            ? t("steward.form.changed-across", {
-                count: totalChanges,
-                topics: crossTopic.topicNames.join(", "),
-              })
-            : undefined
-        }
-        saving={draft.saving || savingAll}
-        error={blockingError}
-        saveError={saveAllError?.message ?? draft.saveError}
-        saveErrorTopic={saveAllError?.topic}
-        onJumpToError={onJumpToError}
-        onJumpToSaveErrorTopic={onJumpToSaveErrorTopic}
-        onDiscard={() => {
-          if (beforeDiscard && !beforeDiscard(discardAll)) return
-          discardAll()
-        }}
-        onSave={() => {
-          if (beforeSave && !beforeSave(() => void saveAll())) return
-          void saveAll()
-        }}
-        extraActions={
-          conflicted ? (
-            <Button ref={reviewTrigger} type="button" variant="outline" size="sm" onClick={() => setReviewing(true)}>
-              {t("steward.settings-kit.review-conflict")}
-            </Button>
-          ) : undefined
-        }
-        saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
-        discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
-        className={embedded ? undefined : fill ? "max-lg:sticky max-lg:bottom-0 max-lg:z-20" : PINNED}
-      />
+      {saveBarHost ? createPortal(saveBarElement, saveBarHost) : saveBarElement}
       <ConflictReview
         conflicts={conflicts}
         open={reviewing && conflicted}

@@ -149,6 +149,11 @@ public final class ItemHandout implements Listener, ItemRewards {
         pending.storeReward(recipient, reward);
     }
 
+    @Override
+    public void queue(final org.jdbi.v3.core.Handle handle, final DiscordId recipient, final ItemReward reward) {
+        handle.attach(PendingItems.class).storeReward(recipient, reward);
+    }
+
     void storeMap(final DiscordId discordId, final String item, final int amount, final String structure) {
         put(discordId, List.of(new PendingItems.Item(item, amount, "", structure, false, false)));
     }

@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Logger;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The admin actions of the SMP. The console and Steward, through the inbox, run the same actions.
@@ -63,9 +64,9 @@ public final class SmpAdmin {
             admin("player-offline", DocumentSpec.None.class).titled("Player not online");
     public static final DocumentSpec<DocumentSpec.None> NAME_TAGS_REDRAWN =
             admin("name-tags-redrawn", DocumentSpec.None.class).titled("Name tags redrawn");
-    static final DocumentSpec<Objective> OBJECTIVE_COMPLETED =
+    public static final DocumentSpec<Objective> OBJECTIVE_COMPLETED =
             admin("objective-completed", Objective.class).titled("Objective closed by hand");
-    static final DocumentSpec<Milestone> MILESTONE_UNLOCKED =
+    public static final DocumentSpec<Milestone> MILESTONE_UNLOCKED =
             admin("milestone-unlocked", Milestone.class).titled("Milestone unlocked by hand");
     static final DocumentSpec<AuraSet> AURA_SET =
             admin("aura-set", AuraSet.class).titled("Aura set");
@@ -94,6 +95,18 @@ public final class SmpAdmin {
 
         /** Unlocks {@code milestone} and pays every player who qualified. No player is the actor. */
         void unlockMilestone(String milestone);
+
+        /** Guarded inbox completion binding milestone key, objective key and reset generation under the track lock. */
+        default @Nullable Answer finishObjectiveGuarded(
+                final @Nullable String milestoneKey, final String objectiveKey, final @Nullable Long resetGeneration) {
+            return null;
+        }
+
+        /** Guarded inbox unlock binding milestone key and reset generation under the track lock. */
+        default @Nullable Answer unlockMilestoneGuarded(
+                final String milestoneKey, final @Nullable Long resetGeneration) {
+            return null;
+        }
     }
 
     private final TrackDao rows;
@@ -118,6 +131,16 @@ public final class SmpAdmin {
         this.logger = logger;
     }
 
+    /** Completes an objective requested by Steward, refusing unbound or stale requests under the track lock. */
+    public Answer completeObjective(
+            final @Nullable String milestoneKey, final String key, final @Nullable Long resetGeneration) {
+        final Answer guarded = track.finishObjectiveGuarded(milestoneKey, key, resetGeneration);
+        if (guarded != null) {
+            return guarded;
+        }
+        return completeObjective(key);
+    }
+
     public Answer completeObjective(final String key) {
         final Optional<String> active = rows.activeMilestoneKey();
         if (active.isEmpty()) {
@@ -131,6 +154,15 @@ public final class SmpAdmin {
         track.finishObjective(active.get(), row.get());
         logger.info("objective completed by admin: milestone=" + active.get() + " key=" + key);
         return Answer.done(OBJECTIVE_COMPLETED.with(new Objective(key, new MilestoneContext(active.get()))));
+    }
+
+    /** Unlocks a milestone requested by Steward, verifying reset generation under the track lock. */
+    public Answer unlockMilestone(final String key, final @Nullable Long resetGeneration) {
+        final Answer guarded = track.unlockMilestoneGuarded(key, resetGeneration);
+        if (guarded != null) {
+            return guarded;
+        }
+        return unlockMilestone(key);
     }
 
     public Answer unlockMilestone(final String key) {

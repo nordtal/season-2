@@ -6,13 +6,17 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import eu.nordtal.season.common.Sha256;
 import eu.nordtal.season.common.time.ProcessScheduler;
+import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.game.TrackLock;
+import eu.nordtal.season.database.game.TrackStateStore;
 import eu.nordtal.season.database.inbox.ServerRefusal;
+import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.inbox.SmpRequest;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.npc.Npc;
 import eu.nordtal.season.database.npc.NpcStore;
-import eu.nordtal.season.database.setting.SettingRule;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.displaytags.DisplayTags;
 import eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec;
@@ -28,7 +32,6 @@ import eu.nordtal.season.papercommon.world.Distances;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.Setting;
 import eu.nordtal.season.settings.SettingRefused;
-import eu.nordtal.season.settings.SettingsException;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.NpcDialogueSpec;
 import eu.nordtal.season.settings.network.SoundsSpec;
@@ -42,7 +45,6 @@ import eu.nordtal.season.smp.config.BorderSpec;
 import eu.nordtal.season.smp.config.CustomBorderSpec;
 import eu.nordtal.season.smp.config.DeathsSpec;
 import eu.nordtal.season.smp.config.DuelsSpec;
-import eu.nordtal.season.smp.config.Milestones;
 import eu.nordtal.season.smp.config.MilestonesSpec;
 import eu.nordtal.season.smp.config.RailsSpec;
 import eu.nordtal.season.smp.config.SmpSettings;
@@ -56,14 +58,11 @@ import eu.nordtal.season.smp.eye.MapPortals;
 import eu.nordtal.season.smp.feedback.SmpSounds;
 import eu.nordtal.season.smp.grave.Graves;
 import eu.nordtal.season.smp.item.CustomItems;
-import eu.nordtal.season.smp.milestone.Milestone;
-import eu.nordtal.season.smp.milestone.MilestoneState;
 import eu.nordtal.season.smp.milestone.MilestoneTrack;
 import eu.nordtal.season.smp.milestone.ObjectiveRow;
-import eu.nordtal.season.smp.milestone.StoredProgress;
 import eu.nordtal.season.smp.milestone.TrackDao;
 import eu.nordtal.season.smp.milestone.TrackNames;
-import eu.nordtal.season.smp.milestone.TrackValidation;
+import eu.nordtal.season.smp.milestone.TrackSnapshot;
 import eu.nordtal.season.smp.pack.PackSwap;
 import eu.nordtal.season.smp.player.PlayerSurfacesListener;
 import eu.nordtal.season.smp.prestige.PrestigeColours;
@@ -120,8 +119,6 @@ public final class SmpPlugin extends NordtalPlugin {
     /** The protected areas of the spawn, rebuilt when the spawn group changes. */
     volatile PolygonAreas protectedAreas;
 
-    private Setting<MilestonesSpec> milestoneSettings;
-
     /** A group of its own, so a reload can read it again. */
     private Setting<SoundsSpec> soundSettings;
 
@@ -139,11 +136,23 @@ public final class SmpPlugin extends NordtalPlugin {
     AuraDao aura;
 
     private SmpAdmin admin;
+    private TrackCoordinator trackCoordinator;
+    private Group<MilestonesSpec> milestonesGroup;
+    private Group<CustomBorderSpec> customBorderGroup;
     /** The problems of the last track reload, or empty when the reload took the track. */
     private volatile List<String> trackProblems = List.of();
 
-    /** A reload replaces the track. */
+    /** A reload replaces the track atomically through {@link #trackCoordinator}. */
     volatile MilestoneTrack track;
+
+    TrackSnapshot appliedSnapshot() {
+        final TrackCoordinator.Applied active = trackCoordinator.applied();
+        return new TrackSnapshot(active.track(), active.resetGeneration(), active.trackRevision());
+    }
+
+    CustomBorderSpec appliedBorder() {
+        return trackCoordinator.applied().border();
+    }
 
     Worlds worlds;
     final SeasonState season = new SeasonState();
@@ -290,18 +299,28 @@ public final class SmpPlugin extends NordtalPlugin {
         spawnExceptionsSettings = setting(SmpSettings.spawnExceptionsGroup());
         deathSettings = setting(Group.of("deaths-and-graves", DeathsSpec.class).whileRunning());
         railSettings = setting(Group.of("rails", RailsSpec.class).whileRunning());
-        customBorderSettings = setting(SmpSettings.customBorderGroup(nordtal));
+        customBorderGroup = SmpSettings.customBorderGroup(nordtal);
+        customBorderSettings = setting(customBorderGroup);
         tunnelMinerSettings = setting(SmpSettings.tunnelMinerGroup());
-        milestoneSettings = setting(Group.of("milestones", MilestonesSpec.class)
+        milestonesGroup = Group.of("milestones", MilestonesSpec.class)
                 .checkedBy(spec -> SmpSettings.checkMilestones(spec, ExplorerMaps::knowsTag, reward -> {
                     final var stack = TakenItems.one(reward.item(), reward.data());
                     return stack != null && !stack.isEmpty();
                 }))
-                .whileRunning());
+                .whileRunning();
+        setting(milestonesGroup);
         soundSettings = setting(eu.nordtal.season.settings.network.NetworkSettings.SOUNDS);
         nameTagSettings = setting(Group.of("nametags", NameTagConfigurationSpec.class)
                 .checkedBy(DisplayTags::check)
                 .whileRunning());
+        trackCoordinator = new TrackCoordinator(
+                Jdbis.over(pool()),
+                SettingStore.using(pool()),
+                databaseSettings(),
+                milestonesGroup,
+                customBorderGroup,
+                TrackNames.Server.running(),
+                getLogger());
         loadMilestoneTrack();
         loadFeedbackPalettes();
         worlds = bootstrapWorlds(worldsSettings.get(), spawnSettings.get());
@@ -370,14 +389,15 @@ public final class SmpPlugin extends NordtalPlugin {
             final AreaEditor editor,
             final SpawnExceptionCapture exceptionCapture) {
         answer(SmpRequest.TABLE, request -> switch (request.payload()) {
-            case SmpRequest.CompleteObjective complete -> admin.completeObjective(complete.key());
-            case SmpRequest.UnlockMilestone unlock -> admin.unlockMilestone(unlock.key());
+            case SmpRequest.CompleteObjective complete ->
+                admin.completeObjective(complete.milestoneKey(), complete.key(), complete.resetGeneration());
+            case SmpRequest.UnlockMilestone unlock -> admin.unlockMilestone(unlock.key(), unlock.resetGeneration());
             case SmpRequest.SetAura set -> admin.setAura(set.person(), set.aura(), request.actor());
             case SmpRequest.SetSpins set -> admin.setSpins(set.person(), set.spins());
             case SmpRequest.PreviewMessage preview -> preview(preview.player(), preview.preview());
             case SmpRequest.PreviewDocument preview -> preview(preview.player(), preview.preview());
             case SmpRequest.PreviewNpc preview -> previewNpc(preview);
-            case SmpRequest.CheckSettings check -> checkSettings(check.change());
+            case SmpRequest.CheckSettings check -> checkSettings(check.change(), check.paired());
             case SmpRequest.StoreModeState store ->
                 storeModeState(store.player(), store.mode(), SmpRequest.StoreModeState.Answer::new);
             case SmpRequest.OpenInventory open -> openEditor(open.admin(), open.player(), open.container());
@@ -415,60 +435,45 @@ public final class SmpPlugin extends NordtalPlugin {
         presence.languageKnown(player);
     }
 
+    @Override
+    protected void documentsChanged() {
+        PaperScheduler.of(this).onMain(() -> {
+            if (boards != null) {
+                boards.stop();
+            }
+        });
+    }
+
     private void loadMilestoneTrack() {
-        final Milestones.Result milestonesResult = Milestones.read(milestoneSettings.get());
-        final String refusal = milestonesRefusal(
-                milestonesResult, problem -> getLogger().severe("milestone track problem found: problem=" + problem));
-        if (refusal != null) {
-            throw fatal("smp not starting, milestones refused: cause=" + refusal);
+        try {
+            track = trackCoordinator.activateAtStart().track();
+        } catch (final RuntimeException refused) {
+            throw fatal("smp not starting, milestones refused: cause=" + refused.getMessage());
         }
-        track = Objects.requireNonNull(milestonesResult.track());
     }
 
     @Override
-    protected <T> @Nullable SettingRefused refusesAtStart(final Group<T> group, final T value) {
-        if (value instanceof final CustomBorderSpec customBorder) {
-            return MilestoneProgressCheck.regionsRefusal(group.name(), milestoneSettings.get(), customBorder);
-        }
-        if (!(value instanceof final MilestonesSpec milestones)) {
+    protected @Nullable Answer checkPairedSettings(final SettingsChange change, final List<SettingsChange> paired) {
+        final String group = change.group();
+        final boolean involvesTrackPair = TrackStateStore.GROUP_MILESTONES.equals(group)
+                || TrackStateStore.GROUP_CUSTOM_BORDER.equals(group)
+                || paired.stream()
+                        .anyMatch(item -> TrackStateStore.GROUP_MILESTONES.equals(item.group())
+                                || TrackStateStore.GROUP_CUSTOM_BORDER.equals(item.group()));
+        if (!involvesTrackPair) {
             return null;
         }
-        final Milestones.Result result = Milestones.read(milestones);
-        final List<String> problems = new ArrayList<>();
-        final String refusal = milestonesRefusal(result, problems::add);
+        final SettingRefused refusal = trackCoordinator.trialPair(change, paired);
         if (refusal != null) {
-            final String sentence = refusal + ": " + String.join("; ", problems);
-            final MilestoneTrack loadedTrack = result.track();
-            if (loadedTrack == null) {
-                return new SettingRefused(group.name(), SettingRule.TRACK, sentence);
-            }
-            final TrackValidation.Problem first = TrackNames.validate(loadedTrack, TrackNames.Server.running())
-                    .getFirst();
-            final String objective = first.objectiveKey() == null ? first.milestoneKey() : first.objectiveKey();
-            return new SettingRefused(group.name(), SettingRule.OBJECTIVE_NAMES, objective, sentence);
+            return refusedSettings(refusal);
         }
-        final SettingRefused regionRefusal =
-                MilestoneProgressCheck.regionsRefusal(group.name(), milestones, customBorderSettings.get());
-        if (regionRefusal != null) {
-            return regionRefusal;
-        }
-        final StoredProgress stored = trackRows == null
-                ? StoredProgress.none()
-                : new StoredProgress(trackRows.storedMilestones(), trackRows.storedObjectives());
-        return MilestoneProgressCheck.check(group.name(), Objects.requireNonNull(result.track()), stored);
+        return new Answer.Done(
+                Sent.of(Replies.SETTINGS_TAKEN), new SmpRequest.CheckSettings.Answer(registryIdentity()));
     }
 
-    /** Returns why the server does not start with this track, or null, and hands each problem to {@code problems}. */
-    private static @Nullable String milestonesRefusal(
-            final Milestones.Result result, final java.util.function.Consumer<String> problems) {
-        result.problems().forEach(problem -> problems.accept(String.valueOf(problem)));
-        final MilestoneTrack loadedTrack = result.track();
-        if (loadedTrack == null) {
-            return "the milestones group could not be parsed into a track at all";
-        }
-        final List<TrackValidation.Problem> unknown = TrackNames.validate(loadedTrack, TrackNames.Server.running());
-        unknown.forEach(problem -> problems.accept(String.valueOf(problem)));
-        return unknown.isEmpty() ? null : "the milestones group names what this server does not have";
+    private String registryIdentity() {
+        final List<String> worlds = loadedWorldNames().stream().sorted().toList();
+        return Sha256.hex(Bukkit.getMinecraftVersion() + "\n" + String.join(",", worlds));
     }
 
     private void loadFeedbackPalettes() {
@@ -563,6 +568,20 @@ public final class SmpPlugin extends NordtalPlugin {
                     public void unlockMilestone(final String milestone) {
                         engine.unlockMilestone(milestone, null);
                     }
+
+                    @Override
+                    public Answer finishObjectiveGuarded(
+                            final @Nullable String milestoneKey,
+                            final String objectiveKey,
+                            final @Nullable Long resetGeneration) {
+                        return engine.finishObjectiveGuarded(milestoneKey, objectiveKey, resetGeneration);
+                    }
+
+                    @Override
+                    public Answer unlockMilestoneGuarded(
+                            final String milestoneKey, final @Nullable Long resetGeneration) {
+                        return engine.unlockMilestoneGuarded(milestoneKey, resetGeneration);
+                    }
                 },
                 access(),
                 getLogger());
@@ -607,18 +626,23 @@ public final class SmpPlugin extends NordtalPlugin {
 
     /** Starts the track over if Steward asked for a reset that is not applied yet. */
     void startTrackOverIfDue() {
-        if (trackRows.startOverIfDue() > 0) {
-            getLogger().info("milestone track reset");
-        }
+        trackCoordinator.startTrackOverIfDue().ifPresent(reset -> {
+            track = reset.track();
+            getLogger().info("milestone track reset: generation=" + reset.resetGeneration());
+            reconcileAppliedBorderAndSeason(reset);
+        });
     }
 
     /** Reads the data of the surfaces on the thread of the signal hub. */
     void refreshSurfaceData() {
         try {
+            engine.reconcileFollowUp(null);
+            final TrackCoordinator.Applied snapshot = trackCoordinator.applied();
+            track = snapshot.track();
             java.util.Optional<String> active = trackRows.activeMilestoneKey();
             final List<String> completed = trackRows.completedMilestoneKeys();
             if (!completed.equals(season.completedKeys())
-                    || (active.isEmpty() && track.next(completed).isPresent())) {
+                    || (active.isEmpty() && snapshot.track().next(completed).isPresent())) {
                 loadSeasonState();
                 active = trackRows.activeMilestoneKey();
             }
@@ -634,8 +658,10 @@ public final class SmpPlugin extends NordtalPlugin {
         }
     }
 
-    /** Reads the track progress, then finishes every objective whose amount reaches the target the start wrote. */
+    /** Reads the track progress, resumes pending milestone completion, then finishes objectives at target. */
     private void loadSeasonStateAndSweep() {
+        startTrackOverIfDue();
+        engine.reconcileFollowUp(null);
         loadSeasonState();
         completeWhateverTheNewTargetsAlreadyReach();
     }
@@ -664,7 +690,7 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Override
     protected List<String> reloadOwn() {
-        // Each group fails on its own.
+        // Each group fails on its own, except custom-border and milestones which activate together.
         final List<String> problems = new ArrayList<>();
         final PaperScheduler scheduler = PaperScheduler.of(this);
         SmpSettingsReload.reload(problems, "the sounds", soundSettings, () -> sounds.reload(soundSettings.get()));
@@ -674,15 +700,6 @@ public final class SmpPlugin extends NordtalPlugin {
         // The boards draw themselves again on the next refresh.
         SmpSettingsReload.reload(
                 problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));
-        SmpSettingsReload.reload(
-                problems,
-                "the custom border",
-                customBorderSettings,
-                () -> scheduler.onMain(() -> {
-                    Objects.requireNonNull(borderWall)
-                            .apply(customBorderSettings.get(), getServer().getOnlinePlayers());
-                    applyCustomLimit();
-                }));
         SmpSettingsReload.reload(problems, "the NPC dialogues", npcDialogueSettings, () -> {});
         SmpSettingsReload.reload(
                 problems,
@@ -713,83 +730,53 @@ public final class SmpPlugin extends NordtalPlugin {
 
     private void reloadMilestoneTrack() {
         try {
-            milestoneSettings.reload();
-            final Milestones.Result reloaded = Milestones.read(milestoneSettings.get());
-            final MilestoneTrack candidate = reloaded.track();
-
-            final List<TrackValidation.Problem> problems;
-            if (candidate == null) {
-                problems = reloaded.problems();
-            } else {
-                problems = new ArrayList<>(TrackValidation.validate(
-                        candidate, new StoredProgress(trackRows.storedMilestones(), trackRows.storedObjectives())));
-                problems.addAll(TrackNames.validate(candidate, TrackNames.Server.running()));
+            final TrackCoordinator.ActivationResult result = trackCoordinator.reloadPair();
+            if (!result.applied() || result.snapshot() == null) {
+                trackProblems = result.problems();
+                return;
             }
-            if (!problems.isEmpty() || candidate == null) {
-                getLogger().severe("milestone track not reloaded, running track kept");
-                problems.forEach(problem -> getLogger().severe("milestone track problem found: problem=" + problem));
-                trackProblems =
-                        problems.stream().map(TrackValidation.Problem::toString).toList();
-                SettingStore.using(pool()).problem(getName(), "milestones", String.join("; ", trackProblems));
-            } else {
-                // ensureRows runs first, so the track stays unchanged if it throws.
-                ensureRows(candidate);
-                trackProblems = List.of();
-                SettingStore.using(pool()).problem(getName(), "milestones", null);
-                track = candidate;
-                completeWhateverTheNewTargetsAlreadyReach();
-                PaperScheduler.of(this).execute(this::loadSeasonState);
-                getLogger().info("milestone track reloaded: milestones=" + track.size());
-            }
-        } catch (final SettingsException | RuntimeException exception) {
+            trackProblems = List.of();
+            track = result.snapshot().track();
+            reconcileAppliedBorderAndSeason(result.snapshot());
+            engine.reconcileFollowUp(null);
+            completeWhateverTheNewTargetsAlreadyReach();
+            getLogger().info("milestone track and border reloaded: milestones=" + track.size());
+        } catch (final RuntimeException exception) {
             getLogger().severe("milestone track not reloaded, running track kept: cause=" + exception.getMessage());
+            trackProblems = List.of(Objects.requireNonNullElse(exception.getMessage(), "reload failed"));
         }
     }
 
-    /**
-     * Writes one row per milestone and objective in one transaction so targets are never half updated.
-     * Completed objectives keep the target they were paid at.
-     */
-    private void ensureRows(final MilestoneTrack definition) {
-        jdbi().useTransaction(handle -> {
-            for (final Milestone milestone : definition.milestones()) {
-                trackRows.ensureMilestone(milestone.key(), MilestoneState.LOCKED.name());
-                for (final eu.nordtal.season.smp.milestone.Objective objective : milestone.objectives()) {
-                    final String type = objective.type().name();
-                    if (trackRows.ensureObjective(milestone.key(), objective.key(), type, objective.target()) == 0) {
-                        trackRows
-                                .objective(milestone.key(), objective.key())
-                                .ifPresent(kept -> getLogger()
-                                        .warning("completed objective kept: milestone=" + milestone.key()
-                                                + " key=" + objective.key() + " target=" + kept.target()
-                                                + " declared_target=" + objective.target() + " declared_type="
-                                                + type));
-                    }
-                }
+    private void reconcileAppliedBorderAndSeason(final TrackCoordinator.Applied snapshot) {
+        final List<String> completed = jdbi().inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackDao dao = handle.attach(TrackDao.class);
+            final List<String> done = dao.completedMilestoneKeys();
+            if (dao.activeMilestoneKey().isEmpty()) {
+                snapshot.track().next(done).ifPresent(next -> dao.activateAfter(next.key(), done.size()));
+            }
+            return done;
+        });
+        season.refresh(completed, snapshot.track());
+        PaperScheduler.of(this).onMain(() -> {
+            if (borderWall != null) {
+                borderWall.apply(snapshot.border(), getServer().getOnlinePlayers());
+                borderWall.regions(season.borderRegions(), getServer().getOnlinePlayers());
+                applyCustomLimit();
+            }
+            if (boards != null) {
+                boards.stop();
             }
         });
     }
 
     /** Reads the track progress and sets the border of Nordtal from the completed milestones. */
     void loadSeasonState() {
-        final MilestoneTrack now = track;
-        ensureRows(now);
-        final List<String> completed = trackRows.completedMilestoneKeys();
-        if (trackRows.activeMilestoneKey().isEmpty()) {
-            now.next(completed).ifPresent(next -> {
-                if (trackRows.activateAfter(next.key(), completed.size()) > 0) {
-                    getLogger().info("milestone activated: milestone=" + next.key());
-                }
-            });
-        }
-        season.refresh(completed, now);
-        PaperScheduler.of(this).onMain(() -> {
-            Objects.requireNonNull(borderWall)
-                    .regions(season.borderRegions(), getServer().getOnlinePlayers());
-            applyCustomLimit();
-            getLogger()
-                    .info("season state loaded: completed=" + completed.size() + " unlocks=\"" + season.unlocked()
-                            + "\" regions=\"" + String.join(",", season.borderRegions()) + "\"");
-        });
+        final TrackCoordinator.Applied snapshot = trackCoordinator.applied();
+        track = snapshot.track();
+        reconcileAppliedBorderAndSeason(snapshot);
+        getLogger()
+                .info("season state loaded: completed=" + season.completedKeys().size() + " unlocks=\""
+                        + season.unlocked() + "\" regions=\"" + String.join(",", season.borderRegions()) + "\"");
     }
 }

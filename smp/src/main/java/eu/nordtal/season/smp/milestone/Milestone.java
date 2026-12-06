@@ -9,19 +9,38 @@ import org.bukkit.NamespacedKey;
  * A milestone of the track as the milestone file defines it.
  *
  * @param key the YAML key and {@code smp_milestone.key}
+ * @param name optional literal English display name, empty to fall back to legacy documents
+ * @param nameDe optional literal German display name, empty to fall back to legacy German or English
  * @param unlock what the milestone does when it unlocks
  * @param borderRegions the names of the overworld regions it opens, read only with {@link Unlock#BORDER}
  * @param adminUnlocked whether an admin unlocks the milestone instead of its objectives
  * @param objectives the objectives in file order
  */
 public record Milestone(
-        String key, Unlock unlock, List<String> borderRegions, boolean adminUnlocked, List<Objective> objectives) {
+        String key,
+        String name,
+        String nameDe,
+        Unlock unlock,
+        List<String> borderRegions,
+        boolean adminUnlocked,
+        List<Objective> objectives) {
 
     public Milestone {
         Objects.requireNonNull(key, "key");
+        name = name == null ? "" : name;
+        nameDe = nameDe == null ? "" : nameDe;
         Objects.requireNonNull(unlock, "unlock");
         borderRegions = borderRegions == null ? List.of() : List.copyOf(borderRegions);
         objectives = objectives == null ? List.of() : List.copyOf(objectives);
+    }
+
+    public Milestone(
+            final String key,
+            final Unlock unlock,
+            final List<String> borderRegions,
+            final boolean adminUnlocked,
+            final List<Objective> objectives) {
+        this(key, "", "", unlock, borderRegions, adminUnlocked, objectives);
     }
 
     public Optional<Objective> objective(final String key) {

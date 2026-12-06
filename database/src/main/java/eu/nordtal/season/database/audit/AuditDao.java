@@ -24,7 +24,7 @@ interface AuditDao {
                    k.keys_left, f.hold_seconds AS factor_hold_seconds, f.keys, f.authenticator, f.sessions,
                    pu.alert, pu.channel, pu.enabled, co.command, st.setting_group, bu.bundle, pl.artifact,
                    bk.archive, bk.size_bytes, bd.email AS backup_email, bd.folder_name AS backup_folder,
-                   bd.series AS backup_series, ob.objective, mi.milestone, au.aura, sp.spins,
+                   bd.series AS backup_series, ob.milestone AS objective_milestone, ob.objective, mi.milestone, au.aura, sp.spins,
                    coalesce(ir.item, rs.item) AS removed_item, coalesce(ir.amount, rs.amount) AS removed_amount,
                    ir.operation_key AS inventory_removal, tr.reason AS reset_reason,
                    sl.from_launch, sl.to_launch, sl.moved_grants AS launch_moved_grants, sl.reason AS launch_reason,

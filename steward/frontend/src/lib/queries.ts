@@ -20,6 +20,7 @@ import {
   type Backup,
   type BackupSummary,
   type SmpTrack,
+  type MilestonesEditorView,
   type HungerGamesRound,
   type KeyRegistered,
   type KeyRenamed,
@@ -543,6 +544,14 @@ export function useSmpTrack() {
   })
 }
 
+export function useMilestonesEditor() {
+  return useQuery({
+    queryKey: keys.milestonesEditor,
+    queryFn: () => api<MilestonesEditorView>("/api/smp/milestones-editor"),
+    ...live("GAMES", "SETTINGS", "CONTENT"),
+  })
+}
+
 export function useHungerGamesRound() {
   return useQuery({
     queryKey: keys.hungerGamesRound,
@@ -558,6 +567,7 @@ export function useResetTrack() {
     mutationFn: (reason: string) => api<SmpTrack>("/api/smp/track/reset", { method: "POST", body: { reason } }),
     onSuccess: (track) => {
       client.setQueryData(keys.smpTrack, track)
+      void client.invalidateQueries({ queryKey: keys.milestonesEditor })
       void client.invalidateQueries({ queryKey: ["journal"] })
     },
   })

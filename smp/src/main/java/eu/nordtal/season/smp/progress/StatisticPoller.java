@@ -6,9 +6,10 @@ import eu.nordtal.season.papercommon.game.GameKeys;
 import eu.nordtal.season.papercommon.player.Identities;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.smp.milestone.Milestone;
-import eu.nordtal.season.smp.milestone.MilestoneTrack;
 import eu.nordtal.season.smp.milestone.Objective;
 import eu.nordtal.season.smp.milestone.ObjectiveType;
+import eu.nordtal.season.smp.milestone.TrackSnapshot;
+import eu.nordtal.season.smp.port.Contributions;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -31,25 +32,25 @@ public final class StatisticPoller {
     private static final Duration PERIOD = Duration.ofSeconds(5);
 
     private final Plugin plugin;
-    private final java.util.function.Supplier<MilestoneTrack> track;
+    private final java.util.function.Supplier<TrackSnapshot> applied;
 
     private final ObjectiveEngine engine;
     private final Identities identities;
 
     private final Map<UUID, Map<String, Long>> baselines = new HashMap<>();
 
-    /** The track of the last poll. A different track clears {@code baselines}. */
-    private @Nullable MilestoneTrack sampledUnder;
+    /** The snapshot of the last poll. A different track, generation or revision clears {@code baselines}. */
+    private @Nullable TrackSnapshot sampledUnder;
 
     private Scheduler.@Nullable Task task;
 
     public StatisticPoller(
             final Plugin plugin,
-            final java.util.function.Supplier<MilestoneTrack> track,
+            final java.util.function.Supplier<TrackSnapshot> applied,
             final ObjectiveEngine engine,
             final Identities identities) {
         this.plugin = plugin;
-        this.track = track;
+        this.applied = applied;
         this.engine = engine;
         this.identities = identities;
     }
@@ -72,17 +73,20 @@ public final class StatisticPoller {
     }
 
     private void poll() {
-        final MilestoneTrack now = track.get();
-        if (now != sampledUnder) {
+        final TrackSnapshot snapshot = applied.get();
+        if (sampledUnder == null
+                || snapshot.track() != sampledUnder.track()
+                || snapshot.resetGeneration() != sampledUnder.resetGeneration()
+                || !snapshot.appliedRevision().equals(sampledUnder.appliedRevision())) {
             baselines.clear();
-            sampledUnder = now;
+            sampledUnder = snapshot;
         }
 
         final Optional<String> activeKey = activeMilestone;
         if (activeKey.isEmpty()) {
             return;
         }
-        final Milestone milestone = now.milestone(activeKey.get()).orElse(null);
+        final Milestone milestone = snapshot.track().milestone(activeKey.get()).orElse(null);
         if (milestone == null) {
             return;
         }
@@ -92,15 +96,16 @@ public final class StatisticPoller {
                 continue;
             }
             for (final Player player : Bukkit.getOnlinePlayers()) {
-                sample(player, objective);
+                sample(player, milestone.key(), objective, snapshot);
             }
         }
     }
 
-    private void sample(final Player player, final Objective objective) {
+    private void sample(
+            final Player player, final String milestoneKey, final Objective objective, final TrackSnapshot snapshot) {
         final long now = read(player, objective);
         final Map<String, Long> forPlayer = baselines.computeIfAbsent(player.getUniqueId(), key -> new HashMap<>());
-        final Long previous = forPlayer.put(objective.key(), now);
+        final Long previous = forPlayer.put(milestoneKey + "/" + objective.key(), now);
 
         if (previous == null || now <= previous) {
             return;
@@ -110,7 +115,9 @@ public final class StatisticPoller {
         if (discordId == null) {
             return;
         }
-        PaperScheduler.of(plugin).execute(() -> engine.credit(discordId, objective.key(), delta, player.getUniqueId()));
+        final Contributions.Target target = new Contributions.Target(
+                milestoneKey, objective.key(), snapshot.resetGeneration(), snapshot.appliedRevision());
+        PaperScheduler.of(plugin).execute(() -> engine.creditGuarded(target, discordId, delta, player.getUniqueId()));
     }
 
     private long read(final Player player, final Objective objective) {

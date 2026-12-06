@@ -142,6 +142,21 @@ public final class GameDocument {
         return String.join(" ", shown);
     }
 
+    /** Returns a boss bar document's shown lines in the viewer's language alone, without falling back to English. */
+    public String plainLineExact() {
+        final String language = Locales.tag(viewer.language());
+        final List<String> shown = new ArrayList<>();
+        for (final Part part : packaged.document().parts()) {
+            for (final Line line : shown(part, Map.of())) {
+                final String chosen = line.text().pickExact(language, ThreadLocalRandom.current());
+                if (!chosen.isEmpty()) {
+                    shown.add(plainString(chosen, Map.of()));
+                }
+            }
+        }
+        return String.join(" ", shown);
+    }
+
     public Component title() {
         return markup(
                 packaged.document().parts().getFirst().allLines().getFirst().text(), Map.of());
@@ -210,8 +225,12 @@ public final class GameDocument {
     }
 
     private String plain(final Text text, final Map<String, Object> own) {
+        return plainString(pick(text), own);
+    }
+
+    private String plainString(final String chosen, final Map<String, Object> own) {
         final Messages.Prepared prepared =
-                renderer.raw().prepare(viewer, pick(text), all(own), kinds, TextFormat.PLAIN, source());
+                renderer.raw().prepare(viewer, chosen, all(own), kinds, TextFormat.PLAIN, source());
         return PlainText.of(prepared.pieces(), prepared.language(), prepared.zone(), prepared.words());
     }
 

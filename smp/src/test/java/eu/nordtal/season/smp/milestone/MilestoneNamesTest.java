@@ -78,6 +78,54 @@ class MilestoneNamesTest {
         assertEquals("Aufbruch", MilestoneNames.of(renderer, Locale.GERMAN, "departure"));
     }
 
+    @Test
+    void configuredNamesRenderLiterallyAndIsolateGermanFallbackFromEnglishLegacyLines() {
+        final AppliedDocuments documents = documents();
+        documents.hold(List.of(added("milestone-name", """
+                        {"type": "TEXT", "lines": [{"when": "milestone=en_only", "text": {"en": "Old English Only"}}]}
+                        """), added("objective-name", """
+                        {"type": "TEXT", "when": "milestone=en_only",
+                          "lines": [{"when": "objective=iron", "text": {"en": "Old Iron"}}]}
+                        """)));
+        final MessageRenderer renderer = MessageRenderer.of(MESSAGES).reading(documents);
+
+        final Objective objective = new Objective(
+                "iron",
+                "<red>Iron</red> {@terms.milestone}",
+                "",
+                ObjectiveType.HAND_IN,
+                "",
+                64L,
+                List.of("minecraft:iron_ingot"),
+                "",
+                List.of(),
+                "",
+                0,
+                0,
+                null);
+        final Milestone milestone = new Milestone(
+                "en_only", "<glyph:star> New Base", "", Unlock.NOTHING, List.of(), false, List.of(objective));
+
+        // Renaming EN while DE is blank must not resolve DE to the English legacy line.
+        assertEquals("<glyph:star> New Base", MilestoneNames.of(renderer, Locale.ENGLISH, milestone));
+        assertEquals("<glyph:star> New Base", MilestoneNames.of(renderer, Locale.GERMAN, milestone));
+        assertEquals("<glyph:star> New Base", MilestoneNames.of(renderer, Locale.FRENCH, milestone));
+        assertEquals("<glyph:star> New Base", MilestoneNames.of(renderer, null, milestone));
+
+        assertEquals(
+                "<red>Iron</red> {@terms.milestone}",
+                MilestoneNames.objective(renderer, Locale.ENGLISH, "en_only", objective));
+        assertEquals(
+                "<red>Iron</red> {@terms.milestone}",
+                MilestoneNames.objective(renderer, Locale.GERMAN, "en_only", objective));
+
+        // Explicit EN with German legacy line still falls back to German legacy line when DE is blank.
+        final Milestone departure =
+                new Milestone("departure", "Launch Day", "", Unlock.NOTHING, List.of(), false, List.of());
+        assertEquals("Launch Day", MilestoneNames.of(renderer, Locale.ENGLISH, departure));
+        assertEquals("Aufbruch", MilestoneNames.of(renderer, Locale.GERMAN, departure));
+    }
+
     /** Returns the packaged document of {@code name} with {@code part} added, as an admin saves it. */
     private static DocumentStore.StoredDocument added(final String name, final String part) {
         final Documents.Packaged packaged = Documents.packaged(MilestoneNamesTest.class.getClassLoader(), "smp")

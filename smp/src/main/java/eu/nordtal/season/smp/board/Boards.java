@@ -11,6 +11,7 @@ import eu.nordtal.season.smp.aura.AuraRow;
 import eu.nordtal.season.smp.config.BoardSpec;
 import eu.nordtal.season.smp.config.BoardsSpec;
 import eu.nordtal.season.smp.milestone.MilestoneNames;
+import eu.nordtal.season.smp.milestone.MilestoneTrack;
 import eu.nordtal.season.smp.milestone.ObjectiveRow;
 import eu.nordtal.season.smp.state.SeasonState;
 import java.time.Duration;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -92,6 +94,7 @@ public final class Boards {
     private final Plugin plugin;
     private final BoardsSpec config;
     private final SeasonState season;
+    private final Supplier<MilestoneTrack> track;
     private final MessageRenderer renderer;
     private final Identities identities;
     private final TopThree figures;
@@ -107,11 +110,13 @@ public final class Boards {
             final Plugin plugin,
             final BoardsSpec config,
             final SeasonState season,
+            final Supplier<MilestoneTrack> track,
             final MessageRenderer renderer,
             final Identities identities) {
         this.plugin = plugin;
         this.config = config;
         this.season = season;
+        this.track = track;
         this.renderer = renderer;
         this.identities = identities;
         this.figures = new TopThree(new RigSkins(plugin));
@@ -277,17 +282,18 @@ public final class Boards {
             final String finished = plain(renderer.format(locale, Sent.of(OBJECTIVE_FINISHED)));
             return BoardSheet.objectives(title, null, finished, List.of());
         }
+        final MilestoneTrack current = track.get();
         final String milestone = plain(renderer.format(
                 locale,
                 OBJECTIVE_MILESTONE.with(
-                        new Milestone(new MilestoneContext(MilestoneNames.of(renderer, locale, key))))));
+                        new Milestone(new MilestoneContext(MilestoneNames.of(renderer, locale, current, key))))));
         final List<BoardSheet.ObjectiveLine> lines = new ArrayList<>();
         for (final ObjectiveRow objective : active.objectives()) {
             final String label = plain(renderer.format(
                     locale,
                     OBJECTIVE_ROW.with(new Row(objective.amount(), objective.target(), objective.completed()))));
             lines.add(new BoardSheet.ObjectiveLine(
-                    MilestoneNames.objective(renderer, locale, key, objective.key()),
+                    MilestoneNames.objective(renderer, locale, current, key, objective.key()),
                     label,
                     objective.ratio(),
                     objective.completed()));

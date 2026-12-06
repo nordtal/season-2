@@ -84,10 +84,18 @@ function encodePath(file: string): string {
 export function useSaveConfig(file: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ revision, changes }: { revision: string; changes: ConfigChanges | Record<string, Json> }) =>
+    mutationFn: ({
+      revision,
+      changes,
+      counterpartRevision,
+    }: {
+      revision: string
+      changes: ConfigChanges | Record<string, Json>
+      counterpartRevision?: string
+    }) =>
       api<ConfigSaved>(`/api/setting-groups/${encodePath(file)}`, {
         method: "PUT",
-        body: { revision, changes },
+        body: counterpartRevision ? { revision, changes, counterpartRevision } : { revision, changes },
       }),
     onSuccess: (saved) => {
       client.setQueryData(keys.config(file), saved.document)
@@ -95,11 +103,18 @@ export function useSaveConfig(file: string) {
       // The group list carries each group's changed values, which the save just changed.
       void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
+      if (file === "smp/milestones" || file === "smp/custom-border") {
+        void client.invalidateQueries({ queryKey: keys.milestonesEditor })
+        void client.invalidateQueries({ queryKey: keys.smpTrack })
+      }
     },
     onError: (failure) => {
       /** A 409 means that the cached copy is stale, so the group is read again. */
       if (failure instanceof ApiError && failure.status === 409) {
         void client.invalidateQueries({ queryKey: keys.config(file) })
+        if (file === "smp/milestones" || file === "smp/custom-border") {
+          void client.invalidateQueries({ queryKey: keys.milestonesEditor })
+        }
       }
     },
   })
@@ -121,11 +136,24 @@ export function useSaveConfigBatch() {
       if (saved.packWatch) registerPackWatch(saved.packWatch)
       void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
+      if (
+        saved.groups.some(
+          (item) => item.document.path === "smp/milestones" || item.document.path === "smp/custom-border",
+        )
+      ) {
+        void client.invalidateQueries({ queryKey: keys.milestonesEditor })
+        void client.invalidateQueries({ queryKey: keys.smpTrack })
+      }
     },
     onError: (failure, groups) => {
       if (failure instanceof ApiError && failure.status === 409) {
         for (const item of groups) {
           void client.invalidateQueries({ queryKey: keys.config(`${item.service}/${item.name}`) })
+        }
+        if (
+          groups.some((item) => item.service === "smp" && (item.name === "milestones" || item.name === "custom-border"))
+        ) {
+          void client.invalidateQueries({ queryKey: keys.milestonesEditor })
         }
       }
     },

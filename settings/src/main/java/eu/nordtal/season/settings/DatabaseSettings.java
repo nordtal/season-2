@@ -112,12 +112,35 @@ public final class DatabaseSettings implements Settings {
      */
     public <T> T trial(final Group<T> group, final SettingsChange change) throws SettingsException {
         final String owner = group.network() ? SettingStore.NETWORK : service;
-        final List<SettingStore.Value> stored = new ArrayList<>(store.overrides(List.of(owner)).stream()
+        final List<SettingStore.Value> base = store.overrides(List.of(owner)).stream()
                 .filter(value -> value.group().equals(group.name()))
+                .toList();
+        return trial(group, base, change);
+    }
+
+    /**
+     * Returns {@code group} as this process would read it with {@code change} applied on top of {@code baseStored}.
+     *
+     * @throws SettingsException if the group's check refuses the result
+     */
+    public <T> T trial(final Group<T> group, final List<SettingStore.Value> baseStored, final SettingsChange change)
+            throws SettingsException {
+        final String owner = group.network() ? SettingStore.NETWORK : service;
+        final List<SettingStore.Value> merged = new ArrayList<>(baseStored.stream()
                 .filter(value -> !change.resets().contains(value.path())
                         && !change.values().containsKey(value.path()))
                 .toList());
-        change.values().forEach((path, value) -> stored.add(new SettingStore.Value(owner, group.name(), path, value)));
+        change.values().forEach((path, value) -> merged.add(new SettingStore.Value(owner, group.name(), path, value)));
+        return composeFromOverrides(group, merged);
+    }
+
+    /**
+     * Composes {@code group} from its defaults, {@code stored} overrides and this process's environment.
+     *
+     * @throws SettingsException if the group's rules or check refuse the result
+     */
+    public <T> T composeFromOverrides(final Group<T> group, final List<SettingStore.Value> stored)
+            throws SettingsException {
         return compose(group, defaultsOf(group), stored, environment, ignored -> {});
     }
 

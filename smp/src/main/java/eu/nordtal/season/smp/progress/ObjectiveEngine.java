@@ -1,15 +1,20 @@
 package eu.nordtal.season.smp.progress;
 
 import eu.nordtal.season.common.id.DiscordId;
+import eu.nordtal.season.database.game.TrackLock;
+import eu.nordtal.season.database.game.TrackStateStore;
+import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messages.context.MilestoneContext;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.feedback.Feedback;
 import eu.nordtal.season.messages.value.Example;
+import eu.nordtal.season.papercommon.command.Answer;
 import eu.nordtal.season.papercommon.player.Identities;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.smp.aura.AuraCause;
 import eu.nordtal.season.smp.aura.AuraDao;
+import eu.nordtal.season.smp.command.SmpAdmin;
 import eu.nordtal.season.smp.feedback.SmpSounds;
 import eu.nordtal.season.smp.feedback.WorldEffects;
 import eu.nordtal.season.smp.milestone.Milestone;
@@ -20,6 +25,7 @@ import eu.nordtal.season.smp.milestone.ObjectiveProgress;
 import eu.nordtal.season.smp.milestone.ObjectiveRow;
 import eu.nordtal.season.smp.milestone.Payout;
 import eu.nordtal.season.smp.milestone.TrackDao;
+import eu.nordtal.season.smp.milestone.TrackSnapshot;
 import eu.nordtal.season.smp.milestone.Unlock;
 import eu.nordtal.season.smp.port.Contributions;
 import eu.nordtal.season.smp.port.ItemRewards;
@@ -41,13 +47,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Credits objectives, completes them, pays their aura and spins and unlocks milestones.
- * Its methods run off the main thread.
- * A credit, the completion it causes and the payout run in one transaction.
+ * Credits objectives, completes them, pays their aura and spins and unlocks milestones under {@link TrackLock}.
+ * Every database mutation attaches DAOs to the transaction handle and records resumable milestone reconciliation.
  */
 public final class ObjectiveEngine implements Contributions {
 
@@ -67,11 +73,7 @@ public final class ObjectiveEngine implements Contributions {
 
     private final Plugin plugin;
     private final Jdbi jdbi;
-    private final TrackDao rows;
-    private final ProgressDao progress;
-    private final AuraDao aura;
-    private final Supplier<MilestoneTrack> track;
-
+    private final Supplier<TrackSnapshot> applied;
     private final SeasonState season;
     private final Consumer<List<String>> borderOpened;
     private final Identities identities;
@@ -94,10 +96,13 @@ public final class ObjectiveEngine implements Contributions {
     /** An objective completed in a transaction, announced after the commit. */
     private record Finished(String milestoneKey, String objectiveKey, List<DiscordId> itemRecipients) {}
 
-    /**
-     * @param jdbi the {@code Jdbi} whose transactions the writes of {@link PrizeSource} join
-     * @param borderOpened takes the regions a milestone opens, on the main thread
-     */
+    /** Result of a locked milestone unlock or follow-up reconciliation. */
+    private record UnlockOutcome(@Nullable String unlockedKey, List<String> completedKeys, MilestoneTrack track) {}
+
+    private record AdminObjectiveResult(
+            Answer answer, @Nullable Finished finished) {}
+
+    /** Creates an engine reading track snapshots from {@code track} at generation 0. */
     public ObjectiveEngine(
             final Plugin plugin,
             final Jdbi jdbi,
@@ -110,13 +115,38 @@ public final class ObjectiveEngine implements Contributions {
             final SmpSounds sounds,
             final WorldEffects effects,
             final ItemRewards itemRewards) {
+        this(
+                plugin,
+                jdbi,
+                () -> new TrackSnapshot(track.get(), 0L, ""),
+                season,
+                borderOpened,
+                identities,
+                renderer,
+                prizes,
+                sounds,
+                effects,
+                itemRewards,
+                true);
+    }
+
+    /** Creates an engine bound to {@code applied} snapshots with full generation and revision guards. */
+    public ObjectiveEngine(
+            final Plugin plugin,
+            final Jdbi jdbi,
+            final Supplier<TrackSnapshot> applied,
+            final SeasonState season,
+            final Consumer<List<String>> borderOpened,
+            final Identities identities,
+            final MessageRenderer renderer,
+            final PrizeSource prizes,
+            final SmpSounds sounds,
+            final WorldEffects effects,
+            final ItemRewards itemRewards,
+            final boolean guarded) {
         this.plugin = plugin;
         this.jdbi = jdbi;
-        this.rows = jdbi.onDemand(TrackDao.class);
-        this.progress = jdbi.onDemand(ProgressDao.class);
-        this.aura = jdbi.onDemand(AuraDao.class);
-        this.itemRewards = itemRewards;
-        this.track = track;
+        this.applied = applied;
         this.season = season;
         this.borderOpened = borderOpened;
         this.identities = identities;
@@ -124,6 +154,7 @@ public final class ObjectiveEngine implements Contributions {
         this.prizes = prizes;
         this.sounds = sounds;
         this.effects = effects;
+        this.itemRewards = itemRewards;
     }
 
     @Override
@@ -132,9 +163,37 @@ public final class ObjectiveEngine implements Contributions {
         if (delta <= 0) {
             return 0L;
         }
-        final Settled settled = jdbi.inTransaction(handle -> rows.activeMilestoneKey()
-                .map(milestoneKey -> creditUnder(milestoneKey, discordId, objectiveKey, delta))
-                .orElse(Settled.NOTHING));
+        final Settled settled = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackDao rows = handle.attach(TrackDao.class);
+            final TrackSnapshot now = applied.get();
+            return rows.activeMilestoneKey()
+                    .map(milestoneKey -> creditUnder(handle, now.track(), milestoneKey, discordId, objectiveKey, delta))
+                    .orElse(Settled.NOTHING);
+        });
+        afterCommit(settled, completedBy);
+        return settled.credited();
+    }
+
+    @Override
+    public long creditGuarded(
+            final Target target, final DiscordId discordId, final long delta, final @Nullable UUID completedBy) {
+        if (delta <= 0) {
+            return 0L;
+        }
+        final Settled settled = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackSnapshot now = applied.get();
+            if (!matchesTarget(handle, now, target)) {
+                return Settled.NOTHING;
+            }
+            final TrackDao rows = handle.attach(TrackDao.class);
+            final Optional<String> active = rows.activeMilestoneKey();
+            if (active.isEmpty() || !active.get().equals(target.milestoneKey())) {
+                return Settled.NOTHING;
+            }
+            return creditUnder(handle, now.track(), target.milestoneKey(), discordId, target.objectiveKey(), delta);
+        });
         afterCommit(settled, completedBy);
         return settled.credited();
     }
@@ -142,50 +201,262 @@ public final class ObjectiveEngine implements Contributions {
     /** Computes the spin share of each row with {@link Payout#shareOf}: what completing the objective now pays. */
     @Override
     public List<OwnContributionRow> ownContributions(final String milestoneKey, final DiscordId discordId) {
-        final Optional<Milestone> milestone = track.get().milestone(milestoneKey);
-        final Map<String, Map<String, Long>> everybody = new LinkedHashMap<>();
-        for (final KeyedContributionRow row : progress.contributionsUnder(milestoneKey)) {
-            everybody
-                    .computeIfAbsent(row.key(), key -> new LinkedHashMap<>())
-                    .put(row.discordId().value(), row.amount());
-        }
-        return progress.ownContributions(milestoneKey, discordId).stream()
-                .map(row -> {
-                    final int budget = milestone
-                            .flatMap(found -> found.objective(row.key()))
-                            .map(Objective::spinBudget)
-                            .orElse(0);
-                    final Map<String, Long> contributions = everybody.getOrDefault(row.key(), Map.of());
-                    return new OwnContributionRow(
-                            row.key(),
-                            row.mine(),
-                            row.target(),
-                            Payout.shareOf(budget, row.reached(), row.target(), contributions, discordId.value()),
-                            budget);
-                })
-                .toList();
+        final Optional<Milestone> milestone = applied.get().track().milestone(milestoneKey);
+        return jdbi.withHandle(handle -> {
+            final ProgressDao progress = handle.attach(ProgressDao.class);
+            final Map<String, Map<String, Long>> everybody = new LinkedHashMap<>();
+            for (final KeyedContributionRow row : progress.contributionsUnder(milestoneKey)) {
+                everybody
+                        .computeIfAbsent(row.key(), key -> new LinkedHashMap<>())
+                        .put(row.discordId().value(), row.amount());
+            }
+            return progress.ownContributions(milestoneKey, discordId).stream()
+                    .map(row -> {
+                        final int budget = milestone
+                                .flatMap(found -> found.objective(row.key()))
+                                .map(Objective::spinBudget)
+                                .orElse(0);
+                        final Map<String, Long> contributions = everybody.getOrDefault(row.key(), Map.of());
+                        return new OwnContributionRow(
+                                row.key(),
+                                row.mine(),
+                                row.target(),
+                                Payout.shareOf(budget, row.reached(), row.target(), contributions, discordId.value()),
+                                budget);
+                    })
+                    .toList();
+        });
     }
 
     /**
      * Adds 1 to the participation gate of the active milestone that names {@code advancement}.
      * It blocks on the database.
-     *
-     * @param completedBy the player who holds the advancement, which selects the sound of a milestone unlock
-     * @return 1, or 0 when no such gate exists, the gate is completed or already counts {@code discordId}
      */
     public long creditAdvancement(
             final DiscordId discordId, final NamespacedKey advancement, final @Nullable UUID completedBy) {
-        final Settled settled = jdbi.inTransaction(handle -> rows.activeMilestoneKey()
-                .map(milestoneKey -> countUnder(milestoneKey, discordId, advancement))
-                .orElse(Settled.NOTHING));
+        final Settled settled = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackDao rows = handle.attach(TrackDao.class);
+            final TrackSnapshot now = applied.get();
+            return rows.activeMilestoneKey()
+                    .map(milestoneKey -> countUnder(handle, now.track(), milestoneKey, discordId, advancement))
+                    .orElse(Settled.NOTHING);
+        });
         afterCommit(settled, completedBy);
         return settled.credited();
     }
 
-    /** Adds 1 to the gate in the transaction of the caller and completes the gate when it reaches its target. */
-    private Settled countUnder(final String milestoneKey, final DiscordId discordId, final NamespacedKey advancement) {
-        final Optional<ObjectiveRow> gate = track.get()
-                .milestone(milestoneKey)
+    /** Adds 1 to the participation gate only when {@code milestoneKey}, generation and revision still match. */
+    public long creditAdvancementGuarded(
+            final String milestoneKey,
+            final long resetGeneration,
+            final String appliedRevision,
+            final DiscordId discordId,
+            final NamespacedKey advancement,
+            final @Nullable UUID completedBy) {
+        final Settled settled = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackSnapshot now = applied.get();
+            final TrackStateStore.TrackState state = TrackStateStore.readState(handle);
+            if (now.resetGeneration() != resetGeneration
+                    || !now.appliedRevision().equals(appliedRevision)
+                    || state.resetGeneration() != resetGeneration) {
+                return Settled.NOTHING;
+            }
+            final TrackDao rows = handle.attach(TrackDao.class);
+            if (!rows.activeMilestoneKey().filter(milestoneKey::equals).isPresent()) {
+                return Settled.NOTHING;
+            }
+            return countUnder(handle, now.track(), milestoneKey, discordId, advancement);
+        });
+        afterCommit(settled, completedBy);
+        return settled.credited();
+    }
+
+    /** Completes the objective and pays its budgets in one locked transaction. */
+    public void finishObjective(
+            final String milestoneKey, final ObjectiveRow objective, final @Nullable UUID completedBy) {
+        final Settled settled = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            return new Settled(0L, complete(handle, applied.get().track(), milestoneKey, objective));
+        });
+        afterCommit(settled, completedBy);
+    }
+
+    /** Completes and pays {@code objective} in one locked transaction without running follow-up reconciliation. */
+    void completeObjectiveOnlyForTest(final String milestoneKey, final ObjectiveRow objective) {
+        jdbi.useTransaction(handle -> {
+            TrackLock.acquire(handle);
+            complete(handle, applied.get().track(), milestoneKey, objective);
+        });
+    }
+
+    /**
+     * Completes an admin-requested objective guarded by milestone key and reset generation under {@link TrackLock}.
+     * Refuses legacy unbound requests lacking milestone key or reset generation.
+     */
+    public Answer finishObjectiveGuarded(
+            final @Nullable String milestoneKey, final String objectiveKey, final @Nullable Long resetGeneration) {
+        if (milestoneKey == null || milestoneKey.isBlank() || resetGeneration == null) {
+            return Answer.refused(ServerRefusal.UNBOUND_OBJECTIVE_REQUEST.with());
+        }
+        final AdminObjectiveResult result = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackStateStore.TrackState state = TrackStateStore.readState(handle);
+            if (state.resetGeneration() != resetGeneration) {
+                return new AdminObjectiveResult(Answer.refused(ServerRefusal.TRACK_RESET_CHANGED.with()), null);
+            }
+            final TrackDao rows = handle.attach(TrackDao.class);
+            final Optional<String> active = rows.activeMilestoneKey();
+            if (active.isEmpty()) {
+                return new AdminObjectiveResult(Answer.refused(ServerRefusal.NO_ACTIVE_MILESTONE.with()), null);
+            }
+            if (!active.get().equals(milestoneKey)) {
+                return new AdminObjectiveResult(Answer.refused(ServerRefusal.OBJECTIVE_PARENT_NOT_ACTIVE.with()), null);
+            }
+            final Optional<ObjectiveRow> found = rows.objective(milestoneKey, objectiveKey);
+            if (found.isEmpty()) {
+                return new AdminObjectiveResult(
+                        Answer.refused(ServerRefusal.NO_SUCH_OBJECTIVE.with(objectiveKey)), null);
+            }
+            if (found.get().completed()) {
+                return new AdminObjectiveResult(Answer.refused(ServerRefusal.OBJECTIVE_ALREADY_COMPLETE.with()), null);
+            }
+            final Finished finished = complete(handle, applied.get().track(), milestoneKey, found.get());
+            final Answer done = Answer.done(SmpAdmin.OBJECTIVE_COMPLETED.with(
+                    new SmpAdmin.Objective(objectiveKey, new MilestoneContext(milestoneKey))));
+            return new AdminObjectiveResult(done, finished);
+        });
+        if (result.finished() != null) {
+            afterCommit(new Settled(0L, result.finished()), null);
+        }
+        return result.answer();
+    }
+
+    /** Unlocks an admin-requested milestone guarded by reset generation under {@link TrackLock}. */
+    public Answer unlockMilestoneGuarded(final String milestoneKey, final @Nullable Long resetGeneration) {
+        final TrackSnapshot now = applied.get();
+        final record UnlockResult(Answer answer, @Nullable UnlockOutcome outcome) {}
+        final UnlockResult result = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackStateStore.TrackState state = TrackStateStore.readState(handle);
+            if (resetGeneration != null && state.resetGeneration() != resetGeneration) {
+                return new UnlockResult(Answer.refused(ServerRefusal.TRACK_RESET_CHANGED.with()), null);
+            }
+            final TrackDao rows = handle.attach(TrackDao.class);
+            final Optional<String> active = rows.activeMilestoneKey();
+            if (active.isEmpty()) {
+                return new UnlockResult(Answer.refused(ServerRefusal.NO_ACTIVE_MILESTONE.with()), null);
+            }
+            if (!active.get().equals(milestoneKey)) {
+                return new UnlockResult(
+                        Answer.refused(ServerRefusal.MILESTONE_NOT_ACTIVE.with(milestoneKey, active.get())), null);
+            }
+            final UnlockOutcome outcome = unlockLocked(handle, rows, now.track(), milestoneKey);
+            return new UnlockResult(
+                    Answer.done(SmpAdmin.MILESTONE_UNLOCKED.with(new SmpAdmin.Milestone(milestoneKey))), outcome);
+        });
+        if (result.outcome() != null) {
+            applyUnlockedEffects(result.outcome(), null);
+        }
+        return result.answer();
+    }
+
+    /** Unlocks the milestone when it has objectives and all of them are completed. */
+    public void checkMilestone(final String milestoneKey, final @Nullable UUID completedBy) {
+        reconcileFollowUp(completedBy);
+    }
+
+    /**
+     * Resumes any pending or ready milestone completion under {@link TrackLock}.
+     * Reconciles border unlocks and announcements after commit independently of incomplete-objective sweeps.
+     */
+    public boolean reconcileFollowUp(final @Nullable UUID completedBy) {
+        final UnlockOutcome outcome = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            final TrackDao rows = handle.attach(TrackDao.class);
+            final TrackStateStore.TrackState state = TrackStateStore.readState(handle);
+            final MilestoneTrack now = applied.get().track();
+            final Optional<String> active = rows.activeMilestoneKey();
+            final String candidate = active.orElse(state.reconcileMilestoneKey());
+            if (candidate != null && active.filter(candidate::equals).isPresent()) {
+                final List<ObjectiveRow> objectives = rows.objectivesOf(candidate);
+                if (!objectives.isEmpty() && objectives.stream().allMatch(ObjectiveRow::completed)) {
+                    return unlockLocked(handle, rows, now, candidate);
+                }
+            }
+            if (state.reconcilePending()) {
+                TrackStateStore.setReconcilePending(handle, false, null);
+            }
+            return new UnlockOutcome(null, rows.completedMilestoneKeys(), now);
+        });
+        if (outcome.unlockedKey() != null) {
+            applyUnlockedEffects(outcome, completedBy);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Completes the milestone, activates the next one and applies the unlock of the milestone.
+     * It does nothing when the milestone is not {@code ACTIVE}.
+     */
+    public void unlockMilestone(final String milestoneKey, final @Nullable UUID completedBy) {
+        final MilestoneTrack now = applied.get().track();
+        final UnlockOutcome outcome = jdbi.inTransaction(handle -> {
+            TrackLock.acquire(handle);
+            return unlockLocked(handle, handle.attach(TrackDao.class), now, milestoneKey);
+        });
+        if (outcome.unlockedKey() != null) {
+            applyUnlockedEffects(outcome, completedBy);
+        }
+    }
+
+    private UnlockOutcome unlockLocked(
+            final Handle handle, final TrackDao rows, final MilestoneTrack now, final String milestoneKey) {
+        if (rows.completeMilestone(milestoneKey).isEmpty()) {
+            TrackStateStore.setReconcilePending(handle, false, null);
+            return new UnlockOutcome(null, rows.completedMilestoneKeys(), now);
+        }
+        now.after(milestoneKey).ifPresent(next -> rows.activateMilestone(next.key()));
+        TrackStateStore.setReconcilePending(handle, false, null);
+        return new UnlockOutcome(milestoneKey, rows.completedMilestoneKeys(), now);
+    }
+
+    private void applyUnlockedEffects(final UnlockOutcome outcome, final @Nullable UUID completedBy) {
+        final String milestoneKey = outcome.unlockedKey();
+        if (milestoneKey == null) {
+            return;
+        }
+        season.refresh(outcome.completedKeys(), outcome.track());
+        final Milestone milestone = outcome.track().milestone(milestoneKey).orElse(null);
+        PaperScheduler.of(plugin).onMain(() -> {
+            if (milestone != null && milestone.unlock() == Unlock.BORDER) {
+                borderOpened.accept(milestone.borderRegions());
+            }
+            announceMilestone(outcome.track(), milestoneKey, completedBy);
+        });
+    }
+
+    private static boolean matchesTarget(final Handle handle, final TrackSnapshot now, final Target target) {
+        if (now.resetGeneration() != target.resetGeneration()) {
+            return false;
+        }
+        if (!now.appliedRevision().equals(target.appliedRevision())) {
+            return false;
+        }
+        return TrackStateStore.readState(handle).resetGeneration() == target.resetGeneration();
+    }
+
+    private Settled countUnder(
+            final Handle handle,
+            final MilestoneTrack now,
+            final String milestoneKey,
+            final DiscordId discordId,
+            final NamespacedKey advancement) {
+        final TrackDao rows = handle.attach(TrackDao.class);
+        final ProgressDao progress = handle.attach(ProgressDao.class);
+        final Optional<ObjectiveRow> gate = now.milestone(milestoneKey)
                 .flatMap(milestone -> milestone.gateFor(advancement))
                 .flatMap(objective -> rows.objective(milestoneKey, objective.key()));
         if (gate.isEmpty() || gate.get().completed()) {
@@ -197,49 +468,47 @@ public final class ObjectiveEngine implements Contributions {
             return Settled.NOTHING;
         }
         if (ObjectiveProgress.advance(amount.get() - 1L, before.target(), 1L).completes()) {
-            return new Settled(1L, complete(milestoneKey, before.withAmount(amount.get())));
+            return new Settled(1L, complete(handle, now, milestoneKey, before.withAmount(amount.get())));
         }
         return new Settled(1L, null);
     }
 
-    /** Adds {@code delta} to the objective and completes it at its target, in the transaction of the caller. */
     private Settled creditUnder(
-            final String milestoneKey, final DiscordId discordId, final String objectiveKey, final long delta) {
+            final Handle handle,
+            final MilestoneTrack now,
+            final String milestoneKey,
+            final DiscordId discordId,
+            final String objectiveKey,
+            final long delta) {
+        final TrackDao rows = handle.attach(TrackDao.class);
+        final ProgressDao progress = handle.attach(ProgressDao.class);
         final Optional<ObjectiveRow> row = rows.objective(milestoneKey, objectiveKey);
         if (row.isEmpty() || row.get().completed()) {
             return Settled.NOTHING;
         }
-
         final ObjectiveRow objective = row.get();
         final ObjectiveProgress.Advance advance =
                 ObjectiveProgress.advance(objective.amount(), objective.target(), delta);
         if (advance.credited() <= 0) {
             return Settled.NOTHING;
         }
-
         progress.addObjectiveProgress(objective.id(), advance.credited());
         progress.addContribution(objective.id(), discordId, advance.credited());
-
         if (advance.completes()) {
-            return new Settled(advance.credited(), complete(milestoneKey, objective.withAmount(advance.amount())));
+            return new Settled(
+                    advance.credited(), complete(handle, now, milestoneKey, objective.withAmount(advance.amount())));
         }
         return new Settled(advance.credited(), null);
     }
 
-    /** Completes the objective and pays its budgets in one transaction. */
-    public void finishObjective(
-            final String milestoneKey, final ObjectiveRow objective, final @Nullable UUID completedBy) {
-        final Settled settled = jdbi.inTransaction(handle -> new Settled(0L, complete(milestoneKey, objective)));
-        afterCommit(settled, completedBy);
-    }
-
-    /** Completes and pays the objective in the transaction of the caller, or returns null if it was completed. */
-    private @Nullable Finished complete(final String milestoneKey, final ObjectiveRow objective) {
+    private @Nullable Finished complete(
+            final Handle handle, final MilestoneTrack now, final String milestoneKey, final ObjectiveRow objective) {
+        final ProgressDao progress = handle.attach(ProgressDao.class);
         if (progress.completeObjective(objective.id()) == 0) {
             return null;
         }
-
-        final Milestone milestone = track.get().milestone(milestoneKey).orElse(null);
+        TrackStateStore.setReconcilePending(handle, true, milestoneKey);
+        final Milestone milestone = now.milestone(milestoneKey).orElse(null);
         if (milestone == null) {
             plugin.getLogger()
                     .warning("objective completed under undeclared milestone, no aura paid: milestone=" + milestoneKey
@@ -248,14 +517,10 @@ public final class ObjectiveEngine implements Contributions {
         }
         final Objective definition = milestone.objective(objective.key()).orElse(null);
         final List<DiscordId> itemRecipients =
-                definition == null ? List.of() : payOut(objective, definition, milestoneKey);
+                definition == null ? List.of() : payOut(handle, progress, objective, definition, milestoneKey);
         return new Finished(milestoneKey, objective.key(), itemRecipients);
     }
 
-    /**
-     * Announces the completed objective and checks its milestone.
-     * It logs a {@code RuntimeException} and does not rethrow it.
-     */
     private void afterCommit(final Settled settled, final @Nullable UUID completedBy) {
         final Finished finished = settled.finished();
         if (finished == null) {
@@ -263,24 +528,24 @@ public final class ObjectiveEngine implements Contributions {
         }
         try {
             finished.itemRecipients().forEach(itemRewards::handOutIfOnline);
-            announceObjective(finished.milestoneKey(), finished.objectiveKey());
-            // Runs after the commit so that two objectives completed at once see each other.
-            checkMilestone(finished.milestoneKey(), completedBy);
+            announceObjective(applied.get().track(), finished.milestoneKey(), finished.objectiveKey());
+            reconcileFollowUp(completedBy);
         } catch (final RuntimeException failure) {
             plugin.getLogger()
                     .log(
                             Level.SEVERE,
-                            "objective paid, milestone not checked: milestone=" + finished.milestoneKey() + " key="
-                                    + finished.objectiveKey(),
+                            "objective paid, milestone reconciliation deferred: milestone=" + finished.milestoneKey()
+                                    + " key=" + finished.objectiveKey(),
                             failure);
         }
     }
 
-    /**
-     * Pays the aura and spin budgets of the objective to its contributors with {@link Payout#paid}.
-     */
     private List<DiscordId> payOut(
-            final ObjectiveRow objective, final Objective definition, final String milestoneKey) {
+            final Handle handle,
+            final ProgressDao progress,
+            final ObjectiveRow objective,
+            final Objective definition,
+            final String milestoneKey) {
         final List<ContributionRow> contributors = progress.contributionsOf(objective.id());
         if (contributors.isEmpty()) {
             return List.of();
@@ -289,19 +554,17 @@ public final class ObjectiveEngine implements Contributions {
         for (final ContributionRow row : contributors) {
             contributions.put(row.discordId().value(), row.amount());
         }
-
         final List<Payout.Share> auraShares =
                 byPlayer(Payout.paid(definition.auraBudget(), objective.amount(), objective.target(), contributions));
         final List<Payout.Share> spinShares =
                 byPlayer(Payout.paid(definition.spinBudget(), objective.amount(), objective.target(), contributions));
-
-        // Paying in the order of the player id makes concurrent payouts lock rows in the same order.
+        final AuraDao aura = handle.attach(AuraDao.class);
         for (final Payout.Share share : auraShares) {
             aura.addAura(
                     DiscordId.of(share.contributorId()), share.total(), new AuraCause.Contribution(objective.id()));
         }
         for (final Payout.Share share : spinShares) {
-            prizes.grant(DiscordId.of(share.contributorId()), share.total());
+            prizes.grant(handle, DiscordId.of(share.contributorId()), share.total());
         }
         plugin.getLogger()
                 .info("objective paid: milestone=" + milestoneKey + " key=" + objective.key() + " count="
@@ -313,7 +576,7 @@ public final class ObjectiveEngine implements Contributions {
         final List<DiscordId> recipients = Payout.itemRecipients(auraShares, spinShares).stream()
                 .map(DiscordId::of)
                 .toList();
-        recipients.forEach(id -> itemRewards.queue(id, reward));
+        recipients.forEach(id -> itemRewards.queue(handle, id, reward));
         return recipients;
     }
 
@@ -321,7 +584,6 @@ public final class ObjectiveEngine implements Contributions {
         return shares.stream().mapToInt(Payout.Share::total).sum();
     }
 
-    /** Returns the shares with a positive total, sorted by player id. */
     private static List<Payout.Share> byPlayer(final List<Payout.Share> shares) {
         return shares.stream()
                 .filter(share -> share.total() > 0)
@@ -329,64 +591,22 @@ public final class ObjectiveEngine implements Contributions {
                 .toList();
     }
 
-    /** Unlocks the milestone when it has objectives and all of them are completed. */
-    public void checkMilestone(final String milestoneKey, final @Nullable UUID completedBy) {
-        final List<ObjectiveRow> objectives = rows.objectivesOf(milestoneKey);
-        if (objectives.isEmpty() || !objectives.stream().allMatch(ObjectiveRow::completed)) {
-            return;
-        }
-        unlockMilestone(milestoneKey, completedBy);
-    }
-
-    /**
-     * Completes the milestone, activates the next one and applies the unlock of the milestone.
-     * It does nothing when the milestone is not {@code ACTIVE}.
-     */
-    public void unlockMilestone(final String milestoneKey, final @Nullable UUID completedBy) {
-        // One read of the supplier, because a reload can replace the track between two reads.
-        final MilestoneTrack now = track.get();
-        final boolean unlocked = jdbi.inTransaction(handle -> {
-            if (rows.completeMilestone(milestoneKey).isEmpty()) {
-                return false;
-            }
-            now.after(milestoneKey).ifPresent(next -> rows.activateMilestone(next.key()));
-            return true;
-        });
-        if (!unlocked) {
-            return;
-        }
-        season.refresh(rows.completedMilestoneKeys(), now);
-
-        final Milestone milestone = now.milestone(milestoneKey).orElse(null);
-        PaperScheduler.of(plugin).onMain(() -> {
-            if (milestone != null && milestone.unlock() == Unlock.BORDER) {
-                borderOpened.accept(milestone.borderRegions());
-            }
-            announceMilestone(milestoneKey, completedBy);
-        });
-    }
-
-    /** Sends the completion of the objective to every online player, without a sound. */
-    private void announceObjective(final String milestoneKey, final String objectiveKey) {
+    private void announceObjective(final MilestoneTrack now, final String milestoneKey, final String objectiveKey) {
         PaperScheduler.of(plugin).onMain(() -> {
             for (final Player player : Bukkit.getOnlinePlayers()) {
                 final var locale = identities.languageOf(player.getUniqueId());
-                final String name = MilestoneNames.objective(renderer, locale, milestoneKey, objectiveKey);
+                final String name = MilestoneNames.objective(renderer, locale, now, milestoneKey, objectiveKey);
                 player.sendMessage(renderer.format(locale, OBJECTIVE_COMPLETED.with(new Completed(name))));
             }
         });
     }
 
-    /**
-     * Announces the unlocked milestone to every online player.
-     * The player {@code completedBy} hears {@code BIG_SUCCESS} and everybody else {@code NETWORK_EVENT}.
-     */
-    private void announceMilestone(final String milestoneKey, final @Nullable UUID completedBy) {
+    private void announceMilestone(
+            final MilestoneTrack now, final String milestoneKey, final @Nullable UUID completedBy) {
         for (final Player player : Bukkit.getOnlinePlayers()) {
             final var locale = identities.languageOf(player.getUniqueId());
             final Reached reached =
-                    new Reached(new MilestoneContext(MilestoneNames.of(renderer, locale, milestoneKey)));
-
+                    new Reached(new MilestoneContext(MilestoneNames.of(renderer, locale, now, milestoneKey)));
             player.sendMessage(renderer.format(locale, MILESTONE_COMPLETED.with(reached)));
             player.showTitle(renderer.title(locale, MILESTONE_CEREMONY.with(reached), CEREMONY));
             sounds.play(

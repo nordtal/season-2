@@ -93,6 +93,8 @@ export type SettingsTopic = {
    * share a group, and each field belongs to one topic.
    */
   fields: Partial<Record<GroupId, readonly string[]>>
+  /** Server-owned fields displayed as read-only details rather than editable inputs. */
+  autoManaged?: Partial<Record<GroupId, readonly string[]>>
 }
 
 /** Every topic, in the order an admin reaches for it, which orders each Settings sidebar and picks its first topic. */
@@ -389,13 +391,25 @@ export const TOPICS: readonly SettingsTopic[] = [
     section: "rewards",
     title: "steward.settings-kit.topic-milestones",
     source: "components/steward/settings-topics/milestones.tsx",
+    extraSources: [
+      "components/steward/settings-topics/milestone-inspector.tsx",
+      "components/steward/settings-topics/milestone-objectives.tsx",
+      "components/steward/settings-topics/milestone-track-list.tsx",
+    ],
+    autoManaged: {
+      "smp/milestones": ["milestones.*.key", "milestones.*.objectives.*.key"],
+    },
     fields: {
       "smp/milestones": [
         "milestones.*.key",
+        "milestones.*.name",
+        "milestones.*.name-de",
         "milestones.*.unlocks",
         "milestones.*.border-regions",
         "milestones.*.admin-unlocked",
         "milestones.*.objectives.*.key",
+        "milestones.*.objectives.*.name",
+        "milestones.*.objectives.*.name-de",
         "milestones.*.objectives.*.type",
         "milestones.*.objectives.*.target",
         "milestones.*.objectives.*.aura-budget",

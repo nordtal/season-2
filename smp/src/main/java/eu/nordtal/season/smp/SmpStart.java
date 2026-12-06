@@ -108,8 +108,13 @@ final class SmpStart {
                 plugin.nameTags.getNameTagManager());
         plugin.identities().whenChanged(surfaces::changed);
 
-        final Boards boards =
-                new Boards(plugin, plugin.boardSettings.get(), plugin.season, plugin.renderer(), plugin.identities());
+        final Boards boards = new Boards(
+                plugin,
+                plugin.boardSettings.get(),
+                plugin.season,
+                () -> plugin.track,
+                plugin.renderer(),
+                plugin.identities());
         plugin.hud().every(Boards.REFRESH, boards::renderAll);
         final var _ = PaperScheduler.of(plugin).onMainEvery(PaperScheduler.TICK, PaperScheduler.TICK, boards::tick);
         return new Surfaces(effects, composition, surfaces, boards);
@@ -146,7 +151,7 @@ final class SmpStart {
         final ObjectiveEngine engine = new ObjectiveEngine(
                 plugin,
                 plugin.jdbi(),
-                () -> plugin.track,
+                plugin::appliedSnapshot,
                 plugin.season,
                 regions -> {
                     final java.util.Set<String> current = plugin.season.borderRegions();
@@ -163,16 +168,19 @@ final class SmpStart {
                 new ExtraSpins(plugin.jdbi().onDemand(SpinDao.class)),
                 plugin.sounds,
                 effects,
-                handout);
-        final StatisticPoller poller = new StatisticPoller(plugin, () -> plugin.track, engine, plugin.identities());
+                handout,
+                true);
+        final StatisticPoller poller =
+                new StatisticPoller(plugin, plugin::appliedSnapshot, engine, plugin.identities());
         poller.start();
         final GateHolders gates = new GateHolders(
-                () -> plugin.track,
+                plugin::appliedSnapshot,
                 GateHolders.Server.running(),
                 plugin.identities()::discordIdOf,
                 PaperScheduler.of(plugin)::onMain,
                 PaperScheduler.of(plugin),
-                engine);
+                engine,
+                true);
         plugin.getServer().getPluginManager().registerEvents(gates, plugin);
         return new Progress(engine, poller, gates);
     }
@@ -299,7 +307,7 @@ final class SmpStart {
         final ObjectivesMenu objectives = new ObjectivesMenu(
                 plugin,
                 plugin.season,
-                () -> plugin.track,
+                plugin::appliedSnapshot,
                 plugin.engine,
                 plugin.identities(),
                 plugin.renderer(),
@@ -473,7 +481,7 @@ final class SmpStart {
                 PaperScheduler.TICK,
                 () -> wall.tick(plugin.getServer().getOnlinePlayers()));
         plugin.getServer().getPluginManager().registerEvents(wall, plugin);
-        wall.apply(plugin.customBorderSettings.get(), plugin.getServer().getOnlinePlayers());
+        wall.apply(plugin.appliedBorder(), plugin.getServer().getOnlinePlayers());
         return wall;
     }
 

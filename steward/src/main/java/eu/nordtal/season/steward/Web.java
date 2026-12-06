@@ -204,9 +204,6 @@ public final class Web {
     /** How often {@link AlertMonitor#poll} reads the stack. */
     private static final Duration ALERT_POLL = Duration.ofSeconds(30);
 
-    /** How long the names of the milestones stay before they are read again, so a renamed one shows soon. */
-    private static final Duration TRACK_NAMES_FRESH = Duration.ofMinutes(1);
-
     private final Scheduler scheduler;
 
     /**
@@ -219,13 +216,17 @@ public final class Web {
 
     private Javalin app;
 
-    /** Returns the names of the milestones and objectives as the game's name documents draw them. */
-    private static Supplier<TrackNames> trackNames(final StackApi stack, final Clock clock) {
-        return TrackNames.cached(
-                clock,
-                TRACK_NAMES_FRESH,
-                () -> new TrackNames(
-                        stack.plainLine("smp", "milestone-name"), stack.plainLine("smp", "objective-name")));
+    /** Returns the live names of milestones and objectives without startup caching. */
+    private static Supplier<TrackNames> trackNames(final StackApi stack) {
+        return () -> TrackNames.readOrIds(() -> TrackNames.withLiterals(
+                stack.plainLineExact("smp", "milestone-name", eu.nordtal.season.common.language.Locales.DEFAULT),
+                stack.plainLineExact("smp", "objective-name", eu.nordtal.season.common.language.Locales.DEFAULT),
+                stack.plainLineExact("smp", "milestone-name", java.util.Locale.GERMAN),
+                stack.plainLineExact("smp", "objective-name", java.util.Locale.GERMAN),
+                stack.settingsApi()
+                        .readGroup("smp", "milestones")
+                        .map(eu.nordtal.season.steward.settings.SettingsDocument.Document::values)
+                        .orElse(null)));
     }
 
     private static Authenticators authenticatorsOf(final String totpKey, final Data data, final Clock clock) {
@@ -304,7 +305,8 @@ public final class Web {
         final Function<Context, DiscordAuth.Account> signedIn =
                 ctx -> account(ctx).orElseThrow();
         this.commands = new CommandApi(data, signedIn, this::database);
-        this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
+        stack.bindTrackDataSource(data.dataSource());
+        this.games = new GameActions(data.dataSource(), commands, trackNames(stack), stack.settingsApi());
         this.inventories = new Inventories(data, games, signedIn, Waiting.on(clock));
         this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(config, data, stack, clock);

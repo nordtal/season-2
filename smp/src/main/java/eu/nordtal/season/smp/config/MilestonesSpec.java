@@ -4,6 +4,7 @@ import eu.nordtal.season.settings.AppliesWhen;
 import eu.nordtal.season.settings.ChoiceNames;
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.Entries;
+import eu.nordtal.season.settings.rule.Longest;
 import eu.nordtal.season.spec.annotation.AllowedValues;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
@@ -38,6 +39,24 @@ public interface MilestonesSpec {
         }
 
         @Order(2)
+        @Name("English name")
+        @Key("name")
+        @Longest(64)
+        @NoExplanationNeeded
+        default String name() {
+            return "";
+        }
+
+        @Order(3)
+        @Name("German name")
+        @Key("name-de")
+        @Longest(64)
+        @Explain("Optional German display name. Leave blank to fall back to the German translation or English name.")
+        default String nameDe() {
+            return "";
+        }
+
+        @Order(4)
         @Name("Feature unlocked")
         @Key("unlocks")
         @NoExplanationNeeded
@@ -49,16 +68,16 @@ public interface MilestonesSpec {
             return "NOTHING";
         }
 
-        @Order(3)
+        @Order(5)
         @Name("Border areas unlocked")
         @Key("border-regions")
-        @Explain("The names of the overworld's areas in the custom border that open with this milestone.")
+        @NoExplanationNeeded
         @AppliesWhen(key = "unlocks", values = "BORDER")
         default List<String> borderRegions() {
             return List.of();
         }
 
-        @Order(4)
+        @Order(6)
         @Name("Admin unlock")
         @Key("admin-unlocked")
         @NoExplanationNeeded
@@ -67,7 +86,7 @@ public interface MilestonesSpec {
         }
 
         /** A milestone finishes when all its objectives finish. Exactly one is an ADVANCEMENT objective, the gate. */
-        @Order(5)
+        @Order(7)
         @Name("Objectives")
         @Key("objectives")
         @NoExplanationNeeded
@@ -89,6 +108,24 @@ public interface MilestonesSpec {
         }
 
         @Order(2)
+        @Name("English name")
+        @Key("name")
+        @Longest(64)
+        @NoExplanationNeeded
+        default String name() {
+            return "";
+        }
+
+        @Order(3)
+        @Name("German name")
+        @Key("name-de")
+        @Longest(64)
+        @Explain("Optional German display name. Leave blank to fall back to the German translation or English name.")
+        default String nameDe() {
+            return "";
+        }
+
+        @Order(4)
         @Name("Type")
         @Key("type")
         @NoExplanationNeeded
@@ -101,7 +138,7 @@ public interface MilestonesSpec {
         }
 
         /** The target of a live objective may be lowered. The target of a completed objective is refused. */
-        @Order(3)
+        @Order(5)
         @Name("Target count")
         @Key("target")
         @NoExplanationNeeded
@@ -109,7 +146,7 @@ public interface MilestonesSpec {
             return 1L;
         }
 
-        @Order(5)
+        @Order(6)
         @Name("Aura budget")
         @Key("aura-budget")
         @NoExplanationNeeded
@@ -117,7 +154,7 @@ public interface MilestonesSpec {
             return 0;
         }
 
-        @Order(6)
+        @Order(7)
         @Name("Spin budget")
         @Key("spin-budget")
         @NoExplanationNeeded
@@ -126,7 +163,7 @@ public interface MilestonesSpec {
         }
 
         /** An unknown item stops the plugin. */
-        @Order(7)
+        @Order(8)
         @Name("Items to hand in")
         @Key("items")
         @NoExplanationNeeded
@@ -136,7 +173,7 @@ public interface MilestonesSpec {
             return List.of();
         }
 
-        @Order(8)
+        @Order(9)
         @Name("Statistic")
         @Key("statistic")
         @NoExplanationNeeded
@@ -153,7 +190,7 @@ public interface MilestonesSpec {
             return "";
         }
 
-        @Order(9)
+        @Order(10)
         @Name("Subjects")
         @Key("subjects")
         @NoExplanationNeeded
@@ -163,7 +200,7 @@ public interface MilestonesSpec {
             return List.of();
         }
 
-        @Order(10)
+        @Order(11)
         @Name("Advancement")
         @Key("advancement")
         @NoExplanationNeeded
@@ -173,7 +210,7 @@ public interface MilestonesSpec {
             return "";
         }
 
-        @Order(11)
+        @Order(12)
         @Name("Item reward")
         @Key("reward-item")
         @Entries(most = 1)

@@ -206,6 +206,9 @@ public abstract class NordtalPlugin extends JavaPlugin {
         return List.of();
     }
 
+    /** Called off the main thread whenever an admin document override changes on Translations. */
+    protected void documentsChanged() {}
+
     @Override
     public final void onEnable() {
         Shutdown.warmUp();
@@ -267,8 +270,8 @@ public abstract class NordtalPlugin extends JavaPlugin {
         settings.listen(signals, this::reload);
         // The hub reads the overrides when it connects; until then the packaged texts show.
         MessageOverrideStore.using(pool).follow(messages, signals);
-        // A menu reads its document when it opens, so a change needs nothing redrawn.
-        documents.follow(DocumentStore.using(pool), signals, () -> {});
+        // A menu reads its document when it opens; plugins refresh cached surfaces like spawn boards here.
+        documents.follow(DocumentStore.using(pool), signals, this::documentsChanged);
         signals.start();
         exportGameData();
 
@@ -586,20 +589,40 @@ public abstract class NordtalPlugin extends JavaPlugin {
                 .serialize(renderer.bare().format(Locale.ENGLISH, message));
     }
 
-    /**
-     * Answers whether this server would start with {@code change} saved.
-     * The group's check runs first, then the worlds of its positions, then {@link #refusesAtStart}.
-     * A group this plugin does not load refuses nothing.
-     */
     protected final Answer checkSettings(final SettingsChange change) {
+        return checkSettings(change, List.of());
+    }
+
+    /** Answers whether this server would start with {@code change} and any {@code paired} groups saved. */
+    protected final Answer checkSettings(final SettingsChange change, final List<SettingsChange> paired) {
+        final Answer custom = checkPairedSettings(change, paired);
+        if (custom != null) {
+            return custom;
+        }
         final Group<?> group = groups.get(change.group());
-        final SettingRefused refusal;
         try {
-            refusal = group == null ? null : trial(group, change);
+            final SettingRefused refusal = group == null ? null : trial(group, change);
+            return refusal == null ? Answer.done(Sent.of(Replies.SETTINGS_TAKEN)) : refusedSettings(refusal);
         } catch (final SettingsException refused) {
             return refusedSettings(SettingRefused.of(refused, change.group()));
         }
-        return refusal == null ? Answer.done(Sent.of(Replies.SETTINGS_TAKEN)) : refusedSettings(refusal);
+    }
+
+    /** Subclass hook for coupled settings trials; returns {@code null} for the default single-group trial. */
+    protected @Nullable Answer checkPairedSettings(final SettingsChange change, final List<SettingsChange> paired) {
+        return null;
+    }
+
+    protected final DatabaseSettings databaseSettings() {
+        return settings;
+    }
+
+    protected final Set<String> loadedWorldNames() {
+        return worldNames();
+    }
+
+    protected final <T> void checkPositionWorlds(final Group<T> group, final T value) {
+        Positions.checkWorlds(group.spec(), value, loadedWorlds());
     }
 
     private <T> @Nullable SettingRefused trial(final Group<T> group, final SettingsChange change)
@@ -641,7 +664,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
     }
 
     /** Refuses with the setting and the rule, which Steward words, and logs the check's own sentence. */
-    private Answer refusedSettings(final SettingRefused refusal) {
+    protected final Answer refusedSettings(final SettingRefused refusal) {
         getLogger().info("settings change refused: cause=" + refusal.getMessage());
         return Answer.refused(
                 ServerRefusal.SETTINGS_REFUSED.with(getName(), refusal.setting(), refusal.rule(), refusal.value()));
@@ -670,11 +693,7 @@ public abstract class NordtalPlugin extends JavaPlugin {
         }
     }
 
-    /**
-     * Logs the reason, writes it to the file {@code NORDTAL_REFUSED_START} names and stops the server.
-     * The entrypoint then holds the container, which Docker would restart into the same refusal.
-     * Throw the result, so that no code after it runs.
-     */
+    /** Logs the reason, writes {@code NORDTAL_REFUSED_START} when set, and shuts the server down. */
     protected final RuntimeException fatal(final String message) {
         getLogger().severe(message);
         final String refused = System.getenv("NORDTAL_REFUSED_START");
@@ -699,19 +718,12 @@ public abstract class NordtalPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(listener, this);
     }
 
-    /**
-     * Draws every name of this plugin with {@code composition}.
-     * Call it in {@link #enable()}.
-     * Until then a name is bare.
-     */
+    /** Draws every name of this plugin with {@code composition}. Call in {@link #enable()}. */
     protected final void composeNames(final Names composition) {
         names = Objects.requireNonNull(composition, "composition");
     }
 
-    /**
-     * Creates the five lines that players read about each other: said, joined, left, died, earned.
-     * Call it once in {@link #enable()}.
-     */
+    /** Creates the five player system lines. Call once in {@link #enable()}. */
     public final SystemLines systemLines() {
         final SystemLines lines = new SystemLines(renderer, identities);
         listen(lines);
@@ -726,12 +738,10 @@ public abstract class NordtalPlugin extends JavaPlugin {
         return colours;
     }
 
-    /** Returns the documents of {@code paper-common} and of this plugin, an admin's in place of a packaged one. */
     public final AppliedDocuments documents() {
         return documents;
     }
 
-    /** Returns the renderer over the bundles of {@code paper-common} and of this plugin. */
     public final MessageRenderer renderer() {
         return renderer;
     }
@@ -756,7 +766,6 @@ public abstract class NordtalPlugin extends JavaPlugin {
         return hud;
     }
 
-    /** Returns the drawn dialogs' clicks: each answered once, with the click sound. */
     public final Dialogs dialogs() {
         return dialogs;
     }
@@ -765,7 +774,6 @@ public abstract class NordtalPlugin extends JavaPlugin {
         return adminWatch;
     }
 
-    /** Returns the process's one {@code LISTEN} connection. It starts when {@link #enable()} returns. */
     public final SignalHub hub() {
         final SignalHub signals = hub;
         if (signals == null) {
@@ -779,7 +787,6 @@ public abstract class NordtalPlugin extends JavaPlugin {
     }
 
     private static final class Fatal extends RuntimeException {
-
         private static final long serialVersionUID = 1L;
 
         private Fatal() {

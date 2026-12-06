@@ -309,6 +309,22 @@ public final class StackApi implements AutoCloseable {
         return documents.plainLine(namespace, name);
     }
 
+    /** Returns a drawer of a game document for exact {@code locale} without English fallback. */
+    public Function<Map<String, Object>, String> plainLineExact(
+            final String namespace, final String name, final java.util.Locale locale) {
+        return documents.plainLineExact(namespace, name, locale);
+    }
+
+    /** Binds the database used for coupled milestone and border validation against stored progress. */
+    public void bindTrackDataSource(final javax.sql.DataSource dataSource) {
+        settings.bindTrackDataSource(dataSource);
+    }
+
+    /** Returns the settings API used to read published setting groups. */
+    public SettingsApi settingsApi() {
+        return settings;
+    }
+
     /** Resolves building blocks and environment values in a plain-text template for {@code locale}. */
     public String plainText(final java.util.Locale locale, final String text) {
         return documents.plainText(locale, text);

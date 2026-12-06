@@ -435,6 +435,20 @@ public final class DocumentsApi {
 
     /** Returns a drawer of the game document {@code namespace/name} in one plain line, blank for one not shipped. */
     public Function<Map<String, Object>, String> plainLine(final String namespace, final String name) {
+        return plainLine(namespace, name, Locales.DEFAULT, false);
+    }
+
+    /**
+     * Returns a drawer of the game document {@code namespace/name} for exact {@code locale} with no English fallback.
+     * Returns blank when not shipped or when the matching line carries no text in {@code locale}.
+     */
+    public Function<Map<String, Object>, String> plainLineExact(
+            final String namespace, final String name, final Locale locale) {
+        return plainLine(namespace, name, locale, true);
+    }
+
+    private Function<Map<String, Object>, String> plainLine(
+            final String namespace, final String name, final Locale locale, final boolean exact) {
         final Shipped shipped = shipped().get(namespace + "/" + name);
         if (shipped == null) {
             return values -> "";
@@ -448,7 +462,10 @@ public final class DocumentsApi {
                         .document())
                 .orElse(own.document());
         final Documents.Packaged applied = new Documents.Packaged(own.declaration(), document);
-        return values -> new GameDocument(drawing.game(), applied, Viewer.of(Locales.DEFAULT), values).plainLine();
+        return values -> {
+            final GameDocument rendered = new GameDocument(drawing.game(), applied, Viewer.of(locale), values);
+            return exact ? rendered.plainLineExact() : rendered.plainLine();
+        };
     }
 
     /** Returns the revision of the blocks and network settings that affect previews. */

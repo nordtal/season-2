@@ -287,6 +287,33 @@ export function worded(schema: Labelled, breach: Breach): string {
   if (breach.reason === "steward.settings.pinned") {
     return breach.value ? t("steward.settings.pinned", { variable: breach.value }) : t("steward.location.pinned")
   }
+  if (breach.reason === "steward.milestones.participationGateMissing") {
+    return t("steward.game.milestones-participation-gate-missing")
+  }
+  if (breach.reason === "steward.milestones.participationGateMultiple") {
+    return t("steward.game.milestones-participation-gate-multiple")
+  }
+  if (breach.reason === "steward.milestones.unlockedOrder") {
+    return t("steward.game.milestones-unlocked-order")
+  }
+  if (breach.reason === "steward.milestones.consecutiveEmpty") {
+    return t("steward.game.milestones-consecutive-empty")
+  }
+  if (breach.reason === "steward.milestones.borderRegionInUse") {
+    return t("steward.game.milestones-border-region-in-use", { region: breach.value ?? "" })
+  }
+  if (breach.reason === "steward.milestones.keyImmutable") {
+    return t("steward.game.milestones-key-immutable")
+  }
+  if (
+    breach.reason === "steward.milestones.storedMilestoneRemoval" ||
+    breach.reason === "steward.milestones.storedObjectiveRemoval"
+  ) {
+    return t("steward.game.milestones-remove-stored-reason")
+  }
+  if (breach.reason === "steward.milestones.openObjectiveTypeFrozen") {
+    return t("steward.game.milestones-open-type-frozen")
+  }
   const { node, parent } = nodeAt(schema, breach.setting)
   const value =
     breach.rule === "ABOVE" && breach.value !== null
@@ -335,4 +362,34 @@ export function refusalOf(error: unknown): Breach | null {
     value: refusal.value ?? null,
     reason: refusal.reason ?? null,
   }
+}
+
+/** Every structured breach returned by a refused save, falling back to the single primary breach. */
+export function refusalIssuesOf(error: unknown): Breach[] {
+  if (!(error instanceof ApiError) || error.code !== "SETTINGS_REFUSED") return []
+  const raw = error.body?.issues
+  if (Array.isArray(raw)) {
+    const parsed = raw.filter(isBreach).map((item) => ({
+      setting: item.setting,
+      entries: item.entries,
+      rule: item.rule,
+      value: item.value ?? null,
+      reason: item.reason ?? null,
+    }))
+    if (parsed.length > 0) return parsed
+  }
+  const single = refusalOf(error)
+  return single === null ? [] : [single]
+}
+
+/** Server-allocated client-id to key map attached to a 422 refusal, when present. */
+export function generatedKeysOf(error: unknown): Record<string, string> {
+  if (!(error instanceof ApiError) || error.code !== "SETTINGS_REFUSED") return {}
+  const raw = error.body?.generatedKeys
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "string") out[k] = v
+  }
+  return out
 }

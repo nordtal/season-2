@@ -571,16 +571,16 @@ public interface SettingsKit {
     MessageRef milestonesNumbered(@Arg("index") @Example("1") int index);
 
     @Name("Milestones missing border")
-    MessageRef milestonesMissingBorder();
+    MessageRef milestonesMissingBorder(@Arg("world") @Example("nordtal") String world);
 
     @Name("Milestones add border area")
-    MessageRef milestonesAddBorderRegion();
+    MessageRef milestonesAddBorderRegion(@Arg("world") @Example("nordtal") String world);
 
     @Name("Milestones no border areas")
-    MessageRef milestonesNoBorderPolygons();
+    MessageRef milestonesNoBorderPolygons(@Arg("world") @Example("nordtal") String world);
 
     @Name("Milestones all border areas")
-    MessageRef milestonesAllBorderPolygons();
+    MessageRef milestonesAllBorderPolygons(@Arg("world") @Example("nordtal") String world);
 
     @Name("Milestones objective numbered")
     MessageRef milestonesObjectiveNumbered(@Arg("index") @Example("1") int index);

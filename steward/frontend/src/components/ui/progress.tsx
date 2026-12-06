@@ -2,7 +2,12 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Progress as ProgressPrimitive } from "radix-ui"
 
-function Progress({ className, value, ...props }: React.ComponentProps<typeof ProgressPrimitive.Root>) {
+function Progress({
+  className,
+  value,
+  variant = "default",
+  ...props
+}: React.ComponentProps<typeof ProgressPrimitive.Root> & { variant?: "default" | "neutral" }) {
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
@@ -15,7 +20,7 @@ function Progress({ className, value, ...props }: React.ComponentProps<typeof Pr
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="size-full flex-1 bg-primary transition-all"
+        className={cn("size-full flex-1 transition-all", variant === "neutral" ? "bg-muted-foreground" : "bg-primary")}
         style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
       />
     </ProgressPrimitive.Root>

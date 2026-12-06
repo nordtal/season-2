@@ -121,9 +121,10 @@ export function ActionDialog({
       destructive
       act={() => {
         if (!ask) return Promise.resolve()
-        return action
-          .mutateAsync({ path: ask.path, body: ask.body })
-          .finally(() => void client.invalidateQueries({ queryKey: [refresh] }))
+        return action.mutateAsync({ path: ask.path, body: ask.body }).finally(() => {
+          void client.invalidateQueries({ queryKey: [refresh] })
+          if (refresh === "smp-track") void client.invalidateQueries({ queryKey: ["milestones-editor"] })
+        })
       }}
     >
       {after && action.error instanceof RunNotDone ? after(action.error.run) : null}

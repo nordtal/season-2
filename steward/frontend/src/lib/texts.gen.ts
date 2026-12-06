@@ -377,6 +377,10 @@ export type TextArgs = {
   "journal.complete-objective": {
     objective: Arg["text"]
   }
+  "journal.complete-objective-in": {
+    milestone: Arg["text"]
+    objective: Arg["text"]
+  }
   "journal.connect-backup-account": {
     email: Arg["text"]
     folder: Arg["text"]
@@ -1468,9 +1472,6 @@ export type TextArgs = {
   }
   "steward.game.discard-capture": Record<string, never>
   "steward.game.discard-game-draft": Record<string, never>
-  "steward.game.done-at": {
-    at: Arg["text"]
-  }
   "steward.game.door": Record<string, never>
   "steward.game.dyed": {
     colour: Arg["text"]
@@ -1548,7 +1549,45 @@ export type TextArgs = {
     name: Arg["text"]
   }
   "steward.game.locked": Record<string, never>
-  "steward.game.milestones": Record<string, never>
+  "steward.game.milestones-add-milestone": Record<string, never>
+  "steward.game.milestones-add-objective": Record<string, never>
+  "steward.game.milestones-border-region-in-use": {
+    region: Arg["text"]
+  }
+  "steward.game.milestones-close-inspector": Record<string, never>
+  "steward.game.milestones-completed": Record<string, never>
+  "steward.game.milestones-completed-editable-note": Record<string, never>
+  "steward.game.milestones-configured-totals": Record<string, never>
+  "steward.game.milestones-consecutive-empty": Record<string, never>
+  "steward.game.milestones-key-immutable": Record<string, never>
+  "steward.game.milestones-legacy-name-note": Record<string, never>
+  "steward.game.milestones-live-retry": Record<string, never>
+  "steward.game.milestones-live-unavailable": Record<string, never>
+  "steward.game.milestones-name-de": Record<string, never>
+  "steward.game.milestones-name-en": Record<string, never>
+  "steward.game.milestones-no-objectives": Record<string, never>
+  "steward.game.milestones-objective-progress": {
+    amount: Arg["number"]
+    target: Arg["number"]
+  }
+  "steward.game.milestones-open-translations": Record<string, never>
+  "steward.game.milestones-open-type-frozen": Record<string, never>
+  "steward.game.milestones-participation-gate-missing": Record<string, never>
+  "steward.game.milestones-participation-gate-multiple": Record<string, never>
+  "steward.game.milestones-pending-reload": Record<string, never>
+  "steward.game.milestones-read-only-notice": Record<string, never>
+  "steward.game.milestones-reload-refused": Record<string, never>
+  "steward.game.milestones-remove-live-unread-reason": Record<string, never>
+  "steward.game.milestones-remove-stored-reason": Record<string, never>
+  "steward.game.milestones-subjects-blocks": Record<string, never>
+  "steward.game.milestones-subjects-entities": Record<string, never>
+  "steward.game.milestones-subjects-items": Record<string, never>
+  "steward.game.milestones-technical-key": Record<string, never>
+  "steward.game.milestones-technical-key-auto": Record<string, never>
+  "steward.game.milestones-track-list": Record<string, never>
+  "steward.game.milestones-unlocked-order": Record<string, never>
+  "steward.game.milestones-unmatched-note": Record<string, never>
+  "steward.game.milestones-unmatched-section": Record<string, never>
   "steward.game.more-enchantments": {
     count: Arg["number"]
   }
@@ -1569,7 +1608,6 @@ export type TextArgs = {
   "steward.game.no-loadout": Record<string, never>
   "steward.game.no-round": Record<string, never>
   "steward.game.no-spawn-exceptions": Record<string, never>
-  "steward.game.no-track": Record<string, never>
   "steward.game.no-way-back": Record<string, never>
   "steward.game.pack": Record<string, never>
   "steward.game.pack-active": {
@@ -1628,9 +1666,6 @@ export type TextArgs = {
   "steward.game.pack-swap-map": Record<string, never>
   "steward.game.pack-swap-note": Record<string, never>
   "steward.game.polygon-name": Record<string, never>
-  "steward.game.progress": {
-    name: Arg["text"]
-  }
   "steward.game.reason": Record<string, never>
   "steward.game.reason-placeholder": Record<string, never>
   "steward.game.registered": {
@@ -1646,7 +1681,6 @@ export type TextArgs = {
   "steward.game.reset-track": Record<string, never>
   "steward.game.round": Record<string, never>
   "steward.game.running": Record<string, never>
-  "steward.game.season-sum": Record<string, never>
   "steward.game.select-spawn-exceptions": Record<string, never>
   "steward.game.selecting-spawn-exceptions": Record<string, never>
   "steward.game.side-both": Record<string, never>
@@ -1686,11 +1720,6 @@ export type TextArgs = {
   "steward.game.take-in-failed": Record<string, never>
   "steward.game.take-position": Record<string, never>
   "steward.game.take-position-failed": Record<string, never>
-  "steward.game.tasks": {
-    finished: Arg["number"]
-    total: Arg["number"]
-  }
-  "steward.game.track": Record<string, never>
   "steward.game.trapdoor": Record<string, never>
   "steward.game.unbreakable": Record<string, never>
   "steward.game.unlock": Record<string, never>
@@ -3575,12 +3604,20 @@ export type TextArgs = {
   "steward.settings-kit.limbo-world": Record<string, never>
   "steward.settings-kit.live-badge": Record<string, never>
   "steward.settings-kit.loading-options": Record<string, never>
-  "steward.settings-kit.milestones-add-border-region": Record<string, never>
-  "steward.settings-kit.milestones-all-border-polygons": Record<string, never>
+  "steward.settings-kit.milestones-add-border-region": {
+    world: Arg["text"]
+  }
+  "steward.settings-kit.milestones-all-border-polygons": {
+    world: Arg["text"]
+  }
   "steward.settings-kit.milestones-empty": Record<string, never>
   "steward.settings-kit.milestones-fallback": Record<string, never>
-  "steward.settings-kit.milestones-missing-border": Record<string, never>
-  "steward.settings-kit.milestones-no-border-polygons": Record<string, never>
+  "steward.settings-kit.milestones-missing-border": {
+    world: Arg["text"]
+  }
+  "steward.settings-kit.milestones-no-border-polygons": {
+    world: Arg["text"]
+  }
   "steward.settings-kit.milestones-numbered": {
     index: Arg["number"]
   }

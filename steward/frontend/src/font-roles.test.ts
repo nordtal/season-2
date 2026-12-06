@@ -50,7 +50,6 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/message-editor/visual-editor.tsx", { count: 1, reason: "argument placeholder name" }],
   ["components/steward/message-preview.tsx", { count: 3, reason: "unparsed message source and placeholder names" }],
   ["components/steward/message-text.tsx", { count: 1, reason: "Discord inline code in bundled texts" }],
-  ["components/steward/milestone-track.tsx", { count: 1, reason: "milestone and objective identifiers" }],
   ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
   ["components/steward/pack-apply-dialog.tsx", { count: 2, reason: "resource pack and map pack SHA-1 hashes" }],
   [
@@ -81,8 +80,12 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/settings-topics/border.tsx", { count: 1, reason: "world identifier in Border wall heading" }],
   ["components/steward/settings-topics/duel-kits.tsx", { count: 1, reason: "unknown typed loadout item identifier" }],
   [
-    "components/steward/settings-topics/milestones.tsx",
-    { count: 2, reason: "milestone and objective key identifiers" },
+    "components/steward/settings-topics/milestone-inspector.tsx",
+    { count: 1, reason: "milestone technical key identifier" },
+  ],
+  [
+    "components/steward/settings-topics/milestone-objectives.tsx",
+    { count: 1, reason: "objective technical key identifier" },
   ],
   ["components/steward/settings-topics/wheel.tsx", { count: 2, reason: "unknown typed wheel prize identifier" }],
   ["components/steward/settings-topics/worlds.tsx", { count: 1, reason: "core world identifiers in read-only strip" }],

@@ -600,4 +600,78 @@ describe("the available card", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
     expect(screen.getByText("Not scheduled")).toBeTruthy()
   })
+
+  it("shows a neutral Held badge on the Available summary card when holds block all work", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        preview({
+          hasWork: false,
+          hasFailures: false,
+          changes: [
+            change({
+              service: "limbo",
+              artifact: "limbo",
+              status: "OUTDATED",
+              work: true,
+              held: true,
+              installed: "limbo-0.17.0.jar",
+              version: "0.18.0",
+              fileName: "limbo-0.18.0.jar",
+            }),
+          ],
+          items: [
+            {
+              workKey: artifactWorkKey("limbo", "limbo"),
+              kind: "ARTIFACT",
+              service: "limbo",
+              artifact: "limbo",
+              installed: "limbo-0.17.0.jar",
+              proposed: "0.18.0",
+              proposedFileName: "limbo-0.18.0.jar",
+              disposition: "HELD",
+              blockingReasons: ["ADMINISTRATIVE_HOLD"],
+              lookupStatus: "OUTDATED",
+            },
+          ],
+        }),
+      ).fetch,
+    )
+    draw()
+
+    await screen.findByText("1 held")
+    // Both the Available summary card and the held table row show the Held badge.
+    expect(screen.getAllByText("Held")).toHaveLength(2)
+    expect(screen.getByText("0")).toBeTruthy()
+  })
+
+  it("renders whole-stack RELEASE rows with Network and Release instead of Resource pack", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        preview({
+          hasWork: true,
+          hasFailures: false,
+          changes: [],
+          items: [
+            {
+              workKey: "stack:release",
+              kind: "RELEASE",
+              artifact: "release",
+              installed: "0.17.0",
+              proposed: "0.18.0",
+              disposition: "READY",
+              blockingReasons: [],
+            },
+          ],
+        }),
+      ).fetch,
+    )
+    draw()
+
+    const networkCell = await screen.findByText("Network")
+    expect(networkCell.parentElement?.querySelector("svg")).not.toBeNull()
+    expect(screen.getByText("Release")).toBeTruthy()
+    expect(screen.queryByText("Resource pack")).toBeNull()
+  })
 })

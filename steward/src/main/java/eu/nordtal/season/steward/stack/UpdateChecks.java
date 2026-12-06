@@ -9,9 +9,11 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -74,6 +76,7 @@ public final class UpdateChecks {
     private final Map<String, CheckAttempt> attempts = new HashMap<>();
     private final Deque<String> attemptOrder = new ArrayDeque<>();
     private final Map<String, String> inFlightByScope = new HashMap<>();
+    private final Set<String> explicitAttempts = new HashSet<>();
 
     public UpdateChecks(
             final Function<@Nullable String, AgentWire.UpdatePreview> fetcher,
@@ -93,7 +96,7 @@ public final class UpdateChecks {
         return liveVersion.get();
     }
 
-    /** Returns the cached preview for {@code service}, refreshing on first read or TTL. */
+    /** Returns the cached preview for {@code service}, refreshing only its own scope on cold read or TTL. */
     public AgentWire.UpdatePreview preview(final @Nullable String service) {
         final String key = scopeKey(service);
         final CachedPreview existing;
@@ -101,18 +104,18 @@ public final class UpdateChecks {
             existing = previews.get(key);
             if (existing != null) {
                 if (existing.cachedAt().plus(ttl).isBefore(clock.get())) {
-                    startOrJoinLocked(service, key);
+                    startOrJoinLocked(service, key, false);
                 }
                 return existing.preview();
             }
         }
         final AgentWire.UpdatePreview fresh = fetcher.apply(service);
-        return recordFresh(service, fresh);
+        return cacheScoped(key, fresh);
     }
 
     /** Starts a new manual check attempt for {@code service} (or whole stack), or joins one already in flight. */
     public synchronized CheckAttempt startOrJoin(final @Nullable String service) {
-        return startOrJoinLocked(service, scopeKey(service));
+        return startOrJoinLocked(service, scopeKey(service), true);
     }
 
     /** Looks up a check attempt by its opaque attempt ID. */
@@ -133,6 +136,16 @@ public final class UpdateChecks {
         return stamped;
     }
 
+    private AgentWire.UpdatePreview cacheScoped(final String key, final AgentWire.UpdatePreview preview) {
+        final String previewRev = "prev-" + previewSequence.incrementAndGet();
+        final AgentWire.UpdatePreview stamped =
+                UpdatePreviewWire.withRevisions(preview, preview.resolverRevision(), previewRev);
+        synchronized (this) {
+            previews.put(key, new CachedPreview(stamped, clock.get()));
+        }
+        return stamped;
+    }
+
     /** Marks all cached previews stale after a run mutates the stack without discarding prior usable data. */
     public synchronized void invalidateAll() {
         final Instant expired = Instant.EPOCH;
@@ -141,11 +154,14 @@ public final class UpdateChecks {
         }
     }
 
-    private CheckAttempt startOrJoinLocked(final @Nullable String service, final String key) {
+    private CheckAttempt startOrJoinLocked(final @Nullable String service, final String key, final boolean explicit) {
         final String activeId = inFlightByScope.get(key);
         if (activeId != null) {
             final CheckAttempt active = attempts.get(activeId);
             if (active != null && active.status() == AttemptStatus.PENDING) {
+                if (explicit) {
+                    explicitAttempts.add(activeId);
+                }
                 return active;
             }
         }
@@ -163,6 +179,9 @@ public final class UpdateChecks {
                 null);
         putAttemptLocked(started);
         inFlightByScope.put(key, id);
+        if (explicit) {
+            explicitAttempts.add(id);
+        }
         try {
             executor.execute(() -> runAttempt(id, service, key));
         } catch (final RejectedExecutionException shuttingDown) {
@@ -178,6 +197,7 @@ public final class UpdateChecks {
                     "Steward is shutting down.");
             putAttemptLocked(failed);
             inFlightByScope.remove(key, id);
+            explicitAttempts.remove(id);
             return failed;
         }
         return started;
@@ -193,8 +213,12 @@ public final class UpdateChecks {
                     stamped.coverage() == UpdatePreviewWire.Coverage.INCOMPLETE || stamped.hasFailures()
                             ? AttemptStatus.PARTIAL
                             : AttemptStatus.SUCCEEDED;
+            final boolean explicit;
             synchronized (this) {
-                invalidateAll();
+                explicit = explicitAttempts.remove(id);
+                if (explicit) {
+                    invalidateAll();
+                }
                 previews.put(key, new CachedPreview(stamped, clock.get()));
                 final CheckAttempt prior = attempts.get(id);
                 final Instant attemptedAt = prior == null ? clock.get() : prior.attemptedAt();
@@ -210,30 +234,37 @@ public final class UpdateChecks {
                         null));
                 inFlightByScope.remove(key, id);
             }
-            notifyChanged();
-        } catch (final RuntimeException failed) {
-            final String message = failureMessage(failed);
-            log.warn(
-                    "update check attempt failed, previous preview kept: id={} service={} cause={}",
-                    id,
-                    service,
-                    message);
-            synchronized (this) {
-                final CheckAttempt prior = attempts.get(id);
-                final CachedPreview existing = previews.get(key);
-                final Instant attemptedAt = prior == null ? clock.get() : prior.attemptedAt();
-                putAttemptLocked(new CheckAttempt(
-                        id,
-                        AttemptStatus.FAILED,
-                        attemptedAt,
-                        clock.get(),
-                        service,
-                        existing == null ? null : existing.preview().resolverRevision(),
-                        existing == null ? null : existing.preview().previewRevision(),
-                        existing == null ? null : existing.preview().resolvedAt(),
-                        message));
-                inFlightByScope.remove(key, id);
+            if (explicit) {
+                notifyChanged();
             }
+        } catch (final RuntimeException failed) {
+            recordAttemptFailure(id, service, key, failed);
+        }
+    }
+
+    private void recordAttemptFailure(
+            final String id, final @Nullable String service, final String key, final RuntimeException failed) {
+        final String message = failureMessage(failed);
+        log.warn("update check attempt failed, previous preview kept: id={} service={} cause={}", id, service, message);
+        final boolean explicit;
+        synchronized (this) {
+            explicit = explicitAttempts.remove(id);
+            final CheckAttempt prior = attempts.get(id);
+            final CachedPreview existing = previews.get(key);
+            final Instant attemptedAt = prior == null ? clock.get() : prior.attemptedAt();
+            putAttemptLocked(new CheckAttempt(
+                    id,
+                    AttemptStatus.FAILED,
+                    attemptedAt,
+                    clock.get(),
+                    service,
+                    existing == null ? null : existing.preview().resolverRevision(),
+                    existing == null ? null : existing.preview().previewRevision(),
+                    existing == null ? null : existing.preview().resolvedAt(),
+                    message));
+            inFlightByScope.remove(key, id);
+        }
+        if (explicit) {
             notifyChanged();
         }
     }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { AskButton } from "@/pages/operations"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { UpdatePreview } from "@/lib/api"
+import { keys } from "@/lib/query-keys"
 import { asButton } from "@/lib/test-elements"
 import { artifactWorkKey, imageWorkKey } from "@/lib/update-preview"
 
@@ -323,5 +324,104 @@ describe("precondition confirmation and local build replacement", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go" }))
     await screen.findByText(/No updates are pending/)
     expect(asButton(screen.getByRole("button", { name: "Update now" })).disabled).toBe(true)
+  })
+
+  it("disables Update now while the update preview is pending or unavailable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>(() => {
+            // Never resolves to keep the preview query pending.
+          }),
+      ),
+    )
+    const pendingClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={pendingClient}>
+        <TooltipProvider>
+          <AskButton kind="UPDATE" services={["smp"]} label="Go" />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Go" }))
+    expect(screen.getByText(/Update information is not available yet/)).toBeTruthy()
+    expect(asButton(screen.getByRole("button", { name: "Update now" })).disabled).toBe(true)
+
+    cleanup()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "Agent offline" }), { status: 503 })),
+    )
+    const errorClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={errorClient}>
+        <TooltipProvider>
+          <AskButton kind="UPDATE" services={["smp"]} label="Go" />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Go" }))
+    expect(await screen.findByText(/Could not load the update status/)).toBeTruthy()
+    expect(asButton(screen.getByRole("button", { name: "Update now" })).disabled).toBe(true)
+  })
+
+  it("does not overwrite the whole-stack preview cache on a 409 conflict for multi-service scope", async () => {
+    const wholeStack = preview({
+      scope: [],
+      precondition: "precond-stack-v1",
+      items: [
+        {
+          workKey: artifactWorkKey("smp", "smp"),
+          kind: "ARTIFACT",
+          service: "smp",
+          artifact: "smp",
+          installed: "smp-0.17.0.jar",
+          proposed: "0.18.0",
+          disposition: "READY",
+          blockingReasons: [],
+          lookupStatus: "OUTDATED",
+        },
+      ],
+    })
+    const partialConflict = preview({
+      scope: ["smp", "limbo"],
+      precondition: "precond-partial-conflict",
+      items: [],
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.startsWith("/api/updates/preview")) return Response.json(wholeStack)
+        if (url === "/api/updates" && init?.method === "POST") {
+          return Response.json(
+            {
+              error: "Plan changed.",
+              code: "UPDATE_PRECONDITION_FAILED",
+              conflictReason: "PLAN_CHANGED",
+              preview: partialConflict,
+            },
+            { status: 409 },
+          )
+        }
+        return Response.json({})
+      }),
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const setQueryDataSpy = vi.spyOn(client, "setQueryData")
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <AskButton kind="UPDATE" services={["smp", "limbo"]} label="Go" />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Go" }))
+    await screen.findByText(/1 update ready/)
+    fireEvent.click(screen.getByRole("button", { name: "Update now" }))
+    expect(await screen.findByText(/Plan changed/)).toBeTruthy()
+    expect(setQueryDataSpy).not.toHaveBeenCalled()
+    expect(client.getQueryData<UpdatePreview>(keys.updatePreview(undefined))?.precondition).toBe("precond-stack-v1")
   })
 })

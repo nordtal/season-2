@@ -65,7 +65,7 @@ class UpdateChecksTest {
         final AgentWire.UpdatePreview initial = checks.preview(null);
         assertEquals(firstTime, initial.resolvedAt());
         assertNotNull(initial.previewRevision());
-        assertEquals(1, notified.get());
+        assertEquals(0, notified.get());
 
         clock.set(secondTime);
         failNext.set(true);
@@ -86,7 +86,8 @@ class UpdateChecksTest {
         final AgentWire.UpdatePreview retained = checks.preview(null);
         assertEquals(initial, retained);
         assertEquals(firstTime, retained.resolvedAt());
-        assertTrue(checks.version() >= 2);
+        assertEquals(1, notified.get());
+        assertEquals(1, checks.version());
     }
 
     @Test
@@ -131,11 +132,13 @@ class UpdateChecksTest {
     }
 
     @Test
-    void manualCheckCompletionMarksAllOtherCachedScopesStale() {
+    void manualCheckInvalidatesSiblingScopesWhilePassiveRefreshesUpdateOnlyTheirOwnScope() {
         final Instant firstTime = Instant.parse("2026-12-06T08:00:00Z");
         final Instant secondTime = Instant.parse("2026-12-06T08:05:00Z");
+        final Instant afterTtl = Instant.parse("2026-12-06T15:00:00Z");
         final AtomicReference<Instant> clock = new AtomicReference<>(firstTime);
         final AtomicInteger fetches = new AtomicInteger();
+        final AtomicInteger notified = new AtomicInteger();
         final List<Runnable> queue = new ArrayList<>();
 
         final UpdateChecks checks = new UpdateChecks(
@@ -146,23 +149,40 @@ class UpdateChecksTest {
                 Duration.ofHours(6),
                 queue::add,
                 clock::get,
-                () -> {});
+                notified::incrementAndGet);
 
+        // Passive cold reads cache only their own scope without invalidating siblings or notifying subscribers.
         final AgentWire.UpdatePreview stackInitial = checks.preview(null);
         final AgentWire.UpdatePreview smpInitial = checks.preview("smp");
         assertEquals("plan-1", stackInitial.precondition());
         assertEquals("plan-2", smpInitial.precondition());
+        assertEquals(0, notified.get());
+        assertEquals("plan-1", checks.preview(null).precondition());
+        assertEquals("plan-2", checks.preview("smp").precondition());
+        assertTrue(queue.isEmpty(), "cold read of one scope must not invalidate another scope");
 
-        // Manual check on whole stack completes and marks other cached scopes ("smp") stale.
+        // Explicit manual check on whole stack marks sibling scopes stale and notifies once.
         clock.set(secondTime);
         checks.startOrJoin(null);
         queue.removeFirst().run();
         assertEquals("plan-3", checks.preview(null).precondition());
+        assertEquals(1, notified.get());
 
-        // Reading "smp" now sees it is stale and schedules a refresh while returning prior data immediately.
+        // Reading "smp" triggers a passive refresh that updates only "smp", without invalidating "" or notifying.
         assertEquals("plan-2", checks.preview("smp").precondition());
         assertEquals(1, queue.size(), "stale sibling scope must schedule a background refresh");
         queue.removeFirst().run();
         assertEquals("plan-4", checks.preview("smp").precondition());
+        assertEquals(1, notified.get(), "passive refresh must not ring live subscribers");
+        assertEquals("plan-3", checks.preview(null).precondition());
+        assertTrue(queue.isEmpty(), "passive refresh must not invalidate the whole-stack scope");
+
+        // Passive TTL refresh on whole stack updates only whole stack without notifying or invalidating "smp".
+        clock.set(afterTtl);
+        checks.preview(null);
+        assertEquals(1, queue.size());
+        queue.removeFirst().run();
+        assertEquals("plan-5", checks.preview(null).precondition());
+        assertEquals(1, notified.get(), "passive TTL refresh must not ring live subscribers");
     }
 }

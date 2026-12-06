@@ -109,7 +109,9 @@ function previewItemLabel(item: UpdatePreviewItem): string {
     ? t("steward.updates.container-image")
     : item.artifact === "resource-pack"
       ? t("steward.updates.resource-pack")
-      : item.artifact
+      : item.kind === "RELEASE"
+        ? t("steward.operations.network")
+        : item.artifact
   return item.service ? `${serviceTitle(item.service)} ${subject}` : subject
 }
 
@@ -209,6 +211,7 @@ export function AskButton({
   const triggerDisabled = ask.isPending || disabled
   const triggerTip = lock.locked ? lock.title : disabledReason
   const actionDisabled =
+    (kind === "UPDATE" && preview.data === undefined) ||
     (kind === "UPDATE" && needsConfirmation && !replaceConfirmed) ||
     (kind === "UPDATE" && preview.data !== undefined && eligibleUpdates !== undefined && eligibleUpdates.length === 0)
 
@@ -229,9 +232,13 @@ export function AskButton({
     } catch (error) {
       const conflict = preconditionConflictOf(error)
       if (conflict) {
-        client.setQueryData(keys.updatePreview(singleService), conflict.preview)
+        const cacheable = !scoped || singleService !== undefined
+        if (cacheable) {
+          client.setQueryData(keys.updatePreview(singleService), conflict.preview)
+        }
         void client.invalidateQueries({
-          predicate: (query) => query.queryKey[0] === "update-preview" && query.queryKey[1] !== singleService,
+          predicate: (query) =>
+            query.queryKey[0] === "update-preview" && (!cacheable || query.queryKey[1] !== singleService),
         })
         setConfirmedPrecondition(null)
         throw new Error(conflictSentence(conflict), { cause: error })
@@ -278,6 +285,11 @@ export function AskButton({
         <p className="flex items-start gap-2 text-sm text-warning">
           <TERM_ICON.warning className="mt-0.5 size-4 shrink-0" aria-hidden />
           {warning}
+        </p>
+      ) : null}
+      {kind === "UPDATE" && preview.data === undefined ? (
+        <p className="text-sm text-muted-foreground">
+          {preview.isError ? t("steward.updates.status-unreadable") : t("steward.updates.preview-unavailable")}
         </p>
       ) : null}
       {eligibleUpdates !== undefined ? (

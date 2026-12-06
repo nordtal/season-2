@@ -201,6 +201,8 @@ function Summary() {
     </StatusBadge>
   ) : diagnosis.hasWarnings ? (
     <StatusBadge tone="warn">{t("steward.updates.check-warnings-badge")}</StatusBadge>
+  ) : diagnosis.readyCount === 0 && diagnosis.heldCount > 0 ? (
+    <StatusBadge tone="idle">{t("steward.updates.held-badge")}</StatusBadge>
   ) : null
 
   return (
@@ -266,6 +268,7 @@ type PreviewRow = {
   service?: string
   artifact: string
   isImage: boolean
+  isRelease: boolean
   status: string
   installed?: string
   installedDigest?: string
@@ -298,6 +301,7 @@ function rowsOfPreview(plan: UpdatePreview): PreviewRow[] {
       service: change.service,
       artifact: change.artifact,
       isImage: item ? isImageKind(item.kind) : false,
+      isRelease: item?.kind === "RELEASE",
       status: change.status,
       installed: change.installed ?? item?.installed,
       installedDigest: item?.installedDigest,
@@ -320,6 +324,7 @@ function rowsOfPreview(plan: UpdatePreview): PreviewRow[] {
       service: item.service,
       artifact: item.artifact,
       isImage: image,
+      isRelease: item.kind === "RELEASE",
       status,
       installed: item.installed,
       installedDigest: item.installedDigest,
@@ -345,7 +350,10 @@ function compareDefaultSeverity(left: PreviewRow, right: PreviewRow): number {
   return (
     rowRank(left) - rowRank(right) ||
     (left.service ?? "").localeCompare(right.service ?? "", LOCALE) ||
-    artifactLabel(left.artifact, left.isImage).localeCompare(artifactLabel(right.artifact, right.isImage), LOCALE)
+    artifactLabel(left.artifact, left.isImage, left.isRelease).localeCompare(
+      artifactLabel(right.artifact, right.isImage, right.isRelease),
+      LOCALE,
+    )
   )
 }
 
@@ -358,8 +366,10 @@ function sortPreviewRows(rows: PreviewRow[], sort: Sort | undefined): PreviewRow
       primary = (left.service ?? "").localeCompare(right.service ?? "", LOCALE) * dir
     } else if (sort.key === "artifact") {
       primary =
-        artifactLabel(left.artifact, left.isImage).localeCompare(artifactLabel(right.artifact, right.isImage), LOCALE) *
-        dir
+        artifactLabel(left.artifact, left.isImage, left.isRelease).localeCompare(
+          artifactLabel(right.artifact, right.isImage, right.isRelease),
+          LOCALE,
+        ) * dir
     } else if (sort.key === "status") {
       primary = (rowRank(left) - rowRank(right)) * dir
     }
@@ -368,8 +378,9 @@ function sortPreviewRows(rows: PreviewRow[], sort: Sort | undefined): PreviewRow
 }
 
 /** Formats non-plugin platform artefacts consistently with service names. */
-function artifactLabel(artifact: string, isImage: boolean): string {
+function artifactLabel(artifact: string, isImage: boolean, isRelease: boolean): string {
   if (isImage) return t("steward.updates.container-image")
+  if (isRelease || artifact === "release") return "Release"
   if (artifact === "resource-pack") return t("steward.updates.resource-pack")
   if (artifact === "paper") return "Paper"
   if (artifact === "velocity") return "Velocity"
@@ -515,10 +526,15 @@ function Available() {
                         >
                           <ServiceName service={row.service} />
                         </Link>
-                      ) : (
+                      ) : row.artifact === "resource-pack" ? (
                         <span className="inline-flex min-w-0 items-center gap-1.5">
                           <TERM_ICON.pack aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                           <span className="truncate">{t("steward.updates.resource-pack")}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <TERM_ICON.update aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{t("steward.operations.network")}</span>
                         </span>
                       ),
                   },
@@ -528,7 +544,7 @@ function Available() {
                     initialDirection: "asc",
                     grow: true,
                     phone: { line: 2, side: "start" },
-                    render: (row) => artifactLabel(row.artifact, row.isImage),
+                    render: (row) => artifactLabel(row.artifact, row.isImage, row.isRelease),
                   },
                   {
                     head: t("steward.updates.change"),

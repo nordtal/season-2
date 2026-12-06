@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useMemo, type ReactNode } from "react"
 
 import { type ItemDetails, type ItemLine, detailsOf, readItemData, translationsOf } from "@/lib/item-data"
 import { GameIcon } from "@/components/steward/game-icon"
@@ -33,10 +33,20 @@ export function useItemDetails(data: string, service?: string): ItemDetails {
   }, [stored.data, game.data, service])
 }
 
-/** Draws an item's sprite from the game catalogue, or its two-letter monogram until the catalogue arrives. */
-export function ItemIcon({ item, size, className }: { item: string; size: number; className?: string }) {
+/** Draws an item's sprite from the game catalogue, or a fallback icon/monogram until the catalogue arrives. */
+export function ItemIcon({
+  item,
+  size,
+  fallbackIcon,
+  className,
+}: {
+  item: string
+  size: number
+  fallbackIcon?: ReactNode
+  className?: string
+}) {
   const game = useGameData()
-  return <GameIcon icons={game.data?.icons} item={item} size={size} className={className} />
+  return <GameIcon icons={game.data?.icons} item={item} size={size} fallbackIcon={fallbackIcon} className={className} />
 }
 
 /** The small purple badges of an item's enchantments; past `most` one badge counts the rest. */

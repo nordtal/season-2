@@ -27,12 +27,36 @@ export function Empty({ title, note, action }: { title: string; note?: string; a
   return <EmptyState title={title} note={note} action={action} />
 }
 
+function redundantDetail(error: unknown, detail: string | undefined): boolean {
+  if (!detail) return true
+  const trimmed = detail.trim()
+  if (trimmed === "") return true
+  const message = errorMessage(error).trim()
+  if (trimmed === message) return true
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "error" in parsed &&
+      typeof parsed.error === "string" &&
+      parsed.error.trim() === message
+    ) {
+      return true
+    }
+  } catch {
+    // Non-JSON detail stays visible.
+  }
+  return false
+}
+
 /** `write` is set where an action failed rather than a read, so the heading does not speak of loading. */
 export function Failure({ error, onRetry, write }: { error: unknown; onRetry?: () => void; write?: boolean }) {
   const api = error instanceof ApiError ? error : null
   const docker = api?.where === "docker"
-  const agent = api?.where === "steward-agent"
-  const Icon = docker || agent ? PlugsIcon : TERM_ICON.warning
+  const agentSilent = api?.where === "steward-agent" && (!api.status || api.status >= 502)
+  const Icon = docker || agentSilent ? PlugsIcon : TERM_ICON.warning
+  const showDetail = !redundantDetail(error, api?.detail)
 
   return (
     <Alert variant="destructive">
@@ -40,7 +64,7 @@ export function Failure({ error, onRetry, write }: { error: unknown; onRetry?: (
       <AlertTitle>
         {docker
           ? t("steward.failure.docker-silent")
-          : agent
+          : agentSilent
             ? t("steward.failure.agent-silent")
             : write
               ? t("steward.failure.not-done")
@@ -51,7 +75,7 @@ export function Failure({ error, onRetry, write }: { error: unknown; onRetry?: (
           {errorMessage(error)}
           {api?.status ? ` ${t("steward.failure.http", { status: api.status })}` : null}
         </p>
-        {api?.detail ? (
+        {showDetail && api?.detail ? (
           /**
            * `whitespace-pre-wrap` is set because a server's detail is one long line that a phone would cut off.
            */

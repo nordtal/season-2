@@ -14,3 +14,14 @@ export function languageName(tag: string): string {
     return tag
   }
 }
+
+/** Names a language tag in English (for example `de` to `German`) for English UI labels. */
+export function englishLanguageName(tag: string): string {
+  try {
+    const language = new Intl.Locale(tag).language
+    const name = new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language
+    return name === language ? language : name.charAt(0).toLocaleUpperCase("en") + name.slice(1)
+  } catch {
+    return tag
+  }
+}

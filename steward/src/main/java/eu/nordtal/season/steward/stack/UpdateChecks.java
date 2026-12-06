@@ -214,14 +214,16 @@ public final class UpdateChecks {
                             ? AttemptStatus.PARTIAL
                             : AttemptStatus.SUCCEEDED;
             final boolean explicit;
+            final boolean shouldNotify;
             synchronized (this) {
                 explicit = explicitAttempts.remove(id);
+                final CachedPreview prior = previews.get(key);
                 if (explicit) {
                     invalidateAll();
                 }
                 previews.put(key, new CachedPreview(stamped, clock.get()));
-                final CheckAttempt prior = attempts.get(id);
-                final Instant attemptedAt = prior == null ? clock.get() : prior.attemptedAt();
+                final CheckAttempt priorAttempt = attempts.get(id);
+                final Instant attemptedAt = priorAttempt == null ? clock.get() : priorAttempt.attemptedAt();
                 putAttemptLocked(new CheckAttempt(
                         id,
                         status,
@@ -233,8 +235,9 @@ public final class UpdateChecks {
                         stamped.resolvedAt(),
                         null));
                 inFlightByScope.remove(key, id);
+                shouldNotify = explicit || passivePreviewChanged(prior, stamped);
             }
-            if (explicit) {
+            if (shouldNotify) {
                 notifyChanged();
             }
         } catch (final RuntimeException failed) {
@@ -283,6 +286,17 @@ public final class UpdateChecks {
     private void notifyChanged() {
         liveVersion.incrementAndGet();
         onChange.run();
+    }
+
+    private static boolean passivePreviewChanged(
+            final @Nullable CachedPreview prior, final AgentWire.UpdatePreview fresh) {
+        if (prior == null) {
+            return true;
+        }
+        final AgentWire.UpdatePreview previous = prior.preview();
+        return !Objects.equals(previous.precondition(), fresh.precondition())
+                || !Objects.equals(previous.resolvedAt(), fresh.resolvedAt())
+                || previous.coverage() != fresh.coverage();
     }
 
     private static String scopeKey(final @Nullable String service) {

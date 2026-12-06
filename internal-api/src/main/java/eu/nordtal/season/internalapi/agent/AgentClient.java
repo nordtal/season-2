@@ -206,7 +206,11 @@ public final class AgentClient {
     /** Evaluates the read-only update preview for whole-stack scope or one validated service. */
     public AgentWire.UpdatePreview planPreview(final @Nullable String service) {
         final String query = service == null || service.isBlank() ? "" : "?service=" + encode(service);
-        return Json.decode(http.get(AgentWire.PLAN_PREVIEW + query, PLAN_WITHIN), AgentWire.UpdatePreview.class);
+        try {
+            return Json.decode(http.get(AgentWire.PLAN_PREVIEW + query, PLAN_WITHIN), AgentWire.UpdatePreview.class);
+        } catch (final InternalClient.Failure missing) {
+            throw translateUnsupportedPlanner(missing);
+        }
     }
 
     /** Evaluates the read-only update preview for a list of services, empty for whole-stack scope. */
@@ -218,14 +222,32 @@ public final class AgentClient {
         for (int i = 0; i < scope.size(); i++) {
             query.append(i == 0 ? "?service=" : "&service=").append(encode(scope.get(i)));
         }
-        return Json.decode(http.get(AgentWire.PLAN_PREVIEW + query, PLAN_WITHIN), AgentWire.UpdatePreview.class);
+        try {
+            return Json.decode(http.get(AgentWire.PLAN_PREVIEW + query, PLAN_WITHIN), AgentWire.UpdatePreview.class);
+        } catch (final InternalClient.Failure missing) {
+            throw translateUnsupportedPlanner(missing);
+        }
     }
 
     /** Verifies a reviewed precondition against a fresh plan and reserves it before enqueue. */
     public UpdatePreviewWire.PreconditionResult reservePrecondition(final UpdatePreviewWire.PreconditionCheck check) {
-        return Json.decode(
-                http.post(AgentWire.PLAN_PRECONDITIONS, Json.encode(check), PLAN_WITHIN),
-                UpdatePreviewWire.PreconditionResult.class);
+        try {
+            return Json.decode(
+                    http.post(AgentWire.PLAN_PRECONDITIONS, Json.encode(check), PLAN_WITHIN),
+                    UpdatePreviewWire.PreconditionResult.class);
+        } catch (final InternalClient.Failure missing) {
+            throw translateUnsupportedPlanner(missing);
+        }
+    }
+
+    private static InternalClient.Failure translateUnsupportedPlanner(final InternalClient.Failure failure) {
+        if (failure.status() == 404) {
+            return InternalClient.Failure.ofStatus(
+                    failure.where(),
+                    503,
+                    "steward-agent does not support update previews yet. Update steward-agent and try again.");
+        }
+        return failure;
     }
 
     /** Binds a previously reserved precondition token to its enqueued run id. */

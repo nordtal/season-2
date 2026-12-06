@@ -385,12 +385,21 @@ export function PolygonHandles({
 }) {
   const locked = disabled || polygon.disabled === true
   const activeCornerIndex = selection?.corner ?? 0
+  const xs = points.map((point) => point.x)
+  const ys = points.map((point) => point.y)
+  const cx = points.length > 0 ? xs.reduce((sum, v) => sum + v, 0) / points.length : 0
+  const cy = points.length > 0 ? ys.reduce((sum, v) => sum + v, 0) / points.length : 0
   return (
     <g data-corners-for={polygon.id}>
       {points.map((point, index) => {
         const corner = polygon.corners[index]
         const held = selection?.corner === index
         const dirty = dirtyCorners?.has(index) === true
+        const dx = point.x - cx
+        const dy = point.y - cy
+        const dist = Math.hypot(dx, dy)
+        const labelX = dist > 1 ? point.x + (dx / dist) * 14 : point.x + 8
+        const labelY = dist > 1 ? point.y + (dy / dist) * 14 : point.y - 7
         return (
           <g
             key={index}
@@ -425,8 +434,10 @@ export function PolygonHandles({
               strokeWidth={2}
             />
             <text
-              x={point.x + 8}
-              y={point.y - 7}
+              x={labelX}
+              y={labelY}
+              textAnchor="middle"
+              dominantBaseline="central"
               aria-hidden="true"
               data-corner-label={index + 1}
               strokeWidth={3}
@@ -559,7 +570,7 @@ export function PlanChrome({
       ) : null}
 
       {squares[0]?.hint ? (
-        <div className="pointer-events-auto absolute top-2 right-2">
+        <div className="pointer-events-auto absolute top-7 right-2">
           <Hint tip={squares[0].hint}>
             <span className="inline-flex items-center rounded-md border border-border bg-control px-2 py-0.5 text-caption text-muted-foreground">
               {squares[0].label}
@@ -569,7 +580,7 @@ export function PlanChrome({
       ) : null}
 
       {backdropError ? (
-        <div className="pointer-events-auto absolute top-2 left-2 flex items-center gap-2 rounded-md border border-border bg-popover px-2.5 py-1 text-caption text-warning shadow-sm">
+        <div className="pointer-events-auto absolute top-7 left-2 flex items-center gap-2 rounded-md border border-border bg-popover px-2.5 py-1 text-caption text-warning shadow-sm">
           <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
           <span>{t("steward.settings-kit.plan-terrain-unavailable")}</span>
           <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-caption" onClick={onRetryBackdrop}>

@@ -168,21 +168,50 @@ class UpdateChecksTest {
         assertEquals("plan-3", checks.preview(null).precondition());
         assertEquals(1, notified.get());
 
-        // Reading "smp" triggers a passive refresh that updates only "smp", without invalidating "" or notifying.
+        // Passive refresh on "smp" notifies on change without invalidating whole-stack scope.
         assertEquals("plan-2", checks.preview("smp").precondition());
         assertEquals(1, queue.size(), "stale sibling scope must schedule a background refresh");
         queue.removeFirst().run();
         assertEquals("plan-4", checks.preview("smp").precondition());
-        assertEquals(1, notified.get(), "passive refresh must not ring live subscribers");
+        assertEquals(2, notified.get(), "passive refresh must notify when the cached preview changed");
         assertEquals("plan-3", checks.preview(null).precondition());
         assertTrue(queue.isEmpty(), "passive refresh must not invalidate the whole-stack scope");
 
-        // Passive TTL refresh on whole stack updates only whole stack without notifying or invalidating "smp".
+        // Passive TTL refresh on whole stack notifies when the plan changed without invalidating "smp".
         clock.set(afterTtl);
         checks.preview(null);
         assertEquals(1, queue.size());
         queue.removeFirst().run();
         assertEquals("plan-5", checks.preview(null).precondition());
-        assertEquals(1, notified.get(), "passive TTL refresh must not ring live subscribers");
+        assertEquals(3, notified.get(), "passive TTL refresh must notify when preview changed");
+        // Re-reading the freshly cached whole stack hits cache and schedules no loop.
+        assertEquals("plan-5", checks.preview(null).precondition());
+        assertTrue(queue.isEmpty(), "freshly cached preview must not loop");
+    }
+
+    @Test
+    void passiveTtlRefreshStaysSilentWhenPreviewIsUnchanged() {
+        final Instant firstTime = Instant.parse("2026-12-06T08:00:00Z");
+        final Instant afterTtl = Instant.parse("2026-12-06T15:00:00Z");
+        final AtomicReference<Instant> clock = new AtomicReference<>(firstTime);
+        final AtomicInteger notified = new AtomicInteger();
+        final List<Runnable> queue = new ArrayList<>();
+
+        final UpdateChecks checks = new UpdateChecks(
+                service -> preview(firstTime, UpdatePreviewWire.Coverage.COMPLETE, "plan-stable"),
+                Duration.ofHours(6),
+                queue::add,
+                clock::get,
+                notified::incrementAndGet);
+
+        assertEquals("plan-stable", checks.preview(null).precondition());
+        assertEquals(0, notified.get());
+
+        clock.set(afterTtl);
+        assertEquals("plan-stable", checks.preview(null).precondition());
+        assertEquals(1, queue.size());
+        queue.removeFirst().run();
+        assertEquals(0, notified.get(), "passive refresh with unchanged precondition and resolvedAt must stay silent");
+        assertTrue(queue.isEmpty());
     }
 }

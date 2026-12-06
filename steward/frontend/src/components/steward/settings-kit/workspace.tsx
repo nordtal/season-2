@@ -628,7 +628,6 @@ export function SettingsWorkspace({
       aria-label={hideHeader ? title : undefined}
       className={cn(
         "flex min-w-0 flex-col overflow-clip bg-background outline-none",
-        embedded && !hideHeader && "rounded-lg border border-border",
         fill && !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >

@@ -279,7 +279,7 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
       )}
       renderDetail={(prize) => (
         <span className="flex items-center gap-2 tnum">
-          <span>{prize.amount}x</span>
+          <span>{prize.amount}×</span>
           <span>{chance(Math.max(0, prize.weight), totalWeight)}</span>
         </span>
       )}

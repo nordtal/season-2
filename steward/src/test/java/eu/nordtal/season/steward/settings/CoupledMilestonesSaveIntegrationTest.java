@@ -395,6 +395,42 @@ class CoupledMilestonesSaveIntegrationTest {
         assertEquals(409, response.statusCode(), response.body());
     }
 
+    @Test
+    void coupledBatchWithWheelReturnsPackWatchOnBatchAndWheelEntry() throws Exception {
+        store.publish("smp", "wheel", """
+                {"kind":"MAP","label":"Wheel","order":["prizes"],"children":{"prizes":{"kind":"LIST","type":"STRING","label":"Prizes"}}}
+                """, """
+                {"prizes":["A"]}
+                """, List.of(), true);
+        final String milestonesRev = revision("milestones");
+        final String wheelRev = revision("wheel");
+        final HttpResponse<String> response = put("/settings", """
+                {"groups":[
+                  {"service":"smp","name":"milestones","revision":"%s","changes":{"milestones":[
+                    {"key":"foothold","name":"Renamed with wheel","name-de":"","unlocks":"BORDER","border-regions":["ring-1"],
+                     "objectives":[
+                       {"key":"logs","name":"","name-de":"","type":"HAND_IN","target":64,"items":["minecraft:oak_log"],"statistic":"","subjects":[],"advancement":"","aura-budget":10,"spin-budget":1},
+                       {"key":"gate","name":"","name-de":"","type":"ADVANCEMENT","target":2,"items":[],"statistic":"","subjects":[],"advancement":"minecraft:story/root","aura-budget":10,"spin-budget":1}
+                     ]}
+                  ]}},
+                  {"service":"smp","name":"wheel","revision":"%s","changes":{"prizes":["A","B"]}}
+                ]}
+                """.formatted(milestonesRev, wheelRev));
+        assertEquals(200, response.statusCode(), response.body());
+        final JsonObject body = JsonParser.parseString(response.body()).getAsJsonObject();
+        assertTrue(body.has("packWatch") && !body.get("packWatch").isJsonNull(), response.body());
+        final JsonObject batchWatch = body.getAsJsonObject("packWatch");
+        assertTrue(
+                batchWatch.has("saveXid")
+                        && !batchWatch.get("saveXid").getAsString().isBlank(),
+                response.body());
+        final JsonObject wheelSaved = body.getAsJsonArray("groups").get(1).getAsJsonObject();
+        assertTrue(wheelSaved.has("packWatch") && !wheelSaved.get("packWatch").isJsonNull(), response.body());
+        assertEquals(
+                batchWatch.get("saveXid").getAsString(),
+                wheelSaved.getAsJsonObject("packWatch").get("saveXid").getAsString());
+    }
+
     private String revision(final String group) {
         return SettingsDocument.revisionOf(store.overrides(List.of("smp")).stream()
                 .filter(v -> group.equals(v.group()))

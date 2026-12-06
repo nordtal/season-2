@@ -75,7 +75,9 @@ function ResourcePackContent({
   const canApply = status.apply.eligible && status.main !== undefined
   const applyReasons = canApply ? [] : status.apply.reasons
   const retryReasons = failedAttempt !== null && !status.retry.eligible ? status.retry.reasons : []
-  const allReasons = Array.from(new Set<PackBlockReason>([...applyReasons, ...retryReasons]))
+  const allReasons = Array.from(new Set<PackBlockReason>([...applyReasons, ...retryReasons])).filter(
+    (reason) => !(status.main === undefined && reason === "NO_PUBLISHED_PACK"),
+  )
   const describeIds = (reasons: readonly PackBlockReason[]) =>
     reasons.length > 0 ? reasons.map((reason) => `${reasonsId}-${reason}`).join(" ") : undefined
 
@@ -93,7 +95,9 @@ function ResourcePackContent({
           {status.main ? (
             <ShaCode sha1={status.main.sha1} />
           ) : (
-            <span className="text-label text-muted-foreground">{t("steward.game.pack-none")}</span>
+            <span id={`${reasonsId}-NO_PUBLISHED_PACK`} className="text-label text-muted-foreground">
+              {t("steward.game.pack-none")}
+            </span>
           )}
 
           {metadataText ? <span className="text-caption text-muted-foreground tnum">{metadataText}</span> : null}

@@ -98,7 +98,9 @@ describe("PersonPage - one person on an address of their own", () => {
     draw(<PersonPage />, `/users/${BOB}`)
 
     expect(await screen.findByText("Not chosen")).toBeTruthy()
-    expect(screen.getByText("The network's zone")).toBeTruthy()
+    const timeZoneCard = screen.getByText("Time zone").parentElement
+    expect(timeZoneCard).toBeTruthy()
+    expect(within(timeZoneCard!).getByText("Default")).toBeTruthy()
   })
 
   it("keeps Grant access in the header, rare/destructive actions in overflow, and inline edit buttons on stats", async () => {
@@ -333,7 +335,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
     expect(await screen.findByText(/Last saved/)).toBeTruthy()
     expect(screen.getByText("SMP")).toBeTruthy()
-    expect(screen.getByText("NS")).toBeTruthy()
+    expect(document.querySelector('[data-icon-fallback="minecraft:netherite_sword"] svg')).toBeTruthy()
 
     expect(screen.getByText("Language")).toBeTruthy()
 

@@ -434,6 +434,7 @@ export function RoleBadges({
   granterName,
   includeAdmin = true,
   packExemptByName,
+  showEmpty = true,
   className,
 }: {
   person: Person
@@ -441,8 +442,11 @@ export function RoleBadges({
   granterName?: string
   includeAdmin?: boolean
   packExemptByName?: string
+  showEmpty?: boolean
   className?: string
 }) {
+  const hasAny = person.donor || (person.admin && includeAdmin) || Boolean(person.packExemptAt)
+  if (!hasAny && !showEmpty) return null
   return (
     <div className={"flex flex-wrap items-center gap-x-2.5 gap-y-1 " + (className ?? "")}>
       {person.donor ? <StatusBadge tone="idle">{t("steward.people.supporter")}</StatusBadge> : null}
@@ -456,9 +460,7 @@ export function RoleBadges({
           {t("steward.people.no-pack")}
         </StatusBadge>
       ) : null}
-      {!person.donor && !person.admin && !person.packExemptAt ? (
-        <span className="text-xs text-muted-foreground">{NO_VALUE}</span>
-      ) : null}
+      {!hasAny ? <span className="text-xs text-muted-foreground">{NO_VALUE}</span> : null}
     </div>
   )
 }

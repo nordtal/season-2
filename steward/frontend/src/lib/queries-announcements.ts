@@ -73,7 +73,7 @@ export function useSaveAnnouncement() {
       body: draft,
       headers: ifMatch(revision),
       onHeaders: (headers) => {
-        saved = headers.get("ETag") ?? saved
+        saved = headers.get("ETag")?.replace(/^"|"$/g, "") ?? saved
       },
     })
     return saved

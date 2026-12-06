@@ -34,11 +34,13 @@ const STATUS_DOT: Record<Tone, string> = {
 
 export function StatusBadge({
   tone,
+  icon,
   children,
   tipContent,
   className,
 }: {
   tone: Tone
+  icon?: ReactNode
   children: ReactNode
   tipContent?: ReactNode
   className?: string
@@ -57,9 +59,11 @@ export function StatusBadge({
         className,
       )}
     >
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />
+      {icon ?? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />}
       {typeof children === "string" ? (
-        <span className="min-w-0 overflow-hidden text-ellipsis">{children}</span>
+        <span data-slot="status-label" className="min-w-0 overflow-hidden text-ellipsis">
+          {children}
+        </span>
       ) : (
         children
       )}
@@ -315,8 +319,11 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
     }
     if (restingMode(service)) {
       return (
-        <StatusBadge tone="idle" tipContent={t("steward.service.docker-state", { state })}>
-          <TERM_ICON.resting aria-hidden />
+        <StatusBadge
+          tone="idle"
+          icon={<TERM_ICON.resting aria-hidden />}
+          tipContent={t("steward.service.docker-state", { state })}
+        >
           {t("steward.service.state", { state: "resting" })}
         </StatusBadge>
       )
@@ -349,26 +356,26 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
       </StatusBadge>
     )
   }
-  if (service.inactiveMode) {
-    return (
-      <StatusBadge tone="idle" tipContent={t("steward.service.by-hand")}>
-        <TERM_ICON.byHand aria-hidden />
-        {t("steward.service.state", { state: "by-hand" })}
-      </StatusBadge>
-    )
-  }
-  if (verifiedHealthy(service, now)) {
-    return (
-      <StatusBadge tone="healthy" tipContent={t("steward.service.healthy-tip")}>
-        {t("steward.service.state", { state: "healthy" })}
-      </StatusBadge>
-    )
-  }
-  return (
+  const runningBadge = verifiedHealthy(service, now) ? (
+    <StatusBadge tone="healthy" tipContent={t("steward.service.healthy-tip")}>
+      {t("steward.service.state", { state: "healthy" })}
+    </StatusBadge>
+  ) : (
     <StatusBadge tone="ok" tipContent={runningTip(service, now)}>
       {t("steward.service.state", { state: "running" })}
     </StatusBadge>
   )
+  if (service.inactiveMode) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {runningBadge}
+        <StatusBadge tone="idle" icon={<TERM_ICON.byHand aria-hidden />} tipContent={t("steward.service.by-hand")}>
+          {t("steward.service.state", { state: "by-hand" })}
+        </StatusBadge>
+      </span>
+    )
+  }
+  return runningBadge
 }
 
 const DOT_TONE: Record<Tone, string> = {

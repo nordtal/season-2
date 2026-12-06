@@ -259,9 +259,9 @@ describe("Announcements", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Tonight/ }))
     const article = await screen.findByRole("article", { name: "Tonight" })
     expect(within(article).getByText("English channel")).toBeTruthy()
-    expect(within(article).getByText("Deutsch channel")).toBeTruthy()
+    expect(within(article).getByText("German channel")).toBeTruthy()
 
-    fireEvent.click(await within(article).findByRole("button", { name: "Deutsch channel" }))
+    fireEvent.click(await within(article).findByRole("button", { name: "German channel" }))
     fireEvent.click(await screen.findByRole("option", { name: "none" }))
     expect(await within(article).findByText("Not sent in this language")).toBeTruthy()
 
@@ -348,7 +348,7 @@ describe("Announcements", () => {
     await screen.findByRole("article", { name: "Tonight" })
     expect(document.querySelector("[data-slot=announcements-preview-pane]")).not.toBeNull()
     const compose = screen.getByRole("button", { name: "Write announcement" })
-    expect(compose.getAttribute("data-variant")).toBe("default")
+    expect(compose.getAttribute("data-variant")).toBe("outline")
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith({ kind: "announcement", id: 4 }, true))
   })
 
@@ -561,7 +561,7 @@ describe("Announcements", () => {
     const { rerender } = render(renderItem(initial))
 
     const article = screen.getByRole("article", { name: "Original" })
-    fireEvent.click(await within(article).findByRole("button", { name: "Deutsch channel" }))
+    fireEvent.click(await within(article).findByRole("button", { name: "German channel" }))
     fireEvent.click(await screen.findByRole("option", { name: "none" }))
     expect(await within(article).findByText("Not sent in this language")).toBeTruthy()
 

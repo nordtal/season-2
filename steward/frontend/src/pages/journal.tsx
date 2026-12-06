@@ -148,12 +148,12 @@ function JournalServices({ services }: { services: readonly string[] }) {
   )
 }
 
-/** An alert's lines say what it measured, its services as links. A sentence that only lists those services drops. */
 function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
   const services = alertServices(alert)
+  const prefix = services.length === 1 ? `${serviceTitle(services[0])}: ` : null
   const lines = alertDetailLines(
     services.length === 0 ? alert : { ...alert, detail: alert.detail.filter((line) => line.key !== "alert.older-on") },
-  )
+  ).map((line) => (prefix && line.startsWith(prefix) ? line.slice(prefix.length) : line))
   return (
     <>
       <JournalServices services={services} />

@@ -63,4 +63,12 @@ public final class Locales {
                 ? tag(locale)
                 : own.substring(0, 1).toUpperCase(locale) + own.substring(1);
     }
+
+    /** Returns the capitalised English name of a language, such as German, or its tag when the JDK has none. */
+    public static String englishName(final Locale locale) {
+        final String name = locale.getDisplayLanguage(Locale.ENGLISH);
+        return name.isEmpty() || name.equals(locale.getLanguage())
+                ? tag(locale)
+                : name.substring(0, 1).toUpperCase(Locale.ENGLISH) + name.substring(1);
+    }
 }

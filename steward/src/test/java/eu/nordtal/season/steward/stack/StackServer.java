@@ -67,13 +67,24 @@ public final class StackServer {
             final UpdateDirectory updates,
             final Supplier<StackApi.Nightly> nightly,
             final DataSource database) {
+        return over(agent, updates, nightly, database, null);
+    }
+
+    /** Returns the API over {@code agent} with an optional update resolver enabling {@code UpdateChecks}. */
+    public static StackApi over(
+            final AgentClient agent,
+            final UpdateDirectory updates,
+            final Supplier<StackApi.Nightly> nightly,
+            final DataSource database,
+            final @org.jspecify.annotations.Nullable Supplier<eu.nordtal.season.internalapi.agent.AgentWire.Resolve>
+                            resolve) {
         final Clock clock = Clock.systemUTC();
         return new StackApi(
                 agent,
                 updates,
                 nightly,
                 new ServicesApi(OnlineDirectory.using(database, clock), OnlineRoster.using(database, clock), clock),
-                null,
+                resolve,
                 new PluginsForward(agent, updates),
                 MessageOverrideStore.using(database),
                 eu.nordtal.season.database.message.AdminBlockStore.using(database),

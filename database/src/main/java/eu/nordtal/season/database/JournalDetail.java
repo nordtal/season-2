@@ -36,7 +36,7 @@ public sealed interface JournalDetail {
     MessageRef line();
 
     /** Writes the rows of this detail for {@code entry} in the transaction of the caller. */
-    void insert(Handle handle, UUID entry);
+    default void insert(final Handle handle, final UUID entry) {}
 
     default @Nullable String service() {
         return null;
@@ -389,9 +389,6 @@ public sealed interface JournalDetail {
         public MessageRef line() {
             return TEXTS.journal().removePlugin(run, service, artifact);
         }
-
-        @Override
-        public void insert(final Handle handle, final UUID entry) {}
     }
 
     /** A run asked for. */
@@ -404,9 +401,6 @@ public sealed interface JournalDetail {
         public MessageRef line() {
             return TEXTS.journal().requestRun(run, kind, services, services.size());
         }
-
-        @Override
-        public void insert(final Handle handle, final UUID entry) {}
     }
 
     /** A restore asked for. */
@@ -415,9 +409,6 @@ public sealed interface JournalDetail {
         public MessageRef line() {
             return TEXTS.journal().requestRestore(run, archive);
         }
-
-        @Override
-        public void insert(final Handle handle, final UUID entry) {}
     }
 
     /** A countdown cancelled. */
@@ -426,9 +417,16 @@ public sealed interface JournalDetail {
         public MessageRef line() {
             return TEXTS.journal().cancelRun(run, kind);
         }
+    }
 
+    /** An operator cleared the recovery guard for an uncertain resource pack offer. */
+    record PackOfferResolved(@Nullable Long run) implements JournalDetail {
         @Override
-        public void insert(final Handle handle, final UUID entry) {}
+        public MessageRef line() {
+            return run == null
+                    ? TEXTS.journal().resolvePackOffer()
+                    : TEXTS.journal().resolvePackOfferForRun(run);
+        }
     }
 
     record BackupDownloaded(String archive, @Nullable Long bytes) implements JournalDetail {

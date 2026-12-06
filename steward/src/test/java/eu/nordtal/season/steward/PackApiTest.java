@@ -201,36 +201,8 @@ class PackApiTest extends WebTestSupport {
 
     @Test
     void resolveOfferClearsRecoveryGuardAndJournalsAction() throws Exception {
-        final PublishedPackStore packs = PublishedPackStore.using(postgres.dataSource());
-        final PackOfferStore offers = PackOfferStore.using(postgres.dataSource());
-        final Inbox<SmpRequest> smpInbox = Inbox.over(postgres.dataSource(), SmpRequest.TABLE);
-        final Instant now = Instant.now();
-
-        final Publication pub =
-                packs.publishMain("https://pack/" + SHA_1 + ".zip", SHA_1, 100L, now, "img:1", null, null);
-        final UUID gen1 = UUID.randomUUID();
-        offers.registerGeneration(gen1, PackOfferStore.CURRENT_EFFECT_VERSION, now);
-        final HttpResponse<String> accepted = post(
-                "/api/updates",
-                "{\"kind\":\"LIVE_SWAP\",\"packPublicationId\":" + pub.id() + ",\"packSha1\":\"" + SHA_1 + "\"}");
-        assertEquals(202, accepted.statusCode(), accepted.body());
-        final long runId =
-                GSON.fromJson(accepted.body(), JsonObject.class).get("id").getAsLong();
-
-        final PackOfferStore.HandoffResult handoff = offers.enqueueOffer(
-                runId,
-                StewardRequest.LiveSwap.Source.MANUAL,
-                pub.id(),
-                SHA_1,
-                Duration.ofMinutes(2),
-                Duration.ofMinutes(15),
-                now.plusSeconds(1),
-                Actor.STEWARD,
-                smpInbox);
-        final UUID offerId = handoff.offer().id();
-        assertTrue(offers.claimOffer(offerId, gen1, now.plusSeconds(2)));
-        settleOpenRuns();
-        offers.registerGeneration(UUID.randomUUID(), PackOfferStore.CURRENT_EFFECT_VERSION, now.plusSeconds(5));
+        final long[] runRef = new long[1];
+        final UUID offerId = seedGuardedOffer(runRef);
 
         final JsonObject guarded = GSON.fromJson(get("/api/pack").body(), JsonObject.class);
         assertFalse(guarded.getAsJsonObject("apply").get("eligible").getAsBoolean());
@@ -249,12 +221,55 @@ class PackApiTest extends WebTestSupport {
         final JsonArray journalItems = GSON.fromJson(
                         get("/api/journal?limit=10").body(), JsonObject.class)
                 .getAsJsonArray("items");
-        assertTrue(journalItems.asList().stream()
-                .map(el -> el.getAsJsonObject()
-                        .getAsJsonObject("entry")
-                        .get("action")
-                        .getAsString())
-                .anyMatch("RESOLVE_PACK_OFFER"::equals));
+        final JsonObject resolvedEntry = journalItems.asList().stream()
+                .map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(el -> "RESOLVE_PACK_OFFER"
+                        .equals(el.getAsJsonObject("entry").get("action").getAsString()))
+                .findFirst()
+                .orElseThrow();
+        final JsonObject resolvedLine = resolvedEntry.getAsJsonObject("entry").getAsJsonObject("line");
+        assertEquals(
+                "journal.resolve-pack-offer-for-run", resolvedLine.get("key").getAsString());
+        assertEquals(
+                runRef[0],
+                resolvedLine
+                        .getAsJsonObject("args")
+                        .getAsJsonObject("run")
+                        .get("value")
+                        .getAsLong());
+    }
+
+    private UUID seedGuardedOffer(final long[] runRef) throws Exception {
+        final PublishedPackStore packs = PublishedPackStore.using(postgres.dataSource());
+        final PackOfferStore offers = PackOfferStore.using(postgres.dataSource());
+        final Inbox<SmpRequest> smpInbox = Inbox.over(postgres.dataSource(), SmpRequest.TABLE);
+        final Instant now = Instant.now();
+        final Publication pub =
+                packs.publishMain("https://pack/" + SHA_1 + ".zip", SHA_1, 100L, now, "img:1", null, null);
+        final UUID gen1 = UUID.randomUUID();
+        offers.registerGeneration(gen1, PackOfferStore.CURRENT_EFFECT_VERSION, now);
+        final HttpResponse<String> accepted = post(
+                "/api/updates",
+                "{\"kind\":\"LIVE_SWAP\",\"packPublicationId\":" + pub.id() + ",\"packSha1\":\"" + SHA_1 + "\"}");
+        assertEquals(202, accepted.statusCode(), accepted.body());
+        final long runId =
+                GSON.fromJson(accepted.body(), JsonObject.class).get("id").getAsLong();
+        runRef[0] = runId;
+        final PackOfferStore.HandoffResult handoff = offers.enqueueOffer(
+                runId,
+                StewardRequest.LiveSwap.Source.MANUAL,
+                pub.id(),
+                SHA_1,
+                Duration.ofMinutes(2),
+                Duration.ofMinutes(15),
+                now.plusSeconds(1),
+                Actor.STEWARD,
+                smpInbox);
+        final UUID offerId = handoff.offer().id();
+        assertTrue(offers.claimOffer(offerId, gen1, now.plusSeconds(2)));
+        settleOpenRuns();
+        offers.registerGeneration(UUID.randomUUID(), PackOfferStore.CURRENT_EFFECT_VERSION, now.plusSeconds(5));
+        return offerId;
     }
 
     @Test

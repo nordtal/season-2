@@ -3,11 +3,13 @@ package eu.nordtal.season.steward.settings;
 import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.PackSaveReceipt;
 import eu.nordtal.season.database.game.TrackLock;
 import eu.nordtal.season.database.game.TrackStateStore;
 import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.setting.SettingRevisions;
 import eu.nordtal.season.database.setting.SettingStore;
+import eu.nordtal.season.steward.pack.PackWatch;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import java.util.ArrayList;
@@ -15,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jspecify.annotations.Nullable;
@@ -86,7 +89,12 @@ final class CoupledTrackSave {
         }
         validatePreTx(prepared, pending, store, preStored, allGeneratedKeys);
         final Map<String, ServerTrial.Verdict> verdicts = runTrials(prepared, trial, actor, allGeneratedKeys);
-        commitLocked(prepared, actor, store, preBorderRev, preMilestonesRev, verdicts, allGeneratedKeys);
+        final boolean packAffecting = prepared.stream()
+                .anyMatch(entry -> "smp".equals(entry.group().service())
+                        && "wheel".equals(entry.group().name()));
+        final @Nullable PackSaveReceipt receipt = commitLocked(
+                prepared, actor, store, preBorderRev, preMilestonesRev, verdicts, allGeneratedKeys, packAffecting);
+        final @Nullable PackWatch packWatch = receipt == null ? null : PackWatch.of(receipt);
 
         final List<SettingsApi.Saved> saved = new ArrayList<>(prepared.size());
         for (final PreparedGroup entry : prepared) {
@@ -95,10 +103,15 @@ final class CoupledTrackSave {
             final ServerTrial.Verdict verdict = verdicts.getOrDefault(entry.id(), ServerTrial.Verdict.UNASKED);
             final boolean unchecked = verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED;
             final Map<String, String> keys = entry.generatedKeys().isEmpty() ? null : entry.generatedKeys();
+            final boolean isWheel = "smp".equals(entry.group().service())
+                    && "wheel".equals(entry.group().name());
             saved.add(new SettingsApi.Saved(
-                    documentReader.apply(now).document(), outcomeReader.apply(now, unchecked), null, keys));
+                    documentReader.apply(now).document(),
+                    outcomeReader.apply(now, unchecked),
+                    isWheel ? packWatch : null,
+                    keys));
         }
-        return new SettingsApi.BatchSaved(saved);
+        return new SettingsApi.BatchSaved(saved, packWatch);
     }
 
     private static PreparedGroup prepareOne(
@@ -239,14 +252,15 @@ final class CoupledTrackSave {
                 .withGeneratedKeys(generatedKeys);
     }
 
-    private static void commitLocked(
+    private static @Nullable PackSaveReceipt commitLocked(
             final List<PreparedGroup> prepared,
             final Actor actor,
             final SettingStore store,
             final @Nullable String preBorderRev,
             final @Nullable String preMilestonesRev,
             final Map<String, ServerTrial.Verdict> verdicts,
-            final Map<String, String> generatedKeys) {
+            final Map<String, String> generatedKeys,
+            final boolean packAffecting) {
         final List<SettingStore.BatchChange> batch = prepared.stream()
                 .map(entry -> new SettingStore.BatchChange(
                         entry.group().service(),
@@ -254,14 +268,17 @@ final class CoupledTrackSave {
                         entry.rows(),
                         held -> SettingRevisions.of(held).equals(entry.revision())))
                 .toList();
+        final AtomicReference<@Nullable PackSaveReceipt> receipt = new AtomicReference<>();
         final Optional<RuntimeException> failed = store.changeAllIf(
                 batch,
                 COUPLED_LOCKS,
                 actor,
-                tx -> verifyInsideTransaction(tx, prepared, preBorderRev, preMilestonesRev, verdicts, generatedKeys));
+                tx -> verifyInsideTransaction(
+                        tx, prepared, preBorderRev, preMilestonesRev, verdicts, generatedKeys, packAffecting, receipt));
         if (failed.isPresent()) {
             throw failed.get();
         }
+        return receipt.get();
     }
 
     private static Optional<RuntimeException> verifyInsideTransaction(
@@ -270,7 +287,9 @@ final class CoupledTrackSave {
             final @Nullable String preBorderRev,
             final @Nullable String preMilestonesRev,
             final Map<String, ServerTrial.Verdict> verdicts,
-            final Map<String, String> generatedKeys) {
+            final Map<String, String> generatedKeys,
+            final boolean packAffecting,
+            final AtomicReference<@Nullable PackSaveReceipt> receipt) {
         final @Nullable Handle handle = tx.handle();
         final StoredSnapshot stored;
         final @Nullable String liveRegistryIdentity;
@@ -321,6 +340,9 @@ final class CoupledTrackSave {
             }
             if (byId.containsKey(BORDER_ID) && mergedBorder != null) {
                 MilestoneRules.validateBorderAgainstMilestones(mergedMilestones, mergedBorder, overworldName);
+            }
+            if (packAffecting) {
+                receipt.set(handle != null ? PackSaveReceipt.readWithin(handle) : new PackSaveReceipt("0", null, null));
             }
             return Optional.empty();
         } catch (final SettingsRefusal | RequestRefused refused) {

@@ -278,6 +278,8 @@ class AuditDirectoryIntegrationTest {
         written.put(new JournalDetail.StackRemoved("minecraft:oak_log", 12), JournalAction.REMOVE_STACK);
         written.put(new JournalDetail.TrackReset("the test weekend is over"), JournalAction.RESET_TRACK);
         written.put(new JournalDetail.TrackReset(null), JournalAction.RESET_TRACK);
+        written.put(new JournalDetail.PackOfferResolved(update), JournalAction.RESOLVE_PACK_OFFER);
+        written.put(new JournalDetail.PackOfferResolved(null), JournalAction.RESOLVE_PACK_OFFER);
 
         return written;
     }

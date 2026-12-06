@@ -14,7 +14,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
 import type { Payment, PaymentSummary } from "@/lib/api"
-import { count, date, euros, time, NO_VALUE } from "@/lib/format"
+import { count, date, dateTime, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
 import { listSearch, useCursorRecovery, useListState, type ListSearch } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
@@ -27,7 +27,7 @@ import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { ListPagination, ListPosition } from "@/components/steward/list-pagination"
 import { useListReturn } from "@/lib/list-return"
-import { Stat } from "@/components/steward/stat"
+import { SummaryCard } from "@/components/steward/stat"
 import { Hint, Status, StatusBadge, Tip } from "@/components/steward/status"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Input } from "@/components/ui/input"
@@ -207,13 +207,16 @@ function CancelPaymentAction({ reference }: { reference: string }) {
   )
 }
 
-/** The day, and the clock under it, so the column stays narrow. */
+/** The day, and the clock under it in table mode, or a single line in card mode. */
 function Moment({ at }: { at?: string }) {
   if (!at) return <>{NO_VALUE}</>
   return (
-    <time dateTime={at} className="flex flex-col py-1.5">
-      <span>{date(at)}</span>
-      <span className="text-xs">{time(at)}</span>
+    <time dateTime={at} className="inline-block">
+      <span className="@rows:hidden">{dateTime(at)}</span>
+      <span className="hidden @rows:flex @rows:flex-col @rows:py-1.5">
+        <span>{date(at)}</span>
+        <span className="text-xs">{time(at)}</span>
+      </span>
     </time>
   )
 }
@@ -380,7 +383,7 @@ export function PaymentsTable({
     {
       head: t("steward.payments.paid"),
       sortKey: "paid",
-      phone: { line: person ? 4 : 3, side: "end", labelled: true },
+      phone: (payment) => (payment.settled ? { line: person ? 4 : 3, side: "end", labelled: true } : null),
       className: "text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.settled} />,
     },
@@ -532,29 +535,39 @@ function PaymentRequests({ view }: { view: "active" | "paid" | "history" }) {
   return (
     <div id={view === "active" ? "requests" : "history"} className="flex flex-col gap-6">
       <Panel title={t("steward.payments.all-requests")}>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-3">
-          <Stat
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+          <SummaryCard
             label={t("steward.payments.open")}
-            value={totals ? count(totals.openCount) : unavailable}
-            hint={
-              !totals ? undefined : totals.overdueCount > 0 ? (
+            value={totals ? count(totals.openCount + totals.overdueCount) : unavailable}
+            detail={
+              !totals
+                ? undefined
+                : totals.overdueCount === 0
+                  ? t("steward.payments.past-deadline", { count: 0 })
+                  : undefined
+            }
+            curve={
+              totals && totals.overdueCount > 0 ? (
                 <StatusBadge tone="warn">
                   {t("steward.payments.past-deadline", { count: totals.overdueCount })}
                 </StatusBadge>
-              ) : (
-                t("steward.payments.past-deadline", { count: totals.overdueCount })
-              )
+              ) : null
             }
           />
-          <Stat label={t("steward.payments.paid")} value={totals ? count(totals.paidCount) : unavailable} />
-          <Stat
+          <SummaryCard
+            label={t("steward.payments.paid")}
+            value={totals ? count(totals.paidCount) : unavailable}
+            curve={null}
+          />
+          <SummaryCard
             label={t("steward.payments.requested")}
             value={totals ? euros(totals.paidCents) : unavailable}
-            hint={
+            detail={
               totals && totals.donationCents > 0
                 ? t("steward.payments.donation-total", { amount: euros(totals.donationCents) })
                 : undefined
             }
+            curve={null}
           />
         </div>
       </Panel>

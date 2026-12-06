@@ -229,7 +229,7 @@ it("links the service of a service alert and keeps its diagnostic line", async (
 
   const row = (await screen.findByText("SMP is not running")).closest("li")!
   expect(within(row).getByRole("link", { name: "SMP" }).getAttribute("href")).toBe("/services/smp")
-  expect(within(row).getByText("SMP: Docker reports the state exited.")).toBeTruthy()
+  expect(within(row).getByText("Docker reports the state exited.")).toBeTruthy()
 })
 
 const STEWARD: Actor = { kind: "STEWARD" }
@@ -465,7 +465,7 @@ describe("JournalPage - open now", () => {
 
     expect(await screen.findByText("Hunger Games is not running")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open Hunger Games" }).getAttribute("href")).toBe("/services/hunger-games")
-    expect(screen.getByText("Hunger Games: Docker reports the state exited.")).toBeTruthy()
+    expect(screen.getByText("Docker reports the state exited.")).toBeTruthy()
   })
 
   it("shows a Discord name or the unknown-name label in role alert details", async () => {

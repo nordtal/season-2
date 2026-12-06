@@ -120,9 +120,6 @@ public interface Shell {
     @Name("Unknown")
     MessageRef unknown();
 
-    @Name("Discord id")
-    MessageRef discord(@Arg("id") @Example("112233445566778899") String id);
-
     @Name("Sign out")
     MessageRef signOut();
 

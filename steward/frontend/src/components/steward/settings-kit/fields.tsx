@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { cn } from "@/lib/utils"
 import {
   entryFile,
   fieldId,
@@ -576,8 +577,11 @@ export function DaysSetting<G extends GroupId>({
               key={value}
               type="button"
               size="sm"
-              className="px-0"
-              variant={on ? (inactive ? "secondary" : "default") : "outline"}
+              variant={on ? "secondary" : "outline"}
+              className={cn(
+                "px-0",
+                on && !inactive && "border-foreground bg-foreground font-medium text-background hover:bg-foreground/90",
+              )}
               aria-pressed={on}
               disabled={field.disabled}
               onClick={() =>

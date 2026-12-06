@@ -5,10 +5,10 @@ import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions }
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
 import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/app/security-keys"
 import { StepUpHolding, UserAvatar, signOutSession } from "@/app/user-menu"
+import { CopyIdentity } from "@/components/steward/identity"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
-import { NO_VALUE } from "@/lib/format"
 import { notify } from "@/lib/notify"
 import { useMe, useWebPushDevices } from "@/lib/queries"
 import { t } from "@/lib/texts"
@@ -56,13 +56,17 @@ export function AccountPage() {
               <div className="flex flex-col gap-4">
                 <div className="flex items-center gap-3">
                   <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-10" />
-                  <div className="flex min-w-0 flex-col">
+                  <div className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate text-body font-medium text-foreground">
                       {me?.name ?? t("steward.shell.unknown")}
                     </span>
-                    <span className="truncate font-mono text-caption text-muted-foreground">
-                      {t("steward.shell.discord", { id: me?.id ?? NO_VALUE })}
-                    </span>
+                    {me?.id ? (
+                      <CopyIdentity
+                        value={me.id}
+                        label={t("steward.people.copy-discord-id")}
+                        copied={t("steward.people.discord-id-copied")}
+                      />
+                    ) : null}
                   </div>
                 </div>
                 <StepUpHolding until={me?.stepUpUntil} />

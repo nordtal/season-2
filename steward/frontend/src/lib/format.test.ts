@@ -58,24 +58,24 @@ describe("bytes", () => {
 
 describe("percent", () => {
   it("prints a whole number when no decimals were asked for", () => {
-    expect(percent(87.4567, 0)).toBe("87 %")
-    expect(percent(0, 0)).toBe("0 %")
-    expect(percent(100, 0)).toBe("100 %")
+    expect(percent(87.4567, 0)).toBe("87%")
+    expect(percent(0, 0)).toBe("0%")
+    expect(percent(100, 0)).toBe("100%")
   })
 
   it("rounds half away from zero rather than truncating", () => {
-    expect(percent(86.5, 0)).toBe("87 %")
-    expect(percent(87.5, 0)).toBe("88 %")
+    expect(percent(86.5, 0)).toBe("87%")
+    expect(percent(87.5, 0)).toBe("88%")
   })
 
   it("prints one decimal by default, padded when the value has none", () => {
-    expect(percent(87.4567)).toBe("87.5 %")
-    expect(percent(87)).toBe("87.0 %")
-    expect(percent(0)).toBe("0.0 %")
+    expect(percent(87.4567)).toBe("87.5%")
+    expect(percent(87)).toBe("87.0%")
+    expect(percent(0)).toBe("0.0%")
   })
 
   it("honours a decimal count other than zero or one", () => {
-    expect(percent(12.3456, 2)).toBe("12.35 %")
+    expect(percent(12.3456, 2)).toBe("12.35%")
   })
 
   it("shows a dash for anything that is not a number", () => {

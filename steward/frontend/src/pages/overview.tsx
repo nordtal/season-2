@@ -185,8 +185,7 @@ function SeasonGateBadge({
         data-season-gate={gate}
         className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <StatusBadge tone={GATE_TONE[gate]}>
-          {Icon ? <Icon aria-hidden /> : null}
+        <StatusBadge tone={GATE_TONE[gate]} icon={Icon ? <Icon aria-hidden /> : undefined}>
           <span className="min-w-0 overflow-hidden text-ellipsis">{label}</span>
         </StatusBadge>
       </Link>

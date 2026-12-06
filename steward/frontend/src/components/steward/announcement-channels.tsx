@@ -1,6 +1,6 @@
 import { ReferencePicker } from "@/components/steward/reference-picker"
 import { Label } from "@/components/ui/label"
-import { languageName } from "@/lib/language-names"
+import { englishLanguageName } from "@/lib/language-names"
 import { t } from "@/lib/texts"
 
 const CHANNEL = { to: "DISCORD_TEXT_CHANNEL", optional: true } as const
@@ -17,7 +17,7 @@ export function ChannelField({
   onChange: (channel: string) => void
 }) {
   const id = `announcement-channel-${tag}`
-  const label = t("steward.announcements.channel", { language: languageName(tag) })
+  const label = t("steward.announcements.channel", { language: englishLanguageName(tag) })
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>

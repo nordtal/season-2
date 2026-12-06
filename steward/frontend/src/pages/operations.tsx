@@ -189,7 +189,9 @@ export function AskButton({
   const scoped = services !== undefined && services.length > 0
   const singleService = services?.length === 1 ? services[0] : undefined
   const serviceNames = services?.map(serviceTitle) ?? []
-  const preview = useUpdatePreview(singleService, kind === "UPDATE")
+  const [internalOpen, setInternalOpen] = useState(false)
+  const isOpen = open ?? internalOpen
+  const preview = useUpdatePreview(singleService, kind === "UPDATE" && isOpen)
   const [confirmedPrecondition, setConfirmedPrecondition] = useState<string | null>(null)
 
   const precondition = preview.data?.precondition
@@ -216,6 +218,7 @@ export function AskButton({
     (kind === "UPDATE" && preview.data !== undefined && eligibleUpdates !== undefined && eligibleUpdates.length === 0)
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (open === undefined) setInternalOpen(nextOpen)
     if (!nextOpen) setConfirmedPrecondition(null)
     onOpenChange?.(nextOpen)
   }

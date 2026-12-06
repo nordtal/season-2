@@ -46,6 +46,10 @@ public final class AnnouncementDetail {
         return UNTITLED;
     }
 
+    private static List<String> languageNames(final List<String> tags) {
+        return tags.stream().map(tag -> Locales.englishName(Locales.parse(tag))).toList();
+    }
+
     /** An announcement send or update request covering {@code languages}. */
     public record Announced(@Nullable Long announcement, List<String> languages) implements JournalDetail.Announcement {
 
@@ -59,7 +63,7 @@ public final class AnnouncementDetail {
 
         @Override
         public MessageRef line() {
-            return TEXTS.journal().announce(languages);
+            return TEXTS.journal().announce(languageNames(languages));
         }
 
         @Override
@@ -79,7 +83,7 @@ public final class AnnouncementDetail {
 
         @Override
         public MessageRef line() {
-            return TEXTS.journal().removeAnnouncement(cancelled, cancelled.size());
+            return TEXTS.journal().removeAnnouncement(languageNames(cancelled), cancelled.size());
         }
 
         @Override

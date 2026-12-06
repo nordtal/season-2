@@ -24,7 +24,6 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
     "components/steward/game-groups/border-editor.tsx",
     { count: 2, reason: "world identifiers in open game draft status" },
   ],
-  ["components/steward/game-icon.tsx", { count: 1, reason: "fallback item identifier monogram" }],
   [
     "components/steward/game-reference.tsx",
     { count: 2, reason: "non-vanilla namespace badge and canonical resource identifier" },

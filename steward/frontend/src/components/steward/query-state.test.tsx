@@ -121,7 +121,7 @@ describe("Failure", () => {
     expect(container.querySelector("pre")).toBeNull()
   })
 
-  it("reports steward-agent as not responding on 502–504", () => {
+  it("reports steward-agent as not responding on 502 to 504", () => {
     const error = new ApiError(503, "steward-agent unavailable", "steward-agent")
     render(<Failure error={error} />)
     expect(screen.getByText(/not responding/i)).toBeTruthy()

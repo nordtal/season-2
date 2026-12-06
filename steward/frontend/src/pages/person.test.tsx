@@ -333,7 +333,7 @@ describe("PersonPage - one person on an address of their own", () => {
 
     expect(await screen.findByText(/Last saved/)).toBeTruthy()
     expect(screen.getByText("SMP")).toBeTruthy()
-    expect(screen.getByText("NS")).toBeTruthy()
+    expect(document.querySelector('[data-icon-fallback="minecraft:netherite_sword"] svg')).toBeTruthy()
 
     expect(screen.getByText("Language")).toBeTruthy()
 

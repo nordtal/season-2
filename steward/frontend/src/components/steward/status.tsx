@@ -61,7 +61,9 @@ export function StatusBadge({
     >
       {icon ?? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />}
       {typeof children === "string" ? (
-        <span className="min-w-0 overflow-hidden text-ellipsis">{children}</span>
+        <span data-slot="status-label" className="min-w-0 overflow-hidden text-ellipsis">
+          {children}
+        </span>
       ) : (
         children
       )}

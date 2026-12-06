@@ -15,7 +15,7 @@ export function languageName(tag: string): string {
   }
 }
 
-/** Names a language tag in English (e.g. `de` -> `German`) for English UI labels. */
+/** Names a language tag in English (for example `de` to `German`) for English UI labels. */
 export function englishLanguageName(tag: string): string {
   try {
     const language = new Intl.Locale(tag).language

@@ -13,22 +13,50 @@ import {
 
 export type PlacedBox = { left: number; right: number; top: number; bottom: number }
 
-/** Projects editable polygons to screen coordinates and computes non-empty label bounding boxes. */
+export type PolygonLabelPlacement = {
+  x: number
+  y: number
+  anchor: "start" | "middle" | "end"
+  baseline: "auto" | "central"
+}
+
+/** Projects editable polygons to screen coordinates and computes collision-free label placements. */
 export function computePolygonLabels(
   sortedPolygons: PlanPolygon[],
   selection: PlanSelection,
   toScreen: (point: PlanPoint) => { x: number; y: number },
-): { polygon: PlanPolygon; points: { x: number; y: number }[]; box?: PlacedBox }[] {
+): { polygon: PlanPolygon; points: { x: number; y: number }[]; box?: PlacedBox; label?: PolygonLabelPlacement }[] {
   return sortedPolygons.map((polygon) => {
     const points = polygon.corners.map(toScreen)
-    const first = points[0]
     const selected = selection?.polygon === polygon.id
-    if (first && (selected || widthOf(points) >= LABEL_ROOM)) {
+    if (points.length > 0 && (selected || widthOf(points) >= LABEL_ROOM)) {
+      const xs = points.map((point) => point.x)
+      const ys = points.map((point) => point.y)
+      const minX = Math.min(...xs)
+      const maxX = Math.max(...xs)
+      const minY = Math.min(...ys)
+      const maxY = Math.max(...ys)
+      const boxW = maxX - minX
+      const boxH = maxY - minY
       const estWidth = Math.max(polygon.label.length * 7.2 + 8, 40)
+      if (boxW >= estWidth + 28 && boxH >= 40) {
+        const cx = xs.reduce((sum, v) => sum + v, 0) / points.length
+        const cy = ys.reduce((sum, v) => sum + v, 0) / points.length
+        return {
+          polygon,
+          points,
+          label: { x: cx, y: cy, anchor: "middle", baseline: "central" },
+          box: { left: cx - estWidth / 2, right: cx + estWidth / 2, top: cy - 8, bottom: cy + 8 },
+        }
+      }
+      const lx = (minX + maxX) / 2
+      const above = minY >= 44
+      const ly = above ? minY - 24 : maxY + 26
       return {
         polygon,
         points,
-        box: { left: first.x + 8, right: first.x + 8 + estWidth, top: first.y - 22, bottom: first.y - 6 },
+        label: { x: lx, y: ly, anchor: "middle", baseline: "auto" },
+        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: ly - 14, bottom: ly + 2 },
       }
     }
     return { polygon, points }

@@ -681,9 +681,8 @@ function MapSurface({
           />
 
           {/* Editable polygons (when no exception markers exist, selected handles sit right after their polygon so smaller inner polygons stay clickable). */}
-          {polygonLabels.map(({ polygon, points, box }) => {
+          {polygonLabels.map(({ polygon, points, label: labelPos }) => {
             const selected = selection?.polygon === polygon.id
-            const first = points[0]
             return (
               <g key={polygon.id}>
                 <g data-polygon={polygon.id}>
@@ -696,10 +695,12 @@ function MapSurface({
                     strokeWidth={selected ? 2 : 1}
                     onPointerDown={() => onSelect({ polygon: polygon.id })}
                   />
-                  {first && box ? (
+                  {labelPos ? (
                     <text
-                      x={first.x + 8}
-                      y={first.y - 8}
+                      x={labelPos.x}
+                      y={labelPos.y}
+                      textAnchor={labelPos.anchor}
+                      dominantBaseline={labelPos.baseline}
                       strokeWidth={3}
                       style={{ paintOrder: "stroke" }}
                       className={cn(

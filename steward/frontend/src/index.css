@@ -575,3 +575,8 @@
 @utility grid-cols-loadout {
   grid-template-columns: minmax(0, 1fr) var(--spacing-field-xs) minmax(var(--spacing-control), max-content) max-content;
 }
+
+/* Status badges render in sentence case regardless of whether the shared message is also interpolated into prose. */
+[data-slot="status-badge"] > [data-slot="status-label"]::first-letter {
+  text-transform: uppercase;
+}

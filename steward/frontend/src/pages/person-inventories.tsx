@@ -211,29 +211,24 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
 
   const edit = (container: InventoryStack["container"]) =>
     state.editable ? (
-      <>
-        {answer.operatorLinked ? null : (
-          <p className="text-caption text-muted-foreground">{t("steward.people.editor-link-required")}</p>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start"
-          disabled={opening.isPending || !answer.operatorLinked}
-          onClick={() =>
-            opening.mutate(
-              { server: state.server, container },
-              {
-                onSuccess: () => toast.success(t("steward.people.editor-opened", { server: serverLabel })),
-                onError: (failure) =>
-                  toast.error(t("steward.people.editor-not-opened"), { description: failure.message }),
-              },
-            )
-          }
-        >
-          {t("steward.people.edit-in-game", { container: choice(container) })}
-        </Button>
-      </>
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={opening.isPending || !answer.operatorLinked}
+        onClick={() =>
+          opening.mutate(
+            { server: state.server, container },
+            {
+              onSuccess: () => toast.success(t("steward.people.editor-opened", { server: serverLabel })),
+              onError: (failure) =>
+                toast.error(t("steward.people.editor-not-opened"), { description: failure.message }),
+            },
+          )
+        }
+      >
+        {t("steward.people.edit-in-game", { container: choice(container) })}
+      </Button>
     ) : null
 
   return (
@@ -419,6 +414,9 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
             {edit("ENDER_CHEST")}
           </div>
         </div>
+        {state.editable && !answer.operatorLinked ? (
+          <p className="text-caption text-muted-foreground">{t("steward.people.editor-link-required")}</p>
+        ) : null}
       </TooltipProvider>
 
       <AskThenAct
@@ -546,7 +544,7 @@ function StackSlot({
         icons={icons}
         item={gameKey(stack.item)}
         size={24}
-        className={cn(!list && stack.amount > 1 && "max-sm:-translate-y-1.5 max-sm:scale-80")}
+        className={cn(!list && stack.amount > 1 && "-translate-x-0.5 -translate-y-1 scale-85")}
       />
       {list ? <span className="min-w-0 wrap-anywhere">{label}</span> : null}
       {!list && stack.enchantments.length > 0 ? (

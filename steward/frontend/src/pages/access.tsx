@@ -107,6 +107,7 @@ function peopleColumns(
               <RoleBadges
                 person={person}
                 includeAdmin={false}
+                showEmpty={false}
                 granterName={person.adminGrantedBy ? adminNames[person.adminGrantedBy] : undefined}
                 packExemptByName={person.packExemptBy ? adminNames[person.packExemptBy] : undefined}
               />

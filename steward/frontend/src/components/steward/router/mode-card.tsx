@@ -131,18 +131,31 @@ function ServerBadge({ router, state, alerts }: { router: Router; state: ServerS
         ? t("steward.identity.host")
         : (person?.discordDisplayName ?? person?.discordUsername ?? hand.byId)
     return (
-      <StatusBadge tone={SERVER_TONE[state]} tipContent={t("steward.router.by-hand-tip", { by, at: hand.at })}>
-        <TERM_ICON.byHand aria-hidden />
-        {word}
+      <StatusBadge
+        tone={SERVER_TONE[state]}
+        icon={<TERM_ICON.byHand aria-hidden />}
+        tipContent={t("steward.router.by-hand-tip", { by, at: hand.at })}
+      >
+        <span data-slot="status-label" className="min-w-0 overflow-hidden text-ellipsis">
+          {word}
+        </span>
         <span className="tnum md:hidden">{time(hand.at)}</span>
       </StatusBadge>
     )
   }
   const alertTip = alerts && alerts.length > 0 ? <AlertTooltipContent alerts={alerts} /> : undefined
   return (
-    <StatusBadge tone={SERVER_TONE[state]} tipContent={alertTip}>
-      {state === "resting" ? <TERM_ICON.resting aria-hidden /> : null}
-      {state === "by-hand" ? <TERM_ICON.byHand aria-hidden /> : null}
+    <StatusBadge
+      tone={SERVER_TONE[state]}
+      icon={
+        state === "resting" ? (
+          <TERM_ICON.resting aria-hidden />
+        ) : state === "by-hand" ? (
+          <TERM_ICON.byHand aria-hidden />
+        ) : undefined
+      }
+      tipContent={alertTip}
+    >
       {word}
     </StatusBadge>
   )

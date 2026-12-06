@@ -245,7 +245,10 @@ export function ServiceSettings({
                     />
                   </>
                 ) : file !== undefined && !loading && !ownService.isPending && !pluginFiles.isLoading ? (
-                  <Empty title={t("steward.settings.no-such-file")} />
+                  <>
+                    <BackRow label={t("steward.settings.files")} onFile={onFile} />
+                    <Empty title={t("steward.settings.no-such-file")} />
+                  </>
                 ) : null}
               </SettingsService>
             </SettingsVersion>

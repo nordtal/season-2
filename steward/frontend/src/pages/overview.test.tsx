@@ -540,7 +540,7 @@ describe("OverviewPage - four uniform stat cards with failure states", () => {
 
     const label = await screen.findByText("Latest backup")
     const card = label.closest("[data-stat-card]")
-    await waitFor(() => expect(card?.textContent).toContain("4.7 GiB, 5 archives"))
+    await waitFor(() => expect(card?.textContent).toContain("5 archives, 4.7 GiB"))
     const anchor = label.closest("a")
     expect(anchor?.getAttribute("href")).toBe("/operations?tab=backups")
   })

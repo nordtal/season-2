@@ -216,6 +216,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
                 person={person}
                 granterName={detail?.adminGrantedByName}
                 packExemptByName={detail?.packExemptByName}
+                showEmpty={false}
               />
               {person.memberState !== "MEMBER" ? <MemberBadge state={person.memberState} /> : null}
               <CopyIdentity

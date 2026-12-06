@@ -2,15 +2,18 @@ package eu.nordtal.season.stewardagent.backup;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.internalapi.agent.Retention;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
 import eu.nordtal.season.internalapi.backup.BackupDestinationWire;
 import eu.nordtal.season.stewardagent.run.Snapshots;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -18,6 +21,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -25,8 +29,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Copies the newest finished archive of every series into an encrypted restic repository on Google Drive.
- * Steward names the account and the repository at every copy, and hears how the copy went. An empty file
- * of the archive's name under {@link #MARKS} marks a copied archive, and the archive list reads it.
+ * Writes an offsite mark only after verifying the archive's presence and size in the destination snapshot receipt.
  */
 public final class OffsiteCopy {
 
@@ -38,13 +41,14 @@ public final class OffsiteCopy {
     /** The rclone remote that the repository lives on. */
     static final String REMOTE = "gdrive";
 
-    /**
-     * The time for a first copy of every world over a slow uplink. A run holds the inbox that long.
-     */
+    /** The time for a first copy of every world over a slow uplink. A run holds the inbox that long. */
     private static final Duration PATIENCE = Duration.ofHours(2);
 
     /** restic's exit status for a repository that does not exist yet. */
     private static final int NO_REPOSITORY = 10;
+
+    /** restic's exit status when a snapshot was created with some unreadable source files. */
+    private static final int PARTIAL_BACKUP = 3;
 
     /** Where the copies go, as steward names it. */
     public interface Destination {
@@ -67,23 +71,42 @@ public final class OffsiteCopy {
         void report(BackupDestinationWire.Report outcome);
     }
 
+    /** Executes restic commands against the destination repository; replaceable in tests. */
+    interface ResticRunner {
+
+        Pipeline.Result run(
+                BackupDestinationWire.Credentials credentials, Path config, @Nullable Path stdout, String... arguments)
+                throws IOException, InterruptedException;
+    }
+
     private final Path backups;
     private final Destination destination;
     private final String tag;
     private final Clock clock;
+    private final ResticRunner runner;
 
     /**
      * @param tag the host and tag of the snapshots, so one repository can hold several deployments
      */
     public OffsiteCopy(final Path backups, final Destination destination, final String tag, final Clock clock) {
-        this.backups = backups;
-        this.destination = destination;
-        this.tag = tag;
-        this.clock = clock;
+        this(backups, destination, tag, clock, Restic::execute);
+    }
+
+    OffsiteCopy(
+            final Path backups,
+            final Destination destination,
+            final String tag,
+            final Clock clock,
+            final ResticRunner runner) {
+        this.backups = Objects.requireNonNull(backups, "backups");
+        this.destination = Objects.requireNonNull(destination, "destination");
+        this.tag = Objects.requireNonNull(tag, "tag");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.runner = Objects.requireNonNull(runner, "runner");
     }
 
     /**
-     * Copies the newest finished archive of every series, then forgets and prunes what the policy no longer keeps.
+     * Copies the newest finished archive of every series, verifies the destination receipt, and prunes retention.
      *
      * @return empty when steward names no destination
      */
@@ -122,39 +145,7 @@ public final class OffsiteCopy {
             return failed(startedAt, "the rclone config was not written: " + unwritten.getMessage());
         }
         try {
-            final Restic restic = new Restic(credentials, config, tag);
-            final Optional<String> unopened = restic.open();
-            if (unopened.isPresent()) {
-                return failed(startedAt, unopened.get());
-            }
-            final List<String> backup =
-                    new ArrayList<>(List.of("backup", "--host", tag, "--tag", tag, "--no-scan", "--json"));
-            newest.forEach(file -> backup.add(file.toString()));
-            final Path said = Files.createTempFile("restic-backup-", ".json");
-            final Optional<Summary> summary;
-            try {
-                final Pipeline.Result copied = restic.run(said, backup.toArray(String[]::new));
-                if (copied.failed()) {
-                    return failed(startedAt, "the copy failed: " + copied.describe());
-                }
-                summary = summary(Files.readAllLines(said));
-            } finally {
-                Files.deleteIfExists(said);
-            }
-            if (summary.isEmpty()) {
-                return failed(startedAt, "the copy made no snapshot");
-            }
-            mark(newest);
-            final Pipeline.Result forgot = restic.forget(policy);
-            if (forgot.failed()) {
-                return failed(startedAt, "the copy is there, and applying the retention failed: " + forgot.describe());
-            }
-            // The snapshot is where the copy landed, and its bytes what the repository grew by.
-            return SnapshotResult.saved(
-                    Snapshots.OFFSITE,
-                    summary.get().added(),
-                    since(startedAt),
-                    summary.get().snapshot());
+            return executeCopy(new Restic(credentials, config, tag, runner), newest, policy, startedAt);
         } catch (final IOException failure) {
             return failed(startedAt, failure.toString());
         } catch (final InterruptedException interrupted) {
@@ -164,6 +155,120 @@ public final class OffsiteCopy {
             RcloneConfig.delete(config);
         }
     }
+
+    private SnapshotResult executeCopy(
+            final Restic restic, final List<Path> newest, final Retention policy, final long startedAt)
+            throws IOException, InterruptedException {
+        final Optional<String> unopened = restic.open();
+        if (unopened.isPresent()) {
+            return failed(startedAt, unopened.get());
+        }
+        final BackupOutput output = runBackup(restic, newest);
+        if (output.summary().isEmpty()) {
+            return failed(startedAt, output.failureMessage());
+        }
+        final Summary summary = output.summary().get();
+        final Optional<Map<String, Long>> receipt = verifyDestinationReceipt(restic, summary.snapshot());
+        if (receipt.isEmpty()) {
+            return failed(startedAt, "the destination did not confirm snapshot " + summary.snapshot());
+        }
+        final List<Path> verified = new ArrayList<>();
+        final List<String> missing = new ArrayList<>();
+        for (final Path file : newest) {
+            final String name = file.getFileName().toString();
+            final Long expectedSize = receipt.get().get(name);
+            if (expectedSize != null && Files.isRegularFile(file) && expectedSize == Files.size(file)) {
+                verified.add(file);
+            } else {
+                missing.add(name);
+            }
+        }
+        if (!verified.isEmpty()) {
+            mark(verified, summary.snapshot());
+        }
+        if (!missing.isEmpty() || output.partial()) {
+            return failed(
+                    startedAt,
+                    "partial offsite copy: verified " + verified.size() + " of " + newest.size()
+                            + " archive(s) in snapshot " + summary.snapshot()
+                            + (missing.isEmpty() ? "" : ", missing " + String.join(", ", missing)));
+        }
+        final Pipeline.Result forgot = restic.forget(policy);
+        if (forgot.failed()) {
+            return failed(startedAt, "the copy is there, and applying the retention failed: " + forgot.describe());
+        }
+        return SnapshotResult.saved(Snapshots.OFFSITE, summary.added(), since(startedAt), summary.snapshot());
+    }
+
+    private static BackupOutput runBackup(final Restic restic, final List<Path> newest)
+            throws IOException, InterruptedException {
+        final List<String> backup = new ArrayList<>(
+                List.of("backup", "--host", restic.tag(), "--tag", restic.tag(), "--no-scan", "--json"));
+        newest.forEach(file -> backup.add(file.toString()));
+        final Path said = Files.createTempFile("restic-backup-", ".json");
+        try {
+            final Pipeline.Result copied = restic.run(said, backup.toArray(String[]::new));
+            final boolean partialExit = copied.exitCodes().equals(List.of(PARTIAL_BACKUP));
+            if (copied.failed() && !partialExit) {
+                return new BackupOutput(Optional.empty(), false, "the copy failed: " + copied.describe());
+            }
+            final Optional<Summary> summary = summary(Files.readAllLines(said));
+            if (summary.isEmpty()) {
+                return new BackupOutput(Optional.empty(), partialExit, "the copy made no snapshot");
+            }
+            return new BackupOutput(summary, partialExit, "");
+        } finally {
+            Files.deleteIfExists(said);
+        }
+    }
+
+    /** Queries the destination repository for the files and sizes actually recorded in {@code snapshot}. */
+    private static Optional<Map<String, Long>> verifyDestinationReceipt(final Restic restic, final String snapshot)
+            throws IOException, InterruptedException {
+        final Path listed = Files.createTempFile("restic-ls-", ".json");
+        try {
+            final Pipeline.Result result = restic.run(listed, "ls", "--json", snapshot);
+            if (result.failed()) {
+                return Optional.empty();
+            }
+            return parseReceipt(Files.readAllLines(listed));
+        } finally {
+            Files.deleteIfExists(listed);
+        }
+    }
+
+    /** Parses {@code restic ls --json} output into a filename-to-size receipt map. */
+    static Optional<Map<String, Long>> parseReceipt(final List<String> lines) {
+        final Map<String, Long> files = new LinkedHashMap<>();
+        boolean sawSnapshot = false;
+        for (final String line : lines) {
+            if (!line.startsWith("{")) {
+                continue;
+            }
+            final JsonObject message;
+            try {
+                message = Json.decode(line, JsonObject.class);
+            } catch (final JsonParseException malformed) {
+                return Optional.empty();
+            }
+            final String kind = text(message, "message_type");
+            if ("snapshot".equals(kind)) {
+                sawSnapshot = true;
+            } else if ("node".equals(kind) && "file".equals(text(message, "type"))) {
+                final String name = text(message, "name");
+                final JsonElement size = message.get("size");
+                if (name != null
+                        && size != null
+                        && size.isJsonPrimitive()
+                        && size.getAsJsonPrimitive().isNumber()) {
+                    files.put(name, size.getAsLong());
+                }
+            }
+        }
+        return sawSnapshot || !files.isEmpty() ? Optional.of(Map.copyOf(files)) : Optional.empty();
+    }
+
+    private record BackupOutput(Optional<Summary> summary, boolean partial, String failureMessage) {}
 
     /** The snapshot of a backup and the bytes it added to the repository. */
     record Summary(String snapshot, long added) {}
@@ -191,6 +296,18 @@ public final class OffsiteCopy {
 
     static boolean isCopied(final Path backups, final String archive) {
         return Files.isRegularFile(backups.resolve(MARKS).resolve(archive));
+    }
+
+    /** Reads offsite mark status strictly, failing the scan if the mark exists but cannot be read. */
+    static boolean isCopiedStrict(final Path backups, final String archive) throws BackupStorageUnavailableException {
+        final Path mark = backups.resolve(MARKS).resolve(archive);
+        if (!Files.exists(mark)) {
+            return false;
+        }
+        if (!Files.isRegularFile(mark) || !Files.isReadable(mark)) {
+            throw new BackupStorageUnavailableException("Offsite receipt metadata is unreadable: " + archive);
+        }
+        return true;
     }
 
     /** Returns the newest finished archive of every series, oldest series first. */
@@ -223,13 +340,21 @@ public final class OffsiteCopy {
                 .toList();
     }
 
-    /** Marks what was copied and drops every mark whose archive retention has removed. */
-    private void mark(final List<Path> copied) throws IOException {
+    /** Marks verified archives atomically with their snapshot receipt and drops marks whose local archive is gone. */
+    private void mark(final List<Path> copied, final String snapshot) throws IOException {
         final Path marks = Files.createDirectories(backups.resolve(MARKS));
         for (final Path file : copied) {
-            final Path mark = marks.resolve(file.getFileName().toString());
-            if (!Files.exists(mark)) {
-                Files.createFile(mark);
+            final String name = file.getFileName().toString();
+            final Path mark = marks.resolve(name);
+            final Path staged = Files.createTempFile(marks, ".receipt-", ".tmp");
+            try {
+                final JsonObject receipt = new JsonObject();
+                receipt.addProperty("snapshot", snapshot);
+                receipt.addProperty("bytes", Files.size(file));
+                Files.writeString(staged, receipt.toString(), StandardCharsets.UTF_8);
+                Files.move(staged, mark, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(staged);
             }
         }
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(marks)) {
@@ -250,12 +375,8 @@ public final class OffsiteCopy {
         return Duration.ofNanos(System.nanoTime() - startedAtNanos);
     }
 
-    /**
-     * One restic command against the repository.
-     * The password is in the environment, never on the command line. rclone reads the account from the config
-     * file that {@code RCLONE_CONFIG} names.
-     */
-    private record Restic(BackupDestinationWire.Credentials credentials, Path config, String tag) {
+    /** One restic command against the repository. The password is in the environment, never on the command line. */
+    private record Restic(BackupDestinationWire.Credentials credentials, Path config, String tag, ResticRunner runner) {
 
         /** Creates the repository on the first copy; the reason when it neither answers nor could be created. */
         Optional<String> open() throws IOException, InterruptedException {
@@ -300,6 +421,15 @@ public final class OffsiteCopy {
         }
 
         Pipeline.Result run(final @Nullable Path stdout, final String... arguments)
+                throws IOException, InterruptedException {
+            return runner.run(credentials, config, stdout, arguments);
+        }
+
+        static Pipeline.Result execute(
+                final BackupDestinationWire.Credentials credentials,
+                final Path config,
+                final @Nullable Path stdout,
+                final String... arguments)
                 throws IOException, InterruptedException {
             final List<String> command = new ArrayList<>(List.of("restic", "--retry-lock", "10m"));
             command.addAll(List.of(arguments));

@@ -325,7 +325,7 @@ public final class Web {
                 PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());
         this.authFlow = new AuthFlow(
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
-        this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp, actors);
+        this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp, actors, clock);
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
         this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());

@@ -18,6 +18,8 @@ export type RowAction = {
   onSelect: () => void
   destructive?: boolean
   disabled?: boolean
+  /** Visible muted explanation shown inside a disabled menu item. */
+  disabledReason?: string
 }
 
 /**
@@ -64,25 +66,32 @@ export function RowActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" collisionPadding={8} className="w-auto min-w-44">
           {regular.map((action) => (
-            <DropdownMenuItem key={action.key} disabled={action.disabled} onSelect={action.onSelect}>
-              {action.icon}
-              {action.label}
-            </DropdownMenuItem>
+            <ActionItem key={action.key} action={action} />
           ))}
           {regular.length > 0 && destructive.length > 0 ? <DropdownMenuSeparator /> : null}
           {destructive.map((action) => (
-            <DropdownMenuItem
-              key={action.key}
-              variant="destructive"
-              disabled={action.disabled}
-              onSelect={action.onSelect}
-            >
-              {action.icon}
-              {action.label}
-            </DropdownMenuItem>
+            <ActionItem key={action.key} action={action} destructive />
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
+  )
+}
+
+function ActionItem({ action, destructive }: { action: RowAction; destructive?: boolean }) {
+  const showReason = Boolean(action.disabled && action.disabledReason)
+  return (
+    <DropdownMenuItem
+      variant={destructive ? "destructive" : undefined}
+      disabled={action.disabled}
+      onSelect={action.onSelect}
+      className={showReason ? "flex-col items-start gap-0.5" : undefined}
+    >
+      <span className="inline-flex items-center gap-2">
+        {action.icon}
+        <span>{action.label}</span>
+      </span>
+      {showReason ? <span className="text-xs font-normal text-muted-foreground">{action.disabledReason}</span> : null}
+    </DropdownMenuItem>
   )
 }

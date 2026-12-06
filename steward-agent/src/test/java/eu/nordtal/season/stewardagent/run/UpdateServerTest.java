@@ -280,6 +280,33 @@ class UpdateServerTest {
         assertTrue(Outcome.at(RunStage.FAILED).swappingPack().swapsPack(), "the pack changed even if a service failed");
     }
 
+    @Test
+    void secondAgentTakesOverAbandonedClaimAfterFirstStopsAndRunSettlesOnce() {
+        final UpdateRequest first = directory.submit(UpdateKind.UPDATE, Actor.HOST, Duration.ZERO);
+        final UpdateRequest second = directory.submit(UpdateKind.RESTART, Actor.HOST, Duration.ZERO);
+        // First agent claims run 1 and stops before settling it.
+        final UpdateRequest claimedByFirst = directory.claimNext().orElseThrow();
+        assertEquals(first.id(), claimedByFirst.id());
+
+        final List<Long> executedBySecond = new ArrayList<>();
+        final UpdateServer secondAgent = server((request, progress) -> {
+            executedBySecond.add(request.id());
+            return Outcome.at(RunStage.DONE);
+        });
+        secondAgent.drain();
+
+        // Abandoned run 1 settled as FAILED; run 2 was claimed and completed by the second agent.
+        assertEquals(
+                UpdateStatus.FAILED, directory.find(first.id()).orElseThrow().status());
+        assertEquals(List.of(second.id()), executedBySecond);
+        assertEquals(
+                UpdateStatus.DONE, directory.find(second.id()).orElseThrow().status());
+        // Late finish attempt by the stopped first agent is ignored; run 1 settles once.
+        assertTrue(directory.finish(first.id(), RunStage.DONE).isEmpty());
+        assertEquals(
+                UpdateStatus.FAILED, directory.find(first.id()).orElseThrow().status());
+    }
+
     private UpdateServer server(final RequestRunner runner) {
         return server(runner, oneShot -> false);
     }

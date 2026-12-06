@@ -5,6 +5,7 @@ import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Empty, QueryState } from "@/components/steward/query-state"
 import { Hint, StatusBadge, runKind } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -67,8 +68,20 @@ export function RestoreDialog({
       }}
       trigger={
         <Hint tip={lock.title}>
-          <Button variant="outline" size="sm" disabled={lock.locked}>
-            <TERM_ICON.restore />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-disabled={lock.locked || undefined}
+            className={lock.locked ? "cursor-not-allowed opacity-50" : undefined}
+            onClick={(event) => {
+              if (lock.locked) event.preventDefault()
+            }}
+            onKeyDown={(event) => {
+              if (lock.locked && (event.key === "Enter" || event.key === " ")) event.preventDefault()
+            }}
+          >
+            <TERM_ICON.restore aria-hidden />
             {triggerLabel}
           </Button>
         </Hint>
@@ -76,7 +89,8 @@ export function RestoreDialog({
       title={t("steward.backups.restore")}
       action={t("steward.backups.restore")}
       destructive
-      disabled={lock.locked || !replaces || typed !== displayName}
+      disabled={!replaces || typed !== displayName}
+      ariaDisabled={lock.locked}
       act={() =>
         restore.mutateAsync({ archive: chosen, confirm: typed, backupFirst: database || backupFirst }).then((run) => {
           toast.success(t("steward.operations.entered", { kind: runKind("RESTORE"), run: run.id }))
@@ -84,6 +98,12 @@ export function RestoreDialog({
         })
       }
     >
+      {lock.locked && lock.title ? (
+        <Alert>
+          <TERM_ICON.warning aria-hidden />
+          <AlertTitle>{lock.title}</AlertTitle>
+        </Alert>
+      ) : null}
       {backups.isPending || backups.error ? (
         <QueryState query={backups} rows={2}>
           {() => null}

@@ -304,24 +304,43 @@ export function useRuns(limit = 20, enabled = true) {
   })
 }
 
-/** Reads one search, order and cursor position of the Operations runs list. */
-export function useRunsPage(params: { kind: string; q: string; ascending: boolean; after?: string; limit: number }) {
+/** Reads one search, filter, order and cursor position of the Operations runs list. */
+export function useRunsPage(params: {
+  kind: string
+  status: string
+  service: string
+  q: string
+  sort: string
+  dir: "asc" | "desc"
+  after?: string
+  limit: number
+}) {
   return useQuery({
     queryKey: keys.runsPage(params),
     queryFn: async ({ signal }) => {
-      const query = new URLSearchParams({ limit: String(params.limit) })
+      const query = new URLSearchParams({
+        paginate: "keyset",
+        limit: String(params.limit),
+        sort: params.sort,
+        dir: params.dir,
+      })
       if (params.kind) query.set("kind", params.kind)
+      if (params.status) query.set("status", params.status)
+      if (params.service) query.set("service", params.service)
       if (params.q) query.set("q", params.q)
-      if (params.ascending) query.set("dir", "asc")
-      if (params.after !== undefined) query.set("before", params.after)
+      if (params.after !== undefined) query.set("after", params.after)
       let next: string | undefined
+      let offset = 0
       const items = await api<Run[]>(`/api/updates?${query}`, {
         signal,
         onHeaders: (headers) => {
           next = headers.get("X-Next-Cursor") ?? undefined
+          const rawOffset = headers.get("X-Runs-Offset")
+          const parsed = rawOffset ? Number(rawOffset) : 0
+          offset = Number.isInteger(parsed) && parsed >= 0 ? parsed : 0
         },
       })
-      return { items, next }
+      return { items, next, offset }
     },
     placeholderData: keepPreviousData,
     ...live("RUNS"),

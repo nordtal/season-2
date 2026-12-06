@@ -1125,6 +1125,7 @@ export type TextArgs = {
   "steward.answer.spins-range": {
     most: Arg["number"]
   }
+  "steward.answer.stale-runs-cursor": Record<string, never>
   "steward.answer.subscription-gone": Record<string, never>
   "steward.answer.switch-open": Record<string, never>
   "steward.answer.switch-to-active": {
@@ -1199,7 +1200,9 @@ export type TextArgs = {
     partial: Arg["choice"]
   }
   "steward.backups.holds-column": Record<string, never>
+  "steward.backups.last-known-unavailable": Record<string, never>
   "steward.backups.latest": Record<string, never>
+  "steward.backups.latest-saved-archive": Record<string, never>
   "steward.backups.left": Record<string, never>
   "steward.backups.local-only": Record<string, never>
   "steward.backups.missing": Record<string, never>
@@ -1211,7 +1214,6 @@ export type TextArgs = {
   "steward.backups.no-archives-on-disk": Record<string, never>
   "steward.backups.no-clock": Record<string, never>
   "steward.backups.no-matching-archives": Record<string, never>
-  "steward.backups.no-run": Record<string, never>
   "steward.backups.none": Record<string, never>
   "steward.backups.none-finished": Record<string, never>
   "steward.backups.not-catalogued": Record<string, never>
@@ -1243,6 +1245,10 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.backups.show-fewer-runs": Record<string, never>
+  "steward.backups.showing-of-archives": {
+    shown: Arg["number"]
+    total: Arg["number"]
+  }
   "steward.backups.size": Record<string, never>
   "steward.backups.snapshot": Record<string, never>
   "steward.backups.status": Record<string, never>
@@ -1262,6 +1268,7 @@ export type TextArgs = {
   "steward.backups.took": Record<string, never>
   "steward.backups.type": Record<string, never>
   "steward.backups.unknown": Record<string, never>
+  "steward.backups.volume-not-backed-up": Record<string, never>
   "steward.backups.volume-outage": Record<string, never>
   "steward.backups.volume-plugins": {
     service: Arg["text"]
@@ -2354,6 +2361,10 @@ export type TextArgs = {
   "steward.operations.images-removed": {
     count: Arg["number"]
   }
+  "steward.operations.includes-services": {
+    services: Arg["text"]
+  }
+  "steward.operations.invalid-runs-page": Record<string, never>
   "steward.operations.local-builds": {
     builds: Arg["list"]
   }
@@ -2363,13 +2374,16 @@ export type TextArgs = {
   "steward.operations.more-services": {
     count: Arg["number"]
   }
+  "steward.operations.network": Record<string, never>
   "steward.operations.no-archives": Record<string, never>
   "steward.operations.no-change": Record<string, never>
   "steward.operations.no-earlier-than": Record<string, never>
+  "steward.operations.no-matching-runs": Record<string, never>
   "steward.operations.not-a-number": Record<string, never>
   "steward.operations.not-cancelled": {
     run: Arg["number"]
   }
+  "steward.operations.not-started": Record<string, never>
   "steward.operations.note": {
     step: Arg["text"]
     why: Arg["text"]
@@ -2393,13 +2407,20 @@ export type TextArgs = {
     to: Arg["text"]
   }
   "steward.operations.players-none": Record<string, never>
+  "steward.operations.remove-filter": {
+    label: Arg["text"]
+  }
   "steward.operations.requested-by": Record<string, never>
+  "steward.operations.returned-to-page-1": Record<string, never>
   "steward.operations.run": {
     id: Arg["text"]
   }
   "steward.operations.run-again": Record<string, never>
   "steward.operations.run-again-title": {
     id: Arg["text"]
+  }
+  "steward.operations.run-count": {
+    count: Arg["number"]
   }
   "steward.operations.run-starts": {
     at: Arg["text"]
@@ -2412,12 +2433,19 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.operations.schedule-unreadable": Record<string, never>
+  "steward.operations.scope": Record<string, never>
   "steward.operations.scoped": {
     ask: Arg["text"]
     services: Arg["list"]
   }
+  "steward.operations.search-runs": Record<string, never>
+  "steward.operations.search-runs-hint": Record<string, never>
   "steward.operations.services": {
     count: Arg["number"]
+  }
+  "steward.operations.showing-range": {
+    from: Arg["number"]
+    to: Arg["number"]
   }
   "steward.operations.stage": {
     stage: Arg["choice"]
@@ -3933,7 +3961,6 @@ export type TextArgs = {
   "steward.updates.restart-everything": Record<string, never>
   "steward.updates.result": Record<string, never>
   "steward.updates.run": Record<string, never>
-  "steward.updates.runs": Record<string, never>
   "steward.updates.service": Record<string, never>
   "steward.updates.source-silent": Record<string, never>
   "steward.updates.state": Record<string, never>

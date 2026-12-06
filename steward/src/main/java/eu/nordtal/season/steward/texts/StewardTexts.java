@@ -294,6 +294,9 @@ public interface StewardTexts {
             @Name("Countdown over")
             MessageRef tooLate();
 
+            @Name("Runs cursor stale")
+            MessageRef staleRunsCursor();
+
             @Name("Game mode switch open")
             MessageRef switchOpen();
 

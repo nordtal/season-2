@@ -1,90 +1,256 @@
+import { useEffect, useRef } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
+
 import { DataTable, type Column } from "@/components/steward/data-table"
 import { Actor } from "@/components/steward/entity"
-import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, FilterChip, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
 import { ListPagination, ListPosition } from "@/components/steward/list-pagination"
-import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { Status, runKind } from "@/components/steward/status"
 import { RunResult } from "@/components/steward/run-result"
+import { ServiceName } from "@/components/steward/service-name"
+import { Status, Tip, runKind, runStatus } from "@/components/steward/status"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import type { Run } from "@/lib/api"
-import { count, dateTime } from "@/lib/format"
-import { useRunsPage } from "@/lib/queries"
+import { LOCALE, dateTime } from "@/lib/format"
 import { useListReturn } from "@/lib/list-return"
 import { useCursorRecovery, useListState } from "@/lib/list-state"
+import { useRunsPage, useServices } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
 import { span, t } from "@/lib/texts"
-import { CancelButton, ENDINGS, cancellable, runSeconds } from "@/pages/operations"
+import { serviceTitle } from "@/lib/words"
+import { CancelButton, ENDINGS, cancellable, runSeconds, useDeadlineTick, useLiveSeconds } from "@/pages/operations"
 
-const RUNS_PAGE_SIZE = 8
-const RUN_FILTERS = ["kind"] as const
-const NEWEST_FIRST = { key: "id", descending: true }
+const RUNS_PAGE_SIZE = 20
 
-const backupColumns: Column<Run>[] = [
-  {
-    head: t("steward.backups.archives"),
-    end: true,
-    phone: { line: 3, side: "start", labelled: true },
-    render: (run) => (run.kind === "RESTORE" || run.steps.length === 0 ? null : count(run.summary.saved)),
-  },
-]
+export const RUN_FILTERS = ["kind", "status", "service"] as const
+export const RUN_STATUSES = ["PENDING", "RUNNING", "DONE", "FAILED", "CANCELLED"] as const
 
-const cancelColumn: Column<Run> = {
-  head: "",
-  phone: { line: 4, side: "wide" },
-  render: (run) => (cancellable(run) ? <CancelButton run={run} /> : null),
+const DEFAULT_SORT = { key: "when", descending: true }
+const SORT_KEYS = new Set(["when", "id", "kind", "status", "duration"])
+
+type ActiveChip = {
+  key: (typeof RUN_FILTERS)[number]
+  label: string
+  value: string
 }
 
-const resultColumn: Column<Run> = {
-  head: t("steward.updates.result"),
-  grow: true,
-  phone: { line: 3, side: "start" },
-  render: (run) => <RunResult run={run} />,
+/** Places the actively filtered service first so the matching target is visible without expanding overflow badges. */
+function prioritizeService(services: readonly string[], activeService: string): string[] {
+  if (!activeService || !services.includes(activeService)) return [...services]
+  return [activeService, ...services.filter((service) => service !== activeService)]
+}
+
+function RunScope({ run, activeService }: { run: Run; activeService: string }) {
+  const scope = prioritizeService(run.scope ?? [], activeService)
+  const recorded = run.recordedServices ?? []
+  const extra = prioritizeService(
+    recorded.filter((service) => !scope.includes(service)),
+    activeService,
+  )
+  const primaryVisible = scope.slice(0, 2)
+  const primaryOverflow = scope.slice(2)
+  const extraVisible = extra.slice(0, 2).map(serviceTitle).join(", ")
+  const extraSuffix = extra.length > 2 ? ` +${extra.length - 2}` : ""
+
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      {scope.length === 0 ? (
+        <span className="text-muted-foreground">{t("steward.operations.network")}</span>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          {primaryVisible.map((service) => (
+            <ServiceName key={service} service={service} iconClassName="size-3.5 shrink-0 text-muted-foreground" />
+          ))}
+          {primaryOverflow.length > 0 ? (
+            <Tip content={primaryOverflow.map(serviceTitle).join(", ")}>
+              <Badge variant="outline" className="h-5 px-1.5 text-badge tnum">
+                +{primaryOverflow.length}
+              </Badge>
+            </Tip>
+          ) : null}
+        </div>
+      )}
+      {extra.length > 0 ? (
+        <span className="text-caption text-muted-foreground">
+          {t("steward.operations.includes-services", { services: `${extraVisible}${extraSuffix}` })}
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 export function RunsTable({ kinds }: { kinds: readonly string[] }) {
   const navigate = useNavigate()
-  const list = useListState({ filters: RUN_FILTERS, sort: NEWEST_FIRST })
+  const services = useServices()
+  const list = useListState({ filters: RUN_FILTERS, sort: DEFAULT_SORT })
   const kind = list.filter("kind")
-  const backup = kind === "BACKUP"
-  const sort = list.sort.key === "id" ? list.sort : NEWEST_FIRST
+  const status = list.filter("status")
+  const service = list.filter("service")
+  const sort = SORT_KEYS.has(list.sort.key) ? list.sort : DEFAULT_SORT
   const runs = useRunsPage({
     kind,
+    status,
+    service,
     q: list.settled,
-    ascending: !sort.descending,
+    sort: sort.key,
+    dir: sort.descending ? "desc" : "asc",
     after: list.after,
     limit: RUNS_PAGE_SIZE,
   })
-  const { recovering, recovered } = useCursorRecovery(list, runs)
+  const { recovering, recovered, reason } = useCursorRecovery(list, runs)
   const returning = useListReturn(!recovering && !runs.isFetching && !runs.isPlaceholderData)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+  const chipRefs = useRef(new Map<string, HTMLButtonElement | null>())
+
+  const visibleItems = runs.data?.items
+  const hasRunning = Boolean(visibleItems?.some((run) => run.status === "RUNNING" && run.started && !run.finished))
+  const liveNow = useLiveSeconds(hasRunning)
+  const deadlineNow = useDeadlineTick(visibleItems)
+  const effectiveNow = Math.max(liveNow, deadlineNow)
+
+  useEffect(() => {
+    if (list.after !== undefined && runs.data && !runs.isPlaceholderData) {
+      const expectedPage = Math.floor(runs.data.offset / RUNS_PAGE_SIZE) + 1
+      if (expectedPage >= 2) list.syncPage(expectedPage)
+    }
+  }, [list, runs.data, runs.isPlaceholderData])
+
+  const serviceKeys = new Set((services.data?.services ?? []).map((row) => row.service))
+  if (service) serviceKeys.add(service)
+  const serviceOptions = [...serviceKeys]
+    .map((value) => ({ value, label: serviceTitle(value) }))
+    .toSorted((left, right) => left.label.localeCompare(right.label, LOCALE))
+
+  const activeChips: ActiveChip[] = []
+  if (kind) activeChips.push({ key: "kind", label: t("steward.updates.kind"), value: runKind(kind) })
+  if (status) activeChips.push({ key: "status", label: t("steward.updates.status"), value: runStatus(status) })
+  if (service) activeChips.push({ key: "service", label: t("steward.updates.service"), value: serviceTitle(service) })
+
+  function removeChip(index: number, key: (typeof RUN_FILTERS)[number]) {
+    const remaining = activeChips.filter((_, chipIndex) => chipIndex !== index)
+    const nextFocusKey = remaining[index]?.key ?? remaining[index - 1]?.key
+    list.setFilter(key, "")
+    window.requestAnimationFrame(() => {
+      if (nextFocusKey) chipRefs.current.get(nextFocusKey)?.focus()
+      else filterButtonRef.current?.focus()
+    })
+  }
+
+  const cancelColumn: Column<Run> = {
+    head: "",
+    phone: { line: 5, side: "end" },
+    render: (run) => (cancellable(run, new Date(effectiveNow)) ? <CancelButton run={run} size="xs" /> : null),
+  }
 
   return (
-    <Panel title={t("steward.updates.runs")}>
-      <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
-        <FilterBar>
-          <SearchField value={list.q} onValueChange={list.setQ} label={t("steward.shell.list-search")} />
-          <FilterMenu active={list.active} onClear={list.clearFilters}>
+    <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
+      <FilterBar>
+        <SearchField
+          inputRef={searchRef}
+          shortcut="/"
+          value={list.q}
+          onValueChange={list.setQ}
+          label={t("steward.operations.search-runs")}
+          placeholder={t("steward.operations.search-runs-hint")}
+        />
+        <FilterMenu active={list.active} onClear={() => list.clearFilters()} triggerRef={filterButtonRef}>
+          <FilterChoice
+            label={t("steward.updates.kind")}
+            value={kind}
+            onValueChange={(next) => list.setFilter("kind", next)}
+            options={kinds.map((value) => ({ value, label: runKind(value) }))}
+          />
+          <FilterChoice
+            label={t("steward.updates.status")}
+            value={status}
+            onValueChange={(next) => list.setFilter("status", next)}
+            options={RUN_STATUSES.map((value) => ({ value, label: runStatus(value) }))}
+          />
+          {serviceOptions.length > 0 ? (
             <FilterChoice
-              label={t("steward.updates.kind")}
-              value={kind}
-              onValueChange={(next) => list.setFilter("kind", next)}
-              options={kinds.map((value) => ({ value, label: runKind(value) }))}
+              label={t("steward.updates.service")}
+              value={service}
+              onValueChange={(next) => list.setFilter("service", next)}
+              options={serviceOptions}
             />
-          </FilterMenu>
-        </FilterBar>
-        <ListPosition recovered={recovered} />
-        {recovering ? null : (
-          <QueryState
-            query={runs}
-            isEmpty={({ items }) => items.length === 0}
-            empty={{ title: t(backup ? "steward.backups.no-run" : "steward.updates.no-run") }}
-          >
-            {(answer) => (
+          ) : null}
+        </FilterMenu>
+      </FilterBar>
+      {activeChips.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {activeChips.map((chip, index) => (
+            <FilterChip
+              key={chip.key}
+              label={chip.label}
+              value={chip.value}
+              buttonRef={(node) => {
+                chipRefs.current.set(chip.key, node)
+              }}
+              onRemove={() => removeChip(index, chip.key)}
+            />
+          ))}
+          {activeChips.length >= 2 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                list.clearFilters()
+                filterButtonRef.current?.focus()
+              }}
+            >
+              {t("steward.texts.clear-filters")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <ListPosition
+        recovered={recovered}
+        reason={reason}
+        staleText={t("steward.operations.returned-to-page-1")}
+        invalidText={t("steward.operations.invalid-runs-page")}
+      />
+      {recovering ? null : (
+        <QueryState
+          query={runs}
+          isEmpty={({ items }) => items.length === 0}
+          empty={
+            list.narrowed
+              ? {
+                  title: t("steward.operations.no-matching-runs"),
+                  action: (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => list.clearFilters({ includeSearch: true })}
+                    >
+                      {t("steward.texts.clear-filters")}
+                    </Button>
+                  ),
+                }
+              : { title: t("steward.updates.no-run") }
+          }
+        >
+          {(answer) => {
+            const summary =
+              answer && answer.items.length > 0
+                ? list.pageIndex === 0 && answer.next === undefined
+                  ? t("steward.operations.run-count", { count: answer.items.length })
+                  : t("steward.operations.showing-range", {
+                      from: answer.offset + 1,
+                      to: answer.offset + answer.items.length,
+                    })
+                : undefined
+            return (
               <>
                 <DataTable
                   rows={answer?.items}
-                  waiting={4}
+                  waiting={8}
                   rowKey={(run) => run.id}
+                  keyboard={{ searchRef }}
                   onRowClick={(run) => {
                     if (runs.isPlaceholderData) return
                     returning.mark(String(run.id))
@@ -96,6 +262,7 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                     {
                       head: t("steward.updates.run"),
                       sortKey: "id",
+                      initialDirection: "desc",
                       phone: { line: 1, side: "start" },
                       className: "font-medium tnum",
                       waiting: <SkeletonText width="short" />,
@@ -116,24 +283,9 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       ),
                     },
                     {
-                      head: t("steward.updates.when"),
-                      phone: { line: 2, side: "start" },
-                      render: (run) => (
-                        <div className="flex flex-col gap-0.5">
-                          {dateTime(run.started || run.requested)}
-                          {backup && run.finished && run.started ? (
-                            <span className="text-caption text-muted-foreground">{span(runSeconds(run))}</span>
-                          ) : null}
-                        </div>
-                      ),
-                    },
-                    {
-                      head: t("steward.updates.kind"),
-                      phone: { line: 2, side: "end" },
-                      render: (run) => runKind(run.kind),
-                    },
-                    {
                       head: t("steward.updates.status"),
+                      sortKey: "status",
+                      initialDirection: "asc",
                       phone: { line: 1, side: "end" },
                       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
                       render: (run) => (
@@ -143,22 +295,61 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                         </div>
                       ),
                     },
-                    ...(backup ? backupColumns : [resultColumn]),
+                    {
+                      head: t("steward.updates.kind"),
+                      sortKey: "kind",
+                      initialDirection: "asc",
+                      phone: { line: 2, side: "start" },
+                      render: (run) => runKind(run.kind),
+                    },
+                    {
+                      head: t("steward.updates.when"),
+                      sortKey: "when",
+                      initialDirection: "desc",
+                      phone: { line: 2, side: "end" },
+                      className: "tnum",
+                      render: (run) => dateTime(run.started || run.requested),
+                    },
+                    {
+                      head: t("steward.operations.scope"),
+                      phone: { line: 3, side: "start" },
+                      render: (run) => <RunScope run={run} activeService={service} />,
+                    },
+                    {
+                      head: t("steward.operations.duration"),
+                      sortKey: "duration",
+                      initialDirection: "desc",
+                      end: true,
+                      phone: { line: 3, side: "end" },
+                      className: "tnum",
+                      render: (run) =>
+                        run.started ? (
+                          span(runSeconds(run, run.status === "RUNNING" && !run.finished ? effectiveNow : undefined))
+                        ) : (
+                          <span className="text-muted-foreground">{t("steward.operations.not-started")}</span>
+                        ),
+                    },
+                    {
+                      head: t("steward.updates.result"),
+                      grow: true,
+                      phone: { line: 4, side: "wide" },
+                      render: (run) => <RunResult run={run} />,
+                    },
                     {
                       head: t("steward.updates.initiated-by"),
-                      phone: { line: 3, side: "end" },
+                      phone: { line: 5, side: "start" },
                       className: "text-muted-foreground",
                       render: (run) => <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />,
                     },
-                    ...(answer?.items.some((run) => cancellable(run)) ? [cancelColumn] : []),
+                    ...(answer?.items.some((run) => cancellable(run, new Date(effectiveNow))) ? [cancelColumn] : []),
                   ]}
                 />
-                <ListPagination list={list} next={answer?.next} waiting={runs.isPlaceholderData} />
+                <ListPagination list={list} next={answer?.next} waiting={runs.isPlaceholderData} summary={summary} />
               </>
-            )}
-          </QueryState>
-        )}
-      </div>
-    </Panel>
+            )
+          }}
+        </QueryState>
+      )}
+    </div>
   )
 }

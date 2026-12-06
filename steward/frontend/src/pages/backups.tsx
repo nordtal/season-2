@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Link, useLocation, useRouter } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -8,14 +8,15 @@ import { notify } from "@/lib/notify"
 import {
   archived,
   archiveMatches,
+  archiveSubjectKey,
   diskArchiveSubject,
   groupBackupsByRun,
   latestBackup,
   volumeLabel,
   type BackupGroup,
 } from "@/lib/backup-name"
-import { bytes, dateTime, relative } from "@/lib/format"
-import { useAlerts, useBackups, useBackupSummary, useConfig, useSchedule } from "@/lib/queries"
+import { LOCALE, bytes, dateTime, relative } from "@/lib/format"
+import { useAlerts, useBackups, useBackupSummary, useConfig, useSchedule, useServices } from "@/lib/queries"
 import { serviceTitle } from "@/lib/words"
 import { useRunLock } from "@/lib/run-lock"
 import { alertsForBackups, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
@@ -26,15 +27,15 @@ import { RowActions } from "@/components/steward/row-actions"
 import { SummaryCard, UsageBar } from "@/components/steward/stat"
 import { When } from "@/components/steward/when"
 import { AlertCue, AlertsUnavailableBadge, StatusBadge } from "@/components/steward/status"
-import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
+import { Empty, QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { AskButton } from "@/pages/operations"
-import { DataTable } from "@/components/steward/data-table"
+import { DataTable, type Column } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
 import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
 
-import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
+import { FilterBar, FilterChip, FilterChoice, FilterMenu } from "@/components/steward/filter-bar"
 import { useListReturn } from "@/lib/list-return"
 import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
 const INITIAL_ARCHIVE_GROUPS = 3
@@ -126,11 +127,12 @@ function Summary() {
   const newest = latestBackup(backups.data)
   const localAlerts = alertsForBackups(currentAlerts(alerts), "local")
   const latestAt = summary.data?.latestAt ?? newest?.modified
-  const failed = summary.isError || backups.isError
-  const none = !latestAt && !failed && summary.data !== undefined && backups.data !== undefined
+  const anyFailed = summary.isError || backups.isError
+  const anyPending = summary.isPending || backups.isPending
+  const none = !latestAt && !anyFailed && !anyPending
   const latestValue = latestAt ? (
     <When at={latestAt} />
-  ) : failed ? (
+  ) : anyFailed ? (
     t("steward.operations.unavailable")
   ) : none ? (
     t("steward.backups.none")
@@ -144,10 +146,15 @@ function Summary() {
         })}
       </span>
       <span>{t("steward.backups.offsite-state", { offsite: summary.data.offsite })}</span>
+      {summary.isError ? <span>{t("steward.backups.last-known-unavailable")}</span> : null}
     </span>
   ) : newest ? (
-    newest.human
-  ) : failed ? (
+    <span className="flex flex-col">
+      <span>{t("steward.backups.latest-saved-archive")}</span>
+      <span>{newest.human}</span>
+      {anyFailed ? <span>{t("steward.backups.last-known-unavailable")}</span> : null}
+    </span>
+  ) : anyFailed ? (
     t("steward.backups.status-unreadable")
   ) : undefined
 
@@ -237,27 +244,71 @@ function groupOffsiteState(group: BackupGroup): "all" | "partial" | "none" {
 
 function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   const backups = useBackups()
+  const services = useServices()
   const lock = useRunLock()
   const [downloading, setDownloading] = useState<string | null>(null)
   const list = useListState({ filters: ARCHIVE_FILTERS })
   const subject = list.filter("subject")
   const storage = list.filter("copy")
-  const query = list.settled.toLocaleLowerCase()
-  const scope = JSON.stringify([subject, storage, query])
+  const scope = JSON.stringify([subject, storage])
   const showAll = useLocation({ select: (location) => location.state.archiveExpansion === scope })
   const router = useRouter()
   const returning = useListReturn(!backups.isFetching)
-  const groups = useMemo(
-    () =>
-      groupBackupsByRun(
-        (backups.data ?? []).filter(
-          (archive) =>
-            archiveMatches(archive, subject, storage) &&
-            (query === "" || archive.name.toLocaleLowerCase().includes(query)),
-        ),
-      ),
-    [backups.data, query, subject, storage],
-  )
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+  const chipRefs = useRef(new Map<string, HTMLButtonElement | null>())
+
+  const subjectOptions = useMemo(() => {
+    const keys = new Set<string>()
+    for (const row of services.data?.services ?? []) keys.add(row.service)
+    for (const archive of backups.data ?? []) {
+      const key = archiveSubjectKey(archive)
+      if (key && key !== "database") keys.add(key)
+    }
+    if (subject && subject !== "database") keys.add(subject)
+    return [
+      { value: "database", label: t("steward.backups.database-filter") },
+      ...[...keys]
+        .map((value) => ({ value, label: serviceTitle(value) }))
+        .toSorted((left, right) => left.label.localeCompare(right.label, LOCALE)),
+    ]
+  }, [backups.data, services.data, subject])
+
+  const allGroups = useMemo(() => groupBackupsByRun(backups.data ?? []), [backups.data])
+  const groups = useMemo(() => {
+    if (!subject && !storage) return allGroups.map((group) => ({ group, visible: group.archives }))
+    return allGroups
+      .map((group) => ({
+        group,
+        visible: group.archives.filter((archive) => archiveMatches(archive, subject, storage)),
+      }))
+      .filter(({ visible }) => visible.length > 0)
+  }, [allGroups, storage, subject])
+
+  const activeChips: { key: (typeof ARCHIVE_FILTERS)[number]; label: string; value: string }[] = []
+  if (subject) {
+    activeChips.push({
+      key: "subject",
+      label: t("steward.backups.contents-filter"),
+      value: subject === "database" ? t("steward.backups.database-filter") : serviceTitle(subject),
+    })
+  }
+  if (storage) {
+    activeChips.push({
+      key: "copy",
+      label: t("steward.backups.copy-filter"),
+      value: storage === "offsite" ? t("steward.backups.offsite") : t("steward.backups.local-only"),
+    })
+  }
+
+  function removeChip(index: number, key: (typeof ARCHIVE_FILTERS)[number]) {
+    const remaining = activeChips.filter((_, chipIndex) => chipIndex !== index)
+    const nextFocusKey = remaining[index]?.key ?? remaining[index - 1]?.key
+    list.setFilter(key, "")
+    window.requestAnimationFrame(() => {
+      if (nextFocusKey) chipRefs.current.get(nextFocusKey)?.focus()
+      else filterButtonRef.current?.focus()
+    })
+  }
 
   function toggleGroups() {
     const location = router.history.location
@@ -277,20 +328,99 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
     }
   }
 
+  const archiveColumns: Column<Backup>[] = [
+    {
+      head: t("steward.backups.holds-column"),
+      grow: true,
+      phone: { line: 1, side: "start" },
+      render: (item) => (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="font-medium">
+            {t("steward.backups.holds", { subject: diskArchiveSubject(item), partial: item.partial })}
+          </span>
+          {!item.inBackup ? (
+            <Badge variant="outline" className="font-normal text-muted-foreground">
+              {t("steward.backups.left")}
+            </Badge>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      head: t("steward.backups.took"),
+      end: true,
+      phone: { line: 2, side: "start", labelled: true },
+      className: "text-muted-foreground tnum",
+      render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : null),
+    },
+    {
+      head: t("steward.backups.size"),
+      end: true,
+      phone: { line: 1, side: "end" },
+      className: "tnum",
+      render: (item) => bytes(item.bytes),
+    },
+    {
+      head: t("steward.backups.status"),
+      phone: { line: 2, side: "end" },
+      render: (item) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {item.stopVerified === false ? (
+            <StatusBadge tone="warn">{t("steward.backups.stop-unverified")}</StatusBadge>
+          ) : null}
+          <StatusBadge tone={item.offsite ? "ok" : "idle"}>
+            {item.offsite ? t("steward.backups.offsite") : t("steward.backups.local-only")}
+          </StatusBadge>
+        </div>
+      ),
+    },
+    {
+      head: "",
+      phone: "action",
+      render: (item) =>
+        item.partial ? null : (
+          <RowActions
+            label={t("steward.backups.archive-actions", { file: item.name })}
+            actions={[
+              {
+                key: "download",
+                label: t("steward.service-page.download"),
+                icon: <DownloadIcon aria-hidden />,
+                disabled: downloading === item.name,
+                onSelect: () => void download(item.name),
+              },
+              ...(item.restoresInto
+                ? [
+                    {
+                      key: "restore",
+                      label: t("steward.backups.restore"),
+                      icon: <TERM_ICON.restore aria-hidden />,
+                      destructive: true,
+                      disabled: lock.locked || !item.inBackup,
+                      disabledReason: lock.locked
+                        ? lock.title
+                        : !item.inBackup
+                          ? t("steward.backups.volume-not-backed-up")
+                          : undefined,
+                      onSelect: () => onRestore(item.name),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        ),
+    },
+  ]
+
   return (
     <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">
       <FilterBar>
-        <SearchField value={list.q} onValueChange={list.setQ} label={t("steward.shell.list-search")} />
-        <FilterMenu active={list.active} onClear={list.clearFilters}>
+        <FilterMenu active={list.active} onClear={() => list.clearFilters()} triggerRef={filterButtonRef}>
           <FilterChoice
             label={t("steward.backups.contents-filter")}
             value={subject}
             onValueChange={(next) => list.setFilter("subject", next)}
-            options={[
-              { value: "database", label: t("steward.backups.database-filter") },
-              { value: "smp", label: serviceTitle("smp") },
-              { value: "hunger-games", label: serviceTitle("hunger-games") },
-            ]}
+            options={subjectOptions}
           />
           <FilterChoice
             label={t("steward.backups.copy-filter")}
@@ -302,20 +432,63 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
             ]}
           />
         </FilterMenu>
+        {activeChips.map((chip, index) => (
+          <FilterChip
+            key={chip.key}
+            label={chip.label}
+            value={chip.value}
+            buttonRef={(node) => {
+              chipRefs.current.set(chip.key, node)
+            }}
+            onRemove={() => removeChip(index, chip.key)}
+          />
+        ))}
+        {activeChips.length >= 2 ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              list.clearFilters()
+              filterButtonRef.current?.focus()
+            }}
+          >
+            {t("steward.texts.clear-filters")}
+          </Button>
+        ) : null}
       </FilterBar>
       <QueryState
         query={backups}
         isEmpty={() => groups.length === 0}
-        empty={{
-          title: t(list.narrowed ? "steward.backups.no-matching-archives" : "steward.backups.no-archives-on-disk"),
-        }}
+        empty={
+          list.active > 0
+            ? {
+                title: t("steward.backups.no-matching-archives"),
+                action: (
+                  <Button type="button" variant="outline" size="sm" onClick={() => list.clearFilters()}>
+                    {t("steward.texts.clear-filters")}
+                  </Button>
+                ),
+              }
+            : { title: t("steward.backups.no-archives-on-disk") }
+        }
       >
         {(answer) =>
           !answer ? (
-            <SkeletonText width="long" />
+            <div className="flex flex-col gap-5">
+              {[0, 1].map((placeholder) => (
+                <section key={placeholder} className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+                    <Skeleton className="h-5 w-44" />
+                    <Skeleton className="h-5 w-36" />
+                  </div>
+                  <DataTable rows={undefined} waiting={3} rowKey={(item) => item.name} columns={archiveColumns} />
+                </section>
+              ))}
+            </div>
           ) : (
             <div className="flex flex-col gap-5">
-              {visibleGroups.map((group) => (
+              {visibleGroups.map(({ group, visible }) => (
                 <section key={group.key} className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
                     <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -340,6 +513,14 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                       <span className="text-xs text-muted-foreground">{dateTime(group.modified)}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tnum">
+                      {visible.length !== group.archives.length ? (
+                        <span>
+                          {t("steward.backups.showing-of-archives", {
+                            shown: visible.length,
+                            total: group.archives.length,
+                          })}
+                        </span>
+                      ) : null}
                       <span>
                         {t("steward.backups.archives-summary", {
                           count: group.archives.length,
@@ -351,89 +532,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                       </StatusBadge>
                     </div>
                   </div>
-                  <DataTable
-                    rows={group.archives}
-                    waiting={2}
-                    rowKey={(item) => item.name}
-                    columns={[
-                      {
-                        head: t("steward.backups.holds-column"),
-                        grow: true,
-                        phone: { line: 1, side: "start" },
-                        render: (item) => (
-                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                            <span className="font-medium">
-                              {t("steward.backups.holds", { subject: diskArchiveSubject(item), partial: item.partial })}
-                            </span>
-                            {!item.inBackup ? (
-                              <Badge variant="outline" className="font-normal text-muted-foreground">
-                                {t("steward.backups.left")}
-                              </Badge>
-                            ) : null}
-                          </div>
-                        ),
-                      },
-                      {
-                        head: t("steward.backups.took"),
-                        end: true,
-                        phone: { line: 2, side: "start", labelled: true },
-                        className: "text-muted-foreground tnum",
-                        render: (item) => (item.tookMillis !== undefined ? span(item.tookMillis / 1000) : null),
-                      },
-                      {
-                        head: t("steward.backups.size"),
-                        end: true,
-                        phone: { line: 1, side: "end" },
-                        className: "tnum",
-                        render: (item) => bytes(item.bytes),
-                      },
-                      {
-                        head: t("steward.backups.status"),
-                        phone: { line: 2, side: "end" },
-                        render: (item) => (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {item.stopVerified === false ? (
-                              <StatusBadge tone="warn">{t("steward.backups.stop-unverified")}</StatusBadge>
-                            ) : null}
-                            <StatusBadge tone={item.offsite ? "ok" : "idle"}>
-                              {item.offsite ? t("steward.backups.offsite") : t("steward.backups.local-only")}
-                            </StatusBadge>
-                          </div>
-                        ),
-                      },
-                      {
-                        head: "",
-                        phone: "action",
-                        render: (item) =>
-                          item.partial ? null : (
-                            <RowActions
-                              label={t("steward.backups.archive-actions", { file: item.name })}
-                              actions={[
-                                {
-                                  key: "download",
-                                  label: t("steward.service-page.download"),
-                                  icon: <DownloadIcon aria-hidden />,
-                                  disabled: downloading === item.name,
-                                  onSelect: () => void download(item.name),
-                                },
-                                ...(item.restoresInto
-                                  ? [
-                                      {
-                                        key: "restore",
-                                        label: t("steward.backups.restore"),
-                                        icon: <TERM_ICON.restore aria-hidden />,
-                                        destructive: true,
-                                        disabled: lock.locked || !item.inBackup,
-                                        onSelect: () => onRestore(item.name),
-                                      },
-                                    ]
-                                  : []),
-                              ]}
-                            />
-                          ),
-                      },
-                    ]}
-                  />
+                  <DataTable rows={visible} waiting={2} rowKey={(item) => item.name} columns={archiveColumns} />
                 </section>
               ))}
               {groups.length > INITIAL_ARCHIVE_GROUPS ? (

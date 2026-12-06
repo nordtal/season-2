@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -211,5 +212,116 @@ class OffsiteCopyTest {
                 OffsiteCopy.summary(
                         List.of("{\"message_type\":\"summary\",\"data_added\":900,\"snapshot_id\":\"4f1c2d\"}")));
         assertEquals(Optional.empty(), OffsiteCopy.summary(List.of("{\"message_type\":\"summary\",\"data_added\":0}")));
+    }
+
+    @Test
+    void marksArchivesOnlyAfterVerifiedDestinationReceipt() throws IOException {
+        touch("nordtal-20261005T024500Z.dump", "nordtal-s2_mc-smp-20261005T024600Z.tar.zst");
+        final long dumpSize = Files.size(backups.resolve("nordtal-20261005T024500Z.dump"));
+        final long smpSize = Files.size(backups.resolve("nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+        final Recording destination = new Recording(true, credentials("folder-1"));
+        final OffsiteCopy offsite = new OffsiteCopy(
+                backups,
+                destination,
+                "nordtal-s2",
+                Clock.systemUTC(),
+                fakeRestic(
+                        0,
+                        "{\"message_type\":\"summary\",\"data_added_packed\":512,\"snapshot_id\":\"snap123\"}\n",
+                        0,
+                        "{\"message_type\":\"snapshot\",\"short_id\":\"snap123\"}\n"
+                                + "{\"message_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-20261005T024500Z.dump\",\"size\":"
+                                + dumpSize + "}\n"
+                                + "{\"message_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-s2_mc-smp-20261005T024600Z.tar.zst\",\"size\":"
+                                + smpSize + "}\n"));
+
+        final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
+
+        assertTrue(result.ok(), String.valueOf(result));
+        assertEquals("snap123", result.file());
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+        assertEquals(
+                eu.nordtal.season.internalapi.agent.AgentWire.OffsiteStatus.ALL,
+                ArchiveFiles.summary(backups, volume -> true).offsite());
+    }
+
+    @Test
+    void partialDestinationReceiptMarksOnlyVerifiedArchiveAndReportsPartialCopyHonestly() throws IOException {
+        touch("nordtal-20261005T024500Z.dump", "nordtal-s2_mc-smp-20261005T024600Z.tar.zst");
+        final long dumpSize = Files.size(backups.resolve("nordtal-20261005T024500Z.dump"));
+        final Recording destination = new Recording(true, credentials("folder-1"));
+        final OffsiteCopy offsite = new OffsiteCopy(
+                backups,
+                destination,
+                "nordtal-s2",
+                Clock.systemUTC(),
+                fakeRestic(
+                        3,
+                        "{\"message_type\":\"summary\",\"data_added_packed\":200,\"snapshot_id\":\"snap-part\"}\n",
+                        0,
+                        "{\"message_type\":\"snapshot\",\"short_id\":\"snap-part\"}\n"
+                                + "{\"message_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-20261005T024500Z.dump\",\"size\":"
+                                + dumpSize + "}\n"));
+
+        final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
+
+        assertFalse(result.ok(), "partial copy must not report success");
+        assertTrue(String.valueOf(result.message()).contains("partial offsite copy"), result.message());
+        assertTrue(String.valueOf(result.message()).contains("nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
+        assertFalse(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+        assertEquals(
+                eu.nordtal.season.internalapi.agent.AgentWire.OffsiteStatus.PARTIAL,
+                ArchiveFiles.summary(backups, volume -> true).offsite());
+        assertFalse(destination.reports.getFirst().ok());
+    }
+
+    @Test
+    void missingDestinationReceiptLeavesAllArchivesUnmarked() throws IOException {
+        touch("nordtal-20261005T024500Z.dump");
+        final Recording destination = new Recording(true, credentials("folder-1"));
+        final OffsiteCopy offsite = new OffsiteCopy(
+                backups,
+                destination,
+                "nordtal-s2",
+                Clock.systemUTC(),
+                fakeRestic(
+                        0,
+                        "{\"message_type\":\"summary\",\"data_added_packed\":200,\"snapshot_id\":\"snap-unverified\"}\n",
+                        1,
+                        ""));
+
+        final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
+
+        assertFalse(result.ok());
+        assertFalse(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
+        assertEquals(
+                Map.of(),
+                OffsiteCopy.parseReceipt(List.of("{\"message_type\":\"snapshot\",\"short_id\":\"empty\"}"))
+                        .orElseThrow());
+    }
+
+    private static OffsiteCopy.ResticRunner fakeRestic(
+            final int backupExit, final String backupJson, final int lsExit, final String lsJson) {
+        return (credentials, config, stdout, arguments) -> {
+            final String command = arguments.length == 0 ? "" : arguments[0];
+            if ("cat".equals(command) || "forget".equals(command)) {
+                return new Pipeline.Result(List.of(0), "");
+            }
+            if ("backup".equals(command)) {
+                if (stdout != null) {
+                    Files.writeString(stdout, backupJson);
+                }
+                return new Pipeline.Result(List.of(backupExit), "");
+            }
+            if ("ls".equals(command)) {
+                if (stdout != null) {
+                    Files.writeString(stdout, lsJson);
+                }
+                return new Pipeline.Result(List.of(lsExit), "");
+            }
+            return new Pipeline.Result(List.of(1), "unexpected command: " + command);
+        };
     }
 }

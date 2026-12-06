@@ -54,16 +54,6 @@ interface UpdateDao {
             """)
     Optional<UpdateRequest> lastHandStart(@Bind("service") String service, @Bind("since") @Nullable Instant since);
 
-    /** Returns the last failure recorded against this service. */
-    @SqlQuery(RUN + """
-            WHERE r.status = 'FAILED'
-              AND (EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.service = :service)
-                   OR EXISTS (SELECT 1 FROM run_step s WHERE s.run = r.id AND s.service = :service))
-            ORDER BY r.id DESC
-            LIMIT 1
-            """)
-    Optional<UpdateRequest> lastFailed(@Bind("service") String service);
-
     /** Returns the oldest pending or running run, which refuses a new one. */
     @SqlQuery(RUN + """
             WHERE status IN ('PENDING', 'RUNNING')
@@ -180,8 +170,7 @@ interface UpdateDao {
             """)
     Optional<Long> startCountdown(@Bind("id") long id, @Bind("seconds") long seconds, @Bind("moving") String[] moving);
 
-    /**
-     * Writes and announces the stage of a running request.
+    /** Writes and announces the stage of a running request.
      *
      * @return the id, or empty if it is not running
      */
@@ -192,6 +181,30 @@ interface UpdateDao {
             SELECT staged.id, pg_notify(:channel, '') AS notified FROM staged
             """)
     Optional<Long> progress(@Bind("id") long id, @Bind("stage") String stage);
+
+    /** Settles a running request atomically with its final status and stage. */
+    @SqlQuery("""
+            WITH settled AS (
+                UPDATE steward_inbox
+                SET status = :status, stage = :stage, finished = now()
+                WHERE id = :id AND status = 'RUNNING'
+                RETURNING id
+            )
+            SELECT settled.id, pg_notify(:channel, '') AS notified FROM settled
+            """)
+    Optional<Long> finish(@Bind("id") long id, @Bind("status") String status, @Bind("stage") String stage);
+
+    /** Fails every running row except {@code spared}, setting status, stage and finished atomically. */
+    @SqlQuery("""
+            WITH failed AS (
+                UPDATE steward_inbox
+                SET status = 'FAILED', stage = 'FAILED', finished = now()
+                WHERE status = 'RUNNING' AND id <> ALL(cast(:spared AS bigint[]))
+                RETURNING id
+            )
+            SELECT count(*) FROM (SELECT pg_notify(:channel, '') FROM failed) AS notified
+            """)
+    int settleOrphans(@Bind("spared") Long[] spared);
 
     /** Writes and announces the stage of a run that steward-agent records already settled. */
     @SqlQuery("""

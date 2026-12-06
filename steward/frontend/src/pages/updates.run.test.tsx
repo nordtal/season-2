@@ -4,7 +4,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { RunDetailPage } from "@/pages/operations-hub"
-import { asButton } from "@/lib/test-elements"
 import { runSummary, urlOf } from "@/lib/query-fixtures"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
@@ -216,7 +215,7 @@ describe("a run's header is compact", () => {
     vi.stubGlobal("fetch", backend(STEPS, "FAILED", "UPDATE", undefined, true))
     draw()
     const retry = await screen.findByRole("button", { name: "Run again" })
-    await waitFor(() => expect(asButton(retry).disabled).toBe(true))
+    await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"))
   })
 
   it("names the earliest start only when it is not the moment of asking", async () => {

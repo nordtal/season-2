@@ -90,18 +90,27 @@ final class JdbiRunRecorder implements RunRecorder {
 
     /** Returns lightweight step rows (steps and artefact changes) for every run in {@code runs}. */
     Map<Long, List<RunStep.Row>> stepSummaries(final Collection<Long> runs) {
+        return stepSummariesWith(dao, runs);
+    }
+
+    /** Returns lightweight step rows for every run in {@code runs} inside the caller's transaction. */
+    Map<Long, List<RunStep.Row>> stepSummaries(final org.jdbi.v3.core.Handle handle, final Collection<Long> runs) {
+        return stepSummariesWith(handle.attach(RunStepDao.class), runs);
+    }
+
+    private Map<Long, List<RunStep.Row>> stepSummariesWith(final RunStepDao stepDao, final Collection<Long> runs) {
         if (!current.getAsBoolean() || runs.isEmpty()) {
             return Map.of();
         }
         final Long[] ids = runs.toArray(Long[]::new);
         final Map<Long, List<RunStep.Change>> changes = byStep(
-                dao.changesByRuns(ids),
+                stepDao.changesByRuns(ids),
                 RunStepDao.ChangeRow::step,
                 row -> new RunStep.Change(row.artefact(), row.versionFrom(), row.versionTo(), row.image()));
         final Map<Long, List<RunStep.Archive>> saved =
-                byStep(dao.savedArchivesByRuns(ids), RunStepDao.ArchiveRow::savedBy, JdbiRunRecorder::archive);
+                byStep(stepDao.savedArchivesByRuns(ids), RunStepDao.ArchiveRow::savedBy, JdbiRunRecorder::archive);
         final Map<Long, List<RunStep.Row>> byRun = new HashMap<>();
-        for (final RunStepDao.BatchStepRow row : dao.rowsByRuns(ids)) {
+        for (final RunStepDao.BatchStepRow row : stepDao.rowsByRuns(ids)) {
             byRun.computeIfAbsent(row.run(), ignored -> new ArrayList<>())
                     .add(new RunStep.Row(
                             row.seq(),
@@ -157,6 +166,13 @@ final class JdbiRunRecorder implements RunRecorder {
     void failed() {
         dao.failedStages();
         when(dao::interrupted);
+    }
+
+    /** Sets the stage of failed runs and ends their open steps inside the caller's transaction. */
+    void failed(final org.jdbi.v3.core.Handle handle) {
+        final RunStepDao stepDao = handle.attach(RunStepDao.class);
+        stepDao.failedStages();
+        when(stepDao::interrupted);
     }
 
     private void when(final Runnable write) {

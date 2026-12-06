@@ -45,6 +45,7 @@ function run(over: Partial<Run> = {}): Run {
     actorKind: "HOST",
     actorId: "",
     scope: [],
+    recordedServices: [],
     requested: at(-120_000),
     scheduledFor: at(-120_000),
     moving: [],

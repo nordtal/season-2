@@ -192,6 +192,42 @@ public interface OperationsPage {
             @Arg("run") @Example("42") int run,
             @Arg("status") @Example("pending") UpdateStatus status);
 
+    @Name("Search runs")
+    MessageRef searchRuns();
+
+    @Name("Search runs placeholder")
+    MessageRef searchRunsHint();
+
+    @Name("No matching runs")
+    MessageRef noMatchingRuns();
+
+    @Name("Scope column")
+    MessageRef scope();
+
+    @Name("Whole network scope")
+    MessageRef network();
+
+    @Name("Recorded services outside named scope")
+    MessageRef includesServices(@Arg("services") @Example("Limbo standby") String services);
+
+    @Name("Not started")
+    MessageRef notStarted();
+
+    @Name("Returned to page 1 after live update")
+    MessageRef returnedToPage1();
+
+    @Name("Could not open runs page")
+    MessageRef invalidRunsPage();
+
+    @Name("Remove active filter")
+    MessageRef removeFilter(@Arg("label") @Example("Backup") String label);
+
+    @Name("Visible runs page range")
+    MessageRef showingRange(@Arg("from") @Example("1") int from, @Arg("to") @Example("20") int to);
+
+    @Name("Visible runs count")
+    MessageRef runCount(@Arg("count") @Example("14") int count);
+
     /** A stage on the run page's rail, which gathers the step kinds of one part of a run. */
     enum Stage {
         RESOLVE,

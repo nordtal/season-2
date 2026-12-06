@@ -57,17 +57,33 @@ export function useListKeyboard<T>({
   onSelect?: (key: string | number) => void
   enabled?: boolean
 }): [string | number | null, (key: string | number | null) => void] {
-  const [chosen, setChosen] = useState<string | number | null>(null)
+  const [chosen, setChosen] = useState<{ key: string | number; index: number } | null>(null)
   const listed = rows ?? []
-  const selected = chosen !== null && listed.some((row) => rowKey(row) === chosen) ? chosen : null
+  const foundIndex = chosen === null ? -1 : listed.findIndex((row) => rowKey(row) === chosen.key)
+  const clampedIndex =
+    chosen === null || listed.length === 0
+      ? -1
+      : foundIndex >= 0
+        ? foundIndex
+        : Math.max(0, Math.min(chosen.index, listed.length - 1))
+  const selected = clampedIndex >= 0 ? rowKey(listed[clampedIndex]) : null
+
+  const select = (key: string | number | null) => {
+    if (key === null) {
+      setChosen(null)
+      return
+    }
+    const index = listed.findIndex((row) => rowKey(row) === key)
+    setChosen({ key, index: index >= 0 ? index : 0 })
+  }
 
   const move = (delta: 1 | -1) => {
     if (listed.length === 0) return
-    const current = selected === null ? -1 : listed.findIndex((row) => rowKey(row) === selected)
+    const current = clampedIndex
     const index =
       current < 0 ? (delta > 0 ? 0 : listed.length - 1) : Math.max(0, Math.min(listed.length - 1, current + delta))
     const key = rowKey(listed[index])
-    setChosen(key)
+    setChosen({ key, index })
     onSelect?.(key)
   }
 
@@ -140,5 +156,5 @@ export function useListKeyboard<T>({
     },
     enabled,
   )
-  return [selected, setChosen]
+  return [selected, select]
 }

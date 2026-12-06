@@ -89,13 +89,16 @@ function backend(
     if (url.startsWith("/api/updates")) {
       const params = new URL(url, "http://localhost").searchParams
       const kinds = params.getAll("kind")
-      const before = params.get("before") ? Number(params.get("before")) : undefined
+      const after = params.get("after") ? Number(params.get("after")) : undefined
       const limit = params.get("limit") ? Number(params.get("limit")) : 20
-      const matching = (over.runs ?? []).filter(
-        (item) => (kinds.length === 0 || kinds.includes(item.kind)) && (before === undefined || item.id < before),
-      )
+      const allMatching = (over.runs ?? []).filter((item) => kinds.length === 0 || kinds.includes(item.kind))
+      const matching = allMatching.filter((item) => after === undefined || item.id < after)
+      const offset = allMatching.length - matching.length
       const page = matching.slice(0, limit)
-      const headers: Record<string, string> = { "Content-Type": "application/json" }
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        "X-Runs-Offset": String(offset),
+      }
       if (matching.length > limit && page.length > 0) {
         headers["X-Next-Cursor"] = String(page[page.length - 1].id)
       }
@@ -169,11 +172,11 @@ describe("Operations Runs list", () => {
       vi.fn<(url: string) => Promise<Response>>(async (url) => {
         if (!url.startsWith("/api/updates?")) return fallback(url)
         const params = new URL(url, "http://localhost").searchParams
-        if (!params.has("before")) {
-          return Response.json([first], { headers: { "X-Next-Cursor": "10" } })
+        if (!params.has("after")) {
+          return Response.json([first], { headers: { "X-Next-Cursor": "10", "X-Runs-Offset": "0" } })
         }
         await new Promise<void>((resolve) => (finishNext = resolve))
-        return Response.json([run(2, "UPDATE")])
+        return Response.json([run(2, "UPDATE")], { headers: { "X-Runs-Offset": "20" } })
       }),
     )
     const { history } = draw("?tab=runs")
@@ -208,11 +211,11 @@ describe("Operations Runs list", () => {
       if (url === "/api/updates/42") return Response.json(remaining)
       if (!url.startsWith("/api/updates?")) return fallback(url)
       const params = new URL(url, "http://localhost").searchParams
-      if (params.has("before")) {
+      if (params.has("after")) {
         if (delayReturn) await new Promise<void>((resolve) => (finishReturn = resolve))
-        return Response.json(later)
+        return Response.json(later, { headers: { "X-Runs-Offset": "20" } })
       }
-      return Response.json([first], { headers: { "X-Next-Cursor": "39" } })
+      return Response.json([first], { headers: { "X-Next-Cursor": "39", "X-Runs-Offset": "0" } })
     })
     vi.stubGlobal("fetch", fetch)
     const { history } = draw("?tab=runs&kind=UPDATE&q=smp&sort=id", RunDetailPage)
@@ -226,7 +229,7 @@ describe("Operations Runs list", () => {
     fireEvent.click(back)
     await screen.findByRole("link", { name: "#42" })
     await waitFor(() => expect(screen.queryByRole("link", { name: "#41" })).toBeNull())
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search the list" })))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search runs" })))
     expect(history.location.href).toBe(laterPage)
     expect(fetch.mock.calls.some(([url]) => url.includes("q=smp") && url.includes("dir=asc"))).toBe(true)
 
@@ -241,7 +244,7 @@ describe("Operations Runs list", () => {
     await waitFor(() => expect(finishReturn).toBeDefined())
     finishReturn?.()
     await waitFor(() => expect(history.location.search).toBe("?tab=runs&kind=UPDATE&q=smp&sort=id"))
-    expect(await screen.findByText("Showing the first page.")).toBeTruthy()
+    expect(await screen.findByText("Returned to page 1 after live update.")).toBeTruthy()
     expect(document.activeElement).toBe(clear)
   })
 })
@@ -423,20 +426,20 @@ describe("UpdatesPage - the runs and the buttons", () => {
   })
 
   it("pages through runs using the server's X-Next-Cursor header", async () => {
-    const tenRuns = Array.from({ length: 10 }, (_, idx) => run(10 - idx, "UPDATE"))
-    vi.stubGlobal("fetch", backend({ runs: tenRuns }))
+    const twentyTwoRuns = Array.from({ length: 22 }, (_, idx) => run(22 - idx, "UPDATE"))
+    vi.stubGlobal("fetch", backend({ runs: twentyTwoRuns }))
     draw("?tab=runs")
 
-    expect(await screen.findByRole("link", { name: "#10" })).toBeTruthy()
+    expect(await screen.findByRole("link", { name: "#22" })).toBeTruthy()
     expect(screen.queryByRole("link", { name: "#2" })).toBeNull()
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }))
     expect(await screen.findByRole("link", { name: "#2" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "#1" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Next" })).toHaveProperty("disabled", true)
-    expect(screen.queryByRole("link", { name: "#10" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "#22" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Previous" }))
-    expect(await screen.findByRole("link", { name: "#10" })).toBeTruthy()
+    expect(await screen.findByRole("link", { name: "#22" })).toBeTruthy()
   })
 
   it("makes check again primary when zero updates exist and keeps restart everything in the overflow menu", async () => {

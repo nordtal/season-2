@@ -4,7 +4,9 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.StewardRequest;
+import eu.nordtal.season.database.update.RecordedServices;
 import eu.nordtal.season.database.update.RunLines;
+import eu.nordtal.season.database.update.RunQuery;
 import eu.nordtal.season.database.update.RunRecord;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.RunStep;
@@ -26,12 +28,15 @@ import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -51,23 +56,55 @@ public final class Updates {
     private final ActorRef.Resolver actors;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Consumer<Context> stepUp;
+    private final Clock clock;
 
     /** @param stepUp refuses a request whose session's step-up has ended, for the kinds that need one */
     public Updates(
             final Data data,
             final Function<Context, DiscordAuth.Account> accounts,
             final Consumer<Context> stepUp,
-            final ActorRef.Resolver actors) {
+            final ActorRef.Resolver actors,
+            final Clock clock) {
         this.data = data;
         this.actors = actors;
         this.accounts = accounts;
         this.stepUp = stepUp;
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     public void list(final Context ctx) {
+        final @Nullable String paginate = blankToNull(ctx.queryParam("paginate"));
+        final @Nullable String rawBefore = blankToNull(ctx.queryParam("before"));
+        if (paginate != null) {
+            if (!"keyset".equals(paginate)) {
+                throw new BadRequestResponse("paginate must be keyset.");
+            }
+            if (rawBefore != null) {
+                throw new BadRequestResponse("before cannot be combined with paginate=keyset.");
+            }
+            listKeyset(ctx);
+            return;
+        }
+        if (rawBefore != null && hasKeysetParams(ctx)) {
+            throw new BadRequestResponse(
+                    "before cannot be combined with keyset pagination, sorting, search or filters.");
+        }
+        listLegacy(ctx, rawBefore);
+    }
+
+    private static boolean hasKeysetParams(final Context ctx) {
+        return blankToNull(ctx.queryParam("after")) != null
+                || blankToNull(ctx.queryParam("sort")) != null
+                || blankToNull(ctx.queryParam("dir")) != null
+                || blankToNull(ctx.queryParam("q")) != null
+                || blankToNull(ctx.queryParam("status")) != null
+                || blankToNull(ctx.queryParam("service")) != null;
+    }
+
+    private void listLegacy(final Context ctx, final @Nullable String rawBefore) {
         final int limit = QueryLimit.of(ctx, 20, 200);
         final Set<UpdateKind> kinds = parseKinds(ctx.queryParams("kind"));
-        final @Nullable Long before = parseBefore(ctx.queryParam("before"));
+        final @Nullable Long before = parseBefore(rawBefore);
         final String search = ctx.queryParamAsClass("q", String.class).getOrDefault("");
         final boolean ascending = "asc".equals(ctx.queryParam("dir"));
         final List<UpdateRequest> fetched = data.updates().searchRuns(kinds, before, search, ascending, limit + 1);
@@ -82,6 +119,7 @@ public final class Updates {
         }
         final List<Long> ids = page.stream().map(UpdateRequest::id).toList();
         final Map<Long, List<String>> scopes = data.updates().scopesOf(ids);
+        final Map<Long, List<String>> recorded = data.updates().recordedServicesOf(ids);
         final Map<Long, List<RunStep.Row>> steps = data.updates().stepSummariesOf(ids);
         final Function<Actor, ActorRef> resolveActor = actors.forPage();
         ctx.json(page.stream()
@@ -89,8 +127,124 @@ public final class Updates {
                         run,
                         resolveActor.apply(run.actor()),
                         scopes.getOrDefault(run.id(), List.of()),
+                        recorded.getOrDefault(run.id(), List.of()),
                         steps.getOrDefault(run.id(), List.of())))
                 .toList());
+    }
+
+    private void listKeyset(final Context ctx) {
+        final int limit = QueryLimit.of(ctx, 20, 200);
+        final @Nullable UpdateKind kind = parseSingleKind(ctx.queryParams("kind"));
+        final @Nullable UpdateStatus status = parseSingleStatus(ctx.queryParams("status"));
+        final @Nullable String service = parseSingleService(ctx.queryParams("service"));
+        final RunQuery.Sort sort = parseSort(ctx.queryParam("sort"));
+        final boolean ascending = parseDirection(ctx.queryParam("dir"));
+        final String q =
+                ctx.queryParamAsClass("q", String.class).getOrDefault("").trim();
+        final @Nullable String rawAfter = blankToNull(ctx.queryParam("after"));
+        final RunCursor.@Nullable Decoded decoded =
+                rawAfter == null ? null : RunCursor.decode(rawAfter, sort, ascending, q, kind, status, service, limit);
+        final @Nullable Instant asOf =
+                sort == RunQuery.Sort.DURATION ? (decoded != null ? decoded.asOf() : clock.instant()) : null;
+        final RunQuery query = new RunQuery(
+                kind,
+                status,
+                service,
+                RunSearchResolver.resolve(q, actors),
+                sort,
+                ascending,
+                limit,
+                asOf,
+                decoded == null ? null : decoded.boundary());
+        final RunQuery.KeysetPage page;
+        try {
+            page = data.updates().queryRuns(query);
+        } catch (final RunQuery.StaleCursorException stale) {
+            throw new RequestRefused(409, ANSWER.staleRunsCursor(), "STALE_RUNS_CURSOR", false);
+        }
+        ctx.header("X-Runs-Offset", String.valueOf(page.offset()));
+        if (page.nextBoundary() != null) {
+            ctx.header(
+                    "X-Next-Cursor",
+                    RunCursor.encode(sort, ascending, q, kind, status, service, asOf, limit, page.nextBoundary()));
+        }
+        final Function<Actor, ActorRef> resolveActor = actors.forPage();
+        ctx.json(page.items().stream()
+                .map(run -> describeSummary(
+                        run,
+                        resolveActor.apply(run.actor()),
+                        page.scopes().getOrDefault(run.id(), List.of()),
+                        page.recordedServices().getOrDefault(run.id(), List.of()),
+                        page.steps().getOrDefault(run.id(), List.of())))
+                .toList());
+    }
+
+    private static @Nullable String blankToNull(final @Nullable String value) {
+        if (value == null) {
+            return null;
+        }
+        final String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static @Nullable String singleValue(final List<String> raw, final String name) {
+        final List<String> values =
+                raw.stream().map(Updates::blankToNull).filter(Objects::nonNull).toList();
+        if (values.isEmpty()) {
+            return null;
+        }
+        if (values.size() > 1 || values.getFirst().contains(",")) {
+            throw new BadRequestResponse(name + " accepts a single value in keyset mode.");
+        }
+        return values.getFirst();
+    }
+
+    private static @Nullable UpdateKind parseSingleKind(final List<String> raw) {
+        final @Nullable String value = singleValue(raw, "kind");
+        if (value == null) {
+            return null;
+        }
+        try {
+            return UpdateKind.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException unknown) {
+            throw new BadRequestResponse(value + " is not a kind of run.");
+        }
+    }
+
+    private static @Nullable UpdateStatus parseSingleStatus(final List<String> raw) {
+        final @Nullable String value = singleValue(raw, "status");
+        if (value == null) {
+            return null;
+        }
+        try {
+            return UpdateStatus.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException unknown) {
+            throw new BadRequestResponse(value + " is not a run status.");
+        }
+    }
+
+    private static @Nullable String parseSingleService(final List<String> raw) {
+        return singleValue(raw, "service");
+    }
+
+    private static RunQuery.Sort parseSort(final @Nullable String raw) {
+        final @Nullable String value = blankToNull(raw);
+        if (value == null) {
+            return RunQuery.Sort.WHEN;
+        }
+        return RunQuery.Sort.fromWire(value)
+                .orElseThrow(() -> new BadRequestResponse(value + " is not a valid runs sort key."));
+    }
+
+    private static boolean parseDirection(final @Nullable String raw) {
+        final @Nullable String value = blankToNull(raw);
+        if (value == null || "desc".equalsIgnoreCase(value)) {
+            return false;
+        }
+        if ("asc".equalsIgnoreCase(value)) {
+            return true;
+        }
+        throw new BadRequestResponse(value + " is not a valid sort direction.");
     }
 
     private static Set<UpdateKind> parseKinds(final List<String> raw) {
@@ -141,6 +295,7 @@ public final class Updates {
         ctx.json(describe(
                 run,
                 updates.scopeOf(run.id()),
+                updates.recordedServicesOf(run.id()),
                 updates.recordOf(run.id()),
                 restoreArchive,
                 actors.resolve(run.actor())));
@@ -178,7 +333,7 @@ public final class Updates {
         final UpdateRequest written =
                 updates.submit(request, scope, accounts.apply(ctx).actor(), Duration.ZERO);
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
+        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
     }
 
     /** The last failure and the published versions it can roll back to, if any. */
@@ -216,7 +371,7 @@ public final class Updates {
         final UpdateRequest written =
                 updates.submit(new StewardRequest.Rollback(source.id()), scope, actor, Duration.ZERO);
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY, null, actors.resolve(actor)));
+        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(actor)));
     }
 
     /** Writes a request row for a run. Kinds that need a step-up require one. It touches no container. */
@@ -265,7 +420,7 @@ public final class Updates {
                 ask.services() == null ? "" : String.join(", ", ask.services()));
         final List<String> scope = data.updates().scopeOf(written.id());
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
+        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
     }
 
     /** Returns whether a run replaces, stops or destroys something without undo, or restarts the whole network. */
@@ -303,6 +458,7 @@ public final class Updates {
      * One run with its steps.
      *
      * @param scope the services of the run, and empty means the whole network
+     * @param recordedServices every service recorded on the run across {@code run_service} and service-bearing steps
      * @param moving the services the run stops
      * @param stage {@code null} before the run wrote one
      * @param summary what the run did, as the Journal shows it too
@@ -314,6 +470,7 @@ public final class Updates {
             Actor.Kind actorKind,
             String actorId,
             List<String> scope,
+            List<String> recordedServices,
             Instant requested,
             Instant scheduledFor,
             @Nullable Instant countdownEnd,
@@ -384,10 +541,12 @@ public final class Updates {
             final UpdateRequest request,
             final ActorRef actor,
             final List<String> scope,
+            final List<String> recordedServices,
             final List<RunStep.Row> steps) {
         return describeRun(
                 request,
                 scope,
+                recordedServices,
                 request.stage(),
                 steps.stream().map(Step::summaryOf).toList(),
                 RunSummary.of(request.status(), steps),
@@ -400,6 +559,7 @@ public final class Updates {
         return describe(
                 request,
                 updates.scopeOf(request.id()),
+                updates.recordedServicesOf(request.id()),
                 updates.recordOf(request.id()),
                 null,
                 actors.resolve(request.actor()));
@@ -407,23 +567,39 @@ public final class Updates {
 
     /** Returns the run with its scope and its steps as {@code updates} holds them. */
     public static Run describe(final UpdateDirectory updates, final UpdateRequest request) {
-        return describe(request, updates.scopeOf(request.id()), updates.recordOf(request.id()));
+        return describe(
+                request,
+                updates.scopeOf(request.id()),
+                updates.recordedServicesOf(request.id()),
+                updates.recordOf(request.id()),
+                null,
+                ActorRef.unnamed(request.actor()));
     }
 
     /** Returns the run for {@code scope}, and an empty scope means the whole network. */
     public static Run describe(final UpdateRequest request, final List<String> scope, final RunRecord record) {
-        return describe(request, scope, record, null, ActorRef.unnamed(request.actor()));
+        final List<String> runServices = new ArrayList<>(scope);
+        runServices.addAll(request.moving());
+        return describe(
+                request,
+                scope,
+                RecordedServices.of(request.kind(), runServices, record.steps()),
+                record,
+                null,
+                ActorRef.unnamed(request.actor()));
     }
 
     private static Run describe(
             final UpdateRequest request,
             final List<String> scope,
+            final List<String> recordedServices,
             final RunRecord record,
             final @Nullable String restoreArchive,
             final ActorRef actor) {
         return describeRun(
                 request,
                 scope,
+                recordedServices,
                 record.stage(),
                 record.steps().stream().map(Step::of).toList(),
                 RunSummary.of(request.status(), record.steps()),
@@ -434,6 +610,7 @@ public final class Updates {
     private static Run describeRun(
             final UpdateRequest request,
             final List<String> scope,
+            final List<String> recordedServices,
             final @Nullable RunStage stage,
             final List<Step> steps,
             final RunSummary summary,
@@ -444,8 +621,9 @@ public final class Updates {
                 request.kind(),
                 request.status(),
                 request.actor().kind(),
-                java.util.Objects.requireNonNullElse(request.actor().id(), ""),
+                Objects.requireNonNullElse(request.actor().id(), ""),
                 scope,
+                recordedServices,
                 request.requested(),
                 request.scheduledFor(),
                 request.countdownEnd(),

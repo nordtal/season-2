@@ -37,6 +37,7 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     private final JdbiRunRecorder recorder;
     private final RunStepDao steps;
     private final Inbox<StewardRequest> inbox;
+    private final RunKeysetReader keyset;
 
     JdbiUpdateDirectory(final DataSource dataSource, final BooleanSupplier current) {
         Objects.requireNonNull(dataSource, "dataSource");
@@ -45,6 +46,7 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
         this.steps = jdbi.onDemand(RunStepDao.class);
         this.recorder = new JdbiRunRecorder(dataSource, Objects.requireNonNull(current, "current"));
         this.inbox = Inbox.over(dataSource, StewardRequest.TABLE);
+        this.keyset = new RunKeysetReader(jdbi, recorder);
     }
 
     /**
@@ -131,6 +133,25 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     }
 
     @Override
+    public List<String> recordedServicesOf(final long id) {
+        return recordedServicesOf(List.of(id)).getOrDefault(id, List.of());
+    }
+
+    @Override
+    public Map<Long, List<String>> recordedServicesOf(final Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        final List<Long> list = List.copyOf(ids);
+        return jdbi.withHandle(handle -> RunKeysetReader.recordedServices(handle, list));
+    }
+
+    @Override
+    public RunQuery.KeysetPage queryRuns(final RunQuery query) {
+        return keyset.read(Objects.requireNonNull(query, "query"));
+    }
+
+    @Override
     public List<ServiceHold> holds() {
         return dao.holds();
     }
@@ -157,7 +178,12 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
 
     @Override
     public Optional<UpdateRequest> lastFailed(final String service) {
-        return dao.lastFailed(service);
+        final String sql = UpdateDao.RUN + "WHERE r.status = 'FAILED' AND "
+                + RecordedServices.existsService("r", "service") + " ORDER BY r.id DESC LIMIT 1";
+        return jdbi.withHandle(handle -> handle.createQuery(sql)
+                .bind("service", Objects.requireNonNull(service, "service"))
+                .map(new UpdateRequestMapper())
+                .findOne());
     }
 
     @Override
@@ -224,18 +250,17 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
         return inbox.claim().map(request -> run(request.id()));
     }
 
-    /** Writes the stage first, so a reader woken by the settled row finds the stage it ended in. */
+    /** Settles a running request atomically with its final stage so concurrent takeover settles at most once. */
     @Override
     public Optional<UpdateRequest> finish(final long id, final RunStage stage) {
         if (!Objects.requireNonNull(stage, "stage").isFinished() || stage == RunStage.CANCELLED) {
             throw new IllegalArgumentException(
                     "A claimed request finishes done, with nothing to do or failed, not " + stage);
         }
-        if (!progress(id, stage)) {
-            return Optional.empty();
-        }
-        return inbox.settle(id, stage == RunStage.FAILED ? Outcome.failed(null) : Outcome.done(null))
-                .map(row -> run(id));
+        final String status = stage == RunStage.FAILED ? UpdateStatus.FAILED.name() : UpdateStatus.DONE.name();
+        final Optional<Long> settled =
+                jdbi.inTransaction(handle -> handle.attach(UpdateDao.class).finish(id, status, stage.name()));
+        return settled.map(this::run);
     }
 
     @Override
@@ -308,9 +333,11 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
                 .filter(handed -> stillRunning.test(handed.runner()))
                 .map(UpdateDao.Handed::id)
                 .toList();
-        final int settled = inbox.settleOrphans(null, spared);
-        recorder.failed();
-        return settled;
+        return jdbi.inTransaction(handle -> {
+            final int settled = handle.attach(UpdateDao.class).settleOrphans(spared.toArray(Long[]::new));
+            recorder.failed(handle);
+            return settled;
+        });
     }
 
     @Override

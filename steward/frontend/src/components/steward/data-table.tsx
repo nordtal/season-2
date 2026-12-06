@@ -32,6 +32,8 @@ export type Column<T> = {
   className?: string
   /** Names the order its heading picks, where the table is sortable. */
   sortKey?: string
+  /** Direction used when an unsorted column header is activated first. Defaults to descending. */
+  initialDirection?: "asc" | "desc"
 }
 
 /** The order of a sortable table, which the page applies before it pages. */
@@ -124,10 +126,12 @@ export function DataTable<T>({
                 key={index}
                 className={cn(!column.grow && "w-px", column.end && "text-right")}
                 aria-sort={
-                  column.sortKey !== undefined && sort?.key === column.sortKey
-                    ? sort.descending
-                      ? "descending"
-                      : "ascending"
+                  column.sortKey !== undefined && onSortChange
+                    ? sort?.key === column.sortKey
+                      ? sort.descending
+                        ? "descending"
+                        : "ascending"
+                      : "none"
                     : undefined
                 }
               >
@@ -139,7 +143,10 @@ export function DataTable<T>({
                     onClick={() =>
                       onSortChange({
                         key: column.sortKey ?? "",
-                        descending: sort !== undefined && sort.key === column.sortKey ? !sort.descending : true,
+                        descending:
+                          sort !== undefined && sort.key === column.sortKey
+                            ? !sort.descending
+                            : column.initialDirection !== "asc",
                       })
                     }
                   />
@@ -181,7 +188,12 @@ export function DataTable<T>({
                     data-selected={selected ? "" : undefined}
                     tabIndex={keyboard && selected ? -1 : undefined}
                     onFocus={keyboard ? () => setKeyed(key) : undefined}
-                    className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}
+                    className={cn(
+                      onRowClick
+                        ? "cursor-pointer hover:bg-popover"
+                        : "hover:bg-transparent has-aria-expanded:bg-popover",
+                      selected && "bg-control",
+                    )}
                     onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
                     onClick={
                       onRowClick
@@ -232,12 +244,14 @@ function CardSortBar<T>({
     <div data-slot="table-card-sort" className="flex items-center gap-2 @rows:hidden">
       <Select
         value={activeKey}
-        onValueChange={(nextKey) =>
+        onValueChange={(nextKey) => {
+          const picked = columns.find((column) => column.sortKey === nextKey)
           onSortChange({
             key: nextKey,
-            descending: sort !== undefined && sort.key === nextKey ? sort.descending : true,
+            descending:
+              sort !== undefined && sort.key === nextKey ? sort.descending : picked?.initialDirection !== "asc",
           })
-        }
+        }}
       >
         <SelectTrigger aria-label={t("steward.table.sort-by")} size="sm" className="w-40">
           <SelectValue />

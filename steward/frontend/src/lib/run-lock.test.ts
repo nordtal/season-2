@@ -7,6 +7,7 @@ import { t } from "@/lib/texts"
 const run = (status: Run["status"]): Run => ({
   id: 42,
   scope: [],
+  recordedServices: [],
   kind: "BACKUP",
   status,
   actorKind: "HOST",

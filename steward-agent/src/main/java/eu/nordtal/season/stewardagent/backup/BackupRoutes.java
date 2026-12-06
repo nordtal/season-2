@@ -2,8 +2,10 @@ package eu.nordtal.season.stewardagent.backup;
 
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import io.javalin.config.JavalinConfig;
+import io.javalin.http.Context;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,17 +17,40 @@ public final class BackupRoutes {
 
     private final Path backups;
     private final Supplier<Collection<String>> volumes;
+    private final ArchiveFiles.MountCheck mountCheck;
 
     public BackupRoutes(final Path backups, final Supplier<Collection<String>> volumes) {
-        this.backups = backups;
-        this.volumes = volumes;
+        this(backups, volumes, ArchiveFiles.MountCheck.defaultCheck());
+    }
+
+    BackupRoutes(
+            final Path backups, final Supplier<Collection<String>> volumes, final ArchiveFiles.MountCheck mountCheck) {
+        this.backups = Objects.requireNonNull(backups, "backups");
+        this.volumes = Objects.requireNonNull(volumes, "volumes");
+        this.mountCheck = Objects.requireNonNull(mountCheck, "mountCheck");
     }
 
     public void register(final JavalinConfig config) {
-        config.routes.get(AgentWire.BACKUPS, ctx -> ctx.json(ArchiveFiles.list(backups, inBackup())));
-        config.routes.get(AgentWire.BACKUP_SUMMARY, ctx -> ctx.json(ArchiveFiles.summary(backups, inBackup())));
+        config.routes.get(AgentWire.BACKUPS, this::list);
+        config.routes.get(AgentWire.BACKUP_SUMMARY, this::summary);
         // The archives have hundreds of megabytes.
         config.routes.get(AgentWire.BACKUP, ctx -> ArchiveFiles.download(ctx, backups, ctx.pathParam("name")));
+    }
+
+    private void list(final Context ctx) {
+        try {
+            ctx.json(ArchiveFiles.list(backups, inBackup(), mountCheck));
+        } catch (final BackupStorageUnavailableException unavailable) {
+            ctx.status(503).json(new AgentWire.Refusal(unavailable.reason(), AgentWire.SERVICE));
+        }
+    }
+
+    private void summary(final Context ctx) {
+        try {
+            ctx.json(ArchiveFiles.summary(backups, inBackup(), mountCheck));
+        } catch (final BackupStorageUnavailableException unavailable) {
+            ctx.status(503).json(new AgentWire.Refusal(unavailable.reason(), AgentWire.SERVICE));
+        }
     }
 
     /**

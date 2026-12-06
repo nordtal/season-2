@@ -41,9 +41,11 @@ function sortText(sort: Sort, fallback: Sort): string | undefined {
 /** The key of the history entry's state that holds the cursors of the pages before the one shown. */
 const TRAIL = "listTrail"
 
+export type CursorRecoveryReason = "stale" | "invalid"
+
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    listRecovered?: boolean
+    listRecovered?: boolean | CursorRecoveryReason
   }
 }
 
@@ -52,7 +54,7 @@ function writeSearch(
   { pathname, router }: { pathname: string; router: ReturnType<typeof useRouter> },
   changes: Record<string, string | number | undefined>,
   trail: readonly string[] = [],
-  recovered?: boolean,
+  recovered?: boolean | CursorRecoveryReason,
 ) {
   const location = router.history.location
   if (location.pathname !== pathname) return
@@ -91,7 +93,7 @@ export type ListState<F extends string> = {
   filter: (key: F) => string
   /** Sets one filter. `""` clears it. */
   setFilter: (key: F, value: string) => void
-  clearFilters: () => void
+  clearFilters: (options?: { includeSearch?: boolean }) => void
   /** How many filters are set, for `FilterMenu`. */
   active: number
   /** Whether the search or a filter narrows the list. */
@@ -101,6 +103,8 @@ export type ListState<F extends string> = {
   /** The cursor of the page shown, undefined on the first. */
   after: string | undefined
   pageIndex: number
+  /** Corrects the displayed URL page number when a shared cursor URL carries an out-of-date page number. */
+  syncPage: (pageNumber: number) => void
   nextPage: (cursor: string) => void
   previousPage: () => void
 }
@@ -158,6 +162,7 @@ export function useListState<F extends string>({
   const trail = stored.length === pageIndex - 1 ? stored : undefined
   const clearSearch = () => {
     setTyped("")
+    setAdopted("")
     write({ q: undefined, ...FIRST_PAGE })
   }
 
@@ -167,13 +172,27 @@ export function useListState<F extends string>({
     setQ: (next) => (next === "" ? clearSearch() : setTyped(next)),
     filter,
     setFilter: (key, value) => write({ [key]: value, ...FIRST_PAGE }),
-    clearFilters: () => write({ ...Object.fromEntries(keys.map((key) => [key, undefined])), ...FIRST_PAGE }),
+    clearFilters: (options) => {
+      const cleared = Object.fromEntries(keys.map((key) => [key, undefined]))
+      if (options?.includeSearch) {
+        setTyped("")
+        setAdopted("")
+        write({ ...cleared, q: undefined, ...FIRST_PAGE })
+        return
+      }
+      write({ ...cleared, ...FIRST_PAGE })
+    },
     active: keys.filter((key) => filter(key) !== "").length,
     narrowed: q.trim() !== "" || keys.some((key) => filter(key) !== ""),
     sort,
     setSort: (next) => write({ sort: sortText(next, fallback), ...FIRST_PAGE }),
     after,
     pageIndex,
+    syncPage: (pageNumber) => {
+      if (after === undefined || !Number.isInteger(pageNumber) || pageNumber < 2) return
+      if (pageNumber === pageIndex + 1) return
+      write({ page: pageNumber }, stored)
+    },
     nextPage: (cursor) => {
       write({ after: cursor, page: pageIndex + 2 }, after === undefined ? [] : [...(trail ?? []), after])
     },
@@ -195,29 +214,41 @@ type CursorQuery = {
   isPlaceholderData: boolean
 }
 
-/** Recovers a rejected cursor or an exhausted later page after its own query settles. */
+/** Recovers a stale or rejected cursor or an exhausted later page after its own query settles. */
 export function useCursorRecovery({ after }: Pick<ListState<string>, "after">, query: CursorQuery) {
   const href = useLocation({ select: (location) => location.href })
   const router = useRouter()
-  const recovered = useLocation({ select: (location) => location.state.listRecovered })
-  const rejected = query.error instanceof ApiError && query.error.status === 400
-  const recovering =
-    after !== undefined &&
-    !query.isFetching &&
-    !query.isPlaceholderData &&
-    (rejected || (!query.error && query.data?.items.length === 0))
+  const recoveredState = useLocation({ select: (location) => location.state.listRecovered })
+  const stale =
+    query.error instanceof ApiError && query.error.status === 409 && query.error.code === "STALE_RUNS_CURSOR"
+  const invalid = query.error instanceof ApiError && query.error.status === 400
+  const emptyLater = !query.error && query.data?.items.length === 0
+  const nextReason: CursorRecoveryReason | undefined = stale || emptyLater ? "stale" : invalid ? "invalid" : undefined
+  const recovering = after !== undefined && !query.isFetching && !query.isPlaceholderData && nextReason !== undefined
 
   useEffect(() => {
     const location = router.history.location
     // The router can publish the new location before updating the active route's search.
-    if (!recovering || location.href !== href || text(router.options.parseSearch(location.search).after) !== after) {
+    if (
+      !recovering ||
+      !nextReason ||
+      location.href !== href ||
+      text(router.options.parseSearch(location.search).after) !== after
+    ) {
       return
     }
-    writeSearch({ pathname: location.pathname, router }, FIRST_PAGE, [], true)
-  }, [after, href, recovering, router])
+    writeSearch({ pathname: location.pathname, router }, FIRST_PAGE, [], nextReason)
+  }, [after, href, nextReason, recovering, router])
+
+  const recovered =
+    (recoveredState === true || recoveredState === "stale" || recoveredState === "invalid") &&
+    !query.isFetching &&
+    !query.isPlaceholderData &&
+    !query.error
 
   return {
     recovering,
-    recovered: recovered === true && !query.isFetching && !query.isPlaceholderData && !query.error,
+    recovered,
+    reason: recovered && (recoveredState === "stale" || recoveredState === "invalid") ? recoveredState : undefined,
   }
 }

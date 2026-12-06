@@ -94,7 +94,7 @@ export function transient(query: QueryLike<unknown>, now = Date.now()): boolean 
 export function QueryState<T>(
   props: {
     query: QueryLike<T>
-    empty?: { title: string; note?: string }
+    empty?: { title: string; note?: string; action?: ReactNode }
     isEmpty?: (data: T) => boolean
   } & (
     | {
@@ -117,6 +117,6 @@ export function QueryState<T>(
     if (props.rows === undefined) return <>{props.children(undefined)}</>
     return <Loading rows={props.rows} />
   }
-  if (empty && isEmpty?.(query.data)) return <Empty title={empty.title} note={empty.note} />
+  if (empty && isEmpty?.(query.data)) return <Empty title={empty.title} note={empty.note} action={empty.action} />
   return <>{props.children(query.data)}</>
 }

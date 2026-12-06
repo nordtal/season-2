@@ -61,9 +61,6 @@ public interface UpdatesPage {
     @Name("The resource pack")
     MessageRef resourcePack();
 
-    @Name("Runs")
-    MessageRef runs();
-
     @Name("No run yet")
     MessageRef noRun();
 

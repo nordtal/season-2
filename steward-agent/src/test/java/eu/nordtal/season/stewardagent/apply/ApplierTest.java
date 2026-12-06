@@ -8,10 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
+import eu.nordtal.season.stewardagent.source.Checksum;
+import eu.nordtal.season.stewardagent.source.Downloads;
 import eu.nordtal.season.stewardagent.source.Fetcher;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
 import eu.nordtal.season.stewardagent.topology.DeclaredTopology;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -403,6 +407,61 @@ class ApplierTest {
         assertTrue(result.skippedAnything());
     }
 
+    @Test
+    void stagedBytesMismatchAgainstPublishedChecksumFailsWithoutTouchingInstalledJar() throws IOException {
+        install("smp", "plugins/smp-0.1.0.jar");
+        final RemoteFile wanted = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256("0".repeat(64)));
+
+        final ApplyResult result = apply(
+                new Fake(), plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.1.0.jar", wanted, null)));
+
+        assertEquals(ApplyResult.Status.FAILED, outcome(result, "smp", "smp").status());
+        assertTrue(Files.exists(volumes.resolve("smp/plugins/smp-0.1.0.jar")));
+        assertFalse(Files.exists(volumes.resolve("smp/plugins/smp-0.2.0.jar")));
+    }
+
+    @Test
+    void installedBytesMismatchAfterMoveFailsTheServiceOutcome() throws IOException {
+        install("smp", "plugins/smp-0.1.0.jar");
+        final String expectedPayload = "downloaded smp-0.2.0.jar";
+        final Path temp = Files.createTempFile("expected-", ".jar");
+        final String expectedSha256;
+        try {
+            Files.writeString(temp, expectedPayload, StandardCharsets.UTF_8);
+            expectedSha256 = Downloads.digest(temp, "sha256");
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+        final RemoteFile wanted = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256(expectedSha256));
+
+        // Simulates replacing the file under the same filename with different bytes immediately after move.
+        final ApplyResult result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.1.0.jar", wanted, null)),
+                installed -> {
+                    try {
+                        Files.writeString(installed, "tampered-different-bytes", StandardCharsets.UTF_8);
+                    } catch (final IOException failed) {
+                        throw new UncheckedIOException(failed);
+                    }
+                });
+
+        final ApplyResult.Outcome out = outcome(result, "smp", "smp");
+        assertEquals(ApplyResult.Status.FAILED, out.status());
+        assertTrue(String.valueOf(out.detail()).contains("digest mismatch"), out.detail());
+        assertFalse(result.restartWorthOffering());
+    }
+
     /** A {@link Fetcher} that writes a marker instead of downloading, and can be told to fail. */
     private static final class Fake implements Fetcher {
 
@@ -428,6 +487,10 @@ class ApplierTest {
     }
 
     private ApplyResult apply(final Fetcher fetcher, final UpdatePlan plan) {
+        return apply(fetcher, plan, path -> {});
+    }
+
+    private ApplyResult apply(final Fetcher fetcher, final UpdatePlan plan, final Consumer<Path> afterMove) {
         final eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec config =
                 new eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec() {
 
@@ -436,7 +499,7 @@ class ApplierTest {
                         return volumes.toString();
                     }
                 };
-        return new Applier(config, fetcher, DeclaredTopology.topology()).apply(plan);
+        return new Applier(config, fetcher, DeclaredTopology.topology(), afterMove).apply(plan);
     }
 
     private static UpdatePlan plan(final Change... changes) {

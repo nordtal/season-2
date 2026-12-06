@@ -36,6 +36,7 @@ function run(over: Partial<Run> = {}): Run {
     steps: [],
     summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
     scope: [],
+    recordedServices: [],
     requested: new Date().toISOString(),
     // A countdown that Steward has not picked up yet.
     scheduledFor: new Date(Date.now() + 60_000).toISOString(),

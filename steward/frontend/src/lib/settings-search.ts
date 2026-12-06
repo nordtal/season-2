@@ -10,7 +10,7 @@ import {
   valueAt,
   type SettingNode,
 } from "@/lib/setting-groups"
-import { topicOfField } from "@/lib/settings-registry"
+import { fieldOwner, ownerLabel, topicOfField, type SettingOwner } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -33,6 +33,8 @@ export type SearchableSetting = {
   trail: string[]
   /** The localized title of the settings topic that edits this group, if any. */
   topicTitle?: string
+  /** Canonical owner of the setting when not Steward. */
+  owner?: SettingOwner
 }
 
 /** Count of admin-changed values in a group, excluding paths pinned by environment variables. */
@@ -57,6 +59,11 @@ export function entryHaystack(entry: SearchableSetting): string {
   if (entry.help) parts.push(entry.help)
   if (entry.envVariable) parts.push(entry.envVariable)
   if (entry.valueText) parts.push(entry.valueText)
+  if (entry.owner && entry.owner !== "steward") {
+    const label = ownerLabel(entry.owner)
+    if (label) parts.push(label)
+    parts.push(entry.owner)
+  }
   return parts.join("\n").toLowerCase()
 }
 
@@ -103,6 +110,7 @@ export function indexSettings(
         const node = nodeAt(group.schema, path)
         if (!node || node.secret) continue
         const record = path !== leaf
+        const owner = fieldOwner(location.path, path)
         const entry: SearchableSetting = {
           path,
           label: node.label,
@@ -114,6 +122,7 @@ export function indexSettings(
           changed,
           trail: trailOf(group.schema, path),
           topicTitle: topicTitleOf(location.path, path),
+          owner: owner === "steward" ? undefined : owner,
         }
         if (!query || matchesService || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
       }

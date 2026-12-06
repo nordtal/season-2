@@ -8,7 +8,13 @@ import { SaveBar } from "@/components/steward/save-bar"
 import { PINNED } from "@/components/steward/settings-view"
 import { ConflictReview, findConflicts } from "@/components/steward/settings-kit/conflict-review"
 import { FocusedFieldContext } from "@/components/steward/settings-kit/record-focus"
-import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
+import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
+import {
+  OwnerHoistedContext,
+  RestartHoistedContext,
+  StepUpHoistedContext,
+} from "@/components/steward/settings-kit/restart-context"
+import { Tip } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { announceSave } from "@/lib/announce-save"
@@ -29,7 +35,16 @@ import {
   valuesOf,
 } from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
-import { topicOfField, type SettingsTopic, type TopicId } from "@/lib/settings-registry"
+import {
+  ownerTip,
+  requiresStepUp,
+  topicOfField,
+  topicOfGroups,
+  topicOwner,
+  type SettingOwner,
+  type SettingsTopic,
+  type TopicId,
+} from "@/lib/settings-registry"
 import { combined, type SavableGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
@@ -102,6 +117,8 @@ export function focusField(id: string | undefined) {
 export function SettingsWorkspace({
   title,
   groups,
+  owner,
+  scope,
   focus,
   fill = false,
   embedded = false,
@@ -113,13 +130,17 @@ export function SettingsWorkspace({
 }: {
   title: string
   groups: SavableGroup[]
+  /** Canonical owner of every setting in this workspace, derived from `TOPICS` when omitted. */
+  owner?: SettingOwner
+  /** Overrides the scope label derived from `groups` when the storage namespace differs from the executing service. */
+  scope?: string
   /** The id of the control a link opened this topic for. */
   focus?: string
   /** A workspace such as a plan fills a viewport-high frame and scrolls its own panes. A form scrolls with the page. */
   fill?: boolean
   /** Renders in-flow without the fixed-height split-pane frame or inner scroll area, for scrolling pages. */
   embedded?: boolean
-  /** Omits the workspace header bar and outer border when hosted inside a dialog with its own title. */
+  /** Omits the workspace heading and outer border when hosted inside a tab or dialog with its own title. */
   hideHeader?: boolean
   /** Optional subtle action link rendered on the right side of the workspace header. */
   headerActions?: ReactNode
@@ -144,7 +165,21 @@ export function SettingsWorkspace({
   const draft = combined(groups)
   const refused = groups.filter((group) => group.document?.problem)
   const restarting = [...new Set(groups.filter((group) => group.restartDue).map((group) => group.group.service))]
+  const matchedTopic = topicOfGroups(groups.map((group) => group.id))
+  const resolvedOwner = owner ?? (matchedTopic ? topicOwner(matchedTopic) : "steward")
   const allRestartRequired = groups.length > 0 && groups.every((group) => !group.group.live)
+  const allLive = groups.length > 0 && groups.every((group) => group.group.live)
+  const hoistsRestart = allRestartRequired || allLive
+  const scopeText = scope ?? [...new Set(groups.map((group) => serviceTitle(group.group.service)))].join(", ")
+  const allReadOnly =
+    groups.length > 0 && groups.every((group) => group.document !== undefined && !group.document.writable)
+  const partialReadOnly =
+    !allReadOnly && groups.some((group) => group.document !== undefined && !group.document.writable)
+  const writableGroups = groups.filter((group) => group.document === undefined || group.document.writable)
+  const allStepUp = writableGroups.length > 0 && writableGroups.every((group) => requiresStepUp(group.id))
+  const someStepUp = writableGroups.some((group) => requiresStepUp(group.id))
+  const mixedStepUp = someStepUp && !allStepUp
+  const workspaceOwnerTip = ownerTip(resolvedOwner)
 
   const currentGroupIds = useMemo(() => new Set<string>(groups.map((group) => group.id)), [groups])
   const crossTopic = useMemo(() => {
@@ -226,6 +261,12 @@ export function SettingsWorkspace({
   )
 
   const hasCrossTopic = crossTopic.otherChanges > 0
+  const crossTopicStepUp = crossTopic.otherGroups.some(
+    (item) => isGroupId(item.groupId) && requiresStepUp(item.groupId),
+  )
+  const badgeAllStepUp = allStepUp || crossTopicStepUp
+  const badgeMixedStepUp = !badgeAllStepUp && mixedStepUp
+  const hoistsStepUp = allReadOnly || badgeAllStepUp
   const totalChanges = draft.changes + crossTopic.otherChanges
 
   const discardAll = () => {
@@ -352,8 +393,15 @@ export function SettingsWorkspace({
     }
   }, [loading, focus])
 
-  const hoisted = allRestartRequired ? <RestartHoistedContext value={true}>{children}</RestartHoistedContext> : children
-  const content = <FocusedFieldContext value={focus}>{hoisted}</FocusedFieldContext>
+  const hoisted = hoistsRestart ? <RestartHoistedContext value={true}>{children}</RestartHoistedContext> : children
+  const permissioned = hoistsStepUp ? <StepUpHoistedContext value={true}>{hoisted}</StepUpHoistedContext> : hoisted
+  const owned =
+    resolvedOwner !== "steward" ? (
+      <OwnerHoistedContext value={resolvedOwner}>{permissioned}</OwnerHoistedContext>
+    ) : (
+      permissioned
+    )
+  const content = <FocusedFieldContext value={focus}>{owned}</FocusedFieldContext>
 
   const body = loading ? (
     <div className="flex flex-col gap-3 p-4">
@@ -393,6 +441,59 @@ export function SettingsWorkspace({
   const onJumpToSaveErrorTopic =
     saveAllError?.topicId && jumpToTopic ? () => jumpToTopic(saveAllError.topicId!) : undefined
 
+  const metadataBadges = (
+    <>
+      {scopeText !== "" ? (
+        <Badge variant="outline" className="font-normal text-muted-foreground">
+          {t("steward.settings-kit.scope-badge", { scope: scopeText })}
+        </Badge>
+      ) : null}
+      {groups.length > 0 ? (
+        allReadOnly ? (
+          <Badge variant="outline" className="font-normal text-muted-foreground">
+            {t("steward.settings.read-only")}
+          </Badge>
+        ) : (
+          <>
+            <Tip
+              content={
+                badgeAllStepUp
+                  ? t("steward.settings-kit.permission-step-up-tip")
+                  : badgeMixedStepUp
+                    ? t("steward.settings-kit.permission-step-up-mixed-tip")
+                    : t("steward.settings-kit.permission-admin-tip")
+              }
+              className="items-center pointer-coarse:min-h-control pointer-coarse:min-w-control pointer-coarse:justify-center"
+            >
+              <Badge variant="outline" className="font-normal text-muted-foreground">
+                {badgeAllStepUp
+                  ? t("steward.settings-kit.permission-step-up")
+                  : badgeMixedStepUp
+                    ? t("steward.settings-kit.permission-step-up-mixed")
+                    : t("steward.settings-kit.permission-admin")}
+              </Badge>
+            </Tip>
+            {partialReadOnly ? (
+              <Badge variant="outline" className="font-normal text-muted-foreground">
+                {t("steward.settings.read-only")}
+              </Badge>
+            ) : null}
+          </>
+        )
+      ) : null}
+      {allRestartRequired ? (
+        <Badge variant="outline" className="font-normal text-muted-foreground">
+          {t("steward.settings-kit.restart-badge")}
+        </Badge>
+      ) : allLive ? (
+        <Badge variant="outline" className="font-normal text-muted-foreground">
+          {t("steward.settings-kit.live-badge")}
+        </Badge>
+      ) : null}
+      <OwnerBadge owner={resolvedOwner} tip={false} />
+    </>
+  )
+
   return (
     <section
       id={sectionId}
@@ -406,25 +507,36 @@ export function SettingsWorkspace({
         fill && !embedded && "lg:h-settings-workspace lg:min-h-96",
       )}
     >
-      {hideHeader ? null : (
+      {hideHeader ? (
+        groups.length > 0 || resolvedOwner !== "steward" || scopeText !== "" ? (
+          <div
+            data-slot="settings-workspace-meta"
+            className="flex min-h-control shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2"
+          >
+            {metadataBadges}
+          </div>
+        ) : null
+      ) : (
         <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
           <div className="flex flex-wrap items-center gap-2">
             <h2
               id={headingId}
+              data-slot="settings-workspace-title"
               tabIndex={-1}
               className="font-heading text-topic font-semibold tracking-tight outline-none"
             >
               {title}
             </h2>
-            {allRestartRequired ? (
-              <Badge variant="outline" className="font-normal text-muted-foreground">
-                {t("steward.settings-kit.restart-badge")}
-              </Badge>
-            ) : null}
+            {metadataBadges}
           </div>
           {headerActions ? <div className="flex shrink-0 items-center gap-2">{headerActions}</div> : null}
         </header>
       )}
+      {workspaceOwnerTip ? (
+        <div className="border-b border-border bg-card px-4 py-2 text-caption text-muted-foreground">
+          {workspaceOwnerTip}
+        </div>
+      ) : null}
       {refused.map((group) => (
         <div
           key={`${group.id}-problem`}

@@ -36,4 +36,25 @@ describe("Field", () => {
     await screen.findByRole("button", { name: "Help for Zoom" })
     expect(screen.queryByText("1 keeps the view as it is.")).toBeNull()
   })
+
+  it("wires a rendered badge into aria-describedby and omits the badge id when no badge is passed", () => {
+    render(
+      <>
+        <Field label="Database service" badge={<span>Provisioning</span>}>
+          <input id="db-service" />
+        </Field>
+        <Field label="Budget">
+          <input id="budget" />
+        </Field>
+      </>,
+    )
+
+    const owned = screen.getByLabelText("Database service")
+    expect(owned.getAttribute("aria-describedby")).toBe("db-service-badge")
+    expect(document.getElementById("db-service-badge")?.textContent).toBe("Provisioning")
+
+    const plain = screen.getByLabelText("Budget")
+    expect(plain.getAttribute("aria-describedby")).toBeNull()
+    expect(document.getElementById("budget-badge")).toBeNull()
+  })
 })

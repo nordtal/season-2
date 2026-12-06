@@ -93,6 +93,45 @@ describe("the settings sidebar", () => {
     expect(screen.getByRole("button", { name: "Wheel" }).textContent?.trim()).toBe("Wheel")
   })
 
+  it("marks provisioning-owned and release-default topics in the sidebar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        "steward/web": { ...documentOf("steward/web"), live: false },
+        "steward/steward": documentOf("steward/steward"),
+        "steward-agent/runs": documentOf("steward-agent/runs"),
+      }),
+    )
+
+    draw(<Settings service="steward" />)
+
+    const web = await screen.findByRole("button", { name: /Web and integrations/ })
+    const agent = screen.getByRole("button", { name: /Agent and runtime/ })
+    expect(web.textContent).toContain("Provisioning")
+    expect(agent.textContent).toContain("Provisioning")
+    expect(web.querySelector("[tabindex]")).toBeNull()
+    expect(agent.querySelector("[tabindex]")).toBeNull()
+
+    const pane = document.querySelector('[data-slot="settings-workspace"]')?.parentElement
+    expect(pane?.className).toContain("[&_[data-slot=settings-workspace-title]]:max-lg:hidden")
+    expect(pane?.className).not.toContain("[&_[data-slot=settings-workspace]>header]:max-lg:hidden")
+
+    cleanup()
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        "smp/wheel": documentOf("smp/wheel"),
+        "smp/nametags": documentOf("smp/nametags"),
+      }),
+    )
+
+    draw(<Settings service="smp" />)
+
+    const nametags = await screen.findByRole("button", { name: /Nametags/ })
+    expect(nametags.textContent).toContain("Release defaults")
+    expect(screen.getByRole("button", { name: "Wheel" }).textContent?.trim()).toBe("Wheel")
+  })
+
   it("omits the topic sidebar when a service has only one topic and no plugin files", async () => {
     vi.stubGlobal("fetch", backend({ "smp/worlds": { ...documentOf("smp/worlds"), live: false } }))
 

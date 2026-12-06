@@ -11,7 +11,9 @@ import {
   TOPICS,
   topicFile,
   topicOfFile,
+  topicOwner,
   topicsOf,
+  type SettingOwner,
   type SettingsSection,
   type SettingsTopic,
   type TopicId,
@@ -27,6 +29,7 @@ import {
   type TreeLeaf,
 } from "@/lib/settings-tree"
 import { Empty, Failure, SkeletonText } from "@/components/steward/query-state"
+import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
 import { ServiceTopicsContext, TopicJumpContext } from "@/components/steward/settings-kit/workspace"
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
@@ -160,6 +163,7 @@ export function ServiceSettings({
                           dirty={row.dirty}
                           changed={row.changed}
                           envPinned={row.envPinned}
+                          owner={row.owner}
                           onSelect={() => onFile(row.id)}
                         />
                       ))}
@@ -207,7 +211,7 @@ export function ServiceSettings({
 
           <div
             className={cn(
-              "min-w-0 [&_[data-slot=settings-workspace]>header]:max-lg:hidden",
+              "min-w-0 [&_[data-slot=settings-workspace-title]]:max-lg:hidden",
               file === undefined && "max-lg:hidden",
             )}
           >
@@ -317,6 +321,7 @@ function sectionRows(
   dirty: boolean
   changed: number
   envPinned: number
+  owner: SettingOwner
 }[] {
   return topics
     .filter((entry) => entry.section === section)
@@ -328,6 +333,7 @@ function sectionRows(
         dirty: groupsOf(entry).some((group) => dirtyIds.has(group)),
         changed: matched.reduce((sum, location) => sum + effectiveChangedCount(location), 0),
         envPinned: matched.reduce((sum, location) => sum + location.environment.length, 0),
+        owner: topicOwner(entry),
       }
     })
 }
@@ -346,6 +352,7 @@ function FileRow({
   dirty,
   changed = 0,
   envPinned = 0,
+  owner = "steward",
   icon,
   onSelect,
 }: {
@@ -356,6 +363,8 @@ function FileRow({
   changed?: number
   /** How many values of the row's groups are pinned by environment variables. */
   envPinned?: number
+  /** Canonical owner of the topic when not Steward. */
+  owner?: SettingOwner
   icon?: ReactNode
   onSelect: () => void
 }) {
@@ -395,6 +404,7 @@ function FileRow({
           </span>
         ) : null}
       </span>
+      <OwnerBadge owner={owner} tip={false} />
       {envPinned > 0 ? (
         <Hint tip={t("steward.settings.env-pinned-count", { count: envPinned })}>
           <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">

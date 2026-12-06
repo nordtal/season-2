@@ -165,6 +165,42 @@ public interface SettingsKit {
     @Name("Restart badge")
     MessageRef restartBadge();
 
+    @Name("Live badge")
+    MessageRef liveBadge();
+
+    @Name("Scope badge")
+    MessageRef scopeBadge(@Arg("scope") @Example("SMP") String scope);
+
+    @Name("Admin permission badge")
+    MessageRef permissionAdmin();
+
+    @Name("Admin permission tip")
+    MessageRef permissionAdminTip();
+
+    @Name("Security key permission badge")
+    MessageRef permissionStepUp();
+
+    @Name("Security key permission tip")
+    MessageRef permissionStepUpTip();
+
+    @Name("Mixed security key permission badge")
+    MessageRef permissionStepUpMixed();
+
+    @Name("Mixed security key permission tip")
+    MessageRef permissionStepUpMixedTip();
+
+    @Name("Provisioning owner badge")
+    MessageRef ownerProvisioning();
+
+    @Name("Provisioning owner tip")
+    MessageRef ownerProvisioningTip();
+
+    @Name("Repository owner badge")
+    MessageRef ownerRepository();
+
+    @Name("Repository owner tip")
+    MessageRef ownerRepositoryTip();
+
     @Name("Unit chunks")
     MessageRef unitChunks();
 

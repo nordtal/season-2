@@ -28,6 +28,7 @@ import { useNpcs } from "@/lib/queries-npcs"
 import { runPath } from "@/lib/run-path"
 import { dateTime, euros } from "@/lib/format"
 import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
+import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { topicOfField } from "@/lib/settings-registry"
 import {
@@ -521,7 +522,10 @@ export function CommandPalette() {
                   >
                     <TERM_ICON.settings aria-hidden className="mt-0.5 text-muted-foreground" />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate">{hit.entry.label}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate">{hit.entry.label}</span>
+                        {hit.entry.owner ? <OwnerBadge owner={hit.entry.owner} tip={false} /> : null}
+                      </span>
                       <PlaceTrail places={[serviceTitle(service), group, ...hit.entry.trail]} />
                     </span>
                     <HitDetail

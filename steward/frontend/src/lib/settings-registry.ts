@@ -4,7 +4,30 @@
  * the build.
  */
 import { isGroupId, type GroupId } from "@/lib/setting-groups"
-import type { PlainTextKey } from "@/lib/texts"
+import { t, type PlainTextKey } from "@/lib/texts"
+
+/** Who owns a setting's canonical source: Steward by default, host provisioning, or repository release defaults. */
+export type SettingOwner = "steward" | "provisioning" | "repository"
+
+/**
+ * The setting groups whose save requires a fresh security key step-up.
+ * Matches `Routes.FRESH_KEY_GROUPS` in Steward (`settings-ownership.test.ts` holds both in sync).
+ */
+export const STEP_UP_GROUPS: ReadonlySet<GroupId> = new Set([
+  "steward/steward",
+  "steward/web",
+  "steward-agent/runs",
+  "proxy/pack",
+  "network/prices",
+  "discord-bot/access",
+  "network/players",
+  "network/backup",
+])
+
+/** Whether saving changes to `group` requires a fresh security key or authenticator check. */
+export function requiresStepUp(group: string): boolean {
+  return isGroupId(group) && STEP_UP_GROUPS.has(group)
+}
 
 export type TopicId =
   | "gameplay"
@@ -56,6 +79,10 @@ export type SettingsTopic = {
   section: SettingsSection
   /** The operational page that edits the topic instead of a Settings tab. */
   home?: SettingPage
+  /** Canonical owner of every setting in the topic, when not Steward. */
+  owner?: SettingOwner
+  /** Canonical owner of individual fields in a mixed topic, keyed by group and field pattern. */
+  fieldOwners?: Partial<Record<GroupId, Partial<Record<string, SettingOwner>>>>
   title: PlainTextKey
   /** The file under `src/` that draws the topic, in which the guard looks for each field's control. */
   source: string
@@ -192,6 +219,13 @@ export const TOPICS: readonly SettingsTopic[] = [
     section: "service",
     title: "steward.settings-kit.topic-proxy-gate",
     source: "components/steward/settings-topics/proxy-gate.tsx",
+    fieldOwners: {
+      "proxy/gate": {
+        "playtime-flush-interval-seconds": "repository",
+        "limbo-sweep-interval-seconds": "repository",
+        "limbo-ready-grace-seconds": "repository",
+      },
+    },
     fields: {
       "proxy/gate": [
         "link-code-ttl-minutes",
@@ -414,6 +448,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "nametags",
     service: "smp",
     section: "appearance",
+    owner: "repository",
     title: "steward.settings-kit.topic-nametags",
     source: "components/steward/settings-topics/nametags.tsx",
     fields: {
@@ -491,6 +526,11 @@ export const TOPICS: readonly SettingsTopic[] = [
     section: "service",
     title: "steward.settings-kit.topic-discord-access",
     source: "components/steward/settings-topics/discord-access.tsx",
+    fieldOwners: {
+      "discord-bot/bot": {
+        "steward-url": "provisioning",
+      },
+    },
     fields: {
       "discord-bot/access": [
         "role-names.access",
@@ -539,6 +579,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "steward-web",
     service: "steward",
     section: "service",
+    owner: "provisioning",
     title: "steward.settings-kit.topic-steward-web",
     source: "components/steward/settings-topics/steward-web.tsx",
     fields: {
@@ -560,6 +601,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     id: "steward-agent",
     service: "steward",
     section: "service",
+    owner: "provisioning",
     title: "steward.settings-kit.topic-steward-agent",
     source: "components/steward/settings-topics/steward-agent.tsx",
     fields: {
@@ -586,6 +628,11 @@ export const TOPICS: readonly SettingsTopic[] = [
     home: "backups",
     title: "steward.settings-kit.topic-backup-policy",
     source: "components/steward/settings-topics/backup-policy.tsx",
+    fieldOwners: {
+      "network/backup": {
+        "database-service": "provisioning",
+      },
+    },
     fields: {
       "network/backup": [
         "at",
@@ -652,6 +699,16 @@ export function topicOfGroup(group: string): SettingsTopic | undefined {
   return TOPICS.find((topic) => Object.hasOwn(topic.fields, group))
 }
 
+/** The topic whose exact set of setting groups matches `groupIds`, if any. */
+export function topicOfGroups(groupIds: readonly string[]): SettingsTopic | undefined {
+  if (groupIds.length === 0) return undefined
+  const wanted = new Set(groupIds)
+  return TOPICS.find((topic) => {
+    const keys = Object.keys(topic.fields)
+    return keys.length === wanted.size && keys.every((key) => wanted.has(key))
+  })
+}
+
 /** The topic that edits `path` of `group`, matching a list's record fields through their `*` segments. */
 export function topicOfField(group: string, path: string): SettingsTopic | undefined {
   if (!isGroupId(group)) return undefined
@@ -668,4 +725,40 @@ export function topicOfField(group: string, path: string): SettingsTopic | undef
 /** The topics a service's Settings tab lists: every topic of the service without a home of its own. */
 export function topicsOf(service: string): SettingsTopic[] {
   return TOPICS.filter((topic) => topic.service === service && topic.home === undefined)
+}
+
+/** The canonical owner of a settings topic. */
+export function topicOwner(topic: SettingsTopic): SettingOwner {
+  return topic.owner ?? "steward"
+}
+
+/** The canonical owner of `path` inside `group`, checking per-field overrides before the topic owner. */
+export function fieldOwner(group: string, path: string): SettingOwner {
+  if (!isGroupId(group)) return "steward"
+  const topic = topicOfField(group, path)
+  if (!topic) return "steward"
+  const pattern = path.replace(/\.\d+(?=\.|$)/g, ".*")
+  const explicit = topic.fieldOwners?.[group]
+  if (explicit) {
+    for (const [field, owner] of Object.entries(explicit)) {
+      if (owner && (field === pattern || pattern.startsWith(`${field}.`) || field.startsWith(`${pattern}.`))) {
+        return owner
+      }
+    }
+  }
+  return topicOwner(topic)
+}
+
+/** Short label for a non-Steward owner, or undefined for Steward-owned settings. */
+export function ownerLabel(owner: SettingOwner): string | undefined {
+  if (owner === "provisioning") return t("steward.settings-kit.owner-provisioning")
+  if (owner === "repository") return t("steward.settings-kit.owner-repository")
+  return undefined
+}
+
+/** Honest note explaining where a non-Steward setting lives and why it remains editable here. */
+export function ownerTip(owner: SettingOwner): string | undefined {
+  if (owner === "provisioning") return t("steward.settings-kit.owner-provisioning-tip")
+  if (owner === "repository") return t("steward.settings-kit.owner-repository-tip")
+  return undefined
 }

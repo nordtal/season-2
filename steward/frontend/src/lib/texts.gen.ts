@@ -3368,6 +3368,7 @@ export type TextArgs = {
     languages: Arg["text"]
   }
   "steward.settings-kit.limbo-world": Record<string, never>
+  "steward.settings-kit.live-badge": Record<string, never>
   "steward.settings-kit.loading-options": Record<string, never>
   "steward.settings-kit.milestones-add-border-region": Record<string, never>
   "steward.settings-kit.milestones-all-border-polygons": Record<string, never>
@@ -3391,6 +3392,16 @@ export type TextArgs = {
     service: Arg["text"]
   }
   "steward.settings-kit.onboarding-language-choice": Record<string, never>
+  "steward.settings-kit.owner-provisioning": Record<string, never>
+  "steward.settings-kit.owner-provisioning-tip": Record<string, never>
+  "steward.settings-kit.owner-repository": Record<string, never>
+  "steward.settings-kit.owner-repository-tip": Record<string, never>
+  "steward.settings-kit.permission-admin": Record<string, never>
+  "steward.settings-kit.permission-admin-tip": Record<string, never>
+  "steward.settings-kit.permission-step-up": Record<string, never>
+  "steward.settings-kit.permission-step-up-mixed": Record<string, never>
+  "steward.settings-kit.permission-step-up-mixed-tip": Record<string, never>
+  "steward.settings-kit.permission-step-up-tip": Record<string, never>
   "steward.settings-kit.plan-close": Record<string, never>
   "steward.settings-kit.plan-close-hint": Record<string, never>
   "steward.settings-kit.plan-corner": {
@@ -3460,6 +3471,9 @@ export type TextArgs = {
   "steward.settings-kit.saved-override": Record<string, never>
   "steward.settings-kit.saved-value": {
     value: Arg["text"]
+  }
+  "steward.settings-kit.scope-badge": {
+    scope: Arg["text"]
   }
   "steward.settings-kit.season-players": Record<string, never>
   "steward.settings-kit.season-section": Record<string, never>

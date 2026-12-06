@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Link, useNavigate } from "@tanstack/react-router"
@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import type { Run } from "@/lib/api"
 import { dateTime, parseInstant, relative } from "@/lib/format"
 import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServices } from "@/lib/queries"
-import { useRunLock } from "@/lib/run-lock"
+import { lockedTriggerProps, useRunLock } from "@/lib/run-lock"
 import { useListBack } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
@@ -32,11 +32,42 @@ import { Button } from "@/components/ui/button"
 /** The four stages a run stops at. `NOTHING_TO_DO` is not a kind of "done". */
 export const ENDINGS = new Set(["DONE", "NOTHING_TO_DO", "FAILED", "CANCELLED"])
 
-export function runSeconds(run: Run): number | null {
+export function runSeconds(run: Run, nowMs?: number): number | null {
   const started = parseInstant(run.started)
   if (started == null) return null
   const finished = parseInstant(run.finished)
-  return ((finished ?? new Date()).getTime() - started.getTime()) / 1000
+  return ((finished ? finished.getTime() : (nowMs ?? Date.now())) - started.getTime()) / 1000
+}
+
+/** Ticks once per second while at least one visible run is actively running. */
+export function useLiveSeconds(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return undefined
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000)
+    return () => window.clearInterval(timer)
+  }, [active])
+  return now
+}
+
+/** Schedules a single wake-up when the earliest visible countdown deadline expires. */
+export function useDeadlineTick(runs: readonly Run[] | undefined): number {
+  const [now, setNow] = useState(() => Date.now())
+  let earliest: number | null = null
+  for (const run of runs ?? []) {
+    if (run.status !== "RUNNING" || run.kind === "START") continue
+    const moment = parseInstant(run.countdownEnd)
+    if (moment === null) continue
+    const time = moment.getTime()
+    if (time > now && (earliest === null || time < earliest)) earliest = time
+  }
+  useEffect(() => {
+    if (earliest === null) return undefined
+    const delay = Math.max(0, earliest - Date.now()) + 20
+    const timer = window.setTimeout(() => setNow(Date.now()), delay)
+    return () => window.clearTimeout(timer)
+  }, [earliest])
+  return now
 }
 
 /**
@@ -132,9 +163,9 @@ export function AskButton({
               type="button"
               variant={variant}
               size={size}
-              className={className}
-              disabled={ask.isPending || lock.locked}
+              disabled={ask.isPending}
               aria-label={labelClassName ? (label ?? runKind(kind)) : undefined}
+              {...lockedTriggerProps(lock.locked, className)}
             >
               <Icon aria-hidden />
               <span className={labelClassName}>{label ?? runKind(kind)}</span>
@@ -145,8 +176,15 @@ export function AskButton({
       title={scoped ? t("steward.operations.scoped", { ask: title, services: serviceNames }) : title}
       action={t("steward.operations.now", { kind: choice(kind) })}
       destructive={kind === "RESTART" || kind === "DOWN"}
+      ariaDisabled={lock.locked}
       act={submit}
     >
+      {lock.locked && lock.title ? (
+        <Alert>
+          <TERM_ICON.warning aria-hidden />
+          <AlertTitle>{lock.title}</AlertTitle>
+        </Alert>
+      ) : null}
       {warning ? (
         <p className="flex items-start gap-2 text-sm text-warning">
           <TERM_ICON.warning className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -213,6 +251,8 @@ export function RunPage({ id, children }: { id: string; children?: (run: Run) =>
   const numeric = /^\d+$/.test(id)
   const run = useRun(id, numeric)
   const now = useNow()
+  const deadlineNow = useDeadlineTick(run.data ? [run.data] : undefined)
+  const effectiveNow = Math.max(now, deadlineNow)
   const operationsBack = useListBack("/operations")
   const journalBack = useListBack("/journal")
   const fromJournal = journalBack.search !== undefined
@@ -244,7 +284,7 @@ export function RunPage({ id, children }: { id: string; children?: (run: Run) =>
                 {t(backLabel)}
               </Link>
             </Button>
-            {run.data && cancellable(run.data, new Date(now)) ? <CancelButton run={run.data} /> : null}
+            {run.data && cancellable(run.data, new Date(effectiveNow)) ? <CancelButton run={run.data} /> : null}
             {run.data?.status === "FAILED" && run.data.kind !== "INSTALL" ? (
               <RetryRun key={run.data.id} run={run.data} />
             ) : null}
@@ -302,6 +342,8 @@ const KIND_ICON: Partial<Record<string, typeof TERM_ICON.recreate>> = {
 
 /** The run in one glance: its kind, its outcome and what it was for, then who asked, when it ran and how long. */
 function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
+  const services = useServices()
+  const liveNow = useLiveSeconds(Boolean(run && run.status === "RUNNING" && run.started && !run.finished))
   if (!run) {
     return (
       <div className="flex flex-col gap-3">
@@ -315,6 +357,8 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
   const scheduled = parseInstant(run.scheduledFor)
   // Steward does not pick the row up before this, which is worth a line only when someone asked for later.
   const later = requested && scheduled && Math.abs(scheduled.getTime() - requested.getTime()) >= 1000
+  const displayedServices = run.recordedServices && run.recordedServices.length > 0 ? run.recordedServices : run.scope
+  const knownServices = services.data ? new Set(services.data.services.map((row) => row.service)) : null
 
   return (
     <div className="flex flex-col gap-3">
@@ -322,14 +366,21 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
         {Icon ? <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" /> : null}
         <span className="font-heading text-heading font-medium">{runKind(run.kind)}</span>
         <RunState run={run} />
-        {run.scope.map((service) => (
-          <Badge asChild key={service} variant="outline" className="font-normal">
-            <Link to="/services/$name" params={{ name: service }}>
+        {displayedServices.map((service) =>
+          knownServices === null || knownServices.has(service) ? (
+            <Badge asChild key={service} variant="outline" className="font-normal">
+              <Link to="/services/$name" params={{ name: service }}>
+                <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
+                {serviceTitle(service)}
+              </Link>
+            </Badge>
+          ) : (
+            <Badge key={service} variant="outline" className="font-normal text-muted-foreground">
               <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
               {serviceTitle(service)}
-            </Link>
-          </Badge>
-        ))}
+            </Badge>
+          ),
+        )}
       </div>
       <dl className="flex flex-wrap gap-x-8 gap-y-3">
         <Fact label={t("steward.operations.requested-by")} hint={dateTime(run.requested)}>
@@ -337,13 +388,15 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
         </Fact>
         {later ? <Fact label={t("steward.operations.no-earlier-than")}>{dateTime(run.scheduledFor)}</Fact> : null}
         <Fact label={t("steward.operations.started")} hint={run.started ? relative(run.started) : undefined}>
-          {dateTime(run.started)}
+          {run.started ? dateTime(run.started) : t("steward.operations.not-started")}
         </Fact>
         <Fact
           label={t("steward.operations.duration")}
           hint={finished ? dateTime(run.finished) : run.started ? t("steward.operations.still-running") : undefined}
         >
-          {span(runSeconds(run))}
+          {run.started
+            ? span(runSeconds(run, run.status === "RUNNING" && !run.finished ? liveNow : undefined))
+            : t("steward.operations.not-started")}
         </Fact>
       </dl>
     </div>
@@ -371,7 +424,7 @@ function RetryRun({ run }: { run: Run }) {
     <AskThenAct
       trigger={
         <Hint tip={lock.title}>
-          <Button type="button" disabled={lock.locked}>
+          <Button type="button" disabled={retry.isPending} {...lockedTriggerProps(lock.locked)}>
             <TERM_ICON.restart aria-hidden />
             {label}
           </Button>
@@ -380,13 +433,20 @@ function RetryRun({ run }: { run: Run }) {
       title={t("steward.operations.run-again-title", { id: String(run.id) })}
       description={t("steward.operations.ask-warning", { kind: choice(run.kind) }) || undefined}
       action={label}
-      disabled={lock.locked}
+      ariaDisabled={lock.locked}
       act={async () => {
         const requested = await retry.mutateAsync(run.id)
         toast.success(t("steward.operations.entered", { kind: runKind(requested.kind), run: requested.id }))
         void navigate(runPath(requested))
       }}
-    />
+    >
+      {lock.locked && lock.title ? (
+        <Alert>
+          <TERM_ICON.warning aria-hidden />
+          <AlertTitle>{lock.title}</AlertTitle>
+        </Alert>
+      ) : null}
+    </AskThenAct>
   )
 }
 

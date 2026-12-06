@@ -120,6 +120,31 @@ public interface UpdateDirectory {
         return scopes;
     }
 
+    /** Returns every service recorded on run {@code id} via {@code run_service} or service-bearing steps. */
+    default List<String> recordedServicesOf(final long id) {
+        final Optional<UpdateRequest> run = find(id);
+        if (run.isEmpty()) {
+            return List.of();
+        }
+        final List<String> runServices = new java.util.ArrayList<>(scopeOf(id));
+        runServices.addAll(run.get().moving());
+        return RecordedServices.of(run.get().kind(), runServices, recordOf(id).steps());
+    }
+
+    /** Returns every recorded service for each run id in {@code ids}. */
+    default Map<Long, List<String>> recordedServicesOf(final Collection<Long> ids) {
+        final Map<Long, List<String>> recorded = new java.util.HashMap<>();
+        for (final Long id : ids) {
+            recorded.put(id, recordedServicesOf(id));
+        }
+        return recorded;
+    }
+
+    /** Executes a filtered, sorted keyset query with boundary prefix validation in one consistent read. */
+    default RunQuery.KeysetPage queryRuns(final RunQuery query) {
+        throw new UnsupportedOperationException("this directory cannot query runs with keyset cursors");
+    }
+
     /** Returns the held services, newest first. */
     default java.util.List<ServiceHold> holds() {
         return java.util.List.of();

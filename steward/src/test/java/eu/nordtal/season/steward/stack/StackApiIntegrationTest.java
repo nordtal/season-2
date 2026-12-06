@@ -303,6 +303,20 @@ class StackApiIntegrationTest {
         assertNotEquals(200, status, "an encoded traversal was answered with a body");
     }
 
+    @Test
+    void unavailableBackupStorageReturns503ForBackupClientsWhileStackReadingKeepsServices() throws Exception {
+        final Path displaced = agent.backups.resolveSibling("backups-displaced");
+        Files.move(agent.backups, displaced);
+        try {
+            assertEquals(503, raw("/api/backups").statusCode());
+            final var reading = api.stackReading();
+            assertEquals(null, reading.archives());
+            assertTrue(!reading.services().isEmpty());
+        } finally {
+            Files.move(displaced, agent.backups);
+        }
+    }
+
     private static String get(final String path) throws Exception {
         final HttpResponse<String> response = raw(path);
         assertEquals(200, response.statusCode(), path + " answered " + response.body());

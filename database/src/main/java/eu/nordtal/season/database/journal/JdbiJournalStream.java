@@ -8,6 +8,7 @@ import eu.nordtal.season.database.alert.RaisedAlert;
 import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.audit.AuditEntry;
 import eu.nordtal.season.database.journal.JournalSearch.Term;
+import eu.nordtal.season.database.update.RecordedServices;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.RunSummary;
 import eu.nordtal.season.database.update.UpdateDirectory;
@@ -56,11 +57,8 @@ final class JdbiJournalStream implements JournalStream {
             FROM journal_entry e WHERE e.id = ANY(:ids)
             """;
 
-    private static final String RUNS = """
-            SELECT r.id, r.kind, r.status, r.stage, r.actor_kind, r.actor_id,
-                   ARRAY(SELECT s.service FROM run_service s WHERE s.run = r.id ORDER BY s.service) AS services
-            FROM steward_inbox r WHERE r.id = ANY(:ids)
-            """;
+    private static final String RUNS = "SELECT r.id, r.kind, r.status, r.stage, r.actor_kind, r.actor_id, "
+            + RecordedServices.arraySubquery("r") + " AS services FROM steward_inbox r WHERE r.id = ANY(:ids)";
 
     private final Jdbi jdbi;
     private final AuditDirectory journal;
@@ -77,9 +75,10 @@ final class JdbiJournalStream implements JournalStream {
     @Override
     public Set<String> services() {
         return jdbi.withHandle(
-                handle -> handle.createQuery("""
-                        SELECT service FROM journal_entry WHERE service IS NOT NULL
-                        UNION SELECT service FROM run_service""").mapTo(String.class).collect(Collectors.toSet()));
+                handle -> handle.createQuery("SELECT service FROM journal_entry WHERE service IS NOT NULL UNION "
+                                + RecordedServices.allRunServicesSql())
+                        .mapTo(String.class)
+                        .collect(Collectors.toSet()));
     }
 
     @Override
@@ -206,8 +205,7 @@ final class JdbiJournalStream implements JournalStream {
                 "e.service = " + value
                         + " OR EXISTS (SELECT 1 FROM alert_measure m WHERE m.entry = e.id AND m.subject = " + value
                         + ")"
-                        + " OR EXISTS (SELECT 1 FROM run_service rs WHERE rs.run = e.run AND rs.service = " + value
-                        + ")";
+                        + " OR (e.run IS NOT NULL AND " + RecordedServices.existsService("r", name) + ")";
             case LEVEL -> "e.level = " + value;
             case RUN_KIND -> "r.kind = " + value;
             case RUN_STATUS -> "r.status = " + value;
@@ -229,7 +227,7 @@ final class JdbiJournalStream implements JournalStream {
             case DISCORD -> "r.actor_id = " + value;
             case UUID -> "r.actor_id IN " + PEOPLE_LINKED.formatted(name);
             case NAME -> "r.actor_id IN " + PEOPLE_NAMED.formatted(name);
-            case SERVICE -> "EXISTS (SELECT 1 FROM run_service rs WHERE rs.run = r.id AND rs.service = " + value + ")";
+            case SERVICE -> RecordedServices.existsService("r", name);
             case LEVEL -> value + " = 'DOWN' AND r.status = 'FAILED'";
             case RUN_KIND -> "r.kind = " + value;
             case RUN_STATUS -> "r.status = " + value;

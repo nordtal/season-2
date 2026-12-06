@@ -213,6 +213,10 @@ abstract class WebFixture {
     }
 
     static Web newWeb(final Data over, final AgentClient client) {
+        return newWeb(over, client, Clock.systemUTC());
+    }
+
+    static Web newWeb(final Data over, final AgentClient client, final Clock clock) {
         final StackApi stack = StackServer.over(
                 client,
                 over.updates(),
@@ -258,7 +262,7 @@ abstract class WebFixture {
                 AGENT_TOKEN,
                 over,
                 NetworkSettings::defaultLanguages,
-                Clock.systemUTC(),
+                clock,
                 TestScheduler.SHARED);
     }
 

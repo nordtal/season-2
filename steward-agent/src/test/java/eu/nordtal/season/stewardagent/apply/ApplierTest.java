@@ -8,10 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
+import eu.nordtal.season.stewardagent.source.Checksum;
+import eu.nordtal.season.stewardagent.source.Downloads;
 import eu.nordtal.season.stewardagent.source.Fetcher;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
 import eu.nordtal.season.stewardagent.topology.DeclaredTopology;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -403,6 +407,158 @@ class ApplierTest {
         assertTrue(result.skippedAnything());
     }
 
+    @Test
+    void stagedBytesMismatchAgainstPublishedChecksumFailsWithoutTouchingInstalledJar() throws IOException {
+        install("smp", "plugins/smp-0.1.0.jar");
+        final RemoteFile wanted = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256("0".repeat(64)));
+
+        final ApplyResult result = apply(
+                new Fake(), plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.1.0.jar", wanted, null)));
+
+        assertEquals(ApplyResult.Status.FAILED, outcome(result, "smp", "smp").status());
+        assertTrue(Files.exists(volumes.resolve("smp/plugins/smp-0.1.0.jar")));
+        assertFalse(Files.exists(volumes.resolve("smp/plugins/smp-0.2.0.jar")));
+    }
+
+    @Test
+    void installedBytesMismatchAfterMoveFailsTheServiceOutcome() throws IOException {
+        install("smp", "plugins/smp-0.1.0.jar");
+        final String expectedPayload = "downloaded smp-0.2.0.jar";
+        final Path temp = Files.createTempFile("expected-", ".jar");
+        final String expectedSha256;
+        try {
+            Files.writeString(temp, expectedPayload, StandardCharsets.UTF_8);
+            expectedSha256 = Downloads.digest(temp, "sha256");
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+        final RemoteFile wanted = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256(expectedSha256));
+
+        // Simulates replacing the file under the same filename with different bytes immediately after move.
+        final ApplyResult result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.1.0.jar", wanted, null)),
+                installed -> {
+                    try {
+                        Files.writeString(installed, "tampered-different-bytes", StandardCharsets.UTF_8);
+                    } catch (final IOException failed) {
+                        throw new UncheckedIOException(failed);
+                    }
+                });
+
+        final ApplyResult.Outcome out = outcome(result, "smp", "smp");
+        assertEquals(ApplyResult.Status.FAILED, out.status());
+        assertTrue(String.valueOf(out.detail()).contains("digest mismatch"), out.detail());
+        assertFalse(result.restartWorthOffering());
+        assertTrue(
+                Files.exists(volumes.resolve("smp/plugins/smp-0.1.0.jar")),
+                "superseded jar must remain intact when post-move verification fails");
+        assertFalse(
+                Files.exists(volumes.resolve("smp/plugins/smp-0.2.0.jar")),
+                "mismatched jar must be removed when post-move verification fails");
+    }
+
+    @Test
+    void installedBytesMismatchOnSameFileNameRestoresPreviousJar() throws IOException {
+        install("smp", "plugins/smp-0.2.0.jar");
+        final String expectedPayload = "downloaded smp-0.2.0.jar";
+        final Path temp = Files.createTempFile("expected-same-", ".jar");
+        final String expectedSha256;
+        try {
+            Files.writeString(temp, expectedPayload, StandardCharsets.UTF_8);
+            expectedSha256 = Downloads.digest(temp, "sha256");
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+        final RemoteFile wanted = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256(expectedSha256));
+
+        final ApplyResult result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.2.0.jar", wanted, null)),
+                installed -> {
+                    try {
+                        Files.writeString(installed, "tampered-different-bytes", StandardCharsets.UTF_8);
+                    } catch (final IOException failed) {
+                        throw new UncheckedIOException(failed);
+                    }
+                });
+
+        assertEquals(ApplyResult.Status.FAILED, outcome(result, "smp", "smp").status());
+        assertEquals(
+                "old",
+                Files.readString(volumes.resolve("smp/plugins/smp-0.2.0.jar")),
+                "previous jar bytes must be restored when same-name verification fails");
+    }
+
+    @Test
+    void avoidsRedundantSha256HashingWhenPublishedChecksumIsAlreadySha256AndVerifiesSha512() throws IOException {
+        install("smp", "plugins/smp-0.1.0.jar");
+        final String payload = "downloaded smp-0.2.0.jar";
+        final Path temp = Files.createTempFile("expected-hash-", ".jar");
+        final String expectedSha256;
+        final String expectedSha512;
+        try {
+            Files.writeString(temp, payload, StandardCharsets.UTF_8);
+            expectedSha256 = Downloads.digest(temp, "sha256");
+            expectedSha512 = Downloads.digest(temp, "sha512");
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+
+        final List<String> sha256Calls = new ArrayList<>();
+        final RemoteFile wantedSha256 = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256(expectedSha256));
+        final ApplyResult sha256Result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.1.0.jar", wantedSha256, null)),
+                path -> {},
+                (file, algorithm) -> {
+                    sha256Calls.add(algorithm);
+                    return Downloads.digest(file, algorithm);
+                });
+        assertEquals(
+                ApplyResult.Status.DONE, outcome(sha256Result, "smp", "smp").status());
+        assertEquals(List.of("sha256", "sha256"), sha256Calls);
+
+        final List<String> sha512Calls = new ArrayList<>();
+        final RemoteFile wantedSha512 = new RemoteFile(
+                "smp",
+                "0.3.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha512(expectedSha512));
+        final ApplyResult sha512Result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.2.0.jar", wantedSha512, null)),
+                path -> {},
+                (file, algorithm) -> {
+                    sha512Calls.add(algorithm);
+                    return Downloads.digest(file, algorithm);
+                });
+        assertEquals(
+                ApplyResult.Status.DONE, outcome(sha512Result, "smp", "smp").status());
+        assertEquals(List.of("sha256", "sha512", "sha256", "sha512"), sha512Calls);
+    }
+
     /** A {@link Fetcher} that writes a marker instead of downloading, and can be told to fail. */
     private static final class Fake implements Fetcher {
 
@@ -428,6 +584,18 @@ class ApplierTest {
     }
 
     private ApplyResult apply(final Fetcher fetcher, final UpdatePlan plan) {
+        return apply(fetcher, plan, path -> {});
+    }
+
+    private ApplyResult apply(final Fetcher fetcher, final UpdatePlan plan, final Consumer<Path> afterMove) {
+        return apply(fetcher, plan, afterMove, Downloads::digest);
+    }
+
+    private ApplyResult apply(
+            final Fetcher fetcher,
+            final UpdatePlan plan,
+            final Consumer<Path> afterMove,
+            final Applier.Digester digester) {
         final eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec config =
                 new eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec() {
 
@@ -436,7 +604,7 @@ class ApplierTest {
                         return volumes.toString();
                     }
                 };
-        return new Applier(config, fetcher, DeclaredTopology.topology()).apply(plan);
+        return new Applier(config, fetcher, DeclaredTopology.topology(), afterMove, digester).apply(plan);
     }
 
     private static UpdatePlan plan(final Change... changes) {

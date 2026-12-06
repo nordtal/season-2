@@ -57,6 +57,7 @@ repositoryRootTestInputs {
 
     // ApiTypesTest compares the generated TypeScript types with the records, TextTypesTest the texts with the bundle.
     reads("steward/frontend/src/lib/api.gen.ts")
+    reads("steward/frontend/src/lib/run-search-terms.gen.ts")
     reads("steward/frontend/src/lib/texts.gen.ts")
     reads("steward/frontend/src/lib/texts.gen.json")
     // SettingTypesTest compares the generated setting groups with every service's specs.

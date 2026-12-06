@@ -56,6 +56,18 @@ public interface BackupsPage {
     @Name("Storage unreadable")
     MessageRef storageUnreadable();
 
+    @Name("Latest saved archive detail")
+    MessageRef latestSavedArchive();
+
+    @Name("Retained backup timestamp after refresh failure")
+    MessageRef lastKnownUnavailable();
+
+    @Name("Disabled restore reason for retired volume")
+    MessageRef volumeNotBackedUp();
+
+    @Name("Filtered count out of whole backup run")
+    MessageRef showingOfArchives(@Arg("shown") @Example("2") int shown, @Arg("total") @Example("4") int total);
+
     /** How much of a backup run has been copied offsite. */
     enum OffsiteState {
         ALL,
@@ -144,9 +156,6 @@ public interface BackupsPage {
 
     @Name("Runs")
     MessageRef runs();
-
-    @Name("No run yet")
-    MessageRef noRun();
 
     @Name("Status")
     MessageRef status();

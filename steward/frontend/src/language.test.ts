@@ -82,8 +82,7 @@ const ABBREVIATION = new RegExp(`(${rules.abbreviations.join("|")})`)
 
 const NON_ENGLISH_LETTERS = /[äöüÄÖÜß]/
 
-/** Everything else imports the German synonym from there, so it stays inside the scan. */
-const EXEMPT = new Set([path.join(here, "language.test.ts"), path.join(frontend, "src", "app", "run-search-terms.ts")])
+const EXEMPT = new Set([path.join(here, "language.test.ts")])
 
 function scanned(): string[] {
   const files: string[] = [path.join(frontend, "index.html"), path.join(frontend, "vite.config.ts")]

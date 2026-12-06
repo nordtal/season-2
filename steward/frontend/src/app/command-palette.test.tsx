@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { resetDrafts, setDraftValue } from "@/lib/drafts"
 
 import { CommandPalette } from "@/app/command-palette"
-import { GERMAN_BACKUP_SYNONYM } from "@/app/run-search-terms"
 import {
   useConfigs,
   useDocuments,
@@ -122,6 +121,7 @@ function run(over: Partial<Run> = {}): Run {
   return {
     id: 91,
     scope: [],
+    recordedServices: [],
     kind: "BACKUP",
     status: "FAILED",
     actorKind: "HOST",
@@ -295,9 +295,9 @@ describe("CommandPalette - finding a run", () => {
     expect(screen.queryByText(/Run #91/)).not.toBeNull()
   })
 
-  it("takes German with it: the German synonym on the backup entry finds the same run", async () => {
+  it('finds the failed backup run on "archive"', async () => {
     vi.mocked(useRuns).mockReturnValue(queryResult([run()]))
-    await search(GERMAN_BACKUP_SYNONYM)
+    await search("archive")
     expect(screen.queryByText(/Run #91/)).not.toBeNull()
   })
 

@@ -95,6 +95,7 @@ export type Run = {
   actorKind: ActorKind
   actorId: string
   scope: string[]
+  recordedServices: string[]
   requested: string
   scheduledFor: string
   countdownEnd?: string

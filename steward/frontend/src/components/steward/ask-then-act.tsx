@@ -31,6 +31,7 @@ export function AskThenAct({
   cancel = t("steward.form.cancel"),
   destructive = false,
   disabled = false,
+  ariaDisabled = false,
   step,
   back,
   next,
@@ -49,6 +50,8 @@ export function AskThenAct({
   cancel?: string
   destructive?: boolean
   disabled?: boolean
+  /** Keeps the confirm button focusable with `aria-disabled="true"` while blocking activation. */
+  ariaDisabled?: boolean
   /** The step of a two-step dialog, shown above the title. */
   step?: number
   /** Takes the place of the cancel button with a way back to the step before. */
@@ -74,6 +77,7 @@ export function AskThenAct({
   }
 
   const run = async () => {
+    if (disabled || ariaDisabled || pending) return
     setFailure(null)
     if (next) {
       next()
@@ -141,6 +145,8 @@ export function AskThenAct({
             type="button"
             variant={destructive ? "destructive" : "default"}
             disabled={disabled || pending}
+            aria-disabled={ariaDisabled || undefined}
+            className={ariaDisabled ? "cursor-not-allowed opacity-50" : undefined}
             onClick={() => void run()}
           >
             {pending ? <SpinnerIcon aria-hidden className="animate-spin" /> : null}

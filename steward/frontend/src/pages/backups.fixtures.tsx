@@ -41,6 +41,7 @@ export function run(over: Record<string, unknown> = {}) {
     actorKind: "HOST",
     actorId: "",
     scope: [],
+    recordedServices: [],
     requested: "2026-09-17T04:45:00Z",
     scheduledFor: "2026-09-17T04:45:00Z",
     countdownEnd: "2026-09-17T04:45:00Z",
@@ -195,7 +196,7 @@ export function draw(search = "?tab=backups") {
       </TooltipProvider>
     </QueryClientProvider>,
   )
-  return { history }
+  return { history, client: queryClient }
 }
 
 export function drawDetail(id: string) {

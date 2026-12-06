@@ -10,7 +10,7 @@ import { t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { cn } from "@/lib/utils"
 import { serviceTitle } from "@/lib/words"
-import { CancelButton, cancellable } from "@/pages/operations"
+import { CancelButton, cancellable, useDeadlineTick } from "@/pages/operations"
 
 /** Shows one compact row while an update, backup, restore or mode switch is running or counting down. */
 export function ActiveRunStrip({ className }: { className: string }) {
@@ -20,6 +20,8 @@ export function ActiveRunStrip({ className }: { className: string }) {
 
 function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
   const now = useNow()
+  const deadlineNow = useDeadlineTick([run])
+  const effectiveNow = Math.max(now, deadlineNow)
   const onRunPage = useLocation({ select: (location) => location.pathname === `/runs/${run.id}` })
   const due = parseInstant(run.countdownEnd ?? (run.status === "PENDING" ? run.scheduledFor : undefined))
   const icons = { Icon: actionIcon(run.kind) }
@@ -41,7 +43,7 @@ function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
         {run.scope.length > 0 ? (
           <span className="text-caption text-muted-foreground">{run.scope.map(serviceTitle).join(", ")}</span>
         ) : null}
-        {due && due.getTime() > now ? (
+        {due && due.getTime() > effectiveNow ? (
           <span className="text-caption text-muted-foreground tnum">
             {t("steward.operations.run-starts", { at: dateTime(due) })}
           </span>
@@ -53,7 +55,7 @@ function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
             <Link {...runPath(run)}>{t("steward.overview.open-run")}</Link>
           </Button>
         ) : null}
-        {!onRunPage && cancellable(run, new Date(now)) ? <CancelButton run={run} size="xs" /> : null}
+        {!onRunPage && cancellable(run, new Date(effectiveNow)) ? <CancelButton run={run} size="xs" /> : null}
       </div>
     </header>
   )

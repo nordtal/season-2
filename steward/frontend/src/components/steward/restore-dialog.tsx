@@ -5,6 +5,7 @@ import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Empty, QueryState } from "@/components/steward/query-state"
 import { Hint, StatusBadge, runKind } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { diskArchiveSubject } from "@/lib/backup-name"
 import { bytes, dateTime } from "@/lib/format"
 import { useBackups, useRestore } from "@/lib/queries"
-import { useRunLock } from "@/lib/run-lock"
+import { lockedTriggerProps, useRunLock } from "@/lib/run-lock"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { runPath } from "@/lib/run-path"
@@ -67,8 +68,8 @@ export function RestoreDialog({
       }}
       trigger={
         <Hint tip={lock.title}>
-          <Button variant="outline" size="sm" disabled={lock.locked}>
-            <TERM_ICON.restore />
+          <Button type="button" variant="outline" size="sm" {...lockedTriggerProps(lock.locked)}>
+            <TERM_ICON.restore aria-hidden />
             {triggerLabel}
           </Button>
         </Hint>
@@ -76,7 +77,8 @@ export function RestoreDialog({
       title={t("steward.backups.restore")}
       action={t("steward.backups.restore")}
       destructive
-      disabled={lock.locked || !replaces || typed !== displayName}
+      disabled={!replaces || typed !== displayName}
+      ariaDisabled={lock.locked}
       act={() =>
         restore.mutateAsync({ archive: chosen, confirm: typed, backupFirst: database || backupFirst }).then((run) => {
           toast.success(t("steward.operations.entered", { kind: runKind("RESTORE"), run: run.id }))
@@ -84,6 +86,12 @@ export function RestoreDialog({
         })
       }
     >
+      {lock.locked && lock.title ? (
+        <Alert>
+          <TERM_ICON.warning aria-hidden />
+          <AlertTitle>{lock.title}</AlertTitle>
+        </Alert>
+      ) : null}
       {backups.isPending || backups.error ? (
         <QueryState query={backups} rows={2}>
           {() => null}

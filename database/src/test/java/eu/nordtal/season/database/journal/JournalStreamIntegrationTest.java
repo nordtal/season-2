@@ -174,6 +174,26 @@ class JournalStreamIntegrationTest {
     }
 
     @Test
+    void serviceBearingStepsEnterRecordedServicesWhileRestoreAndVolumeSubjectsStayOut() {
+        final long standbyFailure = run("UPDATE", "FAILED", ADMIN, "smp");
+        step(standbyFailure, 1, "STANDBY_UP", "limbo-standby", "FAILED");
+        final long backupWithVolume = run("BACKUP", "DONE", null);
+        step(backupWithVolume, 1, "SAVE_VOLUME", "proxy", "DONE");
+        final long restoreWithVolume = run("RESTORE", "DONE", ADMIN);
+        step(restoreWithVolume, 1, "SCOPE", "proxy", "DONE");
+        step(restoreWithVolume, 2, "SAVE_VOLUME", "proxy", "DONE");
+        step(restoreWithVolume, 3, "RESTORE", "proxy", "DONE");
+
+        assertEquals(Set.of("limbo-standby", "smp"), stream.services());
+        assertEquals(List.of("run " + standbyFailure), shown(List.of(term(Kind.SERVICE, "limbo-standby"))));
+        assertEquals(List.of(), shown(List.of(term(Kind.SERVICE, "proxy"))));
+        final JournalItem row = stream.page(List.of(term(Kind.SERVICE, "limbo-standby")), null, 10)
+                .items()
+                .getFirst();
+        assertEquals(List.of("limbo-standby", "smp"), row.run().services());
+    }
+
+    @Test
     void aLevelMatchesAlertsAndDownAlsoAFailedRun() {
         alerts.raise(down("smp"), Actor.STEWARD);
         final long failed = run("UPDATE", "FAILED", null);
@@ -363,6 +383,12 @@ class JournalStreamIntegrationTest {
             execute("INSERT INTO run_service (run, service, moving) VALUES (" + id + ", '" + service + "', false)");
         }
         return id;
+    }
+
+    private static void step(
+            final long run, final int seq, final String kind, final String service, final String outcome) {
+        execute("INSERT INTO run_step (run, seq, step, service, finished, outcome) VALUES (" + run + ", " + seq + ", '"
+                + kind + "', '" + service + "', now(), '" + outcome + "')");
     }
 
     private static UUID payment(final String reference, final String person, final int days) {

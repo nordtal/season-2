@@ -400,6 +400,7 @@ const openRun = (over: Partial<Run> = {}): Run => ({
   steps: [],
   summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
   scope: ["smp"],
+  recordedServices: ["smp"],
   requested: "2026-09-24T20:00:00Z",
   scheduledFor: new Date(Date.now() + 60_000).toISOString(),
   countdownEnd: new Date(Date.now() + 60_000).toISOString(),
@@ -414,7 +415,7 @@ describe("ServicePage - a run that is open", () => {
     draw("/services/limbo")
 
     await waitFor(() => {
-      expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true)
+      expect(screen.getByRole("button", { name: "Update" }).getAttribute("aria-disabled")).toBe("true")
     })
     expect(screen.queryByRole("link", { name: /#41/ })).toBeNull()
     expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()
@@ -425,7 +426,9 @@ describe("ServicePage - a run that is open", () => {
     vi.stubGlobal("fetch", backend(row("limbo"), { run: openRun({ kind: "UPDATE", scope: [] }) }))
     draw("/services/limbo")
 
-    await waitFor(() => expect(asButton(screen.getByRole("button", { name: "Update" })).disabled).toBe(true))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Update" }).getAttribute("aria-disabled")).toBe("true"),
+    )
     expect(screen.queryByRole("link", { name: /#41/ })).toBeNull()
   })
 

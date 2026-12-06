@@ -141,9 +141,12 @@ public final class StackAlerts {
      */
     private static void backups(
             final StackReading reading, final Thresholds thresholds, final Instant now, final List<Alert> alerts) {
-        final List<StackReading.Archive> finished = reading.archives().stream()
-                .filter(archive -> !archive.partial())
-                .toList();
+        final List<StackReading.Archive> archives = reading.archives();
+        if (archives == null) {
+            return;
+        }
+        final List<StackReading.Archive> finished =
+                archives.stream().filter(archive -> !archive.partial()).toList();
         if (finished.isEmpty()) {
             alerts.add(missing(Alert.Level.DOWN, Alert.BACKUPS, thresholds));
             return;

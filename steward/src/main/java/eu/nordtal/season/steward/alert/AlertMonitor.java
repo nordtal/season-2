@@ -80,23 +80,38 @@ public final class AlertMonitor {
 
     /** Raises every type that changed since the last reading. Never throws. */
     public void poll() {
+        final StackReading sample;
         final List<Alert> now;
         try {
-            now = StackAlerts.of(reading.get(), thresholds.get(), clock.instant());
+            sample = reading.get();
+            now = StackAlerts.of(sample, thresholds.get(), clock.instant());
         } catch (final RuntimeException unreadable) {
             final Snapshot before = snapshot;
             snapshot = new Snapshot(before.checkedAt(), String.valueOf(unreadable.getMessage()), before.alerts());
             log.warn("stack unreadable for alerts: cause={}", unreadable.getMessage());
             return;
         }
-        snapshot = new Snapshot(clock.instant(), null, now);
-        final Map<AlertType, Alert> current = byType(now);
+        final boolean backupsUnavailable = sample.archives() == null;
         final Map<AlertType, Alert> previous = last != null ? last : journaled();
+        final List<Alert> effective = new ArrayList<>(now);
+        if (backupsUnavailable) {
+            final Alert openBackup = previous != null
+                    ? previous.get(AlertType.BACKUP)
+                    : byType(snapshot.alerts()).get(AlertType.BACKUP);
+            if (openBackup != null) {
+                effective.add(openBackup);
+            }
+        }
+        snapshot = new Snapshot(clock.instant(), null, List.copyOf(effective));
         if (previous == null) {
             return;
         }
+        final Map<AlertType, Alert> current = byType(effective);
         last = current;
         for (final AlertType type : AlertType.values()) {
+            if (backupsUnavailable && type == AlertType.BACKUP) {
+                continue;
+            }
             final Alert before = previous.get(type);
             final Alert after = current.get(type);
             if (!sameFact(before, after)) {

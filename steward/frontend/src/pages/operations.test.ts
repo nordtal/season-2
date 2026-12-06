@@ -7,6 +7,7 @@ function row(over: Partial<Run> = {}): Run {
   return {
     id: 79,
     scope: [],
+    recordedServices: [],
     kind: "RESTART",
     status: "PENDING",
     actorKind: "HOST",

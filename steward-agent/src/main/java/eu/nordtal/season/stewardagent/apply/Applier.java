@@ -10,6 +10,8 @@ import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.Installation;
 import eu.nordtal.season.stewardagent.plan.PluginsApi;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
+import eu.nordtal.season.stewardagent.source.Checksum;
+import eu.nordtal.season.stewardagent.source.Downloads;
 import eu.nordtal.season.stewardagent.source.Fetcher;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
 import java.io.IOException;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 
@@ -37,15 +40,45 @@ public final class Applier {
 
     public static final String STAGING = ".nordtal-staging";
 
+    /** Computes a file digest by algorithm; replaceable in tests to verify digest counts. */
+    @FunctionalInterface
+    interface Digester {
+
+        String digest(Path file, String algorithm) throws IOException;
+    }
+
     private final AgentEnvironmentSpec config;
     private final Fetcher fetcher;
-
     private final AgentWire.Topology topology;
+    private final Consumer<Path> afterMove;
+    private final Digester digester;
 
     public Applier(final AgentEnvironmentSpec config, final Fetcher fetcher, final AgentWire.Topology topology) {
+        this(config, fetcher, topology, path -> {}, Downloads::digest);
+    }
+
+    /**
+     * Package-visible hook so tests can observe or tamper with the destination before post-install byte verification.
+     */
+    Applier(
+            final AgentEnvironmentSpec config,
+            final Fetcher fetcher,
+            final AgentWire.Topology topology,
+            final Consumer<Path> afterMove) {
+        this(config, fetcher, topology, afterMove, Downloads::digest);
+    }
+
+    Applier(
+            final AgentEnvironmentSpec config,
+            final Fetcher fetcher,
+            final AgentWire.Topology topology,
+            final Consumer<Path> afterMove,
+            final Digester digester) {
         this.config = config;
         this.fetcher = fetcher;
         this.topology = topology;
+        this.afterMove = Objects.requireNonNull(afterMove, "afterMove");
+        this.digester = Objects.requireNonNull(digester, "digester");
     }
 
     public ApplyResult apply(final UpdatePlan plan) {
@@ -108,7 +141,7 @@ public final class Applier {
         }
 
         final Map<Path, Path> stagingByDestination = new LinkedHashMap<>();
-        final Map<String, Path> staged;
+        final Map<String, StagedArtifact> staged;
         try {
             staged = stageWork(volume, work, stagingByDestination);
         } catch (final IOException failed) {
@@ -167,36 +200,61 @@ public final class Applier {
                                         service, change.artifact(), ApplyResult.Status.UNCHANGED, change.installed())));
     }
 
-    private Map<String, Path> stageWork(final Path volume, final List<Change> work, final Map<Path, Path> byDestination)
-            throws IOException {
-        final Map<String, Path> staged = new LinkedHashMap<>();
+    /** Verified staged file pinned by exact byte count and SHA-256 before moving into place. */
+    private record StagedArtifact(
+            Path path, long bytes, String sha256, @Nullable Checksum publishedChecksum) {}
+
+    private Map<String, StagedArtifact> stageWork(
+            final Path volume, final List<Change> work, final Map<Path, Path> byDestination) throws IOException {
+        final Map<String, StagedArtifact> staged = new LinkedHashMap<>();
         for (final Change change : work) {
             final RemoteFile wanted = Objects.requireNonNull(change.wanted(), "work is filtered to wanted() != null");
             final Path destination = directoryFor(volume, change.artifact());
             final Path staging = stagingFor(byDestination, destination);
             final Path target = staging.resolve(wanted.fileName());
             fetcher.fetch(wanted, target);
-            staged.put(change.artifact(), target);
+            if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException(wanted.fileName() + " was not staged as a regular file");
+            }
+            final String sha256 = digester.digest(target, "sha256");
+            verifyPublishedChecksum(target, wanted.fileName(), wanted.checksum(), sha256);
+            final long bytes = Files.size(target);
+            staged.put(change.artifact(), new StagedArtifact(target, bytes, sha256, wanted.checksum()));
         }
         return staged;
     }
 
     private List<ApplyResult.Outcome> moveIntoPlace(
-            final String service, final Path volume, final List<Change> work, final Map<String, Path> staged) {
+            final String service,
+            final Path volume,
+            final List<Change> work,
+            final Map<String, StagedArtifact> staged) {
         final List<ApplyResult.Outcome> outcomes = new ArrayList<>();
         for (final Change change : work) {
             final RemoteFile wanted = Objects.requireNonNull(change.wanted(), "work is filtered to wanted() != null");
+            final StagedArtifact pinned = Objects.requireNonNull(staged.get(change.artifact()), "staged artifact");
             final Path destination = directoryFor(volume, change.artifact()).resolve(wanted.fileName());
             final Path destinationDirectory =
                     Objects.requireNonNull(destination.getParent(), "resolved against a directory");
+            Path backup = null;
+            boolean movedIntoPlace = false;
             try {
                 Files.createDirectories(destinationDirectory);
+                if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                    final Path staging = Objects.requireNonNull(pinned.path().getParent(), "staged file parent");
+                    backup = staging.resolve(wanted.fileName() + ".previous");
+                    Files.move(
+                            destination, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                }
                 // ATOMIC_MOVE only: a silent copy fallback could leave a half-written jar.
                 Files.move(
-                        staged.get(change.artifact()),
+                        pinned.path(),
                         destination,
                         StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
+                movedIntoPlace = true;
+                afterMove.accept(destination);
+                verifyInstalledBytes(service, change.artifact(), destination, pinned);
                 final List<String> removed = removeSuperseded(destinationDirectory, wanted.fileName());
                 outcomes.add(new ApplyResult.Outcome(
                         service,
@@ -205,16 +263,71 @@ public final class Applier {
                         describe(change, wanted, removed),
                         wanted.fileName()));
             } catch (final IOException failed) {
+                restoreAfterFailure(destination, backup, movedIntoPlace);
                 // This is the one case in which a server can be left mixed.
                 outcomes.add(new ApplyResult.Outcome(
                         service,
                         change.artifact(),
                         ApplyResult.Status.FAILED,
-                        "could not move " + wanted.fileName() + " into place: " + failed.getMessage()
-                                + ". This server may now be part-updated - check it before restarting."));
+                        "could not install " + wanted.fileName() + ": " + failed.getMessage()
+                                + ". This server may now be part-updated; check it before restarting."));
             }
         }
         return outcomes;
+    }
+
+    /** Restores a replaced jar or deletes an unverified file so a failed check never strands rollback. */
+    private static void restoreAfterFailure(
+            final Path destination, final @Nullable Path backup, final boolean movedIntoPlace) {
+        if (backup != null && Files.exists(backup, LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                Files.move(backup, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (final IOException restoreFailed) {
+                log.warn("could not restore previous jar: path={} cause={}", destination, restoreFailed.getMessage());
+            }
+        } else if (movedIntoPlace) {
+            try {
+                Files.deleteIfExists(destination);
+            } catch (final IOException cleanupFailed) {
+                log.warn("could not delete unverified jar: path={} cause={}", destination, cleanupFailed.getMessage());
+            }
+        }
+    }
+
+    /** Verifies the installed file on disk matches the exact requested and staged bytes for {@code service}. */
+    private void verifyInstalledBytes(
+            final String service, final String artifact, final Path installed, final StagedArtifact expected)
+            throws IOException {
+        if (!Files.isRegularFile(installed, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException(
+                    "installed artefact for " + service + "/" + artifact + " is missing or not a regular file");
+        }
+        final long actualBytes = Files.size(installed);
+        if (actualBytes != expected.bytes()) {
+            throw new IOException("installed artefact bytes mismatch for " + service + "/" + artifact + ": expected "
+                    + expected.bytes() + " bytes, got " + actualBytes);
+        }
+        final String actualSha256 = digester.digest(installed, "sha256");
+        if (!actualSha256.equalsIgnoreCase(expected.sha256())) {
+            throw new IOException("installed artefact digest mismatch for " + service + "/" + artifact
+                    + ": expected sha256 " + expected.sha256() + ", got " + actualSha256);
+        }
+        verifyPublishedChecksum(
+                installed, installed.getFileName().toString(), expected.publishedChecksum(), actualSha256);
+    }
+
+    private void verifyPublishedChecksum(
+            final Path file, final String fileName, final @Nullable Checksum expected, final String actualSha256)
+            throws IOException {
+        if (expected == null) {
+            return;
+        }
+        final String actual =
+                "sha256".equals(expected.algorithm()) ? actualSha256 : digester.digest(file, expected.algorithm());
+        if (!actual.equalsIgnoreCase(expected.hex())) {
+            throw new IOException(fileName + " does not match expected " + expected.algorithm() + ": expected "
+                    + expected.hex() + ", got " + actual);
+        }
     }
 
     /** Returns the staging directory of one destination, created on first use and emptied first. */

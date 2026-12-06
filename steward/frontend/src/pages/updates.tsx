@@ -76,6 +76,7 @@ export function AvailableOperationsActions() {
             icon: <TERM_ICON.restart aria-hidden />,
             destructive: true,
             disabled: lock.locked,
+            disabledReason: lock.locked ? lock.title : undefined,
             onSelect: () => setRestartOpen(true),
           },
         ]}

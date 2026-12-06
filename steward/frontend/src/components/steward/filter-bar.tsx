@@ -81,7 +81,16 @@ export function SearchField({
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => onValueChange(event.target.value)}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (event.defaultPrevented || event.key !== "Escape") return
+          if (value !== "") {
+            event.preventDefault()
+            clear()
+          } else {
+            event.currentTarget.blur()
+          }
+        }}
         className="[&::-webkit-search-cancel-button]:hidden"
       />
       {value !== "" ? (
@@ -123,16 +132,18 @@ export function SearchField({
 export function FilterMenu({
   active,
   onClear,
+  triggerRef,
   children,
 }: {
   active: number
   onClear?: () => void
+  triggerRef?: Ref<HTMLButtonElement>
   children: ReactNode
 }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant={active > 0 ? "secondary" : "outline"}>
+        <Button ref={triggerRef} type="button" variant={active > 0 ? "secondary" : "outline"}>
           <FunnelSimpleIcon aria-hidden data-icon="inline-start" />
           {t("steward.settings.filters")}
           {/* The space makes the name "Filters 2" and not "Filters2". */}
@@ -261,5 +272,32 @@ export function FilterContext({ children }: { children: ReactNode }) {
     <Badge variant="outline" className="h-6 text-muted-foreground">
       {children}
     </Badge>
+  )
+}
+
+/** One removable active filter chip, naming its category and active value separated by space alone. */
+export function FilterChip({
+  label,
+  value,
+  onRemove,
+  buttonRef,
+}: {
+  label: string
+  value: string
+  onRemove: () => void
+  buttonRef?: Ref<HTMLButtonElement>
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={onRemove}
+      aria-label={t("steward.operations.remove-filter", { label: value })}
+      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 text-xs outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
+    >
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-medium text-foreground">{value}</span>
+      <XIcon aria-hidden className="size-3.5 text-muted-foreground" />
+    </button>
   )
 }

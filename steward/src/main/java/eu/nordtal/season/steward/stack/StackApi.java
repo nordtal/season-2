@@ -616,18 +616,29 @@ public final class StackApi implements AutoCloseable {
                 ? null
                 : java.util.Objects.requireNonNullElse(images.message(), "the registry did not answer");
         final AgentWire.Topology topology = serviceRows.topology();
-        final List<StackReading.Archive> archives = archives().stream()
-                .map(archive -> new StackReading.Archive(
-                        archive.name(), archive.modified(), archive.partial(), archive.offsite()))
-                .toList();
         return new StackReading(
                 services,
                 registryProblem,
-                archives,
+                readingArchives(),
                 host(),
                 topology.backupVolumes(),
                 topology.mountedBy(),
                 deadPack.get().orElse(null));
+    }
+
+    /** Returns the backup archives on disk for alerts, or {@code null} when backup storage cannot be read. */
+    private @Nullable List<StackReading.Archive> readingArchives() {
+        final List<AgentWire.Archive> disk;
+        try {
+            disk = agent.archives();
+        } catch (final InternalClient.Failure unreachable) {
+            log.warn("backup archives unreadable for alerts: cause={}", unreachable.getMessage());
+            return null;
+        }
+        return disk.stream()
+                .map(archive -> new StackReading.Archive(
+                        archive.name(), archive.modified(), archive.partial(), archive.offsite()))
+                .toList();
     }
 
     /** Returns the pack URL when it has not answered 200 for a minute, else empty. */

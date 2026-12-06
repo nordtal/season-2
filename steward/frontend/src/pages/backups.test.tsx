@@ -260,16 +260,16 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
     expect(new URL(url ?? "", window.location.origin).searchParams.getAll("kind")).toEqual([])
   })
 
-  it("counts archives under the header 'Archives', not the old 'Volumes' fraction", async () => {
+  it("shows unified Result column instead of the old Volumes fraction", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw("?tab=runs&kind=BACKUP")
 
-    expect(await screen.findByRole("columnheader", { name: "Archives" })).toBeTruthy()
+    expect(await screen.findByRole("columnheader", { name: "Result" })).toBeTruthy()
     expect(screen.queryByText("Volumes")).toBeNull()
     expect(screen.queryByText("0 of 12")).toBeNull()
   })
 
-  it("shows how many archives a run actually wrote when some were saved", async () => {
+  it("shows how many archives a run actually wrote in the Result column", async () => {
     vi.stubGlobal(
       "fetch",
       backend({
@@ -290,7 +290,7 @@ describe("BackupsPage - the runs table (items 2, 3, 4)", () => {
 
     const row = (await screen.findByText("#41")).closest("tr")
     expect(row).not.toBeNull()
-    expect(within(asElement(row)).getByText("2")).toBeTruthy()
+    expect(within(asElement(row)).getByText("2 archives saved")).toBeTruthy()
   })
 
   it("makes the whole row a link, not only the run number", async () => {

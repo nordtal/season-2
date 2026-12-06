@@ -32,6 +32,8 @@ export type Column<T> = {
   className?: string
   /** Names the order its heading picks, where the table is sortable. */
   sortKey?: string
+  /** Direction used when an unsorted column header is activated first. Defaults to descending. */
+  initialDirection?: "asc" | "desc"
 }
 
 /** The order of a sortable table, which the page applies before it pages. */
@@ -89,20 +91,34 @@ export function DataTable<T>({
   // The pointer that pressed last, as the tooltip reads it: a click itself does not say so in every browser.
   const pressedBy = useRef("")
   const selectedRowRef = useRef<HTMLTableRowElement | null>(null)
+  /** Tracks whether keyboard focus sits inside the selected row so live row removal restores focus without stealing it. */
+  const rowFocused = useRef(false)
+  /** A key moved the selection, so the row takes the focus once it renders as selected. */
+  const focusSelected = useRef(false)
   const [keyed, setKeyed] = useListKeyboard({
     rows,
     rowKey,
     onOpen: (row) => onRowClick?.(row),
     searchRef: keyboard?.searchRef,
     enabled: keyboard !== undefined && onRowClick !== undefined,
-    onSelect: () => (focusSelected.current = true),
+    onSelect: () => {
+      focusSelected.current = true
+    },
+    onClamp: () => {
+      const active = document.activeElement
+      const lostFocus = active === null || active === document.body || active === document.documentElement
+      if (rowFocused.current && lostFocus) {
+        focusSelected.current = true
+      }
+    },
   })
-  /** A key moved the selection, so the row takes the focus once it renders as selected. */
-  const focusSelected = useRef(false)
   const shownKey = selectedKey ?? keyed
   useEffect(() => {
     const row = selectedRowRef.current
-    if (shownKey === null || row === null) return
+    if (shownKey === null || row === null) {
+      rowFocused.current = false
+      return
+    }
     if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" })
     if (!focusSelected.current) return
     focusSelected.current = false
@@ -124,10 +140,12 @@ export function DataTable<T>({
                 key={index}
                 className={cn(!column.grow && "w-px", column.end && "text-right")}
                 aria-sort={
-                  column.sortKey !== undefined && sort?.key === column.sortKey
-                    ? sort.descending
-                      ? "descending"
-                      : "ascending"
+                  column.sortKey !== undefined && onSortChange
+                    ? sort?.key === column.sortKey
+                      ? sort.descending
+                        ? "descending"
+                        : "ascending"
+                      : "none"
                     : undefined
                 }
               >
@@ -139,7 +157,10 @@ export function DataTable<T>({
                     onClick={() =>
                       onSortChange({
                         key: column.sortKey ?? "",
-                        descending: sort !== undefined && sort.key === column.sortKey ? !sort.descending : true,
+                        descending:
+                          sort !== undefined && sort.key === column.sortKey
+                            ? !sort.descending
+                            : column.initialDirection !== "asc",
                       })
                     }
                   />
@@ -180,8 +201,30 @@ export function DataTable<T>({
                     aria-selected={selected || undefined}
                     data-selected={selected ? "" : undefined}
                     tabIndex={keyboard && selected ? -1 : undefined}
-                    onFocus={keyboard ? () => setKeyed(key) : undefined}
-                    className={cn(onRowClick && "cursor-pointer", selected && "bg-control")}
+                    onFocus={
+                      keyboard
+                        ? () => {
+                            rowFocused.current = true
+                            setKeyed(key)
+                          }
+                        : undefined
+                    }
+                    onBlur={
+                      keyboard
+                        ? (event) => {
+                            const next = event.relatedTarget
+                            if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+                              rowFocused.current = false
+                            }
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      onRowClick
+                        ? "cursor-pointer hover:bg-popover"
+                        : "hover:bg-transparent has-aria-expanded:bg-popover",
+                      selected && "bg-control",
+                    )}
                     onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
                     onClick={
                       onRowClick
@@ -232,12 +275,14 @@ function CardSortBar<T>({
     <div data-slot="table-card-sort" className="flex items-center gap-2 @rows:hidden">
       <Select
         value={activeKey}
-        onValueChange={(nextKey) =>
+        onValueChange={(nextKey) => {
+          const picked = columns.find((column) => column.sortKey === nextKey)
           onSortChange({
             key: nextKey,
-            descending: sort !== undefined && sort.key === nextKey ? sort.descending : true,
+            descending:
+              sort !== undefined && sort.key === nextKey ? sort.descending : picked?.initialDirection !== "asc",
           })
-        }
+        }}
       >
         <SelectTrigger aria-label={t("steward.table.sort-by")} size="sm" className="w-40">
           <SelectValue />

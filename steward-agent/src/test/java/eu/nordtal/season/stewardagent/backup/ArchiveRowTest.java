@@ -1,11 +1,23 @@
 package eu.nordtal.season.stewardagent.backup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.internalapi.agent.AgentWire;
+import io.javalin.Javalin;
+import io.javalin.json.JavalinGson;
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
@@ -164,12 +176,123 @@ class ArchiveRowTest {
     }
 
     @Test
-    void summaryOfEmptyDirectoryReportsZeroArchivesAndNoneOffsite() {
+    void summaryOfEmptyDirectoryReportsZeroArchivesAndNoneOffsite() throws IOException {
         final AgentWire.BackupSummary summary = ArchiveFiles.summary(backups, volume -> true);
 
         assertEquals(null, summary.latestAt());
         assertEquals(0L, summary.totalBytes());
         assertEquals(0, summary.archiveCount());
         assertEquals(AgentWire.OffsiteStatus.NONE, summary.offsite());
+    }
+
+    @Test
+    void missingDirectoryFailsListAndSummaryInsteadOfReturningEmpty() {
+        final Path missing = backups.resolve("missing");
+
+        assertThrows(BackupStorageUnavailableException.class, () -> ArchiveFiles.list(missing, volume -> true));
+        assertThrows(BackupStorageUnavailableException.class, () -> ArchiveFiles.summary(missing, volume -> true));
+    }
+
+    @Test
+    void missingMountFailsEvenWhenEmptyHostDirectoryExists() throws IOException {
+        final Path mountInfo = backups.resolve("mountinfo");
+        Files.writeString(mountInfo, "36 35 98:0 / / rw,noatime - ext4 /dev/sda1 rw\n");
+        final Path emptyDir = Files.createDirectories(backups.resolve("unmounted"));
+        final ArchiveFiles.MountCheck check = ArchiveFiles.MountCheck.fromMountInfo(mountInfo);
+
+        assertThrows(BackupStorageUnavailableException.class, () -> ArchiveFiles.list(emptyDir, volume -> true, check));
+        assertThrows(
+                BackupStorageUnavailableException.class, () -> ArchiveFiles.summary(emptyDir, volume -> true, check));
+
+        // Adding the expected mount point makes the empty directory a verified empty scan.
+        Files.writeString(
+                mountInfo,
+                "36 35 98:0 / / rw,noatime - ext4 /dev/sda1 rw\n" + "42 36 0:50 / " + emptyDir.toRealPath()
+                        + " rw - ext4 /dev/sdb1 rw\n");
+        assertEquals(List.of(), ArchiveFiles.list(emptyDir, volume -> true, check));
+        assertEquals(0, ArchiveFiles.summary(emptyDir, volume -> true, check).archiveCount());
+    }
+
+    @Test
+    void interruptedEnumerationFailsInsteadOfReturningPartialRows() throws IOException {
+        final Path first = Files.writeString(backups.resolve("nordtal-20260914T040500Z.dump"), "x");
+        final ArchiveFiles.DirectoryScanner failingScanner = (dir, consumer) -> {
+            consumer.accept(first);
+            throw new DirectoryIteratorException(new IOException("I/O error mid-scan"));
+        };
+
+        assertThrows(
+                BackupStorageUnavailableException.class,
+                () -> ArchiveFiles.list(
+                        backups,
+                        volume -> true,
+                        dir -> true,
+                        failingScanner,
+                        path -> Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class)));
+    }
+
+    @Test
+    void unreadableCandidateMetadataFailsWhileGenuinelyDisappearedFileIsSkipped() throws IOException {
+        final Path unreadable = Files.writeString(backups.resolve("nordtal-20260914T040500Z.dump"), "x");
+        final Path vanished = backups.resolve("vanished-20260914T040600Z.dump.partial");
+
+        assertThrows(
+                BackupStorageUnavailableException.class,
+                () -> ArchiveFiles.list(
+                        backups, volume -> true, dir -> true, ArchiveFiles.DirectoryScanner.defaultScanner(), path -> {
+                            if (path.equals(unreadable)) {
+                                throw new AccessDeniedException(path.toString());
+                            }
+                            return Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class);
+                        }));
+
+        // Rechecking a genuinely vanished entry skips it cleanly without failing the scan.
+        final List<AgentWire.Archive> withVanished = ArchiveFiles.list(
+                backups,
+                volume -> true,
+                dir -> true,
+                (dir, consumer) -> {
+                    consumer.accept(unreadable);
+                    consumer.accept(vanished);
+                },
+                path -> {
+                    if (path.equals(vanished)) {
+                        throw new NoSuchFileException(path.toString());
+                    }
+                    return Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class);
+                });
+        assertEquals(
+                List.of("nordtal-20260914T040500Z.dump"),
+                withVanished.stream().map(AgentWire.Archive::name).toList());
+    }
+
+    @Test
+    void backupRoutesReturnServiceUnavailableWhenStorageScanCannotComplete() throws Exception {
+        final BackupRoutes routes = new BackupRoutes(backups, List::of, dir -> false);
+        final Javalin app = Javalin.create(config -> {
+                    config.jsonMapper(new JavalinGson(Json.gson(), true));
+                    routes.register(config);
+                })
+                .start(0);
+        try {
+            final HttpClient client = HttpClient.newHttpClient();
+            final HttpResponse<String> listResponse = client.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + app.port() + AgentWire.BACKUPS))
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            final HttpResponse<String> summaryResponse = client.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + app.port() + AgentWire.BACKUP_SUMMARY))
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(503, listResponse.statusCode(), listResponse.body());
+            assertEquals(503, summaryResponse.statusCode(), summaryResponse.body());
+            assertFalse(listResponse.body().contains("[]"), "must not masquerade as an empty backup list");
+            assertTrue(listResponse.body().contains("steward-agent"), listResponse.body());
+        } finally {
+            app.stop();
+        }
     }
 }

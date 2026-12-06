@@ -113,4 +113,73 @@ describe("DataTable keyboard", () => {
     fireEvent.keyDown(document.body, { key: "j" })
     expect(document.querySelector("[data-selected]")).toBeNull()
   })
+
+  it("adopts the clamped row key and restores focus when the focused selected row vanishes on live refetch", () => {
+    const onRowClick = vi.fn<(item: Item) => void>()
+    const three: Item[] = [
+      { id: "1", name: "Alpha", count: 5 },
+      { id: "2", name: "Beta", count: 2 },
+      { id: "3", name: "Gamma", count: 9 },
+    ]
+    const view = render(
+      <DataTable columns={COLUMNS} rows={three} rowKey={(item) => item.id} onRowClick={onRowClick} keyboard={{}} />,
+    )
+
+    fireEvent.keyDown(document.body, { key: "j" })
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "j" })
+    const beta = screen.getByText("Beta").closest("tr")
+    expect(beta?.hasAttribute("data-selected")).toBe(true)
+    expect(document.activeElement).toBe(beta)
+
+    // Beta vanishes on live refetch -> selection clamps to Gamma and restores focus there.
+    view.rerender(
+      <DataTable
+        columns={COLUMNS}
+        rows={[three[0], three[2]]}
+        rowKey={(item) => item.id}
+        onRowClick={onRowClick}
+        keyboard={{}}
+      />,
+    )
+    const gamma = screen.getByText("Gamma").closest("tr")
+    expect(gamma?.hasAttribute("data-selected")).toBe(true)
+    expect(document.activeElement).toBe(gamma)
+
+    // If Beta reappears in a later refetch, selection stays on the adopted Gamma row.
+    view.rerender(
+      <DataTable columns={COLUMNS} rows={three} rowKey={(item) => item.id} onRowClick={onRowClick} keyboard={{}} />,
+    )
+    expect(screen.getByText("Gamma").closest("tr")?.hasAttribute("data-selected")).toBe(true)
+    expect(screen.getByText("Beta").closest("tr")?.hasAttribute("data-selected")).toBe(false)
+  })
+
+  it("does not steal focus when the selected row vanishes while focus is elsewhere", () => {
+    const onRowClick = vi.fn<(item: Item) => void>()
+    const view = render(
+      <div>
+        <input aria-label="Outside" />
+        <DataTable columns={COLUMNS} rows={ROWS} rowKey={(item) => item.id} onRowClick={onRowClick} keyboard={{}} />
+      </div>,
+    )
+
+    fireEvent.keyDown(document.body, { key: "j" })
+    const outside = screen.getByLabelText("Outside")
+    outside.focus()
+    expect(document.activeElement).toBe(outside)
+
+    view.rerender(
+      <div>
+        <input aria-label="Outside" />
+        <DataTable
+          columns={COLUMNS}
+          rows={[ROWS[1]]}
+          rowKey={(item) => item.id}
+          onRowClick={onRowClick}
+          keyboard={{}}
+        />
+      </div>,
+    )
+    expect(screen.getByText("Beta").closest("tr")?.hasAttribute("data-selected")).toBe(true)
+    expect(document.activeElement).toBe(outside)
+  })
 })

@@ -31,15 +31,23 @@ export function diskArchiveSubject(archive: Backup): string {
   return raw ? volumeLabel(raw) : t("steward.backups.unknown")
 }
 
+/** Returns the normalized contents filter key (`database` or service name) for a disk archive. */
+export function archiveSubjectKey(archive: Backup): string | null {
+  const parsed = archived(archive.name)
+  if (parsed.kind === "database") return "database"
+  const raw = archive.volume ?? parsed.subject ?? archive.restoresInto
+  if (!raw) return null
+  if (raw === "database" || raw === "nordtal") return "database"
+  const volume = raw.replace(VOLUME_PREFIX, "").replace(/-plugins$/, "")
+  if (!volume) return null
+  return volume === "nordtal" ? "database" : volume
+}
+
 /** Matches the selected archive contents and copy location. */
 export function archiveMatches(archive: Backup, subject: string, storage: string): boolean {
   if (storage && archive.offsite !== (storage === "offsite")) return false
   if (!subject) return true
-  const parsed = archived(archive.name)
-  const raw = archive.volume ?? parsed.subject ?? archive.restoresInto
-  if (!raw) return false
-  const volume = raw.replace(VOLUME_PREFIX, "").replace(/-plugins$/, "")
-  return volume === subject || (subject === "database" && volume === "nordtal")
+  return archiveSubjectKey(archive) === subject
 }
 
 export function archived(name: string): Archived {

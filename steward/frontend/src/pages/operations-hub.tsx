@@ -3,7 +3,7 @@ import { redirect, useLocation, useParams, useSearch } from "@tanstack/react-rou
 
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
-import { RunsTable } from "@/components/steward/runs-table"
+import { RUN_FILTERS, RUN_STATUSES, RunsTable } from "@/components/steward/runs-table"
 import { UpdateScheduleSettings } from "@/components/steward/settings-topics/update-schedule"
 import { TabsContent } from "@/components/ui/tabs"
 import type { UpdateKind } from "@/lib/api.gen"
@@ -41,6 +41,8 @@ type OperationsSearch = {
   /** `available` only until {@link leaveLegacyTab} sends it on. */
   tab?: (typeof TABS)[number] | "available"
   kind?: (typeof KINDS)[number]
+  status?: (typeof RUN_STATUSES)[number]
+  service?: string
   google?: string
   field?: string
 } & ListSearch<(typeof ARCHIVE_FILTERS)[number]>
@@ -54,10 +56,13 @@ export function leaveLegacyTab({ search }: { search: OperationsSearch }) {
 }
 
 export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
+  const base = listSearch(search, [...ARCHIVE_FILTERS, ...RUN_FILTERS])
   return {
-    ...listSearch(search, ARCHIVE_FILTERS),
+    ...base,
     tab: search.tab === "available" ? "available" : TABS.find((tab) => tab === search.tab),
-    kind: KINDS.find((kind) => kind === search.kind),
+    kind: KINDS.find((kind) => kind === base.kind),
+    status: RUN_STATUSES.find((status) => status === base.status),
+    service: base.service,
     google: typeof search.google === "string" ? search.google : undefined,
     field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
   }
@@ -74,7 +79,11 @@ export function OperationsHub() {
   const storageRef = useRef<HTMLDivElement>(null)
   const [routeTab, setTab] = useRouteTab(TABS, {
     fallback: "updates",
-    keep: { runs: ["kind"], backups: ARCHIVE_FILTERS, storage: ["google"] },
+    keep: {
+      runs: ["kind", "status", "service", "q", "sort", "after", "page"],
+      backups: ARCHIVE_FILTERS,
+      storage: ["google"],
+    },
     legacyHashes: {
       "backup-settings": { tab: "storage", keepHash: true },
       "update-schedule": { tab: "storage", keepHash: true },

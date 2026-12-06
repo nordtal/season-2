@@ -462,6 +462,60 @@ class ApplierTest {
         assertFalse(result.restartWorthOffering());
     }
 
+    @Test
+    void avoidsRedundantSha256HashingWhenPublishedChecksumIsAlreadySha256AndVerifiesSha512() throws IOException {
+        install("smp", "plugins/smp-0.1.0.jar");
+        final String payload = "downloaded smp-0.2.0.jar";
+        final Path temp = Files.createTempFile("expected-hash-", ".jar");
+        final String expectedSha256;
+        final String expectedSha512;
+        try {
+            Files.writeString(temp, payload, StandardCharsets.UTF_8);
+            expectedSha256 = Downloads.digest(temp, "sha256");
+            expectedSha512 = Downloads.digest(temp, "sha512");
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+
+        final List<String> sha256Calls = new ArrayList<>();
+        final RemoteFile wantedSha256 = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256(expectedSha256));
+        final ApplyResult sha256Result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.1.0.jar", wantedSha256, null)),
+                path -> {},
+                (file, algorithm) -> {
+                    sha256Calls.add(algorithm);
+                    return Downloads.digest(file, algorithm);
+                });
+        assertEquals(
+                ApplyResult.Status.DONE, outcome(sha256Result, "smp", "smp").status());
+        assertEquals(List.of("sha256", "sha256"), sha256Calls);
+
+        final List<String> sha512Calls = new ArrayList<>();
+        final RemoteFile wantedSha512 = new RemoteFile(
+                "smp",
+                "0.3.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha512(expectedSha512));
+        final ApplyResult sha512Result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.2.0.jar", wantedSha512, null)),
+                path -> {},
+                (file, algorithm) -> {
+                    sha512Calls.add(algorithm);
+                    return Downloads.digest(file, algorithm);
+                });
+        assertEquals(
+                ApplyResult.Status.DONE, outcome(sha512Result, "smp", "smp").status());
+        assertEquals(List.of("sha256", "sha512", "sha256", "sha512"), sha512Calls);
+    }
+
     /** A {@link Fetcher} that writes a marker instead of downloading, and can be told to fail. */
     private static final class Fake implements Fetcher {
 
@@ -491,6 +545,14 @@ class ApplierTest {
     }
 
     private ApplyResult apply(final Fetcher fetcher, final UpdatePlan plan, final Consumer<Path> afterMove) {
+        return apply(fetcher, plan, afterMove, Downloads::digest);
+    }
+
+    private ApplyResult apply(
+            final Fetcher fetcher,
+            final UpdatePlan plan,
+            final Consumer<Path> afterMove,
+            final Applier.Digester digester) {
         final eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec config =
                 new eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec() {
 
@@ -499,7 +561,7 @@ class ApplierTest {
                         return volumes.toString();
                     }
                 };
-        return new Applier(config, fetcher, DeclaredTopology.topology(), afterMove).apply(plan);
+        return new Applier(config, fetcher, DeclaredTopology.topology(), afterMove, digester).apply(plan);
     }
 
     private static UpdatePlan plan(final Change... changes) {

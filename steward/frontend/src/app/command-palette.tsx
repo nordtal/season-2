@@ -21,7 +21,7 @@ import { useAnnouncements } from "@/lib/queries-announcements"
 import { useDebounced } from "@/lib/use-debounced"
 import { personName } from "@/pages/access-person"
 import { useNavigation } from "@/app/navigation"
-import { RUN_KIND_SEARCH_TERMS } from "@/app/run-search-terms"
+import { RUN_KIND_SEARCH_TERMS } from "@/lib/run-search-terms.gen"
 import type { ConfigLocation, PluginFile, Run, Service } from "@/lib/api"
 import { npcPath } from "@/lib/npc-paths"
 import { useNpcs } from "@/lib/queries-npcs"
@@ -73,7 +73,9 @@ function runSearchValue(run: Run): string {
     `run #${run.id}`,
     [
       runKind(run.kind),
+      run.kind,
       runStatus(run.status),
+      run.status,
       dateTime(run.requested),
       ...(RUN_KIND_SEARCH_TERMS[run.kind] ?? []),
     ].join(" "),

@@ -91,20 +91,34 @@ export function DataTable<T>({
   // The pointer that pressed last, as the tooltip reads it: a click itself does not say so in every browser.
   const pressedBy = useRef("")
   const selectedRowRef = useRef<HTMLTableRowElement | null>(null)
+  /** Tracks whether keyboard focus sits inside the selected row so live row removal restores focus without stealing it. */
+  const rowFocused = useRef(false)
+  /** A key moved the selection, so the row takes the focus once it renders as selected. */
+  const focusSelected = useRef(false)
   const [keyed, setKeyed] = useListKeyboard({
     rows,
     rowKey,
     onOpen: (row) => onRowClick?.(row),
     searchRef: keyboard?.searchRef,
     enabled: keyboard !== undefined && onRowClick !== undefined,
-    onSelect: () => (focusSelected.current = true),
+    onSelect: () => {
+      focusSelected.current = true
+    },
+    onClamp: () => {
+      const active = document.activeElement
+      const lostFocus = active === null || active === document.body || active === document.documentElement
+      if (rowFocused.current && lostFocus) {
+        focusSelected.current = true
+      }
+    },
   })
-  /** A key moved the selection, so the row takes the focus once it renders as selected. */
-  const focusSelected = useRef(false)
   const shownKey = selectedKey ?? keyed
   useEffect(() => {
     const row = selectedRowRef.current
-    if (shownKey === null || row === null) return
+    if (shownKey === null || row === null) {
+      rowFocused.current = false
+      return
+    }
     if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" })
     if (!focusSelected.current) return
     focusSelected.current = false
@@ -187,7 +201,24 @@ export function DataTable<T>({
                     aria-selected={selected || undefined}
                     data-selected={selected ? "" : undefined}
                     tabIndex={keyboard && selected ? -1 : undefined}
-                    onFocus={keyboard ? () => setKeyed(key) : undefined}
+                    onFocus={
+                      keyboard
+                        ? () => {
+                            rowFocused.current = true
+                            setKeyed(key)
+                          }
+                        : undefined
+                    }
+                    onBlur={
+                      keyboard
+                        ? (event) => {
+                            const next = event.relatedTarget
+                            if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+                              rowFocused.current = false
+                            }
+                          }
+                        : undefined
+                    }
                     className={cn(
                       onRowClick
                         ? "cursor-pointer hover:bg-popover"

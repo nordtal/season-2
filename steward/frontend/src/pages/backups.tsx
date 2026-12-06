@@ -465,7 +465,15 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
             ? {
                 title: t("steward.backups.no-matching-archives"),
                 action: (
-                  <Button type="button" variant="outline" size="sm" onClick={() => list.clearFilters()}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      list.clearFilters()
+                      filterButtonRef.current?.focus()
+                    }}
+                  >
                     {t("steward.texts.clear-filters")}
                   </Button>
                 ),

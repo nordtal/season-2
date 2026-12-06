@@ -96,7 +96,7 @@ final class RunCursor {
         if (prefix.isBlank() || count <= 0 || id <= 0) {
             throw new BadRequestResponse("The runs cursor is malformed.");
         }
-        final @Nullable String key = validateKey(optionalString(json, "k"), expectedSort);
+        final @Nullable String key = validateKey(optionalString(json, "k"), expectedSort, id);
         return new Decoded(new RunQuery.Boundary(prefix, count, key, id), asOf);
     }
 
@@ -127,37 +127,65 @@ final class RunCursor {
         return null;
     }
 
-    private static @Nullable String validateKey(final @Nullable String key, final RunQuery.Sort sort) {
+    private static @Nullable String validateKey(final @Nullable String key, final RunQuery.Sort sort, final long id) {
         return switch (sort) {
-            case ID -> key;
-            case WHEN -> {
-                if (key == null) {
-                    throw new BadRequestResponse("The runs cursor is missing its sort key.");
-                }
-                try {
-                    Instant.parse(key);
-                } catch (final DateTimeParseException malformed) {
-                    throw new BadRequestResponse("The runs cursor has a malformed timestamp key.");
-                }
-                yield key;
-            }
-            case KIND, STATUS -> {
-                if (key == null || key.isBlank()) {
-                    throw new BadRequestResponse("The runs cursor is missing its sort key.");
-                }
-                yield key;
-            }
-            case DURATION -> {
-                if (key != null) {
-                    try {
-                        Long.parseLong(key);
-                    } catch (final NumberFormatException malformed) {
-                        throw new BadRequestResponse("The runs cursor has a malformed duration key.");
-                    }
-                }
-                yield key;
-            }
+            case ID -> validateIdKey(key, id);
+            case WHEN -> validateInstantKey(key);
+            case KIND -> validateEnumKey(key, UpdateKind.class, "kind");
+            case STATUS -> validateEnumKey(key, UpdateStatus.class, "status");
+            case DURATION -> validateDurationKey(key);
         };
+    }
+
+    private static String validateIdKey(final @Nullable String key, final long id) {
+        if (key == null) {
+            throw new BadRequestResponse("The runs cursor is missing its sort key.");
+        }
+        final long parsed;
+        try {
+            parsed = Long.parseLong(key);
+        } catch (final NumberFormatException malformed) {
+            throw new BadRequestResponse("The runs cursor has a malformed id key.");
+        }
+        if (parsed != id || !Long.toString(parsed).equals(key)) {
+            throw new BadRequestResponse("The runs cursor id key does not match its boundary id.");
+        }
+        return key;
+    }
+
+    private static String validateInstantKey(final @Nullable String key) {
+        if (key == null) {
+            throw new BadRequestResponse("The runs cursor is missing its sort key.");
+        }
+        try {
+            Instant.parse(key);
+        } catch (final DateTimeParseException malformed) {
+            throw new BadRequestResponse("The runs cursor has a malformed timestamp key.");
+        }
+        return key;
+    }
+
+    private static <E extends Enum<E>> String validateEnumKey(
+            final @Nullable String key, final Class<E> enumType, final String label) {
+        if (key == null || key.isBlank()) {
+            throw new BadRequestResponse("The runs cursor is missing its sort key.");
+        }
+        try {
+            return Enum.valueOf(enumType, key).name();
+        } catch (final IllegalArgumentException malformed) {
+            throw new BadRequestResponse("The runs cursor has a malformed " + label + " key.");
+        }
+    }
+
+    private static @Nullable String validateDurationKey(final @Nullable String key) {
+        if (key != null) {
+            try {
+                Long.parseLong(key);
+            } catch (final NumberFormatException malformed) {
+                throw new BadRequestResponse("The runs cursor has a malformed duration key.");
+            }
+        }
+        return key;
     }
 
     private static void addNullableString(final JsonObject json, final String key, final @Nullable String value) {

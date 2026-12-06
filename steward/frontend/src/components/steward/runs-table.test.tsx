@@ -42,7 +42,10 @@ function drawRuns(search = "?tab=runs") {
   return { ...view, history, client }
 }
 
-function makeBackend(onUpdates: (url: URL) => Response, services: string[] = ["smp", "limbo", "proxy"]) {
+function makeBackend(
+  onUpdates: (url: URL) => Response | Promise<Response>,
+  services: string[] = ["smp", "limbo", "proxy"],
+) {
   return vi.fn<typeof fetch>(async (input: string | URL | Request) => {
     const raw = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
     const url = new URL(raw, window.location.origin)
@@ -199,5 +202,92 @@ describe("RunsTable keyset contract, filters, chips and live updates", () => {
     })
 
     expect(within(row).getByText("12s")).toBeTruthy()
+  })
+
+  it("restores focus to Filters or Search when Clear filters is clicked in the filtered-empty state", async () => {
+    vi.stubGlobal(
+      "fetch",
+      makeBackend(() => json(200, [])),
+    )
+
+    drawRuns("?tab=runs&kind=UPDATE")
+    const emptyClearFilter = await screen.findByRole("button", { name: "Clear filters" })
+    fireEvent.click(emptyClearFilter)
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Filters/ }))
+
+    cleanup()
+    drawRuns("?tab=runs&q=missing")
+    const emptyClearSearch = await screen.findByRole("button", { name: "Clear filters" })
+    fireEvent.click(emptyClearSearch)
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search runs" }))
+  })
+
+  it("shows an accessible tooltip for extra recorded services overflow and orders Service filter options by servicePlace", async () => {
+    vi.stubGlobal(
+      "fetch",
+      makeBackend(
+        () =>
+          json(200, [
+            run({
+              id: 91,
+              kind: "UPDATE",
+              status: "DONE",
+              stage: "DONE",
+              scope: ["smp"],
+              recordedServices: ["smp", "proxy", "limbo", "caddy", "postgres"],
+            }),
+          ]),
+        ["postgres", "smp", "caddy", "proxy", "limbo"],
+      ),
+    )
+
+    drawRuns("?tab=runs")
+
+    const link = await screen.findByRole("link", { name: "#91" })
+    const row = asElement(link.closest("tr"))
+    expect(within(row).getByText("Includes Proxy, Limbo")).toBeTruthy()
+    const overflowBadge = within(row).getByText("+2")
+    const tipTrigger = overflowBadge.closest("[tabindex='0']")
+    expect(tipTrigger).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+    const serviceGroup = await screen.findByRole("group", { name: "Service" })
+    const labels = within(serviceGroup)
+      .getAllByRole("button")
+      .map((button) => (button.textContent ?? "").trim())
+    expect(labels).toEqual(["Caddy", "Proxy", "Limbo", "SMP", "Postgres"])
+  })
+
+  it("renders 6 loading skeleton rows and places the Cancel column on phone line 6 wide", async () => {
+    vi.stubGlobal(
+      "fetch",
+      makeBackend(() => new Promise<Response>(() => {})),
+    )
+
+    drawRuns("?tab=runs")
+    await waitFor(() => expect(document.querySelectorAll("tbody tr")).toHaveLength(6))
+
+    cleanup()
+    vi.stubGlobal(
+      "fetch",
+      makeBackend(() =>
+        json(200, [
+          run({
+            id: 95,
+            kind: "UPDATE",
+            status: "PENDING",
+            stage: undefined,
+            started: null,
+            finished: null,
+          }),
+        ]),
+      ),
+    )
+
+    drawRuns("?tab=runs")
+    const cancel = await screen.findByRole("button", { name: "Cancel run" })
+    const cell = asElement(cancel.closest("td"))
+    expect(cell.getAttribute("data-phone")).toBe("wide")
+    expect(cell.style.getPropertyValue("--phone-line")).toBe("6")
   })
 })

@@ -1274,7 +1274,7 @@
     "steward.backups.google-result": [[{"c":"result","plural":false,"cases":{"connected":["Google account connected"],"declined":["Google access was declined. Nothing was connected."],"expired":["The Google sign-in expired. Start it again."],"unconfigured":["Google Drive is not set up."],"other":["Google did not connect the account. Try again."]}}]],
     "steward.backups.holds": [[{"c":"partial","plural":false,"cases":{"true":[{"v":"subject"},", partial"],"other":[{"v":"subject"}]}}]],
     "steward.backups.holds-column": [["Contents"]],
-    "steward.backups.last-known-unavailable": [["Last known, backup status is currently unavailable."]],
+    "steward.backups.last-known-unavailable": [["Last known reading. Backup status is unavailable."]],
     "steward.backups.latest": [["Latest backup"]],
     "steward.backups.latest-saved-archive": [["Latest saved archive"]],
     "steward.backups.left": [["No longer included in backups"]],

@@ -7,12 +7,11 @@ import { toast } from "sonner"
 import type { Run } from "@/lib/api"
 import { dateTime, parseInstant, relative } from "@/lib/format"
 import { useAskForRun, useAvailable, useCancelRun, useRetryRun, useRun, useServices } from "@/lib/queries"
-import { useRunLock } from "@/lib/run-lock"
+import { lockedTriggerProps, useRunLock } from "@/lib/run-lock"
 import { useListBack } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
 import { choice, span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
-import { cn } from "@/lib/utils"
 import { serviceTitle } from "@/lib/words"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
@@ -164,16 +163,9 @@ export function AskButton({
               type="button"
               variant={variant}
               size={size}
-              className={cn(className, lock.locked && "cursor-not-allowed opacity-50")}
               disabled={ask.isPending}
-              aria-disabled={lock.locked || undefined}
               aria-label={labelClassName ? (label ?? runKind(kind)) : undefined}
-              onClick={(event) => {
-                if (lock.locked) event.preventDefault()
-              }}
-              onKeyDown={(event) => {
-                if (lock.locked && (event.key === "Enter" || event.key === " ")) event.preventDefault()
-              }}
+              {...lockedTriggerProps(lock.locked, className)}
             >
               <Icon aria-hidden />
               <span className={labelClassName}>{label ?? runKind(kind)}</span>
@@ -432,18 +424,7 @@ function RetryRun({ run }: { run: Run }) {
     <AskThenAct
       trigger={
         <Hint tip={lock.title}>
-          <Button
-            type="button"
-            disabled={retry.isPending}
-            aria-disabled={lock.locked || undefined}
-            className={lock.locked ? "cursor-not-allowed opacity-50" : undefined}
-            onClick={(event) => {
-              if (lock.locked) event.preventDefault()
-            }}
-            onKeyDown={(event) => {
-              if (lock.locked && (event.key === "Enter" || event.key === " ")) event.preventDefault()
-            }}
-          >
+          <Button type="button" disabled={retry.isPending} {...lockedTriggerProps(lock.locked)}>
             <TERM_ICON.restart aria-hidden />
             {label}
           </Button>

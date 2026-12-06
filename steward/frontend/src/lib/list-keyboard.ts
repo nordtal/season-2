@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 
 import { useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
@@ -47,6 +47,7 @@ export function useListKeyboard<T>({
   onOpen,
   searchRef,
   onSelect,
+  onClamp,
   enabled = true,
 }: {
   rows: readonly T[] | undefined
@@ -55,9 +56,15 @@ export function useListKeyboard<T>({
   searchRef?: RefObject<HTMLInputElement | null>
   /** Runs once a key moved the selection, so the list can focus the row. */
   onSelect?: (key: string | number) => void
+  /** Runs when the chosen row disappeared from the list and selection clamped to another row. */
+  onClamp?: (key: string | number) => void
   enabled?: boolean
 }): [string | number | null, (key: string | number | null) => void] {
-  const [chosen, setChosen] = useState<{ key: string | number; index: number } | null>(null)
+  const [chosen, setChosen] = useState<{ key: string | number; index: number; clamped: number } | null>(null)
+  const onClampRef = useRef(onClamp)
+  useEffect(() => {
+    onClampRef.current = onClamp
+  })
   const listed = rows ?? []
   const foundIndex = chosen === null ? -1 : listed.findIndex((row) => rowKey(row) === chosen.key)
   const clampedIndex =
@@ -68,13 +75,30 @@ export function useListKeyboard<T>({
         : Math.max(0, Math.min(chosen.index, listed.length - 1))
   const selected = clampedIndex >= 0 ? rowKey(listed[clampedIndex]) : null
 
+  if (chosen !== null && selected !== null && (chosen.key !== selected || chosen.index !== clampedIndex)) {
+    const vanished = chosen.key !== selected
+    setChosen({ key: selected, index: clampedIndex, clamped: vanished ? chosen.clamped + 1 : chosen.clamped })
+  }
+
+  const clampedCount = chosen?.clamped ?? 0
+  useEffect(() => {
+    if (clampedCount > 0 && selected !== null) {
+      onClampRef.current?.(selected)
+    }
+  }, [clampedCount, selected])
+
   const select = (key: string | number | null) => {
     if (key === null) {
       setChosen(null)
       return
     }
     const index = listed.findIndex((row) => rowKey(row) === key)
-    setChosen({ key, index: index >= 0 ? index : 0 })
+    const nextIndex = index >= 0 ? index : 0
+    setChosen((previous) =>
+      previous !== null && previous.key === key && previous.index === nextIndex
+        ? previous
+        : { key, index: nextIndex, clamped: 0 },
+    )
   }
 
   const move = (delta: 1 | -1) => {
@@ -83,7 +107,7 @@ export function useListKeyboard<T>({
     const index =
       current < 0 ? (delta > 0 ? 0 : listed.length - 1) : Math.max(0, Math.min(listed.length - 1, current + delta))
     const key = rowKey(listed[index])
-    setChosen({ key, index })
+    setChosen({ key, index, clamped: 0 })
     onSelect?.(key)
   }
 

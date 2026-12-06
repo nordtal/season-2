@@ -131,7 +131,23 @@ describe("Backups contracts - dynamic contents, group-before-filter, summary mat
     const latest = asElement((await screen.findByText("Latest backup")).closest("[data-stat-card]"))
     await waitFor(() => expect(within(latest).getByText("Latest saved archive")).toBeTruthy())
     expect(within(latest).getByText("1.4 GiB")).toBeTruthy()
-    expect(within(latest).getByText("Last known, backup status is currently unavailable.")).toBeTruthy()
+    expect(within(latest).getByText("Last known reading. Backup status is unavailable.")).toBeTruthy()
+  })
+
+  it("restores focus to Filters when Clear filters is clicked in the filtered-empty state", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        backups: [backup({ name: "nordtal-s2_mc-smp-20260917T044500Z.tar.zst", offsite: false })],
+      }),
+    )
+
+    draw("?tab=backups&copy=offsite")
+
+    const emptyClear = await screen.findByRole("button", { name: "Clear filters" })
+    fireEvent.click(emptyClear)
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Filters/ }))
   })
 
   it("keeps locked triggers focusable with aria-disabled and guards an open RestoreDialog live", async () => {

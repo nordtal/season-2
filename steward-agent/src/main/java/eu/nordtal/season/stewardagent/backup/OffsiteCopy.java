@@ -251,7 +251,8 @@ public final class OffsiteCopy {
             } catch (final JsonParseException malformed) {
                 return Optional.empty();
             }
-            final String kind = text(message, "message_type");
+            final String messageType = text(message, "message_type");
+            final String kind = messageType != null ? messageType : text(message, "struct_type");
             if ("snapshot".equals(kind)) {
                 sawSnapshot = true;
             } else if ("node".equals(kind) && "file".equals(text(message, "type"))) {

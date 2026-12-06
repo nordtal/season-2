@@ -31,6 +31,7 @@ import io.javalin.http.Context;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -144,8 +145,9 @@ public final class Updates {
         final @Nullable String rawAfter = blankToNull(ctx.queryParam("after"));
         final RunCursor.@Nullable Decoded decoded =
                 rawAfter == null ? null : RunCursor.decode(rawAfter, sort, ascending, q, kind, status, service, limit);
-        final @Nullable Instant asOf =
-                sort == RunQuery.Sort.DURATION ? (decoded != null ? decoded.asOf() : clock.instant()) : null;
+        final @Nullable Instant asOf = sort == RunQuery.Sort.DURATION
+                ? (decoded != null ? decoded.asOf() : clock.instant().truncatedTo(ChronoUnit.MILLIS))
+                : null;
         final RunQuery query = new RunQuery(
                 kind,
                 status,

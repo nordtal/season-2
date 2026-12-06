@@ -12,8 +12,12 @@ import java.net.URLEncoder;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -133,31 +137,64 @@ class RunsKeysetApiTest extends WebTestSupport {
         assertFalse(detail.getAsJsonArray("scope").toString().contains("limbo-standby"));
     }
 
+    @Test
+    void durationSortPaginationWithRunningRunAndSubMillisecondClockSucceeds() throws Exception {
+        final Instant base = Instant.parse("2026-10-02T10:00:00Z");
+        final Instant subMillisNow = Instant.parse("2026-10-02T10:01:00.123456Z");
+        final long longestDone = insertRun("UPDATE", "DONE", "HOST", null, base, base, base.plusSeconds(90));
+        final long running = insertRun("BACKUP", "RUNNING", "STEWARD", null, base, base, null);
+        final long shorterDone = insertRun("RESTART", "DONE", "HOST", null, base, base, base.plusSeconds(30));
+
+        restartTheInterface(Clock.fixed(subMillisNow, ZoneOffset.UTC));
+        try {
+            final HttpResponse<String> page1 = get("/api/updates?paginate=keyset&sort=duration&dir=desc&limit=2");
+            assertEquals(200, page1.statusCode(), page1.body());
+            assertEquals(List.of(longestDone, running), runIds(GSON.fromJson(page1.body(), JsonArray.class)));
+            final String cursor = page1.headers().firstValue("X-Next-Cursor").orElseThrow();
+
+            final HttpResponse<String> page2 =
+                    get("/api/updates?paginate=keyset&sort=duration&dir=desc&limit=2&after=" + encode(cursor));
+            assertEquals(200, page2.statusCode(), page2.body());
+            assertEquals("2", page2.headers().firstValue("X-Runs-Offset").orElseThrow());
+            assertEquals(List.of(shorterDone), runIds(GSON.fromJson(page2.body(), JsonArray.class)));
+        } finally {
+            restartTheInterface();
+        }
+    }
+
     private long insertRun(
             final String kind,
             final String status,
             final String actorKind,
-            final String actorId,
+            final @Nullable String actorId,
             final Instant requested,
-            final Instant started,
-            final Instant finished) {
-        return Jdbis.over(database.dataSource())
-                .withHandle(handle -> handle.createQuery("""
-                                INSERT INTO steward_inbox (kind, actor_kind, actor_id, status, requested, scheduled_for,
-                                                           started, finished)
-                                VALUES (:kind, :actorKind, :actorId, :status, :requested, :requested, :started,
-                                        :finished)
-                                RETURNING id
-                                """)
-                        .bind("kind", kind)
-                        .bind("actorKind", actorKind)
-                        .bind("actorId", actorId)
-                        .bind("status", status)
-                        .bind("requested", Timestamp.from(requested))
-                        .bind("started", Timestamp.from(started))
-                        .bind("finished", Timestamp.from(finished))
-                        .mapTo(Long.class)
-                        .one());
+            final @Nullable Instant started,
+            final @Nullable Instant finished) {
+        return Jdbis.over(database.dataSource()).withHandle(handle -> {
+            final var query = handle.createQuery("""
+                                    INSERT INTO steward_inbox (kind, actor_kind, actor_id, status, requested, scheduled_for,
+                                                               started, finished)
+                                    VALUES (:kind, :actorKind, :actorId, :status, :requested, :requested, :started,
+                                            :finished)
+                                    RETURNING id
+                                    """)
+                    .bind("kind", kind)
+                    .bind("actorKind", actorKind)
+                    .bind("actorId", actorId)
+                    .bind("status", status)
+                    .bind("requested", Timestamp.from(requested));
+            if (started == null) {
+                query.bindNull("started", Types.TIMESTAMP);
+            } else {
+                query.bind("started", Timestamp.from(started));
+            }
+            if (finished == null) {
+                query.bindNull("finished", Types.TIMESTAMP);
+            } else {
+                query.bind("finished", Timestamp.from(finished));
+            }
+            return query.mapTo(Long.class).one();
+        });
     }
 
     private void addNamedService(final long run, final String service) {

@@ -250,8 +250,12 @@ abstract class WebTestSupport extends WebFixture {
      * The old {@code Data} stays open, because other tests still hold sessions in its pool.
      */
     static void restartTheInterface() throws Exception {
+        restartTheInterface(java.time.Clock.systemUTC());
+    }
+
+    static void restartTheInterface(final java.time.Clock clock) throws Exception {
         web.stop();
-        web = newWeb();
+        web = newWeb(data, new eu.nordtal.season.internalapi.agent.AgentClient(agent.client()), clock);
         webPort = web.start("127.0.0.1", 0).port();
     }
 

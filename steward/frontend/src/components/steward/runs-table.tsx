@@ -17,6 +17,7 @@ import { useListReturn } from "@/lib/list-return"
 import { useCursorRecovery, useListState } from "@/lib/list-state"
 import { useRunsPage, useServices } from "@/lib/queries"
 import { runPath } from "@/lib/run-path"
+import { servicePlace } from "@/lib/services"
 import { span, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { CancelButton, ENDINGS, cancellable, runSeconds, useDeadlineTick, useLiveSeconds } from "@/pages/operations"
@@ -51,7 +52,7 @@ function RunScope({ run, activeService }: { run: Run; activeService: string }) {
   const primaryVisible = scope.slice(0, 2)
   const primaryOverflow = scope.slice(2)
   const extraVisible = extra.slice(0, 2).map(serviceTitle).join(", ")
-  const extraSuffix = extra.length > 2 ? ` +${extra.length - 2}` : ""
+  const extraOverflow = extra.slice(2)
 
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
@@ -72,9 +73,16 @@ function RunScope({ run, activeService }: { run: Run; activeService: string }) {
         </div>
       )}
       {extra.length > 0 ? (
-        <span className="text-caption text-muted-foreground">
-          {t("steward.operations.includes-services", { services: `${extraVisible}${extraSuffix}` })}
-        </span>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-muted-foreground">
+          <span>{t("steward.operations.includes-services", { services: extraVisible })}</span>
+          {extraOverflow.length > 0 ? (
+            <Tip content={extraOverflow.map(serviceTitle).join(", ")}>
+              <Badge variant="outline" className="h-5 px-1.5 text-badge tnum">
+                +{extraOverflow.length}
+              </Badge>
+            </Tip>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )
@@ -121,7 +129,10 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
   if (service) serviceKeys.add(service)
   const serviceOptions = [...serviceKeys]
     .map((value) => ({ value, label: serviceTitle(value) }))
-    .toSorted((left, right) => left.label.localeCompare(right.label, LOCALE))
+    .toSorted(
+      (left, right) =>
+        servicePlace(left.value) - servicePlace(right.value) || left.label.localeCompare(right.label, LOCALE),
+    )
 
   const activeChips: ActiveChip[] = []
   if (kind) activeChips.push({ key: "kind", label: t("steward.updates.kind"), value: runKind(kind) })
@@ -140,7 +151,7 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
 
   const cancelColumn: Column<Run> = {
     head: "",
-    phone: { line: 5, side: "end" },
+    phone: (run) => (cancellable(run, new Date(effectiveNow)) ? { line: 6, side: "wide" } : null),
     render: (run) => (cancellable(run, new Date(effectiveNow)) ? <CancelButton run={run} size="xs" /> : null),
   }
 
@@ -225,7 +236,11 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => list.clearFilters({ includeSearch: true })}
+                      onClick={() => {
+                        const searchOnly = list.active === 0
+                        list.clearFilters({ includeSearch: true })
+                        ;(searchOnly ? searchRef.current : filterButtonRef.current)?.focus()
+                      }}
                     >
                       {t("steward.texts.clear-filters")}
                     </Button>
@@ -248,7 +263,7 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
               <>
                 <DataTable
                   rows={answer?.items}
-                  waiting={8}
+                  waiting={6}
                   rowKey={(run) => run.id}
                   keyboard={{ searchRef }}
                   onRowClick={(run) => {

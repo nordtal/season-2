@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { diskArchiveSubject } from "@/lib/backup-name"
 import { bytes, dateTime } from "@/lib/format"
 import { useBackups, useRestore } from "@/lib/queries"
-import { useRunLock } from "@/lib/run-lock"
+import { lockedTriggerProps, useRunLock } from "@/lib/run-lock"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { runPath } from "@/lib/run-path"
@@ -68,19 +68,7 @@ export function RestoreDialog({
       }}
       trigger={
         <Hint tip={lock.title}>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-disabled={lock.locked || undefined}
-            className={lock.locked ? "cursor-not-allowed opacity-50" : undefined}
-            onClick={(event) => {
-              if (lock.locked) event.preventDefault()
-            }}
-            onKeyDown={(event) => {
-              if (lock.locked && (event.key === "Enter" || event.key === " ")) event.preventDefault()
-            }}
-          >
+          <Button type="button" variant="outline" size="sm" {...lockedTriggerProps(lock.locked)}>
             <TERM_ICON.restore aria-hidden />
             {triggerLabel}
           </Button>

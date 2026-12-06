@@ -302,6 +302,45 @@ class OffsiteCopyTest {
                         .orElseThrow());
     }
 
+    @Test
+    void parsesResticZeroSixteenStructTypeDestinationReceipt() throws IOException {
+        touch("nordtal-20261005T024500Z.dump", "nordtal-s2_mc-smp-20261005T024600Z.tar.zst");
+        final long dumpSize = Files.size(backups.resolve("nordtal-20261005T024500Z.dump"));
+        final long smpSize = Files.size(backups.resolve("nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+        final List<String> lsLines = List.of(
+                "{\"struct_type\":\"snapshot\",\"short_id\":\"snap016\"}",
+                "{\"struct_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-20261005T024500Z.dump\",\"size\":"
+                        + dumpSize + "}",
+                "{\"struct_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-s2_mc-smp-20261005T024600Z.tar.zst\",\"size\":"
+                        + smpSize + "}");
+
+        assertEquals(
+                Optional.of(Map.of(
+                        "nordtal-20261005T024500Z.dump",
+                        dumpSize,
+                        "nordtal-s2_mc-smp-20261005T024600Z.tar.zst",
+                        smpSize)),
+                OffsiteCopy.parseReceipt(lsLines));
+
+        final Recording destination = new Recording(true, credentials("folder-1"));
+        final OffsiteCopy offsite = new OffsiteCopy(
+                backups,
+                destination,
+                "nordtal-s2",
+                Clock.systemUTC(),
+                fakeRestic(
+                        0,
+                        "{\"message_type\":\"summary\",\"data_added_packed\":512,\"snapshot_id\":\"snap016\"}\n",
+                        0,
+                        String.join("\n", lsLines) + "\n"));
+
+        final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
+
+        assertTrue(result.ok(), String.valueOf(result));
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+    }
+
     private static OffsiteCopy.ResticRunner fakeRestic(
             final int backupExit, final String backupJson, final int lsExit, final String lsJson) {
         return (credentials, config, stdout, arguments) -> {

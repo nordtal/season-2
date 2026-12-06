@@ -40,13 +40,21 @@ public final class Applier {
 
     public static final String STAGING = ".nordtal-staging";
 
+    /** Computes a file digest by algorithm; replaceable in tests to verify digest counts. */
+    @FunctionalInterface
+    interface Digester {
+
+        String digest(Path file, String algorithm) throws IOException;
+    }
+
     private final AgentEnvironmentSpec config;
     private final Fetcher fetcher;
     private final AgentWire.Topology topology;
     private final Consumer<Path> afterMove;
+    private final Digester digester;
 
     public Applier(final AgentEnvironmentSpec config, final Fetcher fetcher, final AgentWire.Topology topology) {
-        this(config, fetcher, topology, path -> {});
+        this(config, fetcher, topology, path -> {}, Downloads::digest);
     }
 
     /**
@@ -57,10 +65,20 @@ public final class Applier {
             final Fetcher fetcher,
             final AgentWire.Topology topology,
             final Consumer<Path> afterMove) {
+        this(config, fetcher, topology, afterMove, Downloads::digest);
+    }
+
+    Applier(
+            final AgentEnvironmentSpec config,
+            final Fetcher fetcher,
+            final AgentWire.Topology topology,
+            final Consumer<Path> afterMove,
+            final Digester digester) {
         this.config = config;
         this.fetcher = fetcher;
         this.topology = topology;
         this.afterMove = Objects.requireNonNull(afterMove, "afterMove");
+        this.digester = Objects.requireNonNull(digester, "digester");
     }
 
     public ApplyResult apply(final UpdatePlan plan) {
@@ -198,9 +216,9 @@ public final class Applier {
             if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException(wanted.fileName() + " was not staged as a regular file");
             }
-            verifyChecksum(target, wanted.fileName(), wanted.checksum());
+            final String sha256 = digester.digest(target, "sha256");
+            verifyPublishedChecksum(target, wanted.fileName(), wanted.checksum(), sha256);
             final long bytes = Files.size(target);
-            final String sha256 = Downloads.digest(target, "sha256");
             staged.put(change.artifact(), new StagedArtifact(target, bytes, sha256, wanted.checksum()));
         }
         return staged;
@@ -249,7 +267,7 @@ public final class Applier {
     }
 
     /** Verifies the installed file on disk matches the exact requested and staged bytes for {@code service}. */
-    private static void verifyInstalledBytes(
+    private void verifyInstalledBytes(
             final String service, final String artifact, final Path installed, final StagedArtifact expected)
             throws IOException {
         if (!Files.isRegularFile(installed, LinkOption.NOFOLLOW_LINKS)) {
@@ -261,20 +279,23 @@ public final class Applier {
             throw new IOException("installed artefact bytes mismatch for " + service + "/" + artifact + ": expected "
                     + expected.bytes() + " bytes, got " + actualBytes);
         }
-        final String actualSha256 = Downloads.digest(installed, "sha256");
+        final String actualSha256 = digester.digest(installed, "sha256");
         if (!actualSha256.equalsIgnoreCase(expected.sha256())) {
             throw new IOException("installed artefact digest mismatch for " + service + "/" + artifact
                     + ": expected sha256 " + expected.sha256() + ", got " + actualSha256);
         }
-        verifyChecksum(installed, installed.getFileName().toString(), expected.publishedChecksum());
+        verifyPublishedChecksum(
+                installed, installed.getFileName().toString(), expected.publishedChecksum(), actualSha256);
     }
 
-    private static void verifyChecksum(final Path file, final String fileName, final @Nullable Checksum expected)
+    private void verifyPublishedChecksum(
+            final Path file, final String fileName, final @Nullable Checksum expected, final String actualSha256)
             throws IOException {
         if (expected == null) {
             return;
         }
-        final String actual = Downloads.digest(file, expected.algorithm());
+        final String actual =
+                "sha256".equals(expected.algorithm()) ? actualSha256 : digester.digest(file, expected.algorithm());
         if (!actual.equalsIgnoreCase(expected.hex())) {
             throw new IOException(fileName + " does not match expected " + expected.algorithm() + ": expected "
                     + expected.hex() + ", got " + actual);

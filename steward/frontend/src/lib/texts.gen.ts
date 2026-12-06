@@ -736,9 +736,13 @@ export type TextArgs = {
   "steward.announcements.posted": {
     language: Arg["text"]
   }
+  "steward.announcements.posted-source-changed": Record<string, never>
   "steward.announcements.posting": {
     language: Arg["text"]
   }
+  "steward.announcements.preview-approved": Record<string, never>
+  "steward.announcements.preview-posted": Record<string, never>
+  "steward.announcements.preview-source": Record<string, never>
   "steward.announcements.reschedule": Record<string, never>
   "steward.announcements.retry": {
     languages: Arg["text"]
@@ -752,8 +756,7 @@ export type TextArgs = {
   "steward.announcements.scheduled-at": {
     time: Arg["text"]
   }
-  "steward.announcements.scheduled-locked": Record<string, never>
-  "steward.announcements.scheduled-source-part": Record<string, never>
+  "steward.announcements.scheduled-channels": Record<string, never>
   "steward.announcements.search": Record<string, never>
   "steward.announcements.send": Record<string, never>
   "steward.announcements.send-short": Record<string, never>
@@ -767,6 +770,16 @@ export type TextArgs = {
   "steward.announcements.template-name": Record<string, never>
   "steward.announcements.template-saved": Record<string, never>
   "steward.announcements.templates": Record<string, never>
+  "steward.announcements.test-edited-since": {
+    language: Arg["text"]
+  }
+  "steward.announcements.test-sent-approved": {
+    approval: Arg["number"]
+  }
+  "steward.announcements.test-sent-saved": {
+    time: Arg["text"]
+  }
+  "steward.announcements.test-sent-unsaved": Record<string, never>
   "steward.announcements.unschedule": Record<string, never>
   "steward.announcements.untitled": Record<string, never>
   "steward.announcements.update-ask": Record<string, never>
@@ -786,6 +799,9 @@ export type TextArgs = {
   "steward.answer.agent-unconfigured": Record<string, never>
   "steward.answer.already-admin": Record<string, never>
   "steward.answer.announcement-language": {
+    language: Arg["text"]
+  }
+  "steward.answer.announcement-not-approved": {
     language: Arg["text"]
   }
   "steward.answer.announcement-not-editable": Record<string, never>

@@ -1,9 +1,22 @@
 import { revisionOfDocument } from "@/lib/documents"
 import { PaperPlaneTiltIcon } from "@/components/ui/icons"
-import { useCallback, useEffect, useMemo, useState, type RefObject } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react"
 import { toast } from "sonner"
 
-import { ApiError, errorMessage, type Document, type DocumentProblem, type DocumentView } from "@/lib/api"
+import {
+  ApiError,
+  errorMessage,
+  type CommandRun,
+  type Document,
+  type DocumentItem,
+  type DocumentPart,
+  type DocumentProblem,
+  type DocumentView,
+  type PreviewTested,
+} from "@/lib/api"
+import { same } from "@/lib/announcements"
+import { dateTime } from "@/lib/format"
+import { languageName } from "@/lib/language-names"
 import { notify } from "@/lib/notify"
 import type { Language } from "@/lib/message-text"
 import { useDocumentSaving, useGameAction, useSaveDocument } from "@/lib/queries"
@@ -47,19 +60,60 @@ function problemsFromError(error: unknown): DocumentProblem[] {
   return out
 }
 
+/** Projects a document onto the fields that affect one language so other-language edits stay invisible. */
+function languageSnapshot(document: Document, language: string): unknown {
+  const itemOf = (item: DocumentItem | undefined) =>
+    item
+      ? {
+          ...item,
+          label: item.label?.[language],
+          placeholder: item.placeholder?.[language],
+          option: item.option?.[language],
+        }
+      : undefined
+  const partOf = (part: DocumentPart): unknown => ({
+    ...part,
+    lines: part.lines?.map((line) => ({ ...line, text: line.text[language] })),
+    button: itemOf(part.button),
+    items: part.items?.map(itemOf),
+    parts: part.parts?.map(partOf),
+  })
+  return document.parts.map(partOf)
+}
+
+function previewTestedOf(run: CommandRun): PreviewTested | undefined {
+  const answer = run.answer
+  if (!answer || typeof answer.language !== "string") return undefined
+  return {
+    language: answer.language,
+    revision: typeof answer.revision === "string" ? answer.revision : undefined,
+    approval: typeof answer.approval === "number" ? answer.approval : undefined,
+  }
+}
+
 /** Header action that sends the open document draft to the admin in game or Discord. */
 export function DocumentSendButton({
   view,
   draft,
   language,
   send,
+  request,
+  frozen,
 }: {
   view: DocumentView
   draft: Document
   language: Language
   send: ReturnType<typeof useGameAction>
+  /** Where the test goes instead of the draft preview route, such as an announcement's own test. */
+  request?: { path: string; body: unknown }
+  /** Skips live-document validation when the request sends an already approved payload. */
+  frozen?: boolean
 }) {
-  const validation = useDocumentValidation(view.declaration, draft, language)
+  const latest = useRef({ draft, language })
+  useEffect(() => {
+    latest.current = { draft, language }
+  })
+  const validation = useDocumentValidation(view.declaration, draft, language, !frozen)
   const refused = validation.problems?.some((problem) => problem.error)
   const sendable = view.game || view.declaration.shape === "MESSAGE" || view.declaration.shape === "PLAIN"
   const sendLabel = view.game ? t("steward.message-editor.show-in-game") : t("steward.message-editor.send-in-discord")
@@ -73,19 +127,38 @@ export function DocumentSendButton({
         aria-label={sendLabel}
         aria-invalid={send.isError || undefined}
         disabled={validation.checking || validation.failed || refused || send.isPending}
-        onClick={() =>
+        onClick={() => {
+          const startedSnapshot = languageSnapshot(draft, language)
           send.mutate(
-            {
+            request ?? {
               path: "/api/document-preview",
               body: { declaration: view.declaration, document: draft, language },
             },
             {
+              onSuccess: (run) => {
+                const tested = previewTestedOf(run)
+                if (!tested) return
+                const title =
+                  tested.approval !== undefined
+                    ? t("steward.announcements.test-sent-approved", { approval: tested.approval })
+                    : tested.revision !== undefined
+                      ? t("steward.announcements.test-sent-saved", { time: dateTime(tested.revision) })
+                      : t("steward.announcements.test-sent-unsaved")
+                const editedSameLanguage = !same(
+                  startedSnapshot,
+                  languageSnapshot(latest.current.draft, tested.language),
+                )
+                const description = editedSameLanguage
+                  ? t("steward.announcements.test-edited-since", { language: languageName(tested.language) })
+                  : undefined
+                notify.saved(title, description)
+              },
               onError: (error) => {
                 toast.error(error instanceof Error ? error.message : String(error))
               },
             },
           )
-        }
+        }}
       >
         <RequestIcon request={send} icon={PaperPlaneTiltIcon} />
       </Button>

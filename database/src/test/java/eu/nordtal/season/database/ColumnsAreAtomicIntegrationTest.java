@@ -52,6 +52,7 @@ class ColumnsAreAtomicIntegrationTest {
             "npc_dialogue_version.dialogue",
             "npc_dialogue_version.snapshot",
             "bot_preview_document.document",
+            "bot_preview_payload.payload",
             "smp_preview_document.document",
             "hunger_games_preview_document.document",
             "announcement.document",

@@ -98,8 +98,19 @@ export function useDuplicateAnnouncement() {
 }
 
 export function useScheduleAnnouncement() {
-  return useAnnouncementWrite(({ id, schedule, revision }: AnnouncementRevision & { schedule: AnnouncementSchedule }) =>
-    api<void>(`/api/announcements/${id}/schedule`, { method: "PUT", body: schedule, headers: ifMatch(revision) }),
+  return useAnnouncementWrite(
+    async ({ id, schedule, revision }: AnnouncementRevision & { schedule: AnnouncementSchedule }) => {
+      let saved: string | undefined
+      await api<void>(`/api/announcements/${id}/schedule`, {
+        method: "PUT",
+        body: schedule,
+        headers: ifMatch(revision),
+        onHeaders: (headers) => {
+          saved = headers.get("ETag")?.replace(/^"|"$/g, "") ?? undefined
+        },
+      })
+      return saved
+    },
   )
 }
 

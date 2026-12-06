@@ -1,9 +1,11 @@
 package eu.nordtal.season.database.announce;
 
+import eu.nordtal.season.messages.document.Document;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import org.jdbi.v3.core.Handle;
 import org.jspecify.annotations.Nullable;
 
@@ -60,5 +62,23 @@ final class AnnouncementDelivery {
                     .execute();
         }
         return revision;
+    }
+
+    static @Nullable Long pinDocument(
+            final Handle handle,
+            final AnnouncementBook.Announcement announcement,
+            final Document document,
+            final Function<AnnouncementBook.Announcement, AnnouncementBook.@Nullable DeliveryDraft> freeze) {
+        final AnnouncementBook.Announcement updated = new AnnouncementBook.Announcement(
+                announcement.id(),
+                document,
+                announcement.changed(),
+                announcement.sent(),
+                announcement.scheduledAt(),
+                announcement.scheduledBy(),
+                announcement.targets(),
+                null,
+                announcement.sourceTemplate());
+        return pin(handle, updated, freeze.apply(updated));
     }
 }

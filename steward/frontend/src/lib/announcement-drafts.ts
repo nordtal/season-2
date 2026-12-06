@@ -109,6 +109,16 @@ export function setAnnouncementDraft(id: number, draft: StoredAnnouncementDraft 
   setDraftValue(ANNOUNCEMENTS_FILE, announcementDraftKey(id), draft)
 }
 
+/** Advances a stored draft's base revision after a schedule change bumps the server revision. */
+export function updateAnnouncementDraftRevision(id: number, previous: string, next: string) {
+  const key = announcementDraftKey(id)
+  const current = draftValue(ANNOUNCEMENTS_FILE, key)
+  if (!isStoredDraft(current)) return
+  if (current.revision === undefined || current.revision === previous) {
+    setDraftValue(ANNOUNCEMENTS_FILE, key, { ...current, revision: next })
+  }
+}
+
 export function useSentAnnouncementDraft(id: number): StoredSentEdit | undefined {
   const entry = useAnnouncementDraftMap()[sentAnnouncementDraftKey(id)]
   return isStoredSentEdit(entry) ? entry : undefined

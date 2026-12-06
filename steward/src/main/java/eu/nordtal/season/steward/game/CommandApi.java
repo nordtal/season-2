@@ -37,6 +37,7 @@ import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
 import io.javalin.http.Context;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -153,6 +154,21 @@ public final class CommandApi {
                 admin -> new BotRequest.PreviewDocument(admin, preview),
                 player -> new SmpRequest.PreviewDocument(player, preview),
                 player -> new HungerGamesRequest.PreviewDocument(player, preview));
+    }
+
+    /** Writes the request that sends the admin a rendered announcement test and returns its name. */
+    public String preview(final Context ctx, final Announcements.AnnouncementTest test) {
+        final DiscordAuth.Account who = accounts.apply(ctx);
+        return "bot:"
+                + ask(
+                        who,
+                        data.bot(),
+                        new BotRequest.PreviewPayload(
+                                DiscordId.of(who.id()),
+                                test.language(),
+                                test.payload(),
+                                test.revision(),
+                                test.approval()));
     }
 
     /**
@@ -472,6 +488,14 @@ public final class CommandApi {
     }
 
     /**
+     * Metadata of a private rendered Discord payload test: its language and saved or approved revision, if any.
+     */
+    public record PreviewTested(
+            String language,
+            @Nullable Instant revision,
+            @Nullable Long approval) {}
+
+    /**
      * The status of a request.
      * {@code reason} is the reason of a server refusal, {@code answer} the typed answer of a request that has one.
      */
@@ -538,6 +562,11 @@ public final class CommandApi {
         if ((row.payload() instanceof SmpRequest.AreaDraft || row.payload() instanceof SmpRequest.SpawnExceptionDraft)
                 && row.outcome() != null) {
             return JsonParser.parseString(row.outcome()).getAsJsonObject();
+        }
+        if (row.payload() instanceof final BotRequest.PreviewPayload preview) {
+            return Json.gson()
+                    .toJsonTree(new PreviewTested(preview.language(), preview.revision(), preview.approval()))
+                    .getAsJsonObject();
         }
         return null;
     }

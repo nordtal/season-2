@@ -102,24 +102,44 @@ public final class AdminAnnouncements {
 
     /** Edits every target of a sent announcement in place and records outcomes per language. */
     public BotRequest.EditAnnouncement.Answer edit(final BotRequest.EditAnnouncement request) {
-        final Optional<Document> document = documents.apply(request.announcement());
-        if (document.isEmpty()) {
+        final Optional<AnnouncementBook.FrozenDelivery> approval = frozen.apply(request.announcement());
+        final Optional<Document> document =
+                approval.isPresent() ? Optional.empty() : documents.apply(request.announcement());
+        if (approval.isEmpty() && document.isEmpty()) {
             log.error("announcement missing, edit skipped: announcement={}", request.announcement());
         }
         final List<BotRequest.EditAnnouncement.Edited> answers = new ArrayList<>();
         for (final BotRequest.EditAnnouncement.Target target : request.targets()) {
-            if (document.isEmpty()) {
-                answers.add(new BotRequest.EditAnnouncement.Edited(
-                        target.language(), false, BotRequest.DeliveryError.ANNOUNCEMENT_MISSING));
-                continue;
-            }
-            final Announcements.Delivery delivery = edit(document.get(), target);
+            final Announcements.Delivery delivery = approval.isPresent()
+                    ? editFrozen(approval.get(), target)
+                    : document.map(doc -> edit(doc, target))
+                            .orElseGet(
+                                    () -> Announcements.Delivery.failed(BotRequest.DeliveryError.ANNOUNCEMENT_MISSING));
             answers.add(new BotRequest.EditAnnouncement.Edited(target.language(), delivery.ok(), delivery.error()));
         }
-        if (document.isPresent()) {
+        if (approval.isPresent() || document.isPresent()) {
             edited.accept(request.announcement(), answers);
         }
         return new BotRequest.EditAnnouncement.Answer(answers);
+    }
+
+    private Announcements.Delivery editFrozen(
+            final AnnouncementBook.FrozenDelivery approval, final BotRequest.EditAnnouncement.Target target) {
+        final Optional<AnnouncementBook.FrozenTarget> payload = approval.targets().stream()
+                .filter(each -> each.language().equals(target.language()))
+                .findFirst();
+        if (payload.isEmpty()) {
+            log.error("approved announcement payload missing: language={}", target.language());
+            return Announcements.Delivery.failed(BotRequest.DeliveryError.RENDER_FAILED);
+        }
+        final MessageCreateData message;
+        try {
+            message = FrozenMessage.open(payload.get().payload(), uploads);
+        } catch (final RuntimeException broken) {
+            log.error("approved announcement payload could not be opened: language={}", target.language(), broken);
+            return Announcements.Delivery.failed(BotRequest.DeliveryError.RENDER_FAILED);
+        }
+        return channels.edit(target.channel(), target.messageId(), target.language(), message);
     }
 
     private Announcements.Delivery post(final Document document, final BotRequest.PostAnnouncement.Target target) {

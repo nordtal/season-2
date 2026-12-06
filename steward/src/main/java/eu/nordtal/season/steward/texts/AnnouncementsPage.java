@@ -120,17 +120,38 @@ public interface AnnouncementsPage {
     @Name("Unschedule")
     MessageRef unschedule();
 
-    @Name("Scheduled draft edit note")
-    MessageRef scheduledLocked();
+    @Name("Scheduled channels note")
+    MessageRef scheduledChannels();
 
-    @Name("Scheduled source part")
-    MessageRef scheduledSourcePart();
+    @Name("Saved draft differs from the posted message")
+    MessageRef postedSourceChanged();
 
     @Name("Frozen delivery")
     MessageRef deliveryFrozen();
 
-    @Name("Changed delivery source")
+    @Name("Saved draft differs from the approval")
     MessageRef deliverySourceChanged();
+
+    @Name("Preview source switch")
+    MessageRef previewSource();
+
+    @Name("Approved preview option")
+    MessageRef previewApproved();
+
+    @Name("Posted preview option")
+    MessageRef previewPosted();
+
+    @Name("Approved test sent")
+    MessageRef testSentApproved(@Arg("approval") @Example("4") long approval);
+
+    @Name("Saved draft test sent")
+    MessageRef testSentSaved(@Arg("time") @Example("Nov 1, 18:00") String time);
+
+    @Name("Unsaved draft test sent")
+    MessageRef testSentUnsaved();
+
+    @Name("Draft edited while test ran")
+    MessageRef testEditedSince(@Arg("language") @Example("English") String language);
 
     @Name("Edit sent")
     MessageRef editSent();

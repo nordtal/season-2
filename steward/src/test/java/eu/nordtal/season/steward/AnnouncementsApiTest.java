@@ -167,9 +167,12 @@ class AnnouncementsApiTest extends WebTestSupport {
                 german.getAsJsonObject("result").get("key").getAsString());
         assertEquals(List.of("de NOT_POSTED", "en POSTED"), deliveries(find("sent", id)));
 
-        // PUT /api/announcements/{id} refuses sent announcements; editSent dispatches EditAnnouncement.
+        final Map<String, String> moved = new LinkedHashMap<>(bothChannels());
+        moved.put("de", "333");
         assertEquals(
-                409, change("PUT", id, "", draftJson(UPDATED, bothChannels())).statusCode());
+                409,
+                change("PUT", id, "", draftJson(UPDATED, moved)).statusCode(),
+                "a sent announcement keeps its approved channels");
         final AnnouncementBook.Sent edited = book().editSent(
                         id,
                         UPDATED,
@@ -206,13 +209,19 @@ class AnnouncementsApiTest extends WebTestSupport {
         assertTrue(copyId > 0 && copyId != id);
 
         final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        final HttpResponse<String> scheduled = change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}");
+        assertEquals(204, scheduled.statusCode(), scheduled.body());
         assertEquals(
-                204,
-                change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
-                        .statusCode());
+                "\"%s\"".formatted(book().find(id).orElseThrow().changed()),
+                scheduled.headers().firstValue("ETag").orElse(null),
+                "schedule returns the updated revision in ETag");
         assertEquals(future.toString(), find("drafts", id).get("scheduledAt").getAsString());
+        final HttpResponse<String> unscheduled = change("PUT", id, "/schedule", "{\"scheduledAt\": null}");
+        assertEquals(204, unscheduled.statusCode(), unscheduled.body());
         assertEquals(
-                204, change("PUT", id, "/schedule", "{\"scheduledAt\": null}").statusCode());
+                "\"%s\"".formatted(book().find(id).orElseThrow().changed()),
+                unscheduled.headers().firstValue("ETag").orElse(null),
+                "unschedule returns the updated revision in ETag");
         assertFalse(find("drafts", id).has("scheduledAt"));
 
         final long templateId = book().createTemplate("Weekly update", HELLO);
@@ -288,25 +297,304 @@ class AnnouncementsApiTest extends WebTestSupport {
     }
 
     @Test
-    void editingAScheduledDraftIsRefusedUntilUnscheduled() throws Exception {
+    void savingAScheduledOrSentAnnouncementWritesTheDraftAndAsksTheBotForNothing() throws Exception {
         final long id = book().create(HELLO, bothChannels());
         final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        try {
+            assertEquals(
+                    204,
+                    change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                            .statusCode());
+            final JsonObject approved = find("drafts", id).getAsJsonObject("frozenPreviews");
+            final long inboxBefore = count("SELECT count(*) FROM bot_inbox");
+
+            final HttpResponse<String> saved = change("PUT", id, "", draftJson(UPDATED, bothChannels()));
+
+            assertEquals(204, saved.statusCode(), saved.body());
+            assertEquals(UPDATED, book().find(id).orElseThrow().document());
+            assertEquals(inboxBefore, count("SELECT count(*) FROM bot_inbox"), "a save asks the bot for nothing");
+            final JsonObject after = find("drafts", id);
+            assertEquals(future.toString(), after.get("scheduledAt").getAsString(), "the schedule stays");
+            assertEquals(approved, after.getAsJsonObject("frozenPreviews"), "the approved message stays");
+            assertTrue(after.get("sourceChanged").getAsBoolean(), "the saved draft differs from the approval");
+
+            final Map<String, String> moved = new LinkedHashMap<>(bothChannels());
+            moved.put("de", "333");
+            final HttpResponse<String> refused = change("PUT", id, "", draftJson(UPDATED, moved));
+            assertEquals(409, refused.statusCode(), refused.body());
+            assertTrue(refused.body().contains("Cancel the schedule before changing its channels."), refused.body());
+        } finally {
+            change("DELETE", id, "", "");
+        }
+    }
+
+    @Test
+    void aPrivateTestSendsTheExactRenderedDraftPayloadAndKeepsItAfterABlockChange() throws Exception {
+        final String key = "snippets.tested-announcement";
+        final String path = "/api/translation-blocks/" + key;
+        assertEquals(
+                200,
+                put(path, "{\"name\":\"Greeting\",\"texts\":{\"en\":\"Tested wording\"}}")
+                        .statusCode());
+        final Document source = Document.decode("""
+                {"parts":[{"type":"TEXT","lines":[{"text":{"en":"{@snippets.tested-announcement}"}}]}]}""");
+        final long id = book().create(HELLO, Map.of("en", "222"));
+        try {
+            final HttpResponse<String> drafted = post(
+                    "/api/announcements/" + id + "/test", "{\"language\":\"en\",\"document\":" + source.json() + "}");
+            assertEquals(202, drafted.statusCode(), drafted.body());
+            final BotRequest.PreviewPayload sent = previewOf(drafted);
+            assertEquals("en", sent.language());
+            assertTrue(sent.payload().contains("Tested wording"), sent.payload());
+            assertEquals(null, sent.revision(), "an unsaved stand names no saved revision");
+            assertEquals(null, sent.approval());
+            final JsonObject draftedRun = commandOf(drafted);
+            assertEquals(
+                    "en", draftedRun.getAsJsonObject("answer").get("language").getAsString());
+            assertFalse(draftedRun.getAsJsonObject("answer").has("revision"));
+            assertFalse(draftedRun.getAsJsonObject("answer").has("approval"));
+            assertEquals(HELLO, book().find(id).orElseThrow().document(), "a test saves nothing");
+
+            final Instant savedAt = book().find(id).orElseThrow().changed();
+            final HttpResponse<String> savedDraft = post(
+                    "/api/announcements/" + id + "/test",
+                    "{\"language\":\"en\",\"document\":" + HELLO.json() + ",\"revision\":\"" + savedAt + "\"}");
+            assertEquals(202, savedDraft.statusCode(), savedDraft.body());
+            assertEquals(savedAt, previewOf(savedDraft).revision(), "a saved draft records its author revision");
+            final JsonObject savedRun = commandOf(savedDraft);
+            assertEquals(
+                    savedAt.toString(),
+                    savedRun.getAsJsonObject("answer").get("revision").getAsString());
+            assertFalse(savedRun.getAsJsonObject("answer").has("approval"));
+
+            final String revision = blockRevision(key);
+            assertEquals(
+                    200,
+                    mutate("PUT", path, "{\"name\":\"Greeting\",\"texts\":{\"en\":\"Later wording\"}}", revision)
+                            .statusCode());
+            assertEquals(sent, previewOf(drafted), "the queued test keeps what it rendered");
+        } finally {
+            change("DELETE", id, "", "");
+        }
+    }
+
+    @Test
+    void aPrivateTestWithoutADocumentSendsTheApprovedFrozenPayload() throws Exception {
+        final long id = book().create(HELLO, Map.of("en", "222"));
+        try {
+            assertEquals(
+                    409,
+                    post("/api/announcements/" + id + "/test", "{\"language\":\"en\"}")
+                            .statusCode(),
+                    "a draft without an approval has no approved message to test");
+            final Instant when = Instant.now().plusSeconds(3600);
+            assertEquals(
+                    204,
+                    change("PUT", id, "/schedule", "{\"scheduledAt\":\"" + when + "\"}")
+                            .statusCode());
+            final HttpResponse<String> frozen = post("/api/announcements/" + id + "/test", "{\"language\":\"en\"}");
+            assertEquals(202, frozen.statusCode(), frozen.body());
+            final BotRequest.PreviewPayload sent = previewOf(frozen);
+            final AnnouncementBook.Announcement row = book().find(id).orElseThrow();
+            assertEquals(
+                    book().deliveryOf(row).orElseThrow().targets().getFirst().payload(),
+                    sent.payload(),
+                    "the test of an approved announcement sends its frozen payload");
+            assertEquals(null, sent.revision());
+            assertEquals(row.deliveryRevision(), sent.approval());
+            final JsonObject frozenRun = commandOf(frozen);
+            assertEquals(
+                    "en", frozenRun.getAsJsonObject("answer").get("language").getAsString());
+            assertEquals(
+                    row.deliveryRevision().longValue(),
+                    frozenRun.getAsJsonObject("answer").get("approval").getAsLong());
+            assertFalse(frozenRun.getAsJsonObject("answer").has("revision"));
+        } finally {
+            change("PUT", id, "/schedule", "{\"scheduledAt\": null}");
+            change("DELETE", id, "", "");
+        }
+    }
+
+    @Test
+    void aLiveEditPinsItsApprovalSoALaterSaveMarksSourceChangedWithoutAlteringThePendingEdit() throws Exception {
+        final long id = book().create(HELLO, Map.of("en", "222"));
+        final HttpResponse<String> sent = change("POST", id, "/send", "");
+        assertEquals(202, sent.statusCode(), sent.body());
+        final long asked = Long.parseLong(GSON.fromJson(sent.body(), JsonObject.class)
+                .getAsJsonObject("ids")
+                .get("en")
+                .getAsString()
+                .replaceAll("\\D", ""));
+        final List<BotRequest.PostAnnouncement.Posted> results =
+                List.of(new BotRequest.PostAnnouncement.Posted("en", true, "987654321", null));
+        Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE)
+                .drain(request -> request.id() == asked
+                        ? Outcome.done(new BotRequest.PostAnnouncement.Answer(results))
+                        : Outcome.failed(null));
+        book().posted(id, results);
+
+        final HttpResponse<String> edited = change("POST", id, "/edit", draftJson(UPDATED, Map.of("en", "222")));
+        assertEquals(202, edited.statusCode(), edited.body());
+        final String approvedPayload =
+                book().delivery(id).orElseThrow().targets().getFirst().payload();
+        assertTrue(approvedPayload.contains("Hello updated"), approvedPayload);
+        assertFalse(find("sent", id).get("sourceChanged").getAsBoolean());
+
+        final Document later = Document.decode("""
+                {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Unapproved draft"}}]}]}""");
+        final long inboxBefore = count("SELECT count(*) FROM bot_inbox");
         assertEquals(
                 204,
-                change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
-                        .statusCode());
-
-        final HttpResponse<String> refused = change("PUT", id, "", draftJson(UPDATED, bothChannels()));
-        assertEquals(409, refused.statusCode(), refused.body());
-        assertTrue(
-                refused.body().contains("This announcement is scheduled. Cancel the schedule before editing."),
-                refused.body());
-        assertEquals(HELLO, book().find(id).orElseThrow().document(), "a scheduled draft stays unchanged");
-
+                change("PUT", id, "", draftJson(later, Map.of("en", "222"))).statusCode());
         assertEquals(
-                204, change("PUT", id, "/schedule", "{\"scheduledAt\": null}").statusCode());
-        assertTrue(book().change(id, UPDATED, bothChannels()), "an unscheduled draft can be updated");
-        assertEquals(UPDATED, book().find(id).orElseThrow().document());
+                inboxBefore, count("SELECT count(*) FROM bot_inbox"), "a sent draft save asks the bot for nothing");
+        assertEquals(later, book().find(id).orElseThrow().document());
+        assertEquals(
+                approvedPayload,
+                book().delivery(id).orElseThrow().targets().getFirst().payload(),
+                "a later draft save must not change the pending edit's approved payload");
+        final JsonObject refreshed = find("sent", id);
+        assertTrue(refreshed.get("sourceChanged").getAsBoolean(), refreshed.toString());
+        assertTrue(refreshed.getAsJsonObject("frozenPreviews").toString().contains("Hello updated"));
+    }
+
+    @Test
+    void aLegacyApprovalWithoutAnAuthorHashReportsSourceChangedAfterADraftSave() throws Exception {
+        final long id = book().create(HELLO, Map.of("en", "222"));
+        final Instant when = Instant.now().plusSeconds(3600);
+        try {
+            assertEquals(
+                    204,
+                    change("PUT", id, "/schedule", "{\"scheduledAt\":\"" + when + "\"}")
+                            .statusCode());
+            final long revision = book().find(id).orElseThrow().deliveryRevision();
+            sql("UPDATE announcement_delivery_revision SET source = split_part(source, '#', 1) WHERE id = " + revision);
+            assertFalse(find("drafts", id).get("sourceChanged").getAsBoolean());
+
+            assertEquals(
+                    204,
+                    change("PUT", id, "", draftJson(UPDATED, Map.of("en", "222")))
+                            .statusCode());
+            assertTrue(
+                    find("drafts", id).get("sourceChanged").getAsBoolean(),
+                    "a literal draft edit must mark a legacy approval as changed");
+        } finally {
+            change("PUT", id, "/schedule", "{\"scheduledAt\": null}");
+            change("DELETE", id, "", "");
+        }
+    }
+
+    @Test
+    void savingAScheduledDraftSucceedsAfterAnExistingTargetLanguageIsRemovedFromNetworkSettings() throws Exception {
+        final long id = book().create(HELLO, bothChannels());
+        final Instant future = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
+        final eu.nordtal.season.database.setting.SettingStore store =
+                eu.nordtal.season.database.setting.SettingStore.using(WebFixture.postgres.dataSource());
+        try {
+            assertEquals(
+                    204,
+                    change("PUT", id, "/schedule", "{\"scheduledAt\": \"" + future + "\"}")
+                            .statusCode());
+            store.change(
+                    eu.nordtal.season.database.setting.SettingStore.NETWORK,
+                    "language-and-time",
+                    Map.of("languages", "[\"en\"]"),
+                    Actor.STEWARD,
+                    _ -> true);
+
+            final HttpResponse<String> saved = change("PUT", id, "", draftJson(UPDATED, bothChannels()));
+            assertEquals(204, saved.statusCode(), saved.body());
+            assertEquals(UPDATED, book().find(id).orElseThrow().document());
+
+            final HttpResponse<String> dropped = change("PUT", id, "", draftJson(UPDATED, Map.of("en", "222")));
+            assertEquals(409, dropped.statusCode(), dropped.body());
+        } finally {
+            store.change(
+                    eu.nordtal.season.database.setting.SettingStore.NETWORK,
+                    "language-and-time",
+                    java.util.Collections.singletonMap("languages", null),
+                    Actor.STEWARD,
+                    _ -> true);
+            change("PUT", id, "/schedule", "{\"scheduledAt\": null}");
+            change("DELETE", id, "", "");
+        }
+    }
+
+    @Test
+    void aPrivateDocumentTestRefusesUnstoredUploadImagesAndReportsUndrawableWhenRendererReturnsNothing()
+            throws Exception {
+        final long id = book().create(HELLO, Map.of("en", "222"));
+        try {
+            final Document missingUpload = Document.decode("""
+                    {"parts": [{"type": "GALLERY", "media": ["upload://999999"]}]}""");
+            final long inboxBefore = count("SELECT count(*) FROM bot_inbox");
+            final HttpResponse<String> refused = post(
+                    "/api/announcements/" + id + "/test",
+                    "{\"language\":\"en\",\"document\":" + missingUpload.json() + "}");
+            assertEquals(400, refused.statusCode(), refused.body());
+            assertTrue(refused.body().contains("upload://999999"), refused.body());
+            assertEquals(inboxBefore, count("SELECT count(*) FROM bot_inbox"), "a refused test queues nothing");
+
+            final Announcements noRenderer = new Announcements(
+                    book(),
+                    ctx -> {
+                        throw new UnsupportedOperationException();
+                    },
+                    _ -> true,
+                    _ -> {},
+                    Optional::empty,
+                    Map::of,
+                    () -> List.of("en", "de"),
+                    Map::of,
+                    () -> "",
+                    Clock.systemUTC(),
+                    () -> {});
+            final String body = "{\"language\":\"en\",\"document\":" + HELLO.json() + "}";
+            final io.javalin.http.Context ctx = (io.javalin.http.Context) java.lang.reflect.Proxy.newProxyInstance(
+                    io.javalin.http.Context.class.getClassLoader(),
+                    new Class<?>[] {io.javalin.http.Context.class},
+                    (_, method, args) -> switch (method.getName()) {
+                        case "pathParam" -> Long.toString(id);
+                        case "body" -> body;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+            final eu.nordtal.season.steward.texts.RequestRefused failed = org.junit.jupiter.api.Assertions.assertThrows(
+                    eu.nordtal.season.steward.texts.RequestRefused.class, () -> noRenderer.test(ctx));
+            assertEquals(422, failed.status());
+            assertEquals("steward.answer.draft-undrawable", failed.why().key());
+        } finally {
+            change("DELETE", id, "", "");
+        }
+    }
+
+    private static JsonObject commandOf(final HttpResponse<String> asked) throws Exception {
+        final String commandId =
+                GSON.fromJson(asked.body(), JsonObject.class).get("id").getAsString();
+        final HttpResponse<String> status = get("/api/commands/" + commandId);
+        assertEquals(200, status.statusCode(), status.body());
+        return GSON.fromJson(status.body(), JsonObject.class);
+    }
+
+    private static String blockRevision(final String key) throws Exception {
+        final JsonObject catalog = GSON.fromJson(get("/api/translation-blocks").body(), JsonObject.class);
+        return catalog.getAsJsonArray("blocks").asList().stream()
+                .map(com.google.gson.JsonElement::getAsJsonObject)
+                .filter(block -> block.get("key").getAsString().equals(key))
+                .findFirst()
+                .orElseThrow()
+                .get("revision")
+                .getAsString();
+    }
+
+    private static BotRequest.PreviewPayload previewOf(final HttpResponse<String> asked) {
+        final long request = Long.parseLong(GSON.fromJson(asked.body(), JsonObject.class)
+                .get("id")
+                .getAsString()
+                .replaceAll("\\D", ""));
+        return (BotRequest.PreviewPayload) Inbox.over(WebFixture.postgres.dataSource(), BotRequest.TABLE)
+                .find(request)
+                .orElseThrow()
+                .payload();
     }
 
     @Test

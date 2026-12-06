@@ -316,8 +316,8 @@ class RunnerTest {
         assertEquals(UpdateStatus.DONE, outcome.status(), steps().toString());
         assertTrue(outcome.swapsPack(), "a deferred pack change with no stopped servers asks for a live swap");
         assertEquals(List.of("migrate", "renew:steward-agent"), containers.calls);
-        assertEquals(List.of("migrate", "pack@172"), events);
-        assertEquals("172", eu.nordtal.season.stewardagent.schema.Schema.version(database));
+        assertEquals(List.of("migrate", "pack@173"), events);
+        assertEquals("173", eu.nordtal.season.stewardagent.schema.Schema.version(database));
     }
 
     private Runner oneShotWithDeferredPack(

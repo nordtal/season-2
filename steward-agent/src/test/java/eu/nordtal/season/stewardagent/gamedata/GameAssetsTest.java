@@ -38,6 +38,9 @@ class GameAssetsTest {
                 if (path.startsWith("assets/minecraft/items/")) {
                     asked.add(path.substring("assets/minecraft/items/".length()));
                 }
+                if (path.startsWith("assets/minecraft/blockstates/")) {
+                    asked.add("blockstates/" + path.substring("assets/minecraft/blockstates/".length()));
+                }
                 return path.equals("assets/minecraft/items/stone.json")
                         ? "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8)
                         : null;
@@ -78,11 +81,11 @@ class GameAssetsTest {
     }
 
     @Test
-    void aVersionWithoutIconsGetsTheItemsItsServersName() {
+    void aVersionWithoutIconsGetsTheItemsAndBlocksItsServersName() {
         assets().drawMissing();
 
         assertEquals(List.of("26.2"), opened);
-        assertEquals(List.of("dirt.json", "stone.json"), asked);
+        assertEquals(List.of("dirt.json", "stone.json", "blockstates/water.json"), asked);
         assertTrue(store.icons.containsKey("26.2"));
     }
 
@@ -145,7 +148,11 @@ class GameAssetsTest {
             return new GameCatalogue(
                     "26.2",
                     List.of(),
-                    Map.of("item", List.of(GameCatalogue.Entry.named(item, "item", item))),
+                    Map.of(
+                            "item",
+                            List.of(GameCatalogue.Entry.named(item, "item", item)),
+                            "block",
+                            List.of(GameCatalogue.Entry.named("minecraft:water", "block", "Water"))),
                     Map.of(),
                     List.of());
         }

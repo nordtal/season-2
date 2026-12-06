@@ -10,12 +10,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
-/** Draws the icon of one item as the inventory shows it, from the item definition and the models in the client jar. */
+/** Draws the icon of one item or block from the definitions, blockstates and models in the client jar. */
 final class IconPainter {
 
     private static final int WHITE = 0xFFFFFFFF;
+    private static final int WATER_TINT = 0xFF3F76E4;
+    private static final Model.Pose BLOCK_GUI =
+            new Model.Pose(new Vec3(30, 225, 0), Vec3.ZERO, new Vec3(0.625, 0.625, 0.625));
 
     private static final Map<String, Integer> DYES = Map.ofEntries(
             Map.entry("white", 0xF9FFFE),
@@ -71,6 +75,114 @@ final class IconPainter {
         }
         final Raster raster = new Raster();
         return draw(raster, model, Transformation.NONE, stack) ? raster.image() : null;
+    }
+
+    /** Draws a vanilla block from its default blockstate and model, or null when unsupported. */
+    @Nullable
+    BufferedImage paintBlock(final String block) {
+        final String id = AssetSource.id(block);
+        final JsonObject blockstate = assets.json(AssetSource.path(id, "blockstates", ".json"));
+        if (blockstate == null) {
+            return null;
+        }
+        final List<BlockVariant> variants = defaultVariants(blockstate);
+        if (variants.isEmpty()) {
+            return null;
+        }
+        final Raster raster = new Raster();
+        boolean drawn = false;
+        for (final BlockVariant variant : variants) {
+            drawn |= drawBlockVariant(raster, id, variant);
+        }
+        return drawn ? raster.image() : null;
+    }
+
+    private boolean drawBlockVariant(final Raster raster, final String blockId, final BlockVariant variant) {
+        final Model model = Model.resolve(assets, variant.model());
+        final int tint = blockTint(blockId);
+        final List<Integer> tints = tint == WHITE ? List.of() : List.of(tint);
+        if (model.elements() != null && !model.generated()) {
+            return boxes(raster, model, tints, Transformation.NONE, variant.x(), variant.y(), true);
+        }
+        if (model.generated() && layers(raster, model, tints)) {
+            return true;
+        }
+        final String particle = model.texture("#particle");
+        if (particle == null) {
+            return false;
+        }
+        final BufferedImage texture = assets.texture(particle);
+        if (texture == null) {
+            return false;
+        }
+        if (particle.contains(":item/")) {
+            raster.flat(texture, tint);
+        } else {
+            cube(raster, texture, tint);
+        }
+        return true;
+    }
+
+    private static List<BlockVariant> defaultVariants(final JsonObject blockstate) {
+        if (blockstate.get("variants") instanceof JsonObject variants && !variants.isEmpty()) {
+            final String key;
+            if (variants.has("")) {
+                key = "";
+            } else {
+                key = new TreeSet<>(variants.keySet()).first();
+            }
+            final BlockVariant chosen = blockVariant(variants.get(key));
+            return chosen == null ? List.of() : List.of(chosen);
+        }
+        if (blockstate.get("multipart") instanceof JsonArray multipart && !multipart.isEmpty()) {
+            final List<BlockVariant> unconditional = new ArrayList<>();
+            BlockVariant fallback = null;
+            for (final JsonElement partElement : multipart) {
+                if (!(partElement instanceof JsonObject part)) {
+                    continue;
+                }
+                final BlockVariant applied = blockVariant(part.get("apply"));
+                if (applied == null) {
+                    continue;
+                }
+                if (fallback == null) {
+                    fallback = applied;
+                }
+                if (!part.has("when") || part.get("when").isJsonNull()) {
+                    unconditional.add(applied);
+                }
+            }
+            if (!unconditional.isEmpty()) {
+                return unconditional;
+            }
+            return fallback == null ? List.of() : List.of(fallback);
+        }
+        return List.of();
+    }
+
+    private static @Nullable BlockVariant blockVariant(final @Nullable JsonElement declared) {
+        final JsonObject entry;
+        if (declared instanceof JsonArray array && !array.isEmpty() && array.get(0) instanceof JsonObject first) {
+            entry = first;
+        } else if (declared instanceof JsonObject single) {
+            entry = single;
+        } else {
+            return null;
+        }
+        final String model = text(entry, "model");
+        if (model == null) {
+            return null;
+        }
+        final int x = entry.get("x") instanceof JsonPrimitive value ? value.getAsInt() : 0;
+        final int y = entry.get("y") instanceof JsonPrimitive value ? value.getAsInt() : 0;
+        return new BlockVariant(model, x, y);
+    }
+
+    private static int blockTint(final String blockId) {
+        return switch (blockId) {
+            case "minecraft:water", "minecraft:bubble_column", "minecraft:water_cauldron" -> WATER_TINT;
+            default -> WHITE;
+        };
     }
 
     /**
@@ -149,7 +261,19 @@ final class IconPainter {
 
     private boolean boxes(
             final Raster raster, final Model model, final List<Integer> tints, final Transformation transformation) {
-        final Model.Pose pose = model.gui() == null ? Model.Pose.IDENTITY : model.gui();
+        return boxes(raster, model, tints, transformation, 0, 0, false);
+    }
+
+    private boolean boxes(
+            final Raster raster,
+            final Model model,
+            final List<Integer> tints,
+            final Transformation transformation,
+            final int blockX,
+            final int blockY,
+            final boolean defaultBlockPose) {
+        final Model.Pose pose =
+                model.gui() == null ? (defaultBlockPose ? BLOCK_GUI : Model.Pose.IDENTITY) : model.gui();
         boolean drawn = false;
         final JsonArray elements = model.elements();
         if (elements == null) {
@@ -157,7 +281,7 @@ final class IconPainter {
         }
         for (final JsonElement element : elements) {
             if (element instanceof JsonObject box && box.get("faces") instanceof JsonObject faces) {
-                drawn |= box(raster, model, box, faces, tints, transformation, pose);
+                drawn |= box(raster, model, box, faces, tints, transformation, pose, blockX, blockY);
             }
         }
         return drawn;
@@ -170,7 +294,9 @@ final class IconPainter {
             final JsonObject faces,
             final List<Integer> tints,
             final Transformation transformation,
-            final Model.Pose pose) {
+            final Model.Pose pose,
+            final int blockX,
+            final int blockY) {
         final Vec3 from = Vec3.of(box.get("from"), 0);
         final Vec3 to = Vec3.of(box.get("to"), 16);
         final boolean shaded = !(box.get("shade") instanceof JsonPrimitive shade) || shade.getAsBoolean();
@@ -187,7 +313,7 @@ final class IconPainter {
             }
             final Vec3[] corners = face.corners(from, to);
             for (int i = 0; i < corners.length; i++) {
-                final Vec3 placed = transformation.apply(rotation.apply(corners[i]));
+                final Vec3 placed = blockRotate(transformation.apply(rotation.apply(corners[i])), blockX, blockY);
                 corners[i] = pose.apply(placed.minus(new Vec3(8, 8, 8)));
             }
             final Vec3 normal = corners[1].minus(corners[0]).cross(corners[2].minus(corners[0]));
@@ -201,6 +327,23 @@ final class IconPainter {
         }
         return drawn;
     }
+
+    private static Vec3 blockRotate(final Vec3 point, final int x, final int y) {
+        if (x == 0 && y == 0) {
+            return point;
+        }
+        final Vec3 centre = new Vec3(8, 8, 8);
+        Vec3 shifted = point.minus(centre);
+        if (x != 0) {
+            shifted = shifted.rotateX(-x);
+        }
+        if (y != 0) {
+            shifted = shifted.rotateY(-y);
+        }
+        return shifted.plus(centre);
+    }
+
+    private record BlockVariant(String model, int x, int y) {}
 
     private record Stack(String item, List<BannerLayer> patterns) {}
 
@@ -380,17 +523,20 @@ final class IconPainter {
     }
 
     private void cube(final Raster raster, final BufferedImage texture) {
-        final Model.Pose pose = new Model.Pose(new Vec3(30, 225, 0), Vec3.ZERO, new Vec3(0.625, 0.625, 0.625));
+        cube(raster, texture, WHITE);
+    }
+
+    private void cube(final Raster raster, final BufferedImage texture, final int tint) {
         final Vec3 from = Vec3.ZERO;
         final Vec3 to = new Vec3(16, 16, 16);
         for (final Face face : Face.values()) {
             final Vec3[] corners = face.corners(from, to);
             for (int i = 0; i < corners.length; i++) {
-                corners[i] = pose.apply(corners[i].minus(new Vec3(8, 8, 8)));
+                corners[i] = BLOCK_GUI.apply(corners[i].minus(new Vec3(8, 8, 8)));
             }
             final Vec3 normal = corners[1].minus(corners[0]).cross(corners[2].minus(corners[0]));
             if (normal.z() > 0) {
-                raster.quad(corners, face.uv(new JsonObject(), from, to), texture, WHITE, light(normal.normalised()));
+                raster.quad(corners, face.uv(new JsonObject(), from, to), texture, tint, light(normal.normalised()));
             }
         }
     }

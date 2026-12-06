@@ -107,7 +107,10 @@ public final class GameAssets implements AutoCloseable {
             }
             try (ClientJars.Jar jar = jars.open(version)) {
                 final GameDataStore.Icons icons = IconSheet.draw(
-                        jar, entries(catalogues, version, "item"), entries(catalogues, version, "advancement"));
+                        jar,
+                        entries(catalogues, version, "item"),
+                        entries(catalogues, version, "block"),
+                        entries(catalogues, version, "advancement"));
                 store.storeIcons(version, icons);
                 failed.remove(version);
                 log.info(

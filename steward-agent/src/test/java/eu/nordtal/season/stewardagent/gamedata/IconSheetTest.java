@@ -160,6 +160,92 @@ class IconSheetTest {
         assertFalse(icons.index().slots().containsKey("minecraft:air"));
     }
 
+    @Test
+    void aVanillaBlockWithoutAnItemFormDrawsFromItsBlockstateAndUsesARegistryQualifiedSlot() throws IOException {
+        blockstate("water", "{\"variants\":{\"\":{\"model\":\"minecraft:block/water\"}}}");
+        model("block/water", "{\"textures\":{\"particle\":\"minecraft:block/water_still\"}}");
+        final BufferedImage strip = new BufferedImage(16, 32, BufferedImage.TYPE_INT_ARGB);
+        for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 16; y++) {
+                strip.setRGB(x, y, 0xFFD0D0D0);
+            }
+            for (int y = 16; y < 32; y++) {
+                strip.setRGB(x, y, RED);
+            }
+        }
+        texture("block/water_still", strip);
+
+        final GameDataStore.Icons icons =
+                IconSheet.draw(assets, List.of(), List.of("minecraft:water", "nordtal:missing_block"), List.of());
+
+        assertEquals(Map.of("block:minecraft:water", 0), icons.index().slots());
+        assertFalse(icons.index().slots().containsKey("minecraft:water"));
+        assertFalse(icons.index().slots().containsKey("block:nordtal:missing_block"));
+        final BufferedImage icon = only(icons, "block:minecraft:water");
+        final int centre = icon.getRGB(16, 16);
+        assertTrue((centre >>> 24) > 0, "water draws a visible cube from the first animated frame");
+        assertTrue(blue(centre) > red(centre) + 40, "water takes its blue tint");
+    }
+
+    @Test
+    void aBlockWhoseSpriteDiffersFromItsItemGetsARegistryQualifiedSlotWhileAnIdenticalOneReusesTheItemSlot() {
+        definition("ore", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:block/ore\"}}");
+        blockstate("ore", "{\"variants\":{\"\":{\"model\":\"minecraft:block/ore\"}}}");
+        model("block/ore", """
+                {"textures": {"all": "minecraft:block/ore"},
+                 "display": {"gui": {"rotation": [30, 225, 0], "scale": [0.625, 0.625, 0.625]}},
+                 "elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {
+                   "up": {"texture": "#all"}, "down": {"texture": "#all"},
+                   "north": {"texture": "#all"}, "south": {"texture": "#all"},
+                   "east": {"texture": "#all"}, "west": {"texture": "#all"}}}]}""");
+        texture("block/ore", square(16, 0, RED));
+
+        definition("oak_door", "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/oak_door\"}}");
+        model(
+                "item/oak_door",
+                "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"minecraft:item/oak_door\"}}");
+        texture("item/oak_door", square(16, 4, WOOD));
+        blockstate(
+                "oak_door",
+                "{\"variants\":{\"facing=east,half=lower\":{\"model\":\"minecraft:block/oak_door_bottom\"},\"facing=west,half=upper\":{\"model\":\"minecraft:block/oak_door_top\"}}}");
+        model("block/oak_door_bottom", """
+                {"textures": {"all": "minecraft:block/oak_door_bottom"},
+                 "elements": [{"from": [0, 0, 0], "to": [3, 16, 16], "faces": {
+                   "up": {"texture": "#all"}, "down": {"texture": "#all"},
+                   "north": {"texture": "#all"}, "south": {"texture": "#all"},
+                   "east": {"texture": "#all"}, "west": {"texture": "#all"}}}]}""");
+        texture("block/oak_door_bottom", square(16, 0, GREEN));
+
+        final GameDataStore.Icons icons = IconSheet.draw(
+                assets,
+                List.of("minecraft:ore", "minecraft:oak_door"),
+                List.of("minecraft:ore", "minecraft:oak_door"),
+                List.of());
+
+        assertEquals(
+                Map.of("minecraft:ore", 0, "minecraft:oak_door", 1, "block:minecraft:oak_door", 2),
+                icons.index().slots());
+    }
+
+    @Test
+    void aMultipartBlockUsesItsUnconditionalBasePartDeterministically() throws IOException {
+        blockstate(
+                "fence",
+                "{\"multipart\":[{\"apply\":{\"model\":\"minecraft:block/fence_post\"}},{\"when\":{\"north\":\"true\"},\"apply\":{\"model\":\"minecraft:block/fence_side\"}}]}");
+        model("block/fence_post", """
+                {"textures": {"all": "minecraft:block/fence"},
+                 "elements": [{"from": [6, 0, 6], "to": [10, 16, 10], "faces": {
+                   "up": {"texture": "#all"}, "down": {"texture": "#all"},
+                   "north": {"texture": "#all"}, "south": {"texture": "#all"},
+                   "east": {"texture": "#all"}, "west": {"texture": "#all"}}}]}""");
+        texture("block/fence", square(16, 0, WOOD));
+
+        final GameDataStore.Icons icons = IconSheet.draw(assets, List.of(), List.of("minecraft:fence"), List.of());
+
+        assertEquals(Map.of("block:minecraft:fence", 0), icons.index().slots());
+        assertTrue((only(icons, "block:minecraft:fence").getRGB(16, 16) >>> 24) > 0);
+    }
+
     private BufferedImage only(final GameDataStore.Icons icons, final String item) throws IOException {
         final int slot = icons.index().slots().get(item);
         final BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(icons.png()));
@@ -206,6 +292,10 @@ class IconSheetTest {
 
     private void definition(final String item, final String json) {
         files.put("assets/minecraft/items/" + item + ".json", json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void blockstate(final String block, final String json) {
+        files.put("assets/minecraft/blockstates/" + block + ".json", json.getBytes(StandardCharsets.UTF_8));
     }
 
     private void model(final String path, final String json) {

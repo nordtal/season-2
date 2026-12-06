@@ -70,10 +70,6 @@ final class GroupChecks {
                 validateAccess(merged, currentLanguages(store, pending));
             } else if ("discord-bot/onboarding".equals(id)) {
                 validateOnboarding(merged, currentLanguages(store, pending));
-            } else if ("smp/milestones".equals(id)) {
-                validateMilestoneRegions(merged, mergedOf("smp", "custom-border", store, pending));
-            } else if ("smp/custom-border".equals(id)) {
-                validateMilestoneRegions(mergedOf("smp", "milestones", store, pending), merged);
             } else if ("smp/worlds".equals(id)) {
                 validateWorlds(merged);
             }
@@ -103,46 +99,6 @@ final class GroupChecks {
                     return tree;
                 })
                 .orElse(null);
-    }
-
-    private static void validateMilestoneRegions(
-            final @Nullable JsonObject milestones, final @Nullable JsonObject customBorder) {
-        if (milestones == null || customBorder == null) {
-            return;
-        }
-        final java.util.Set<String> polygons = new java.util.HashSet<>();
-        for (final JsonElement worldEl : arrayOf(customBorder, "worlds")) {
-            if (!(worldEl instanceof final JsonObject world)) {
-                continue;
-            }
-            for (final JsonElement polyEl : arrayOf(world, "polygons")) {
-                if (polyEl instanceof final JsonObject poly) {
-                    final String name = stringOf(poly, "name").strip();
-                    if (!name.isEmpty()) {
-                        polygons.add(name);
-                    }
-                }
-            }
-        }
-        for (final JsonElement entryEl : arrayOf(milestones, "milestones")) {
-            if (!(entryEl instanceof final JsonObject entry)) {
-                continue;
-            }
-            if (!"BORDER".equals(stringOf(entry, "unlocks"))) {
-                continue;
-            }
-            final String milestoneKey = stringOf(entry, "key");
-            for (final JsonElement regionEl : arrayOf(entry, "border-regions")) {
-                if (!regionEl.isJsonPrimitive()) {
-                    continue;
-                }
-                final String region = regionEl.getAsString().strip();
-                if (!region.isEmpty() && !polygons.contains(region)) {
-                    throw new IllegalArgumentException("milestone '" + milestoneKey + "' references border region '"
-                            + region + "', which is not a polygon in smp/custom-border");
-                }
-            }
-        }
     }
 
     private static Languages currentLanguages(final SettingStore store, final Map<String, JsonObject> pending) {

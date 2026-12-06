@@ -95,6 +95,7 @@ class TrackCoordinatorAndGuardedOpsIntegrationTest {
     private DataSource dataSource;
     private Jdbi jdbi;
     private @Nullable Server replaced;
+    private final List<Runnable> asyncTasks = new ArrayList<>();
 
     @BeforeAll
     void startDatabaseAndServer() throws ReflectiveOperationException {
@@ -108,6 +109,8 @@ class TrackCoordinatorAndGuardedOpsIntegrationTest {
                 (proxy, method, args) -> {
                     if ("runTask".equals(method.getName()) && args != null && args.length >= 2) {
                         ((Runnable) args[1]).run();
+                    } else if ("runTaskAsynchronously".equals(method.getName()) && args != null && args.length >= 2) {
+                        asyncTasks.add((Runnable) args[1]);
                     }
                     return fake(BukkitTask.class, Map.of());
                 });
@@ -125,11 +128,147 @@ class TrackCoordinatorAndGuardedOpsIntegrationTest {
 
     @BeforeEach
     void resetTables() {
+        asyncTasks.clear();
         jdbi.useHandle(handle -> handle.execute(
                 "TRUNCATE TABLE smp_milestone, smp_track_state, smp_applied_milestone, smp_applied_setting_node,"
                         + " smp_reset, smp_reset_request, setting_override, discord_user CASCADE"));
         jdbi.useHandle(
                 handle -> handle.execute("INSERT INTO discord_user (discord_id) VALUES ('" + PLAYER.value() + "')"));
+    }
+
+    @Test
+    void advancementListenerDropsCreditWhenResetOccursBeforeAsyncTaskRuns() {
+        final NamespacedKey advKey = NamespacedKey.minecraft("story/iron_tools");
+        final MilestoneTrack track = advancementGateTrack(advKey);
+        final SeasonState season = new SeasonState();
+        season.refreshActive("settlement", List.of());
+        final AtomicReference<TrackSnapshot> snapshot = new AtomicReference<>(new TrackSnapshot(track, 0L, "rev-1"));
+        final ObjectiveEngine engine = newEngine(snapshot, season, new ArrayList<>());
+
+        jdbi.useHandle(handle -> {
+            handle.execute("INSERT INTO smp_track_state (id, reset_generation) VALUES (true, 0)");
+            handle.execute("INSERT INTO smp_milestone (key, state) VALUES ('settlement', 'ACTIVE')");
+            handle.execute("INSERT INTO smp_objective (milestone_key, key, type, amount, target) VALUES"
+                    + " ('settlement', 'gate', 'ADVANCEMENT', 0, 2)");
+        });
+
+        final UUID playerId = UUID.randomUUID();
+        final var awards = eu.nordtal.season.spec.Specs.createUnsafe(
+                eu.nordtal.season.smp.config.AdvancementAwardsSpec.class, Map.of("advancement-awards", List.of()));
+        final var listener = new AdvancementListener(
+                fake(Plugin.class, Map.of("getLogger", LOGGER)),
+                jdbi,
+                jdbi.onDemand(AuraDao.class),
+                new ExtraSpins(jdbi.onDemand(SpinDao.class)),
+                engine,
+                singlePlayerIdentities(playerId),
+                awards,
+                null,
+                null,
+                snapshot::get,
+                () -> java.util.Optional.ofNullable(season.active().key()));
+
+        final var player = fake(org.bukkit.entity.Player.class, Map.of("getUniqueId", playerId, "isOnline", true));
+        final var advancement = fake(org.bukkit.advancement.Advancement.class, Map.of("getKey", advKey));
+        listener.onAdvancement(new org.bukkit.event.player.PlayerAdvancementDoneEvent(player, advancement, null));
+
+        // Reset track before the queued async task executes.
+        jdbi.useHandle(handle -> handle.execute("UPDATE smp_track_state SET reset_generation = 1"));
+        snapshot.set(new TrackSnapshot(track, 1L, "rev-1"));
+
+        assertFalse(asyncTasks.isEmpty(), "expected async advancement task to be queued");
+        asyncTasks.forEach(Runnable::run);
+
+        final ObjectiveRow after = jdbi.withHandle(handle ->
+                handle.attach(TrackDao.class).objective("settlement", "gate").orElseThrow());
+        assertEquals(0L, after.amount(), "stale advancement credit after reset must be dropped");
+    }
+
+    private static MilestoneTrack advancementGateTrack(final NamespacedKey advKey) {
+        return new MilestoneTrack(List.of(new Milestone(
+                "settlement",
+                "Settlement",
+                "Siedlung",
+                Unlock.NOTHING,
+                List.of(),
+                false,
+                List.of(new Objective(
+                        "gate",
+                        "Iron Tools",
+                        "Eisenwerkzeug",
+                        ObjectiveType.ADVANCEMENT,
+                        "",
+                        2L,
+                        List.of(),
+                        "",
+                        List.of(),
+                        advKey.toString(),
+                        0,
+                        0,
+                        null)))));
+    }
+
+    private static eu.nordtal.season.papercommon.player.Identities singlePlayerIdentities(final UUID playerId) {
+        final var identities = new eu.nordtal.season.papercommon.player.Identities(
+                players -> List.of(new eu.nordtal.season.database.access.PlayerIdentity(
+                        eu.nordtal.season.common.id.PlayerId.of(playerId),
+                        PLAYER,
+                        "Tester",
+                        Locale.ENGLISH,
+                        null,
+                        null,
+                        false,
+                        false,
+                        0,
+                        0L)));
+        identities.load(eu.nordtal.season.common.id.PlayerId.of(playerId));
+        return identities;
+    }
+
+    @Test
+    void sweepReachedTargetsRefusesStaleGenerationAndCompletesMatchingReachedObjectives() {
+        final MilestoneTrack track = twoIronMilestonesTrack();
+        final SeasonState season = new SeasonState();
+        final List<List<String>> openedBorders = new ArrayList<>();
+        final AtomicReference<TrackSnapshot> snapshot = new AtomicReference<>(new TrackSnapshot(track, 0L, "rev-1"));
+        final ObjectiveEngine engine = newEngine(snapshot, season, openedBorders);
+
+        jdbi.useHandle(handle -> {
+            handle.execute("INSERT INTO smp_track_state (id, reset_generation) VALUES (true, 1)");
+            handle.execute(
+                    "INSERT INTO smp_milestone (key, state) VALUES ('settlement', 'ACTIVE'), ('expanse', 'LOCKED')");
+            handle.execute("INSERT INTO smp_objective (milestone_key, key, type, amount, target) VALUES"
+                    + " ('settlement', 'iron', 'HAND_IN', 0, 64),"
+                    + " ('expanse', 'iron', 'HAND_IN', 0, 128)");
+        });
+
+        // Stale reset generation (0 vs DB 1) does not complete anything.
+        assertEquals(0, engine.sweepReachedTargets(0L, "rev-1"));
+        assertFalse(jdbi.withHandle(h ->
+                        h.attach(TrackDao.class).objective("settlement", "iron").orElseThrow())
+                .completed());
+
+        // Matching generation but below target (0 < 64) does not complete anything.
+        snapshot.set(new TrackSnapshot(track, 1L, "rev-1"));
+        assertEquals(0, engine.sweepReachedTargets(1L, "rev-1"));
+        assertFalse(jdbi.withHandle(h ->
+                        h.attach(TrackDao.class).objective("settlement", "iron").orElseThrow())
+                .completed());
+
+        // Stale revision does not complete even when amount reaches target.
+        jdbi.useHandle(handle -> handle.execute(
+                "UPDATE smp_objective SET amount = 64 WHERE milestone_key = 'settlement' AND key = 'iron'"));
+        assertEquals(0, engine.sweepReachedTargets(1L, "rev-old"));
+        assertFalse(jdbi.withHandle(h ->
+                        h.attach(TrackDao.class).objective("settlement", "iron").orElseThrow())
+                .completed());
+
+        // Matching generation and revision completes the reached objective under TrackLock.
+        assertEquals(1, engine.sweepReachedTargets(1L, "rev-1"));
+        assertTrue(jdbi.withHandle(h ->
+                        h.attach(TrackDao.class).objective("settlement", "iron").orElseThrow())
+                .completed());
+        assertEquals(List.of(List.of("ring-1")), openedBorders);
     }
 
     @Test

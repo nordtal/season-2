@@ -283,6 +283,52 @@ public final class ObjectiveEngine implements Contributions {
         afterCommit(settled, completedBy);
     }
 
+    /**
+     * Completes every open objective of the active milestone whose stored amount already reaches its target.
+     * Re-checks {@code resetGeneration}, {@code appliedRevision} and the locked row threshold under {@link TrackLock}.
+     */
+    public int sweepReachedTargets(final long resetGeneration, final String appliedRevision) {
+        int completedCount = 0;
+        while (true) {
+            final record SweepStep(
+                    @Nullable ObjectiveRow row, @Nullable Finished finished) {}
+            final SweepStep step = jdbi.inTransaction(handle -> {
+                TrackLock.acquire(handle);
+                final TrackSnapshot now = applied.get();
+                final TrackStateStore.TrackState state = TrackStateStore.readState(handle);
+                if (now.resetGeneration() != resetGeneration
+                        || !now.appliedRevision().equals(appliedRevision)
+                        || state.resetGeneration() != resetGeneration) {
+                    return new SweepStep(null, null);
+                }
+                final TrackDao rows = handle.attach(TrackDao.class);
+                final Optional<String> active = rows.activeMilestoneKey();
+                if (active.isEmpty()) {
+                    return new SweepStep(null, null);
+                }
+                final String milestoneKey = active.get();
+                final Optional<ObjectiveRow> reached = rows.objectivesOf(milestoneKey).stream()
+                        .filter(row -> !row.completed())
+                        .filter(row -> row.amount() >= row.target())
+                        .findFirst();
+                if (reached.isEmpty()) {
+                    return new SweepStep(null, null);
+                }
+                final ObjectiveRow target = reached.get();
+                return new SweepStep(target, complete(handle, now.track(), milestoneKey, target));
+            });
+            if (step.finished() == null || step.row() == null) {
+                return completedCount;
+            }
+            plugin.getLogger()
+                    .info("objective completed at updated target: key="
+                            + step.row().key() + " amount=" + step.row().amount() + " target="
+                            + step.row().target());
+            afterCommit(new Settled(0L, step.finished()), null);
+            completedCount++;
+        }
+    }
+
     /** Completes and pays {@code objective} in one locked transaction without running follow-up reconciliation. */
     void completeObjectiveOnlyForTest(final String milestoneKey, final ObjectiveRow objective) {
         jdbi.useTransaction(handle -> {

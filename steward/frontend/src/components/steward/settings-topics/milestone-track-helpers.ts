@@ -37,14 +37,14 @@ export function milestoneTargetFromControlId(
 }
 
 /** Attaches stable client IDs and saved keys to outgoing milestone changes so the server allocates keys cleanly. */
-export function enrichMilestonesChanges(
-  changes: Record<string, Json>,
-  milestoneClientIds: readonly string[],
-  objectiveClientIds: Readonly<Record<string, readonly string[]>>,
-): Record<string, Json> {
+export function enrichMilestonesChanges<T extends Record<string, unknown>>(
+  changes: T,
+  milestoneClientIds: readonly string[] = [],
+  objectiveClientIds: Readonly<Record<string, readonly string[]>> = {},
+): T {
   const raw = changes.milestones
   if (!Array.isArray(raw)) return changes
-  changes.milestones = raw.map((item, mIdx) => {
+  const enriched = raw.map((item, mIdx) => {
     if (!isJsonObject(item)) return item
     const mClientId = milestoneClientIds[mIdx] ?? `m-row-${mIdx}`
     const copy: Record<string, Json> = { ...item, __clientId: mClientId }
@@ -61,7 +61,7 @@ export function enrichMilestonesChanges(
     }
     return copy
   })
-  return changes
+  return { ...changes, milestones: enriched }
 }
 
 /** Pure client-side validation for brand-new EN names, unlocked ordering, empty milestones and participation gates. */
@@ -145,9 +145,6 @@ export function buildRovingItems(
   unmatchedLive.forEach((m) => {
     const umId = `um:${m.key}`
     items.push({ id: umId, milestoneId: umId, objectiveIndex: null })
-    m.objectives.forEach((o, oIdx) => {
-      items.push({ id: `umobj:${m.key}:${o.key}`, milestoneId: umId, objectiveIndex: oIdx })
-    })
   })
   return items
 }

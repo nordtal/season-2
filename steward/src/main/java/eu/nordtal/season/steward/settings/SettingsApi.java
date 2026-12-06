@@ -179,10 +179,7 @@ public final class SettingsApi {
         return value != null && value.isJsonPrimitive() ? value.getAsString().trim() : "";
     }
 
-    /**
-     * The answer of a save: the group as stored now, reload status, optional pack watch receipt, and any
-     * server-allocated keys.
-     */
+    /** The answer of a save: stored group, reload status, optional pack watch, and generated keys. */
     public record Saved(
             SettingsDocument.Document document,
             Reloading reload,
@@ -194,9 +191,7 @@ public final class SettingsApi {
         }
 
         public Saved(
-                final SettingsDocument.Document document,
-                final Reloading reload,
-                final @Nullable PackWatch packWatch) {
+                final SettingsDocument.Document document, final Reloading reload, final @Nullable PackWatch packWatch) {
             this(document, reload, packWatch, null);
         }
     }
@@ -268,37 +263,42 @@ public final class SettingsApi {
                     ? new RequestRefused(422, ANSWER.settingsRefused(""))
                     : SettingsRefusal.ofServer(verdict.refusal());
         }
-        final boolean packAffecting = "smp".equals(group.service()) && "wheel".equals(group.name());
-        final @Nullable PackWatch packWatch;
-        if (packAffecting) {
-            final java.util.Optional<PackSaveReceipt> receipt = store.changeWithReceipt(
-                    group.service(),
-                    group.name(),
-                    rows,
-                    actor,
-                    held -> SettingsDocument.revisionOf(held).equals(revision.getAsString()));
-            if (receipt.isEmpty()) {
-                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
-            }
-            packWatch = PackWatch.of(receipt.get());
-        } else {
-            final boolean written = store.change(
-                    group.service(),
-                    group.name(),
-                    rows,
-                    actor,
-                    held -> SettingsDocument.revisionOf(held).equals(revision.getAsString()));
-            if (!written) {
-                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
-            }
-            packWatch = null;
-        }
+        final @Nullable PackWatch packWatch = commitSingle(group, rows, revision.getAsString(), actor);
         final SettingStore.Group now =
                 store.group(group.service(), group.name()).orElse(group);
         ctx.json(new Saved(
                 documentOf(now).document(),
                 outcomeOf(now, verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED),
                 packWatch));
+    }
+
+    private @Nullable PackWatch commitSingle(
+            final SettingStore.Group group,
+            final Map<String, @Nullable String> rows,
+            final String revision,
+            final Actor actor) {
+        if ("smp".equals(group.service()) && "wheel".equals(group.name())) {
+            final java.util.Optional<PackSaveReceipt> receipt = store.changeWithReceipt(
+                    group.service(),
+                    group.name(),
+                    rows,
+                    actor,
+                    held -> SettingsDocument.revisionOf(held).equals(revision));
+            if (receipt.isEmpty()) {
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+            }
+            return PackWatch.of(receipt.get());
+        }
+        final boolean written = store.change(
+                group.service(),
+                group.name(),
+                rows,
+                actor,
+                held -> SettingsDocument.revisionOf(held).equals(revision));
+        if (!written) {
+            throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+        }
+        return null;
     }
 
     /** Parses the groups of an atomic batch save request. */

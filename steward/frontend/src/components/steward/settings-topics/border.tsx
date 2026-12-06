@@ -101,7 +101,16 @@ function writeBorderLayers(world: string, next: BorderLayerState): void {
  */
 export function BorderSettings({ title, focus }: TopicViewProps) {
   const border = useSettingGroup("smp/border")
-  const walls = useSettingGroup("smp/custom-border")
+  const milestones = useSettingGroup("smp/milestones")
+  const milestonesRevision = milestones.document?.revision
+  const prepareWallsChanges = useCallback(
+    (changes: Record<string, import("@/lib/setting-rules").Json>) => ({
+      changes,
+      counterpartRevision: milestonesRevision,
+    }),
+    [milestonesRevision],
+  )
+  const walls = useSettingGroup("smp/custom-border", { prepareChanges: prepareWallsChanges })
   const names = useSettingGroup("smp/worlds")
   const [lockedWorld, setLockedWorld] = useState<string | null>(null)
   const [discardPrompt, setDiscardPrompt] = useState<(() => void) | null>(null)

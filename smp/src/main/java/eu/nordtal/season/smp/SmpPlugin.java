@@ -320,10 +320,12 @@ public final class SmpPlugin extends NordtalPlugin {
                 milestonesGroup,
                 customBorderGroup,
                 TrackNames.Server.running(),
-                getLogger());
+                getLogger(),
+                nordtal,
+                this::registryIdentity);
+        worlds = bootstrapWorlds(worldsSettings.get(), spawnSettings.get());
         loadMilestoneTrack();
         loadFeedbackPalettes();
-        worlds = bootstrapWorlds(worldsSettings.get(), spawnSettings.get());
     }
 
     @Override
@@ -668,17 +670,8 @@ public final class SmpPlugin extends NordtalPlugin {
 
     /** Finishes every objective of the active milestone whose amount reaches its reloaded target. */
     private void completeWhateverTheNewTargetsAlreadyReach() {
-        trackRows
-                .activeMilestoneKey()
-                .ifPresent(milestoneKey -> trackRows.objectivesOf(milestoneKey).stream()
-                        .filter(row -> !row.completed())
-                        .filter(row -> row.amount() >= row.target())
-                        .forEach(row -> {
-                            getLogger()
-                                    .info("objective completed at updated target: key=" + row.key() + " amount="
-                                            + row.amount() + " target=" + row.target());
-                            engine.finishObjective(milestoneKey, row, null);
-                        }));
+        final TrackSnapshot snapshot = appliedSnapshot();
+        engine.sweepReachedTargets(snapshot.resetGeneration(), snapshot.appliedRevision());
     }
 
     /** Sets the vanilla border of Nordtal again when the custom border starts or stops holding it. Main thread only. */

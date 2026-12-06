@@ -18,6 +18,7 @@ import {
 import { Tip } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { enrichMilestonesChanges } from "@/components/steward/settings-topics/milestone-track-helpers"
 import { announceSave } from "@/lib/announce-save"
 import { onFieldJump } from "@/lib/field-jump"
 import { markRestartPending } from "@/lib/restart-pending"
@@ -367,10 +368,12 @@ export function SettingsWorkspace({
             })
             return
           }
+          const preparedChanges =
+            groupId === "smp/milestones" ? enrichMilestonesChanges(structuredClone(snapshot)) : snapshot
           extraEntries.push({
             groupId,
             snapshot,
-            request: { service: doc.service, name: doc.name, revision, changes: snapshot },
+            request: { service: doc.service, name: doc.name, revision, changes: preparedChanges },
           })
         } catch (error) {
           const failedTopic = topicForGroup(serviceTopics, groupId)

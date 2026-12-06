@@ -27,6 +27,7 @@ ALTER TABLE smp_refusal
         'NO_ACTIVE_MILESTONE', 'NO_SUCH_OBJECTIVE', 'MILESTONE_NOT_ACTIVE', 'NOT_HERE', 'SETTINGS_REFUSED',
         'STACK_CHANGED', 'LIVE_REMOVAL_UNAVAILABLE', 'NOT_EDITABLE', 'NO_BLOCK_IN_SIGHT', 'NO_AREA_DRAFT',
         'HOTBAR_FULL', 'WRONG_WORLD', 'NO_EXAMPLE', 'CAPTURE_ACTIVE', 'NO_SPAWN_EXCEPTION_DRAFT',
+        'PACK_OFFER_STALE', 'PACK_OFFER_GUARDED',
         'OBJECTIVE_PARENT_NOT_ACTIVE', 'OBJECTIVE_ALREADY_COMPLETE', 'TRACK_RESET_CHANGED',
         'UNBOUND_OBJECTIVE_REQUEST'));
 
@@ -42,7 +43,8 @@ CREATE TABLE smp_track_state
     refused_border_revision text,
     refused_reason          text,
     reconcile_pending       boolean     NOT NULL DEFAULT false,
-    reconcile_milestone_key text
+    reconcile_milestone_key text,
+    registry_identity       text
 );
 COMMENT ON TABLE smp_track_state IS 'Owned by smp: the applied milestones and border revisions, reset generation, last reload refusal and pending milestone reconciliation.';
 

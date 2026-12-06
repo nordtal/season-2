@@ -219,7 +219,7 @@ export function ObjectivesEditor({
         const canComplete = openLive && liveMilestone?.state === "ACTIVE"
         const removeLocked = disabled || liveObj !== undefined || (!liveAvailable && objective.key !== "")
         return (
-          <div key={objClientId} className="flex flex-col gap-3 rounded-md border border-border p-3">
+          <div key={objClientId} className="flex flex-col gap-3 border-t border-border pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <h4

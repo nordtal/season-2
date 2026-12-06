@@ -471,4 +471,68 @@ describe("the unified Milestones track and editor", { timeout: 20_000 }, () => {
     expect(screen.getByText("Add border area in nordtal")).toBeTruthy()
     expect(screen.getAllByText("nordtal").length).toBeGreaterThanOrEqual(2)
   })
+
+  it("keeps keyboard focus on an unmatched live milestone instead of phantom objective roving IDs", async () => {
+    setMatchMedia(false)
+    backend({
+      held: { "smp/milestones": track },
+      milestonesEditor: editorWithLive({
+        live: {
+          available: true,
+          resetGeneration: 0,
+          resetPending: false,
+          milestones: [
+            {
+              key: "legacy-only",
+              name: "Legacy Only",
+              state: "LOCKED",
+              unlocked: null,
+              objectives: [
+                { key: "legacy-obj", name: "Legacy Obj", type: "HAND_IN", amount: 0, target: 10, completed: false },
+              ],
+            },
+          ],
+          appliedMilestones: [],
+        },
+      }),
+    })
+    draw(<MilestonesSettings title="Milestones" />)
+
+    const unmatchedButton = await screen.findByRole("button", { name: /Legacy Only/ })
+    unmatchedButton.focus()
+    fireEvent.focus(unmatchedButton)
+    fireEvent.keyDown(unmatchedButton, { key: "ArrowDown" })
+
+    expect(unmatchedButton.getAttribute("tabindex")).toBe("0")
+    expect(document.activeElement).toBe(unmatchedButton)
+  })
+
+  it("shifts focus to the counterpart move button when reordering disables the initiating move control", async () => {
+    setMatchMedia(false)
+    backend({
+      held: { "smp/milestones": track },
+      milestonesEditor: editorWithLive(),
+    })
+    draw(<MilestonesSettings title="Milestones" />)
+
+    // Select second milestone ("The Nether") and move it up to index 0: Move up becomes disabled -> focus Move down.
+    fireEvent.click(await screen.findByRole("button", { name: /The Nether/ }))
+    const moveUp = await screen.findByRole("button", { name: "Move The Nether up" })
+    moveUp.focus()
+    fireEvent.click(moveUp)
+
+    await waitFor(() => {
+      const moveDown = screen.getByRole("button", { name: "Move The Nether down" })
+      expect(document.activeElement).toBe(moveDown)
+    })
+
+    // Move it back down to the last position: Move down becomes disabled -> focus Move up.
+    const moveDownNow = screen.getByRole("button", { name: "Move The Nether down" })
+    fireEvent.click(moveDownNow)
+
+    await waitFor(() => {
+      const moveUpNow = screen.getByRole("button", { name: "Move The Nether up" })
+      expect(document.activeElement).toBe(moveUpNow)
+    })
+  })
 })

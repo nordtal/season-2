@@ -291,6 +291,21 @@ public final class SettingsDocument {
     }
 
     /**
+     * Refuses any path in {@code paths} that is currently pinned by an environment override.
+     *
+     * @throws SettingsRefusal for the first pinned path
+     */
+    void requireUnpinned(final Iterable<String> paths) {
+        final Map<String, EnvOverride> overrides = envOverridesMap();
+        for (final String path : paths) {
+            if (environment.contains(path)) {
+                final @Nullable EnvOverride override = overrides.get(path);
+                throw SettingsRefusal.pinned(path, override == null ? null : override.variable());
+            }
+        }
+    }
+
+    /**
      * Refuses {@code rows} when the group they leave breaks a rule its spec declares, as the server would.
      * Declared rules skip environment-held paths, then published environment values are merged into the returned tree.
      *

@@ -163,6 +163,7 @@ export function MilestoneInspector({
           ) : null}
           <Hint tip={t("steward.game.move-up", { name: displayName })}>
             <Button
+              id={`${inspectorId}-move-up`}
               type="button"
               variant="ghost"
               size="icon-sm"
@@ -175,6 +176,7 @@ export function MilestoneInspector({
           </Hint>
           <Hint tip={t("steward.game.move-down", { name: displayName })}>
             <Button
+              id={`${inspectorId}-move-down`}
               type="button"
               variant="ghost"
               size="icon-sm"
@@ -373,9 +375,9 @@ export function UnmatchedMilestoneInspector({
 
       <p className="text-caption text-muted-foreground">{t("steward.game.milestones-read-only-notice")}</p>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col divide-y divide-border border-t border-border">
         {liveMilestone.objectives.length === 0 ? (
-          <p className="text-caption text-muted-foreground">{t("steward.game.milestones-no-objectives")}</p>
+          <p className="pt-3 text-caption text-muted-foreground">{t("steward.game.milestones-no-objectives")}</p>
         ) : (
           liveMilestone.objectives.map((objective) => {
             const pct = objective.completed
@@ -386,7 +388,7 @@ export function UnmatchedMilestoneInspector({
             const typeIcon = typeIcons?.[objective.type]
             const canComplete = active && !objective.completed
             return (
-              <div key={objective.key} className="flex flex-col gap-2 rounded-md border border-border p-3">
+              <div key={objective.key} className="flex flex-col gap-2 py-3 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex min-w-0 items-center gap-2 text-label font-medium">
                     {typeIcon ? <GameIcon icons={atlas} item={typeIcon} size={16} /> : null}

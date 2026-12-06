@@ -134,7 +134,7 @@ export function MilestonesTrackList({
                 </button>
 
                 {row.objectives.length > 0 ? (
-                  <ul className="flex flex-col gap-1.5 border-t border-border pt-2">
+                  <ul className="flex flex-col divide-y divide-border border-t border-border pt-1">
                     {row.objectives.map((objective, oIdx) => {
                       const oClientId = objIds[oIdx] ?? `o-${oIdx}`
                       const oRoving = `obj:${mClientId}:${oClientId}`
@@ -165,7 +165,7 @@ export function MilestonesTrackList({
                             tabIndex={activeRovingId === oRoving ? 0 : -1}
                             onFocus={() => onFocusRoving(oRoving)}
                             onClick={() => onSelectEditable(mClientId, objectiveHeadingId(mClientId, oClientId))}
-                            className="flex w-full min-w-0 flex-col gap-1 rounded-md border border-border bg-background px-2 py-1.5 text-left text-xs outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex w-full min-w-0 flex-col gap-1 rounded-sm px-1.5 py-1.5 text-left text-xs outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <span className="flex min-w-0 items-center justify-between gap-1.5">
                               <span className="inline-flex min-w-0 items-center gap-1.5">

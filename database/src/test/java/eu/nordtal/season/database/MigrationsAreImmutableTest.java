@@ -509,7 +509,7 @@ class MigrationsAreImmutableTest {
                 "cf5876c55353161640fa35baf3804de30b27f6cc268b2a59f99cee86c89a7aeb");
         FROZEN.put(
                 "V177__milestones_track_state_and_guarded_operations.sql",
-                "960e8767933db5da1d83393c0398ccff197c6dc6d6c195a14bb38ea3c919fdbc");
+                "24d5644098387f00bc2192fef7f938dac3614512f4eec45d3911e2afb223f8a2");
     }
 
     @Test

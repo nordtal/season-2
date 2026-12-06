@@ -86,7 +86,7 @@ final class CoupledTrackSave {
         }
         validatePreTx(prepared, pending, store, preStored, allGeneratedKeys);
         final Map<String, ServerTrial.Verdict> verdicts = runTrials(prepared, trial, actor, allGeneratedKeys);
-        commitLocked(prepared, actor, store, preBorderRev, preMilestonesRev, allGeneratedKeys);
+        commitLocked(prepared, actor, store, preBorderRev, preMilestonesRev, verdicts, allGeneratedKeys);
 
         final List<SettingsApi.Saved> saved = new ArrayList<>(prepared.size());
         for (final PreparedGroup entry : prepared) {
@@ -151,12 +151,19 @@ final class CoupledTrackSave {
                 pending.getOrDefault(MILESTONES_ID, currentMerged(store, "smp", "milestones"));
         final @Nullable JsonObject mergedBorder =
                 pending.getOrDefault(BORDER_ID, currentMerged(store, "smp", "custom-border"));
+        final String overworldName =
+                overworldNameOf(pending.getOrDefault("smp/worlds", currentMerged(store, "smp", "worlds")));
         for (final PreparedGroup entry : prepared) {
             if (MILESTONES_ID.equals(entry.id())) {
                 MilestoneRules.validate(
-                        entry.merged(), mergedBorder, stored.milestones(), stored.objectives(), generatedKeys);
+                        entry.merged(),
+                        mergedBorder,
+                        overworldName,
+                        stored.milestones(),
+                        stored.objectives(),
+                        generatedKeys);
             } else if (BORDER_ID.equals(entry.id())) {
-                MilestoneRules.validateBorderAgainstMilestones(mergedMilestones, entry.merged());
+                MilestoneRules.validateBorderAgainstMilestones(mergedMilestones, entry.merged(), overworldName);
             } else {
                 try {
                     GroupChecks.check(entry.group(), entry.merged(), store, pending);
@@ -238,6 +245,7 @@ final class CoupledTrackSave {
             final SettingStore store,
             final @Nullable String preBorderRev,
             final @Nullable String preMilestonesRev,
+            final Map<String, ServerTrial.Verdict> verdicts,
             final Map<String, String> generatedKeys) {
         final List<SettingStore.BatchChange> batch = prepared.stream()
                 .map(entry -> new SettingStore.BatchChange(
@@ -250,7 +258,7 @@ final class CoupledTrackSave {
                 batch,
                 COUPLED_LOCKS,
                 actor,
-                tx -> verifyInsideTransaction(tx, prepared, preBorderRev, preMilestonesRev, generatedKeys));
+                tx -> verifyInsideTransaction(tx, prepared, preBorderRev, preMilestonesRev, verdicts, generatedKeys));
         if (failed.isPresent()) {
             throw failed.get();
         }
@@ -261,14 +269,18 @@ final class CoupledTrackSave {
             final List<PreparedGroup> prepared,
             final @Nullable String preBorderRev,
             final @Nullable String preMilestonesRev,
+            final Map<String, ServerTrial.Verdict> verdicts,
             final Map<String, String> generatedKeys) {
         final @Nullable Handle handle = tx.handle();
         final StoredSnapshot stored;
+        final @Nullable String liveRegistryIdentity;
         if (handle != null) {
             TrackLock.acquire(handle);
+            liveRegistryIdentity = TrackStateStore.readState(handle).registryIdentity();
             stored = new StoredSnapshot(
                     TrackStateStore.readStoredMilestones(handle), TrackStateStore.readStoredObjectives(handle));
         } else {
+            liveRegistryIdentity = null;
             stored = StoredSnapshot.EMPTY;
         }
         final Map<String, PreparedGroup> byId = new LinkedHashMap<>();
@@ -284,6 +296,10 @@ final class CoupledTrackSave {
                         .inSettingGroup(entry.group().service(), entry.group().name()));
             }
         }
+        final Optional<RuntimeException> registryConflict = checkRegistryIdentity(verdicts, byId, liveRegistryIdentity);
+        if (registryConflict.isPresent()) {
+            return registryConflict;
+        }
         final Optional<RuntimeException> counterpartConflict =
                 checkCounterpartRevisions(tx, byId, preBorderRev, preMilestonesRev);
         if (counterpartConflict.isPresent()) {
@@ -293,17 +309,42 @@ final class CoupledTrackSave {
             final @Nullable JsonObject mergedMilestones =
                     mergeInsideTx(tx, "smp", "milestones", byId.get(MILESTONES_ID));
             final @Nullable JsonObject mergedBorder = mergeInsideTx(tx, "smp", "custom-border", byId.get(BORDER_ID));
+            final String overworldName = overworldNameOf(mergeInsideTx(tx, "smp", "worlds", byId.get("smp/worlds")));
             if (byId.containsKey(MILESTONES_ID) && mergedMilestones != null) {
                 MilestoneRules.validate(
-                        mergedMilestones, mergedBorder, stored.milestones(), stored.objectives(), generatedKeys);
+                        mergedMilestones,
+                        mergedBorder,
+                        overworldName,
+                        stored.milestones(),
+                        stored.objectives(),
+                        generatedKeys);
             }
             if (byId.containsKey(BORDER_ID) && mergedBorder != null) {
-                MilestoneRules.validateBorderAgainstMilestones(mergedMilestones, mergedBorder);
+                MilestoneRules.validateBorderAgainstMilestones(mergedMilestones, mergedBorder, overworldName);
             }
             return Optional.empty();
         } catch (final SettingsRefusal | RequestRefused refused) {
             return Optional.of(refused);
         }
+    }
+
+    private static Optional<RuntimeException> checkRegistryIdentity(
+            final Map<String, ServerTrial.Verdict> verdicts,
+            final Map<String, PreparedGroup> byId,
+            final @Nullable String liveRegistryIdentity) {
+        final ServerTrial.Verdict coupledVerdict = verdicts.getOrDefault(MILESTONES_ID, verdicts.get(BORDER_ID));
+        if (coupledVerdict == null
+                || coupledVerdict.kind() != ServerTrial.Verdict.Kind.TAKEN
+                || coupledVerdict.registryIdentity() == null
+                || liveRegistryIdentity == null
+                || coupledVerdict.registryIdentity().equals(liveRegistryIdentity)) {
+            return Optional.empty();
+        }
+        final PreparedGroup primary = byId.containsKey(MILESTONES_ID) ? byId.get(MILESTONES_ID) : byId.get(BORDER_ID);
+        final String service = primary != null ? primary.group().service() : "smp";
+        final String name = primary != null ? primary.group().name() : "milestones";
+        return Optional.of(
+                new RequestRefused(409, ANSWER.settingsChanged(service, name)).inSettingGroup(service, name));
     }
 
     private static Optional<RuntimeException> checkCounterpartRevisions(
@@ -348,7 +389,27 @@ final class CoupledTrackSave {
             return null;
         }
         final SettingsDocument doc = SettingsDocument.of(published.get(), tx.overrides(service, name), key -> null);
-        return edited == null ? doc.requireRules(Map.of()) : doc.requireRules(edited.rows());
+        if (edited == null) {
+            return doc.requireRules(Map.of());
+        }
+        try {
+            doc.requireUnpinned(edited.rows().keySet());
+            return doc.requireRules(edited.rows());
+        } catch (final SettingsRefusal refused) {
+            throw refused.inGroup(service, name).withGeneratedKeys(edited.generatedKeys());
+        }
+    }
+
+    private static String overworldNameOf(final @Nullable JsonObject worlds) {
+        if (worlds != null
+                && worlds.get("world-nordtal") != null
+                && worlds.get("world-nordtal").isJsonPrimitive()) {
+            final String configured = worlds.get("world-nordtal").getAsString().strip();
+            if (!configured.isEmpty()) {
+                return configured;
+            }
+        }
+        return "nordtal";
     }
 
     private static @Nullable JsonObject currentMerged(

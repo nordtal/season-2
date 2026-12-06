@@ -80,6 +80,8 @@ public final class TrackCoordinator {
     private final Group<CustomBorderSpec> borderGroup;
     private final TrackNames.Server registry;
     private final Logger logger;
+    private final String overworldName;
+    private final java.util.function.Supplier<@Nullable String> registryIdentity;
 
     private volatile @Nullable Applied applied;
 
@@ -91,6 +93,19 @@ public final class TrackCoordinator {
             final Group<CustomBorderSpec> borderGroup,
             final TrackNames.Server registry,
             final Logger logger) {
+        this(jdbi, store, settings, milestonesGroup, borderGroup, registry, logger, "nordtal", () -> null);
+    }
+
+    public TrackCoordinator(
+            final Jdbi jdbi,
+            final SettingStore store,
+            final DatabaseSettings settings,
+            final Group<MilestonesSpec> milestonesGroup,
+            final Group<CustomBorderSpec> borderGroup,
+            final TrackNames.Server registry,
+            final Logger logger,
+            final String overworldName,
+            final java.util.function.Supplier<@Nullable String> registryIdentity) {
         this.jdbi = Objects.requireNonNull(jdbi, "jdbi");
         this.store = Objects.requireNonNull(store, "store");
         this.settings = Objects.requireNonNull(settings, "settings");
@@ -98,6 +113,10 @@ public final class TrackCoordinator {
         this.borderGroup = Objects.requireNonNull(borderGroup, "borderGroup");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.logger = Objects.requireNonNull(logger, "logger");
+        final String stripped =
+                Objects.requireNonNull(overworldName, "overworldName").strip();
+        this.overworldName = stripped.isEmpty() ? "nordtal" : stripped;
+        this.registryIdentity = Objects.requireNonNull(registryIdentity, "registryIdentity");
     }
 
     /** Returns the currently committed Border and Track snapshot. */
@@ -301,7 +320,8 @@ public final class TrackCoordinator {
                 pair.borderRevision(),
                 toAppliedMilestones(pair.track()),
                 SettingRevisions.asMap(pair.trackOverrides()),
-                SettingRevisions.asMap(pair.borderOverrides()));
+                SettingRevisions.asMap(pair.borderOverrides()),
+                registryIdentity.get());
         return new Applied(pair.track(), pair.border(), pair.trackRevision(), pair.borderRevision(), generation);
     }
 
@@ -366,7 +386,7 @@ public final class TrackCoordinator {
                     new SettingRefused(groupName, SettingRule.OBJECTIVE_NAMES, objective, String.join("; ", lines));
             return new ValidationOutcome(null, refusal, lines);
         }
-        final SettingRefused regionRefusal = regionsRefusal(groupName, milestones, border);
+        final SettingRefused regionRefusal = regionsRefusal(groupName, milestones, border, overworldName);
         if (regionRefusal != null) {
             return new ValidationOutcome(null, regionRefusal, List.of(regionRefusal.getMessage()));
         }
@@ -391,11 +411,24 @@ public final class TrackCoordinator {
                 List.of());
     }
 
-    /** Refuses milestones referencing a border polygon absent from {@code customBorder}. */
+    /** Refuses milestones referencing a border polygon absent from {@code customBorder}'s Overworld. */
     public static @Nullable SettingRefused regionsRefusal(
             final String groupName, final MilestonesSpec milestones, final CustomBorderSpec customBorder) {
+        return regionsRefusal(groupName, milestones, customBorder, "nordtal");
+    }
+
+    /** Refuses milestones referencing a border polygon absent from {@code overworldName} in {@code customBorder}. */
+    public static @Nullable SettingRefused regionsRefusal(
+            final String groupName,
+            final MilestonesSpec milestones,
+            final CustomBorderSpec customBorder,
+            final String overworldName) {
+        final String targetWorld = overworldName.strip().isEmpty() ? "nordtal" : overworldName.strip();
         final Set<String> polygons = new HashSet<>();
         for (final CustomBorderSpec.World world : customBorder.worlds()) {
+            if (!world.world().strip().equals(targetWorld)) {
+                continue;
+            }
             for (final CustomBorderSpec.Polygon polygon : world.polygons()) {
                 final String name = polygon.name().strip();
                 if (!name.isEmpty()) {

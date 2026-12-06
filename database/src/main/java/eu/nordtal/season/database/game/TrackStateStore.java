@@ -34,9 +34,11 @@ public final class TrackStateStore {
             @Nullable String refusedBorderRevision,
             @Nullable String refusedReason,
             boolean reconcilePending,
-            @Nullable String reconcileMilestoneKey) {
+            @Nullable String reconcileMilestoneKey,
+            @Nullable String registryIdentity) {
 
-        public static final TrackState EMPTY = new TrackState(0L, null, null, null, null, null, null, false, null);
+        public static final TrackState EMPTY =
+                new TrackState(0L, null, null, null, null, null, null, false, null, null);
     }
 
     /** One applied objective declaration as last committed by Paper. */
@@ -118,7 +120,7 @@ public final class TrackStateStore {
         return handle.createQuery("""
                         SELECT reset_generation, applied_revision, applied_border_revision, applied_at,
                                refused_revision, refused_border_revision, refused_reason,
-                               reconcile_pending, reconcile_milestone_key
+                               reconcile_pending, reconcile_milestone_key, registry_identity
                         FROM smp_track_state WHERE id""").map((rs, ctx) -> stateOf(rs)).findOne().orElse(TrackState.EMPTY);
     }
 
@@ -182,14 +184,35 @@ public final class TrackStateStore {
             final List<AppliedMilestone> milestones,
             final Map<String, String> milestoneOverrides,
             final Map<String, String> borderOverrides) {
+        recordApplied(
+                handle,
+                resetGeneration,
+                appliedRevision,
+                appliedBorderRevision,
+                milestones,
+                milestoneOverrides,
+                borderOverrides,
+                null);
+    }
+
+    /** Records a committed applied Border and Track pair with its runtime registry identity and clears any refusal. */
+    public static void recordApplied(
+            final Handle handle,
+            final long resetGeneration,
+            final String appliedRevision,
+            final String appliedBorderRevision,
+            final List<AppliedMilestone> milestones,
+            final Map<String, String> milestoneOverrides,
+            final Map<String, String> borderOverrides,
+            final @Nullable String registryIdentity) {
         Objects.requireNonNull(handle, "handle");
         Objects.requireNonNull(appliedRevision, "appliedRevision");
         Objects.requireNonNull(appliedBorderRevision, "appliedBorderRevision");
         handle.createUpdate("""
                         INSERT INTO smp_track_state (
                             id, reset_generation, applied_revision, applied_border_revision, applied_at,
-                            refused_revision, refused_border_revision, refused_reason)
-                        VALUES (true, :generation, :trackRev, :borderRev, now(), NULL, NULL, NULL)
+                            refused_revision, refused_border_revision, refused_reason, registry_identity)
+                        VALUES (true, :generation, :trackRev, :borderRev, now(), NULL, NULL, NULL, :registryIdentity)
                         ON CONFLICT (id) DO UPDATE
                             SET reset_generation = excluded.reset_generation,
                                 applied_revision = excluded.applied_revision,
@@ -197,10 +220,12 @@ public final class TrackStateStore {
                                 applied_at = excluded.applied_at,
                                 refused_revision = NULL,
                                 refused_border_revision = NULL,
-                                refused_reason = NULL""")
+                                refused_reason = NULL,
+                                registry_identity = COALESCE(excluded.registry_identity, smp_track_state.registry_identity)""")
                 .bind("generation", resetGeneration)
                 .bind("trackRev", appliedRevision)
                 .bind("borderRev", appliedBorderRevision)
+                .bind("registryIdentity", registryIdentity)
                 .execute();
         replaceAppliedMilestones(handle, milestones);
         replaceBootableOverrides(handle, GROUP_MILESTONES, milestoneOverrides);
@@ -367,7 +392,8 @@ public final class TrackStateStore {
                 rs.getString("refused_border_revision"),
                 rs.getString("refused_reason"),
                 rs.getBoolean("reconcile_pending"),
-                rs.getString("reconcile_milestone_key"));
+                rs.getString("reconcile_milestone_key"),
+                rs.getString("registry_identity"));
     }
 
     private static @Nullable Instant instant(final @Nullable Timestamp timestamp) {

@@ -280,7 +280,10 @@ final class SmpStart {
                                 plugin.identities(),
                                 plugin.awardSettings.get(),
                                 plugin.renderer(),
-                                plugin.sounds),
+                                plugin.sounds,
+                                plugin::appliedSnapshot,
+                                () -> java.util.Optional.ofNullable(
+                                        plugin.season.active().key())),
                         plugin);
         plugin.getServer()
                 .getPluginManager()

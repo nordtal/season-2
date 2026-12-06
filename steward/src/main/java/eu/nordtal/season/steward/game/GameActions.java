@@ -228,14 +228,14 @@ public final class GameActions {
             throw refused(ServerRefusal.NO_ACTIVE_MILESTONE.with());
         }
         if (!active.get().equals(milestoneKey)) {
-            throw refused(ServerRefusal.OBJECTIVE_PARENT_NOT_ACTIVE.with(milestoneKey, active.get()));
+            throw refused(ServerRefusal.OBJECTIVE_PARENT_NOT_ACTIVE.with());
         }
         final Optional<Boolean> objectiveState = objectiveCompleted(milestoneKey, key);
         if (objectiveState.isEmpty()) {
             throw refused(ServerRefusal.NO_SUCH_OBJECTIVE.with(key));
         }
         if (objectiveState.get()) {
-            throw refused(ServerRefusal.OBJECTIVE_ALREADY_COMPLETE.with(key));
+            throw refused(ServerRefusal.OBJECTIVE_ALREADY_COMPLETE.with());
         }
         answer(
                 ctx,

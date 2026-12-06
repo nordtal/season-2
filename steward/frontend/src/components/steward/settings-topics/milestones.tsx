@@ -74,11 +74,8 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
 
   const liveData = editor.data?.live
   const liveAvailable = !editor.isError && (liveData?.available ?? false)
-  const liveReadError = editor.isError
-    ? editor.error.message
-    : liveData && !liveData.available
-      ? (liveData.error ?? t("steward.game.milestones-live-unavailable"))
-      : null
+  const liveUnavailable = editor.isError || (liveData !== undefined && !liveData.available)
+  const liveReadDetail = editor.isError ? editor.error.message : (liveData?.error ?? null)
   const resetGeneration = liveData?.resetGeneration ?? 0
 
   const borderRevision = editor.data?.borderRevision ?? border.document?.revision
@@ -366,6 +363,12 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
       return next
     })
     milestones.write("milestones", nextRows)
+    const initiatingDisabled = delta === -1 ? target === 0 : target === nextRows.length - 1
+    if (initiatingDisabled) {
+      const counterpartId =
+        nextRows.length > 1 ? (delta === -1 ? `${inspectorId}-move-down` : `${inspectorId}-move-up`) : headingId
+      window.requestAnimationFrame(() => document.getElementById(counterpartId)?.focus())
+    }
   }
 
   const removeMilestone = (index: number) => {
@@ -591,13 +594,15 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
           ) : null}
         </div>
 
-        {liveReadError ? (
+        {liveUnavailable ? (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-label text-destructive"
           >
             <span>
-              {t("steward.game.milestones-live-unavailable")} {liveReadError}
+              {liveReadDetail
+                ? `${t("steward.game.milestones-live-unavailable")} ${liveReadDetail}`
+                : t("steward.game.milestones-live-unavailable")}
             </span>
             <Button type="button" variant="outline" size="sm" onClick={() => void editor.refetch()}>
               {t("steward.game.milestones-live-retry")}

@@ -273,6 +273,7 @@ describe("the Border topic", { timeout: 15_000 }, () => {
       group: "smp/custom-border",
       body: {
         revision: "r1",
+        counterpartRevision: "r1",
         changes: {
           worlds: [
             {

@@ -126,6 +126,7 @@ class CoupledMilestonesSaveIntegrationTest {
     private SettingStore store;
     private List<String> pairedTrialCalls;
     private ServerTrial.Verdict nextVerdict;
+    private Runnable onTrial;
     private SettingsApi api;
     private Javalin web;
 
@@ -137,6 +138,7 @@ class CoupledMilestonesSaveIntegrationTest {
         store = SettingStore.using(dataSource);
         pairedTrialCalls = new ArrayList<>();
         nextVerdict = new ServerTrial.Verdict(ServerTrial.Verdict.Kind.TAKEN, null, "reg-1");
+        onTrial = () -> {};
 
         store.publish(
                 "smp",
@@ -172,6 +174,7 @@ class CoupledMilestonesSaveIntegrationTest {
                     final Actor actor) {
                 final String names = paired.stream().map(SettingsChange::group).reduce("", (a, b) -> a + "," + b);
                 pairedTrialCalls.add("paired:" + service + "/" + primary.group() + names);
+                onTrial.run();
                 return nextVerdict;
             }
         };
@@ -337,6 +340,59 @@ class CoupledMilestonesSaveIntegrationTest {
         assertFalse(view.live().available());
         assertNotNull(view.live().error());
         assertTrue(view.live().milestones().isEmpty());
+    }
+
+    @Test
+    void rejectsBorderSaveWhenReferencedPolygonOnlyRemainsInNonOverworld() throws Exception {
+        final String borderRev = revision("custom-border");
+        final HttpResponse<String> response = put("/settings/smp/custom-border", """
+                {"revision":"%s","changes":{"worlds":[
+                  {"world":"nordtal","polygons":[{"name":"ring-2"}]},
+                  {"world":"world_nether","polygons":[{"name":"ring-1"}]}
+                ]}}
+                """.formatted(borderRev));
+        assertEquals(422, response.statusCode(), response.body());
+    }
+
+    @Test
+    void lockedCommitRechecksEnvironmentPinsPublishedAfterPrepare() throws Exception {
+        final String rev = revision("milestones");
+        onTrial = () -> store.publish(
+                "smp",
+                "milestones",
+                MILESTONES_SCHEMA,
+                store.group("smp", "milestones").orElseThrow().defaults(),
+                List.of("milestones"),
+                true);
+        final HttpResponse<String> response = put("/settings/smp/milestones", """
+                {"revision":"%s","changes":{"milestones":[
+                  {"key":"foothold","name":"Renamed","name-de":"","unlocks":"BORDER","border-regions":["ring-1"],
+                   "objectives":[
+                     {"key":"logs","name":"","name-de":"","type":"HAND_IN","target":64,"items":["minecraft:oak_log"],"statistic":"","subjects":[],"advancement":"","aura-budget":10,"spin-budget":1},
+                     {"key":"gate","name":"","name-de":"","type":"ADVANCEMENT","target":2,"items":[],"statistic":"","subjects":[],"advancement":"minecraft:story/root","aura-budget":10,"spin-budget":1}
+                   ]}
+                ]}}
+                """.formatted(rev));
+        assertEquals(422, response.statusCode(), response.body());
+    }
+
+    @Test
+    void lockedCommitRefusesWhenRuntimeRegistryIdentityChangedSinceTrial() throws Exception {
+        jdbi.useHandle(
+                handle -> handle.execute(
+                        "INSERT INTO smp_track_state (id, reset_generation, registry_identity) VALUES (true, 0, 'reg-live-2')"));
+        final String rev = revision("milestones");
+        nextVerdict = new ServerTrial.Verdict(ServerTrial.Verdict.Kind.TAKEN, null, "reg-1");
+        final HttpResponse<String> response = put("/settings/smp/milestones", """
+                {"revision":"%s","changes":{"milestones":[
+                  {"key":"foothold","name":"Renamed","name-de":"","unlocks":"BORDER","border-regions":["ring-1"],
+                   "objectives":[
+                     {"key":"logs","name":"","name-de":"","type":"HAND_IN","target":64,"items":["minecraft:oak_log"],"statistic":"","subjects":[],"advancement":"","aura-budget":10,"spin-budget":1},
+                     {"key":"gate","name":"","name-de":"","type":"ADVANCEMENT","target":2,"items":[],"statistic":"","subjects":[],"advancement":"minecraft:story/root","aura-budget":10,"spin-budget":1}
+                   ]}
+                ]}}
+                """.formatted(rev));
+        assertEquals(409, response.statusCode(), response.body());
     }
 
     private String revision(final String group) {

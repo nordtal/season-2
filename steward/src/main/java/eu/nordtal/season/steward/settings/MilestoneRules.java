@@ -31,13 +31,24 @@ final class MilestoneRules {
             final List<TrackStateStore.StoredMilestoneRow> storedMilestones,
             final List<TrackStateStore.StoredObjectiveRow> storedObjectives,
             final Map<String, String> generatedKeys) {
+        validate(milestones, customBorder, "nordtal", storedMilestones, storedObjectives, generatedKeys);
+    }
+
+    /** Validates {@code milestones} together with {@code customBorder}'s Overworld and stored live rows. */
+    static void validate(
+            final JsonObject milestones,
+            final @Nullable JsonObject customBorder,
+            final String overworldName,
+            final List<TrackStateStore.StoredMilestoneRow> storedMilestones,
+            final List<TrackStateStore.StoredObjectiveRow> storedObjectives,
+            final Map<String, String> generatedKeys) {
         final List<SettingRules.Breach> issues = new ArrayList<>();
         final JsonArray list = arrayOf(milestones, "milestones");
         if (list.isEmpty()) {
             issues.add(new SettingRules.Breach("milestones", List.of(), SettingRule.REQUIRED, null));
             fail(issues, generatedKeys, "smp/milestones");
         }
-        final Set<String> polygons = customBorder == null ? null : polygonNames(customBorder);
+        final Set<String> polygons = customBorder == null ? null : polygonNames(customBorder, overworldName);
         final Map<String, Integer> milestoneIndices = new LinkedHashMap<>();
         final Map<String, Map<String, ObjectiveMeta>> objectiveMetas = new HashMap<>();
 
@@ -57,10 +68,16 @@ final class MilestoneRules {
 
     /** Validates that every border region referenced by {@code milestones} still exists in {@code customBorder}. */
     static void validateBorderAgainstMilestones(final @Nullable JsonObject milestones, final JsonObject customBorder) {
+        validateBorderAgainstMilestones(milestones, customBorder, "nordtal");
+    }
+
+    /** Validates that every border region referenced by {@code milestones} exists in {@code overworldName}. */
+    static void validateBorderAgainstMilestones(
+            final @Nullable JsonObject milestones, final JsonObject customBorder, final String overworldName) {
         if (milestones == null) {
             return;
         }
-        final Set<String> polygons = polygonNames(customBorder);
+        final Set<String> polygons = polygonNames(customBorder, overworldName);
         final List<SettingRules.Breach> issues = new ArrayList<>();
         final JsonArray list = arrayOf(milestones, "milestones");
         for (int mIndex = 0; mIndex < list.size(); mIndex++) {
@@ -328,10 +345,14 @@ final class MilestoneRules {
         }
     }
 
-    static Set<String> polygonNames(final JsonObject customBorder) {
+    static Set<String> polygonNames(final JsonObject customBorder, final String overworldName) {
+        final String targetWorld = overworldName.strip().isEmpty() ? "nordtal" : overworldName.strip();
         final Set<String> polygons = new HashSet<>();
         for (final JsonElement worldEl : arrayOf(customBorder, "worlds")) {
             if (!(worldEl instanceof final JsonObject world)) {
+                continue;
+            }
+            if (!stringOf(world, "world").strip().equals(targetWorld)) {
                 continue;
             }
             for (final JsonElement polyEl : arrayOf(world, "polygons")) {

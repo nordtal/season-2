@@ -40,6 +40,7 @@ export function ScheduleFields<G extends GroupId>({
         path={timePath}
         mono
         width="sm"
+        status={zone}
         placeholder={placeholder}
         validate={timeOfDayProblem}
       />

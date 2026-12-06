@@ -4,7 +4,6 @@ import eu.nordtal.season.settings.Position;
 import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
-import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -53,7 +52,7 @@ public interface DuelAreaSpec {
     @Name("Corners")
     @Key("corners")
     @Position(Position.Shape.CENTRE)
-    @Explain("In order around the area, at least three. The last corner joins the first.")
+    @NoExplanationNeeded
     default List<CustomBorderSpec.Corner> corners() {
         return List.of();
     }

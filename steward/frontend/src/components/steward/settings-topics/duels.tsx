@@ -11,9 +11,11 @@ import { LocationSummaryRow, SPOT_FACING, settingLocation } from "@/components/s
 import {
   extentOf,
   type PlanMarker,
+  type PlanPoint,
   type PlanPolygon,
   type PlanSelection,
 } from "@/components/steward/settings-kit/plan-view"
+import { useSelectedNestedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import { DuelKits } from "@/components/steward/settings-topics/duel-kits"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
@@ -34,6 +36,42 @@ import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group
 
 type AreaKey = "negotiation-area" | "arena"
 type SpotKey = "fighter-start-first" | "fighter-start-second" | "exit"
+
+function pointInPolygon(point: PlanPoint, corners: readonly PlanPoint[]): boolean {
+  if (corners.length < 3) return false
+  let inside = false
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const xi = corners[i].x
+    const zi = corners[i].z
+    const xj = corners[j].x
+    const zj = corners[j].z
+    const onSegment =
+      Math.abs((xj - xi) * (point.z - zi) - (zj - zi) * (point.x - xi)) < 1e-6 &&
+      point.x >= Math.min(xi, xj) &&
+      point.x <= Math.max(xi, xj) &&
+      point.z >= Math.min(zi, zj) &&
+      point.z <= Math.max(zi, zj)
+    if (onSegment) return true
+    const crosses = zi > point.z !== zj > point.z && point.x < ((xj - xi) * (point.z - zi)) / (zj - zi) + xi
+    if (crosses) inside = !inside
+  }
+  return inside
+}
+
+function overlappingNegotiationArea(
+  exit: SettingGroupState<"smp/duels">["values"]["exit"],
+  negotiation: SettingGroupState<"smp/duels">["values"]["negotiation-area"],
+): string | null {
+  for (let i = 0; i < negotiation.length; i++) {
+    const area = negotiation[i]
+    if (area.world !== exit.world) continue
+    if (exit.y < area["min-y"] || exit.y > area["max-y"]) continue
+    if (pointInPolygon({ x: exit.x, z: exit.z }, area.corners)) {
+      return area.name || t("steward.settings-kit.duels-negotiation-numbered", { index: i + 1 })
+    }
+  }
+  return null
+}
 
 /** Duels arenas on a stacked terrain map, fighter start and exit spots, and duel kits. */
 export function DuelsSettings({ title, focus }: TopicViewProps) {
@@ -92,6 +130,14 @@ export function DuelsSettings({ title, focus }: TopicViewProps) {
               bound={settingLocation(duels, "fighter-start-second", SPOT_FACING)}
             />
             <SpotBlock duels={duels} path="exit" bound={settingLocation(duels, "exit", SPOT_FACING)} />
+            {(() => {
+              const overlap = overlappingNegotiationArea(duels.values.exit, duels.get("negotiation-area"))
+              return overlap ? (
+                <p role="status" className="text-caption text-warning">
+                  {t("steward.settings-kit.duels-exit-overlap", { area: overlap })}
+                </p>
+              ) : null
+            })()}
           </div>
         </FormSection>
         <FormSection title={duels.node("duel-kits").label} columns={1}>
@@ -174,6 +220,25 @@ function DuelsPlan({
         ? { polygon: `arena:${worldArenas[0].index}` }
         : null,
   )
+
+  useSelectedNestedRecordAtFocus(duels.id, ["negotiation-area", "corners"], ([areaIdx, cornerIdx]) => {
+    const target = negotiation[areaIdx]
+    if (target === undefined) return
+    setChosenWorld(target.world)
+    select(
+      cornerIdx !== undefined
+        ? { polygon: `negotiation-area:${areaIdx}`, corner: cornerIdx }
+        : { polygon: `negotiation-area:${areaIdx}` },
+    )
+  })
+  useSelectedNestedRecordAtFocus(duels.id, ["arena", "corners"], ([areaIdx, cornerIdx]) => {
+    const target = arenas[areaIdx]
+    if (target === undefined) return
+    setChosenWorld(target.world)
+    select(
+      cornerIdx !== undefined ? { polygon: `arena:${areaIdx}`, corner: cornerIdx } : { polygon: `arena:${areaIdx}` },
+    )
+  })
   const negotiationBaseDisabled = !duels.writable || duels.environmentOverridden("negotiation-area")
   const arenaBaseDisabled = !duels.writable || duels.environmentOverridden("arena")
   const negotiationDisabled = negotiationBaseDisabled || lockedNegWorld === activeWorld
@@ -266,6 +331,8 @@ function DuelsPlan({
   const pickedDisabled = picked ? disabledFor(picked.kind) : true
   const cornersPath = picked ? `${picked.kind}.${picked.index}.corners` : ""
   const terrain = worldTerrainOf(worldMap.data, activeWorld)
+  const exitOverlap =
+    duels.values.exit.world === activeWorld ? overlappingNegotiationArea(duels.values.exit, negotiation) : null
 
   return (
     <FormSection title={t("steward.settings-kit.duels-areas")} columns={1}>
@@ -275,6 +342,13 @@ function DuelsPlan({
         activeWorld={activeWorld}
         draftWorld={liveDraft?.world ?? null}
         hasUnsavedChanges={duels.changes > 0}
+        belowPlan={
+          exitOverlap ? (
+            <p role="status" className="border-t border-border px-3 py-2 text-caption text-warning">
+              {t("steward.settings-kit.duels-exit-overlap", { area: exitOverlap })}
+            </p>
+          ) : null
+        }
         onWorldChange={(next) => {
           setChosenWorld(next)
           const firstNeg = negotiation.findIndex((area) => area.world === next)
@@ -403,12 +477,14 @@ function DuelsPlan({
                   savedRows: savedCornersAt(savedListFor(picked.kind), picked.index),
                   importToken: importTokens[`${picked.kind}:${picked.index}`] ?? 0,
                   label: duels.node(`${picked.kind}.corners`).label,
+                  error: duels.errorAt(cornersPath),
                   rows: current.corners,
                   disabled: pickedDisabled,
                   cornerId: (idx, axis) => fieldId(duels.id, `${cornersPath}.${idx}.${axis}`),
                   cornerError: (idx, axis) => duels.errorAt(`${cornersPath}.${idx}.${axis}`),
                   onCornerChange: (idx, axis, value) => duels.write(`${cornersPath}.${idx}.${axis}`, value),
                   onCornerProblem: (idx, axis, problem) => duels.unread(`${cornersPath}.${idx}.${axis}`, problem),
+                  onCountProblem: (problem) => duels.unread(cornersPath, problem),
                   onChange: (corners) => duels.write(cornersPath, corners),
                   onStart: () =>
                     duels.write(

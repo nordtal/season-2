@@ -60,4 +60,38 @@ describe("Border map and corner identity", { timeout: 15_000 }, () => {
     expect(readout?.textContent).toContain("X 0")
     expect(readout?.textContent).toContain("Z 0")
   })
+
+  it("selects the world, area, and corner on a focus jump and validates minimum corners", async () => {
+    const validArea = {
+      name: "Spawn",
+      corners: [
+        { x: 0, z: 0 },
+        { x: 100, z: 0 },
+        { x: 100, z: 100 },
+      ],
+    }
+    const shortArea = {
+      name: "Short",
+      corners: [
+        { x: 10, z: 20 },
+        { x: 30, z: 40 },
+      ],
+    }
+    backend({
+      held: {
+        "smp/custom-border": {
+          worlds: [
+            { world: "nordtal", enabled: true, polygons: [validArea] },
+            { world: "nordtal_nether", enabled: true, polygons: [validArea, shortArea] },
+          ],
+        },
+      },
+    })
+    draw(<BorderSettings title="Border" focus="smp/custom-border:worlds.1.polygons.1.corners.1.x" />)
+
+    const cornerInput = await screen.findByLabelText<HTMLInputElement>("Corner 2 X")
+    expect(cornerInput.value).toBe("30")
+    expect(document.activeElement).toBe(cornerInput)
+    expect(screen.getByRole("alert").textContent).toBe("At least 3 corners are required.")
+  })
 })

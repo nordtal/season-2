@@ -26,7 +26,7 @@ import {
   type PlanSelection,
   type PlanSquare,
 } from "@/components/steward/settings-kit/plan-view"
-import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
+import { useSelectedNestedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint } from "@/components/steward/status"
@@ -198,10 +198,19 @@ function Border({
   const selection = selectionsByWorld[activeWorldName] ?? null
   const select = (next: PlanSelection) => setSelectionsByWorld((prev) => ({ ...prev, [activeWorldName]: next }))
 
-  useSelectedRecordAtFocus(walls.id, "worlds", (index) => {
-    const named = worlds[index]?.world
-    if (named === undefined) return
-    choose(named)
+  useSelectedNestedRecordAtFocus(walls.id, ["worlds", "polygons", "corners"], ([worldIdx, polygonIdx, cornerIdx]) => {
+    const entry = worlds[worldIdx]
+    if (entry === undefined) return
+    choose(entry.world)
+    if (polygonIdx !== undefined && entry.polygons[polygonIdx] !== undefined) {
+      setSelectionsByWorld((prev) => ({
+        ...prev,
+        [entry.world]:
+          cornerIdx !== undefined
+            ? { polygon: String(polygonIdx), corner: cornerIdx }
+            : { polygon: String(polygonIdx) },
+      }))
+    }
   })
 
   const areas = world?.polygons ?? []
@@ -428,6 +437,7 @@ function Border({
                 cornerError: (index, axis) => walls.errorAt(`${cornersPath}.${index}.${axis}`),
                 onCornerChange: (index, axis, value) => walls.write(`${cornersPath}.${index}.${axis}`, value),
                 onCornerProblem: (index, axis, problem) => walls.unread(`${cornersPath}.${index}.${axis}`, problem),
+                onCountProblem: (problem) => walls.unread(cornersPath, problem),
                 onChange: (corners) => writeCorners(area, corners),
                 onStart: () => writeCorners(area, starterCorners(borderCentre, extentOf([], polygons, [], squares))),
               },

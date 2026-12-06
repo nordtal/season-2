@@ -69,7 +69,7 @@ public interface DuelsSpec {
     @Key("duel-kits")
     @Required
     @Entries(most = 4)
-    @Explain("One to four kits: the kit dialog shows a tile for each.")
+    @NoExplanationNeeded
     default List<DuelKitSpec> duelKits() {
         return DefaultSmp.DUEL_KITS;
     }

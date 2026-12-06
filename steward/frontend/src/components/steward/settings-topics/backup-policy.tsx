@@ -25,6 +25,8 @@ export function BackupPolicySettings({ title, focus, embedded }: TopicViewProps)
 }
 
 function BackupPolicyFields({ backup }: { backup: SettingGroupState<"network/backup"> }) {
+  const weekly = backup.get("retention.weekly")
+  const monthly = backup.get("retention.monthly")
   return (
     <>
       <FormSection title={t("steward.settings-kit.backup-schedule")} columns={2}>
@@ -33,13 +35,24 @@ function BackupPolicyFields({ backup }: { backup: SettingGroupState<"network/bac
           timePath="at"
           daysPath="days"
           placeholder="04:45"
+          disabledNote={t("steward.settings-kit.backup-schedule-disabled")}
           missingDayNote={t("steward.settings-kit.backup-schedule-no-day")}
         />
       </FormSection>
       <FormSection title={t("steward.settings-kit.backup-retention")} columns={2}>
         <NumberSetting group={backup} path="retention.daily" unit={t("steward.settings-kit.unit-days")} />
-        <NumberSetting group={backup} path="retention.weekly" unit={t("steward.settings-kit.unit-weeks")} />
-        <NumberSetting group={backup} path="retention.monthly" unit={t("steward.settings-kit.unit-months")} />
+        <NumberSetting
+          group={backup}
+          path="retention.weekly"
+          unit={t("steward.settings-kit.unit-weeks")}
+          status={weekly === 0 ? t("steward.settings-kit.backup-retention-weekly-off") : undefined}
+        />
+        <NumberSetting
+          group={backup}
+          path="retention.monthly"
+          unit={t("steward.settings-kit.unit-months")}
+          status={monthly === 0 ? t("steward.settings-kit.backup-retention-monthly-off") : undefined}
+        />
         <NumberSetting group={backup} path="retention.collapse-after-days" unit={t("steward.settings-kit.unit-days")} />
       </FormSection>
       <FormSection title={t("steward.settings-kit.backup-storage")} columns={2}>

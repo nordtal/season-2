@@ -122,6 +122,7 @@ function Shell<G extends GroupId>({
   node,
   label,
   labelIcon,
+  status,
   id,
   locked,
   disabled = false,
@@ -136,6 +137,7 @@ function Shell<G extends GroupId>({
   node: SettingNode
   label?: string
   labelIcon?: ReactNode
+  status?: ReactNode
   id: string
   locked: boolean
   disabled?: boolean
@@ -189,6 +191,15 @@ function Shell<G extends GroupId>({
     ) : (
       shownLabel
     )
+  const baseStatus = settingStatus(group, path)
+  const combinedStatus =
+    status && baseStatus ? (
+      <>
+        <span>{status}</span> <span>{baseStatus}</span>
+      </>
+    ) : (
+      (status ?? baseStatus)
+    )
   return (
     <Field
       id={id}
@@ -202,7 +213,7 @@ function Shell<G extends GroupId>({
       width={width}
       changed={group.fieldState(path).changed}
       changeLabel={t("steward.settings-kit.unsaved-change")}
-      status={settingStatus(group, path)}
+      status={combinedStatus}
       error={error}
       action={disabled ? undefined : <SettingActions group={group} path={path} label={shownLabel} />}
       className={className}
@@ -218,11 +229,18 @@ export function NumberSetting<G extends GroupId>({
   path,
   label,
   labelIcon,
+  status,
   unit,
   disabled = false,
   width = "sm",
   className,
-}: Bound<G, number> & { label?: string; labelIcon?: ReactNode; unit?: string; disabled?: boolean }) {
+}: Bound<G, number> & {
+  label?: string
+  labelIcon?: ReactNode
+  status?: ReactNode
+  unit?: string
+  disabled?: boolean
+}) {
   const field = useField(group, path)
   const effectiveDisabled = field.disabled || disabled
   return (
@@ -233,6 +251,7 @@ export function NumberSetting<G extends GroupId>({
       disabled={effectiveDisabled}
       label={label}
       labelIcon={labelIcon}
+      status={status}
       unit={unit}
       width={width}
       className={className}
@@ -281,6 +300,7 @@ export function TextSetting<G extends GroupId>({
   group,
   path,
   label,
+  status,
   width = "md",
   mono = false,
   disabled = false,
@@ -289,6 +309,7 @@ export function TextSetting<G extends GroupId>({
   className,
 }: Bound<G, string> & {
   label?: string
+  status?: ReactNode
   mono?: boolean
   disabled?: boolean
   placeholder?: string
@@ -310,6 +331,7 @@ export function TextSetting<G extends GroupId>({
       {...field}
       disabled={effectiveDisabled}
       label={label}
+      status={status}
       width={width}
       className={className}
     >

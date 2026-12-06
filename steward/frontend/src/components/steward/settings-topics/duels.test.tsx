@@ -526,4 +526,30 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     expect(screen.getByText("Other server only")).toBeTruthy()
     expect(screen.queryByText("Other Server Only")).toBeNull()
   })
+
+  it("shows German fallback status when name-de is empty, kit count limit, and exit overlap warning", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "negotiation-area": [lobby],
+          arena: [pit, deep],
+          exit: { world: "nordtal", x: 20, y: 65, z: 10, yaw: 0, pitch: 0 },
+          "duel-kits": [{ name: "Knight", "name-de": "", icon: "minecraft:iron_sword", loadout: [] }],
+        },
+      },
+    })
+    draw(<DuelsSettings title="Duels" focus="smp/duels:arena.1.corners.2.z" />)
+
+    expect(await screen.findByText("1 of 4 kits")).toBeTruthy()
+    expect(screen.getByText("Uses the English name.")).toBeTruthy()
+    expect(
+      screen.getAllByText("The exit sits inside Lobby. Place it beside the negotiation area.").length,
+    ).toBeGreaterThan(0)
+    const cornerZ = await screen.findByLabelText<HTMLInputElement>("Corner 3 Z")
+    expect(cornerZ.value).toBe("40")
+    await waitFor(() => expect(document.activeElement).toBe(cornerZ))
+
+    fireEvent.change(screen.getByLabelText("German name"), { target: { value: "Ritter" } })
+    expect(screen.queryByText("Uses the English name.")).toBeNull()
+  })
 })

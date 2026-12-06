@@ -621,139 +621,161 @@ export function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
     setPendingRowFocus((prev) => ({ key: focusKey, seq: (prev?.seq ?? 0) + 1 }))
   }
 
+  const kitsError = duels.errorAt("duel-kits")
+
   return (
-    <ListInspector
-      sticky
-      id={fieldId(duels.id, "duel-kits")}
-      label={duels.node("duel-kits").label}
-      rows={rows}
-      rowKey={(_, index) => kitKeys[index] ?? String(index)}
-      renderLeading={(item) => (
-        <KitRowLeading icon={item.icon} iconRef={kitIconRef} game={game.data} expectedVersion={expectedVersion} />
-      )}
-      renderLabel={(item, index) => (
-        <KitRowLabel
-          kit={item}
-          index={index}
-          itemRef={loadoutItemRef}
-          game={game.data}
-          expectedVersion={expectedVersion}
-        />
-      )}
-      renderDetail={(item) => (
-        <span className="tnum">{t("steward.settings-kit.duels-items-count", { count: item.loadout.length })}</span>
-      )}
-      selected={selected}
-      onSelect={selectKit}
-      empty={t("steward.game.no-kits")}
-      actions={
-        <Hint tip={full ? t("steward.game.kits-full", { most }) : undefined}>
-          <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={addKit}>
-            <PlusIcon aria-hidden />
-            {t("steward.game.kit")}
-          </Button>
-        </Hint>
-      }
-      inspectorTitle={kit?.name || t("steward.game.kit")}
-      inspectorActions={
-        selected === null || !canRemove ? null : (
-          <Hint tip={t("steward.form.remove-named", { name: kit?.name || String(selected + 1) })}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={disabled}
-              aria-label={t("steward.form.remove-named", { name: kit?.name || String(selected + 1) })}
-              onClick={() => removeKit(selected)}
-            >
-              <TrashIcon aria-hidden />
-            </Button>
-          </Hint>
-        )
-      }
-    >
-      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
-        <TextSetting group={duels} path={at("name")} width="full" />
-        <TextSetting group={duels} path={at("name-de")} placeholder={kit?.name || undefined} width="full" />
-        <ReferenceSetting
-          group={duels}
-          path={at("icon")}
-          width="full"
-          className="@inspector-fields/inspector-fields:col-span-2"
-        />
-      </div>
-      {kit && selected !== null ? (
-        <InspectFocusScope>
-          <div className="flex flex-col gap-2 border-t border-border pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-label font-medium">{duels.node("duel-kits.loadout").label}</span>
-                {blocked !== null && !disabled ? (
-                  <span role="status" className="text-caption text-muted-foreground">
-                    {blocked}
-                  </span>
-                ) : null}
-              </div>
-              <AddPicker
-                id={fieldId(duels.id, `duel-kits.${selected}.loadout`)}
-                label={t("steward.game.item")}
-                reference={loadoutItemRef}
-                service="smp"
-                disabled={disabled}
-                triggerRef={addItemButton}
-                action={
-                  <TakeInButton
-                    purpose="DUEL_KIT"
-                    disabled={disabled}
-                    onTaken={({ item, data }) => appendLoadoutItem({ item, amount: 1, data })}
-                  />
-                }
-                onPick={(item) => appendLoadoutItem({ item, amount: 1, data: "" })}
-              />
-            </div>
-            {kit.loadout.length === 0 ? (
-              <p className="text-caption text-muted-foreground">{t("steward.game.no-loadout")}</p>
-            ) : (
-              <div className="grid grid-cols-1 divide-y divide-border @inspector-fields/inspector-fields:grid-cols-loadout @inspector-fields/inspector-fields:gap-x-2">
-                <div className="hidden @inspector-fields/inspector-fields:col-span-full @inspector-fields/inspector-fields:grid @inspector-fields/inspector-fields:grid-cols-subgrid @inspector-fields/inspector-fields:items-center @inspector-fields/inspector-fields:pb-1.5">
-                  <span className="text-caption font-medium text-muted-foreground">
-                    {duels.node("duel-kits.loadout.item").label}
-                  </span>
-                  <span className="text-caption font-medium text-muted-foreground">
-                    {duels.node("duel-kits.loadout.amount").label}
-                  </span>
-                  <span aria-hidden />
-                  <span className="sr-only">{t("steward.settings-kit.row-actions")}</span>
-                </div>
-                {kit.loadout.map((entry, idx) => {
-                  const rowKey = loadoutKeys[idx] ?? `row-${idx}`
-                  return (
-                    <LoadoutRowView
-                      key={`${kitKey}:${rowKey}`}
-                      duels={duels}
-                      kitKey={kitKey}
-                      rowKey={rowKey}
-                      kitIndex={selected}
-                      pieceIndex={idx}
-                      total={kit.loadout.length}
-                      piece={entry}
-                      itemRef={loadoutItemRef}
-                      game={game.data}
-                      expectedVersion={expectedVersion}
-                      disabled={disabled}
-                      registerCaptureButton={registerCaptureButton}
-                      onFallbackFocus={focusAddItem}
-                      onReplace={(next) => replaceLoadoutItem(rowKey, next)}
-                      onMove={(delta) => moveLoadoutItem(rowKey, delta)}
-                      onRemove={() => removeLoadoutItem(rowKey)}
-                    />
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </InspectFocusScope>
+    <div className="flex flex-col gap-2">
+      {kitsError ? (
+        <p role="alert" className="text-caption text-destructive">
+          {kitsError}
+        </p>
       ) : null}
-    </ListInspector>
+      <ListInspector
+        sticky
+        id={fieldId(duels.id, "duel-kits")}
+        label={duels.node("duel-kits").label}
+        rows={rows}
+        rowKey={(_, index) => kitKeys[index] ?? String(index)}
+        renderLeading={(item) => (
+          <KitRowLeading icon={item.icon} iconRef={kitIconRef} game={game.data} expectedVersion={expectedVersion} />
+        )}
+        renderLabel={(item, index) => (
+          <KitRowLabel
+            kit={item}
+            index={index}
+            itemRef={loadoutItemRef}
+            game={game.data}
+            expectedVersion={expectedVersion}
+          />
+        )}
+        renderDetail={(item) => (
+          <span className="tnum">{t("steward.settings-kit.duels-items-count", { count: item.loadout.length })}</span>
+        )}
+        selected={selected}
+        onSelect={selectKit}
+        empty={t("steward.game.no-kits")}
+        actions={
+          <div className="flex items-center gap-2">
+            <span className="text-caption text-muted-foreground tnum">
+              {t("steward.settings-kit.duel-kits-limit", { count: rows.length, most })}
+            </span>
+            <Hint tip={full ? t("steward.game.kits-full", { most }) : undefined}>
+              <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={addKit}>
+                <PlusIcon aria-hidden />
+                {t("steward.game.kit")}
+              </Button>
+            </Hint>
+          </div>
+        }
+        inspectorTitle={kit?.name || t("steward.game.kit")}
+        inspectorActions={
+          selected === null || !canRemove ? null : (
+            <Hint tip={t("steward.form.remove-named", { name: kit?.name || String(selected + 1) })}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={disabled}
+                aria-label={t("steward.form.remove-named", { name: kit?.name || String(selected + 1) })}
+                onClick={() => removeKit(selected)}
+              >
+                <TrashIcon aria-hidden />
+              </Button>
+            </Hint>
+          )
+        }
+      >
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
+          <TextSetting group={duels} path={at("name")} width="full" />
+          <TextSetting
+            group={duels}
+            path={at("name-de")}
+            placeholder={kit?.name || undefined}
+            status={
+              kit && kit["name-de"].trim() === "" ? t("steward.settings-kit.duel-kit-german-fallback") : undefined
+            }
+            width="full"
+          />
+          <ReferenceSetting
+            group={duels}
+            path={at("icon")}
+            width="full"
+            className="@inspector-fields/inspector-fields:col-span-2"
+          />
+        </div>
+        {kit && selected !== null ? (
+          <InspectFocusScope>
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-label font-medium">{duels.node("duel-kits.loadout").label}</span>
+                  {blocked !== null && !disabled ? (
+                    <span role="status" className="text-caption text-muted-foreground">
+                      {blocked}
+                    </span>
+                  ) : null}
+                </div>
+                <AddPicker
+                  id={fieldId(duels.id, `duel-kits.${selected}.loadout`)}
+                  label={t("steward.game.item")}
+                  reference={loadoutItemRef}
+                  service="smp"
+                  disabled={disabled}
+                  triggerRef={addItemButton}
+                  action={
+                    <TakeInButton
+                      purpose="DUEL_KIT"
+                      disabled={disabled}
+                      onTaken={({ item, data }) => appendLoadoutItem({ item, amount: 1, data })}
+                    />
+                  }
+                  onPick={(item) => appendLoadoutItem({ item, amount: 1, data: "" })}
+                />
+              </div>
+              {kit.loadout.length === 0 ? (
+                <p className="text-caption text-muted-foreground">{t("steward.game.no-loadout")}</p>
+              ) : (
+                <div className="grid grid-cols-1 divide-y divide-border @inspector-fields/inspector-fields:grid-cols-loadout @inspector-fields/inspector-fields:gap-x-2">
+                  <div className="hidden @inspector-fields/inspector-fields:col-span-full @inspector-fields/inspector-fields:grid @inspector-fields/inspector-fields:grid-cols-subgrid @inspector-fields/inspector-fields:items-center @inspector-fields/inspector-fields:pb-1.5">
+                    <span className="text-caption font-medium text-muted-foreground">
+                      {duels.node("duel-kits.loadout.item").label}
+                    </span>
+                    <span className="text-caption font-medium text-muted-foreground">
+                      {duels.node("duel-kits.loadout.amount").label}
+                    </span>
+                    <span aria-hidden />
+                    <span className="sr-only">{t("steward.settings-kit.row-actions")}</span>
+                  </div>
+                  {kit.loadout.map((entry, idx) => {
+                    const rowKey = loadoutKeys[idx] ?? `row-${idx}`
+                    return (
+                      <LoadoutRowView
+                        key={`${kitKey}:${rowKey}`}
+                        duels={duels}
+                        kitKey={kitKey}
+                        rowKey={rowKey}
+                        kitIndex={selected}
+                        pieceIndex={idx}
+                        total={kit.loadout.length}
+                        piece={entry}
+                        itemRef={loadoutItemRef}
+                        game={game.data}
+                        expectedVersion={expectedVersion}
+                        disabled={disabled}
+                        registerCaptureButton={registerCaptureButton}
+                        onFallbackFocus={focusAddItem}
+                        onReplace={(next) => replaceLoadoutItem(rowKey, next)}
+                        onMove={(delta) => moveLoadoutItem(rowKey, delta)}
+                        onRemove={() => removeLoadoutItem(rowKey)}
+                      />
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </InspectFocusScope>
+        ) : null}
+      </ListInspector>
+    </div>
   )
 }

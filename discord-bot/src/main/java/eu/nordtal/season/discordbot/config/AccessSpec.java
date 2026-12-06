@@ -155,7 +155,7 @@ public interface AccessSpec {
         @Order(9)
         @Name("Language picker emoji")
         @Key("emoji")
-        @Explain("Shown before the language's name in the language select.")
+        @NoExplanationNeeded
         default String emoji() {
             return "";
         }

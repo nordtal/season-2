@@ -3346,7 +3346,10 @@ export type TextArgs = {
   "steward.settings-kit.appearance-sounds": Record<string, never>
   "steward.settings-kit.apply-draft": Record<string, never>
   "steward.settings-kit.backup-retention": Record<string, never>
+  "steward.settings-kit.backup-retention-monthly-off": Record<string, never>
+  "steward.settings-kit.backup-retention-weekly-off": Record<string, never>
   "steward.settings-kit.backup-schedule": Record<string, never>
+  "steward.settings-kit.backup-schedule-disabled": Record<string, never>
   "steward.settings-kit.backup-schedule-no-day": Record<string, never>
   "steward.settings-kit.backup-storage": Record<string, never>
   "steward.settings-kit.border-add-area": Record<string, never>
@@ -3392,6 +3395,7 @@ export type TextArgs = {
   "steward.settings-kit.corner-was": {
     index: Arg["number"]
   }
+  "steward.settings-kit.corners-minimum": Record<string, never>
   "steward.settings-kit.default-on-save": Record<string, never>
   "steward.settings-kit.discard-edit": {
     setting: Arg["text"]
@@ -3403,6 +3407,7 @@ export type TextArgs = {
   "steward.settings-kit.discord-country-numbered": {
     index: Arg["number"]
   }
+  "steward.settings-kit.discord-emoji-preview": Record<string, never>
   "steward.settings-kit.discord-extra-language": {
     language: Arg["text"]
   }
@@ -3424,9 +3429,17 @@ export type TextArgs = {
   "steward.settings-kit.discord-roles": Record<string, never>
   "steward.settings-kit.discord-timers": Record<string, never>
   "steward.settings-kit.draft-applied": Record<string, never>
+  "steward.settings-kit.duel-kit-german-fallback": Record<string, never>
+  "steward.settings-kit.duel-kits-limit": {
+    count: Arg["number"]
+    most: Arg["number"]
+  }
   "steward.settings-kit.duels-areas": Record<string, never>
   "steward.settings-kit.duels-arena-numbered": {
     index: Arg["number"]
+  }
+  "steward.settings-kit.duels-exit-overlap": {
+    area: Arg["text"]
   }
   "steward.settings-kit.duels-items-count": {
     count: Arg["number"]
@@ -3471,7 +3484,22 @@ export type TextArgs = {
   "steward.settings-kit.hg-tier-numbered": {
     index: Arg["number"]
   }
+  "steward.settings-kit.languages-legacy": Record<string, never>
+  "steward.settings-kit.languages-legacy-regions": {
+    regions: Arg["text"]
+  }
+  "steward.settings-kit.languages-legacy-remove-body": {
+    language: Arg["text"]
+  }
+  "steward.settings-kit.languages-legacy-remove-body-unused": {
+    language: Arg["text"]
+  }
+  "steward.settings-kit.languages-legacy-remove-title": {
+    language: Arg["text"]
+  }
   "steward.settings-kit.languages-open-access": Record<string, never>
+  "steward.settings-kit.languages-open-onboarding": Record<string, never>
+  "steward.settings-kit.languages-supported": Record<string, never>
   "steward.settings-kit.languages-unbound": Record<string, never>
   "steward.settings-kit.languages-unbound-note": {
     languages: Arg["text"]

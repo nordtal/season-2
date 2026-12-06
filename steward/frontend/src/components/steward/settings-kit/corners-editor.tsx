@@ -53,6 +53,7 @@ export type AreaCornersConfig = {
   cornerError: (index: number, axis: "x" | "z") => string | undefined
   onCornerChange: (index: number, axis: "x" | "z", value: number) => void
   onCornerProblem: (index: number, axis: "x" | "z", problem: string | null) => void
+  onCountProblem?: (problem: string | null) => void
   onChange: (corners: PlanPoint[]) => void
   onStart: () => void
   onDirtyIndicesChange?: (indices: ReadonlySet<number>) => void
@@ -218,13 +219,23 @@ export function CornersEditor({
 
   const xHeader = corners.xHeader ?? "X"
   const zHeader = corners.zHeader ?? "Z"
+  const countError =
+    corners.rows.length > 0 && corners.rows.length < 3 ? t("steward.settings-kit.corners-minimum") : null
+  const reportCountProblem = useEffectEvent((_id: string, problem: string | null) => {
+    corners.onCountProblem?.(problem)
+  })
+  useEffect(() => {
+    if (countError === null) return undefined
+    reportCountProblem(corners.id, countError)
+    return () => reportCountProblem(corners.id, null)
+  }, [corners.id, countError])
 
   return (
     <Field
       label={corners.label}
       explanation={corners.explanation}
       changed={corners.changed}
-      error={corners.error}
+      error={corners.error ?? countError ?? undefined}
       action={
         active.imported && active.saved.length > 0 && !corners.disabled ? (
           <Button type="button" variant="ghost" size="sm" onClick={revertArea}>

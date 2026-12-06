@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { DiscordAccessSettings } from "@/components/steward/settings-topics/discord-access"
 import { DiscordOnboardingSettings } from "@/components/steward/settings-topics/discord-onboarding"
@@ -101,6 +101,34 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
     await waitFor(() => expect(name.value).toBe("Germany"))
     await waitFor(() => expect(document.activeElement).toBe(name))
   })
+
+  it("retries pending focus on a country glyph field once the glyph query finishes loading", async () => {
+    const germany = { ...austria, key: "de", name: "Germany", emoji: ":flag_de:", glyph: "flag-de" }
+    backend({
+      held: { "discord-bot/onboarding": { countries: [austria, germany] }, "network/language-and-time": languages },
+      glyphs: [glyph("flag-at", 0xe000), glyph("flag-de", 0xe001)],
+    })
+    let releaseGlyphs!: () => void
+    const glyphsGate = new Promise<void>((resolve) => {
+      releaseGlyphs = resolve
+    })
+    const origFetch = globalThis.fetch
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+      if (url === "/glyphs/manifest.json") await glyphsGate
+      return origFetch(input, init)
+    })
+
+    draw(<DiscordOnboardingSettings title="Discord onboarding" focus="discord-bot/onboarding:countries.1.glyph" />)
+    await screen.findByLabelText("Region name")
+    // Allow initial animation frames to elapse while glyphs are still loading.
+    await new Promise((resolve) => window.setTimeout(resolve, 40))
+    expect(document.getElementById("discord-bot/onboarding:countries.1.glyph")).toBeNull()
+
+    releaseGlyphs()
+    const trigger = await screen.findByRole("combobox", { name: "In-game flag" })
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+  })
 })
 
 describe("the Discord access topic", { timeout: 15_000 }, () => {
@@ -168,5 +196,38 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
     const emoji = await screen.findByLabelText<HTMLInputElement>("Language picker emoji")
     await waitFor(() => expect(emoji.value).toBe(":de:"))
     await waitFor(() => expect(document.activeElement).toBe(emoji))
+    expect(screen.getByLabelText("Discord picker preview").textContent).toContain(":de:")
+    expect(screen.getByLabelText("Discord picker preview").textContent).toContain("Deutsch")
+  })
+
+  it("focuses and highlights read-only extra-language fields and falls back to the binding summary for empty fields", async () => {
+    const france = { ...austria, key: "fr", name: "France", language: "fr" }
+    backend({
+      held: {
+        "discord-bot/access": { languages: [binding("en"), binding("de"), binding("fr")] },
+        "discord-bot/onboarding": { countries: [austria, france] },
+        "network/language-and-time": languages,
+      },
+    })
+    const { rerender } = draw(
+      <DiscordAccessSettings title="Discord access" focus="discord-bot/access:languages.2.role-name" />,
+    )
+
+    const roleEl = await waitFor(() => {
+      const el = document.getElementById("discord-bot/access:languages.2.role-name")
+      if (el === null) throw new Error("not mounted")
+      return el
+    })
+    await waitFor(() => expect(document.activeElement).toBe(roleEl))
+    expect(roleEl.getAttribute("data-field-highlight")).toBe("true")
+    expect(screen.getByText("Used by regions: France.")).toBeTruthy()
+
+    rerender(<DiscordAccessSettings title="Discord access" focus="discord-bot/access:languages.2.emoji" />)
+    await waitFor(() => {
+      const summary = document.querySelector<HTMLElement>('[data-field-ids~="discord-bot/access:languages.2.emoji"]')
+      expect(summary).not.toBeNull()
+      expect(document.activeElement).toBe(summary)
+      expect(summary?.getAttribute("data-field-highlight")).toBe("true")
+    })
   })
 })

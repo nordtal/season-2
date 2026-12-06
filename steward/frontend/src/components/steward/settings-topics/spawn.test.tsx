@@ -286,4 +286,28 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     expect(iconSideLabels("DOOR", "NORTH", "CLOSED")).toEqual({ front: "North", back: "South" })
     expect(iconSideLabels("DOOR", "NORTH", "OPEN")).toEqual({ front: "East", back: "West" })
   })
+
+  it("selects the protected area and corner named by a focus jump across worlds", async () => {
+    const areaCorners = [
+      { x: 0, z: 0 },
+      { x: 20, z: 0 },
+      { x: 20, z: 20 },
+    ]
+    backend({
+      held: {
+        "smp/spawn": {
+          "protected-areas": [
+            { name: "Hub", world: "nordtal", "min-y": 0, "max-y": 100, corners: areaCorners },
+            { name: "Portal", world: "nordtal_nether", "min-y": 30, "max-y": 80, corners: areaCorners },
+          ],
+        },
+      },
+    })
+    draw(<SpawnSettings title="Spawn" focus="smp/spawn:protected-areas.1.corners.2.z" />)
+
+    const cornerZ = await screen.findByLabelText<HTMLInputElement>("Corner 3 Z")
+    expect(cornerZ.value).toBe("20")
+    await waitFor(() => expect(document.activeElement).toBe(cornerZ))
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Portal")
+  })
 })

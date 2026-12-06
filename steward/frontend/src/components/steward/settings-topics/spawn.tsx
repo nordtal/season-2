@@ -21,6 +21,7 @@ import {
   type PlanSelection,
   type PlanSquare,
 } from "@/components/steward/settings-kit/plan-view"
+import { useSelectedNestedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import {
   exceptionPosKey,
@@ -190,6 +191,17 @@ function SpawnWorkspaceBody({
 
   const selection = selectionsByWorld[activeWorld] ?? null
   const select = (next: PlanSelection) => setSelectionsByWorld((prev) => ({ ...prev, [activeWorld]: next }))
+
+  useSelectedNestedRecordAtFocus(spawn.id, ["protected-areas", "corners"], ([areaIdx, cornerIdx]) => {
+    const target = areas[areaIdx]
+    if (target === undefined) return
+    setChosenWorld(target.world)
+    setSelectionsByWorld((prev) => ({
+      ...prev,
+      [target.world]:
+        cornerIdx !== undefined ? { polygon: String(areaIdx), corner: cornerIdx } : { polygon: String(areaIdx) },
+    }))
+  })
 
   const layerState = layersByWorld[activeWorld] ?? readSpawnLayers(activeWorld)
   const setLayer = (patch: Partial<SpawnLayerState>) => {
@@ -464,12 +476,14 @@ function SpawnWorkspaceBody({
                 savedRows: savedCornersAt(rawSavedAreas, areaIndex),
                 importToken: importTokens[areaIndex] ?? 0,
                 label: spawn.node("protected-areas.corners").label,
+                error: spawn.errorAt(cornersPath),
                 rows: current.corners,
                 disabled: areasLocked,
                 cornerId: (idx, axis) => fieldId(spawn.id, `${cornersPath}.${idx}.${axis}`),
                 cornerError: (idx, axis) => spawn.errorAt(`${cornersPath}.${idx}.${axis}`),
                 onCornerChange: (idx, axis, value) => spawn.write(`${cornersPath}.${idx}.${axis}`, value),
                 onCornerProblem: (idx, axis, problem) => spawn.unread(`${cornersPath}.${idx}.${axis}`, problem),
+                onCountProblem: (problem) => spawn.unread(cornersPath, problem),
                 onChange: (corners) => writeCorners(areaIndex, corners),
                 onStart: () =>
                   writeCorners(areaIndex, starterCorners({ x: spot.x, z: spot.z }, extentOf([], polygons, markers))),

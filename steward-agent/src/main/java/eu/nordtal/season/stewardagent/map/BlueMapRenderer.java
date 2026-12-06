@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 public interface BlueMapRenderer {
 
     /** Default pinned BlueMap CLI version for terrain renders. */
-    String PINNED_VERSION = "5.7";
+    String PINNED_VERSION = "5.30";
 
     /** Timeout for a full world render before killing the child and its descendants. */
     Duration RENDER_TIMEOUT = Duration.ofMinutes(90);

@@ -40,7 +40,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -165,8 +164,8 @@ public final class Updates {
     }
 
     public void list(final Context ctx) {
-        final @Nullable String paginate = blankToNull(ctx.queryParam("paginate"));
-        final @Nullable String rawBefore = blankToNull(ctx.queryParam("before"));
+        final @Nullable String paginate = RunParams.blankToNull(ctx.queryParam("paginate"));
+        final @Nullable String rawBefore = RunParams.blankToNull(ctx.queryParam("before"));
         if (paginate != null) {
             if (!"keyset".equals(paginate)) {
                 throw new BadRequestResponse("paginate must be keyset.");
@@ -177,26 +176,17 @@ public final class Updates {
             listKeyset(ctx);
             return;
         }
-        if (rawBefore != null && hasKeysetParams(ctx)) {
+        if (rawBefore != null && RunParams.hasKeysetParams(ctx)) {
             throw new BadRequestResponse(
                     "before cannot be combined with keyset pagination, sorting, search or filters.");
         }
         listLegacy(ctx, rawBefore);
     }
 
-    private static boolean hasKeysetParams(final Context ctx) {
-        return blankToNull(ctx.queryParam("after")) != null
-                || blankToNull(ctx.queryParam("sort")) != null
-                || blankToNull(ctx.queryParam("dir")) != null
-                || blankToNull(ctx.queryParam("q")) != null
-                || blankToNull(ctx.queryParam("status")) != null
-                || blankToNull(ctx.queryParam("service")) != null;
-    }
-
     private void listLegacy(final Context ctx, final @Nullable String rawBefore) {
         final int limit = QueryLimit.of(ctx, 20, 200);
-        final Set<UpdateKind> kinds = parseKinds(ctx.queryParams("kind"));
-        final @Nullable Long before = parseBefore(rawBefore);
+        final Set<UpdateKind> kinds = RunParams.parseKinds(ctx.queryParams("kind"));
+        final @Nullable Long before = RunParams.parseBefore(rawBefore);
         final String search = ctx.queryParamAsClass("q", String.class).getOrDefault("");
         final boolean ascending = "asc".equals(ctx.queryParam("dir"));
         final List<UpdateRequest> fetched = data.updates().searchRuns(kinds, before, search, ascending, limit + 1);
@@ -232,14 +222,14 @@ public final class Updates {
 
     private void listKeyset(final Context ctx) {
         final int limit = QueryLimit.of(ctx, 20, 200);
-        final @Nullable UpdateKind kind = parseSingleKind(ctx.queryParams("kind"));
-        final @Nullable UpdateStatus status = parseSingleStatus(ctx.queryParams("status"));
-        final @Nullable String service = parseSingleService(ctx.queryParams("service"));
-        final RunQuery.Sort sort = parseSort(ctx.queryParam("sort"));
-        final boolean ascending = parseDirection(ctx.queryParam("dir"));
+        final @Nullable UpdateKind kind = RunParams.parseSingleKind(ctx.queryParams("kind"));
+        final @Nullable UpdateStatus status = RunParams.parseSingleStatus(ctx.queryParams("status"));
+        final @Nullable String service = RunParams.parseSingleService(ctx.queryParams("service"));
+        final RunQuery.Sort sort = RunParams.parseSort(ctx.queryParam("sort"));
+        final boolean ascending = RunParams.parseDirection(ctx.queryParam("dir"));
         final String q =
                 ctx.queryParamAsClass("q", String.class).getOrDefault("").trim();
-        final @Nullable String rawAfter = blankToNull(ctx.queryParam("after"));
+        final @Nullable String rawAfter = RunParams.blankToNull(ctx.queryParam("after"));
         final RunCursor.@Nullable Decoded decoded =
                 rawAfter == null ? null : RunCursor.decode(rawAfter, sort, ascending, q, kind, status, service, limit);
         final @Nullable Instant asOf = sort == RunQuery.Sort.DURATION
@@ -282,107 +272,6 @@ public final class Updates {
                         page.steps().getOrDefault(run.id(), List.of()),
                         packOffers.get(run.id())))
                 .toList());
-    }
-
-    private static @Nullable String blankToNull(final @Nullable String value) {
-        if (value == null) {
-            return null;
-        }
-        final String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static @Nullable String singleValue(final List<String> raw, final String name) {
-        final List<String> values =
-                raw.stream().map(Updates::blankToNull).filter(Objects::nonNull).toList();
-        if (values.isEmpty()) {
-            return null;
-        }
-        if (values.size() > 1 || values.getFirst().contains(",")) {
-            throw new BadRequestResponse(name + " accepts a single value in keyset mode.");
-        }
-        return values.getFirst();
-    }
-
-    private static @Nullable UpdateKind parseSingleKind(final List<String> raw) {
-        final @Nullable String value = singleValue(raw, "kind");
-        if (value == null) {
-            return null;
-        }
-        try {
-            return UpdateKind.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (final IllegalArgumentException unknown) {
-            throw new BadRequestResponse(value + " is not a kind of run.");
-        }
-    }
-
-    private static @Nullable UpdateStatus parseSingleStatus(final List<String> raw) {
-        final @Nullable String value = singleValue(raw, "status");
-        if (value == null) {
-            return null;
-        }
-        try {
-            return UpdateStatus.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (final IllegalArgumentException unknown) {
-            throw new BadRequestResponse(value + " is not a run status.");
-        }
-    }
-
-    private static @Nullable String parseSingleService(final List<String> raw) {
-        return singleValue(raw, "service");
-    }
-
-    private static RunQuery.Sort parseSort(final @Nullable String raw) {
-        final @Nullable String value = blankToNull(raw);
-        if (value == null) {
-            return RunQuery.Sort.WHEN;
-        }
-        return RunQuery.Sort.fromWire(value)
-                .orElseThrow(() -> new BadRequestResponse(value + " is not a valid runs sort key."));
-    }
-
-    private static boolean parseDirection(final @Nullable String raw) {
-        final @Nullable String value = blankToNull(raw);
-        if (value == null || "desc".equalsIgnoreCase(value)) {
-            return false;
-        }
-        if ("asc".equalsIgnoreCase(value)) {
-            return true;
-        }
-        throw new BadRequestResponse(value + " is not a valid sort direction.");
-    }
-
-    private static Set<UpdateKind> parseKinds(final List<String> raw) {
-        final Set<UpdateKind> parsed = EnumSet.noneOf(UpdateKind.class);
-        for (final String param : raw) {
-            for (final String token : param.split(",", -1)) {
-                final String trimmed = token.trim();
-                if (trimmed.isEmpty()) {
-                    continue;
-                }
-                try {
-                    parsed.add(UpdateKind.valueOf(trimmed.toUpperCase(Locale.ROOT)));
-                } catch (final IllegalArgumentException unknown) {
-                    throw new BadRequestResponse(trimmed + " is not a kind of run");
-                }
-            }
-        }
-        return parsed;
-    }
-
-    private static @Nullable Long parseBefore(final @Nullable String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            final long value = Long.parseLong(raw.trim());
-            if (value <= 0) {
-                throw new BadRequestResponse("before must be a positive run id");
-            }
-            return value;
-        } catch (final NumberFormatException malformed) {
-            throw new BadRequestResponse(raw + " is not a run id");
-        }
     }
 
     public void active(final Context ctx) {
@@ -487,58 +376,19 @@ public final class Updates {
     /** Writes a request row for a run. Kinds that need a step-up require one. It touches no container. */
     public void ask(final Context ctx) {
         final Ask ask = ctx.bodyAsClass(Ask.class);
-        if (ask == null || ask.kind() == null) {
-            throw new BadRequestResponse("kind is UPDATE, BACKUP, RESTART, DOWN, START, RECREATE, DEPLOY or LIVE_SWAP");
-        }
-        final UpdateKind kind;
-        try {
-            kind = UpdateKind.valueOf(ask.kind().trim().toUpperCase(java.util.Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestResponse(ask.kind() + " is not a kind of run");
-        }
-        if (kind == UpdateKind.SWITCH_MODE) {
-            throw new BadRequestResponse("a mode switch is asked for at /api/season/switch");
-        }
+        final UpdateKind kind = parseAskKind(ask);
         if (needsStepUp(kind, ask.services())) {
             stepUp.accept(ctx);
         }
-        if ((kind == UpdateKind.DOWN || kind == UpdateKind.RECREATE)
-                && (ask.services() == null || ask.services().isEmpty())) {
-            throw new BadRequestResponse("a " + kind + " has to name the services it is for");
-        }
+        validateAsk(kind, ask);
         final DiscordAuth.Account who = accounts.apply(ctx);
         final Duration delay = ask.delaySeconds() == null || ask.delaySeconds() <= 0
                 ? Duration.ZERO
                 : Duration.ofSeconds(ask.delaySeconds());
         final boolean replaceLocal = Boolean.TRUE.equals(ask.replaceLocal());
-        if (replaceLocal && kind != UpdateKind.UPDATE) {
-            throw new BadRequestResponse("replaceLocal is for an UPDATE only, the one run that replaces a build");
-        }
-        final @Nullable String precondition = ask.precondition();
-        if (precondition != null && kind != UpdateKind.UPDATE) {
-            throw new BadRequestResponse("precondition is for an UPDATE only");
-        }
-        if (precondition != null && precondition.isBlank()) {
-            throw new BadRequestResponse("precondition must not be blank");
-        }
-        final UpdateRequest written;
-        if (kind == UpdateKind.LIVE_SWAP) {
-            written = submitLiveSwap(ask, who.actor(), delay);
-        } else {
-            final @Nullable String reservationToken = UpdatePreconditions.reserveOrConflict(
-                    preconditions, ctx, precondition, ask.services(), replaceLocal, who.actor());
-            if (precondition != null && reservationToken == null) {
-                return;
-            }
-            written = UpdatePreconditions.submitRun(
-                    data.updates(),
-                    preconditions,
-                    kind,
-                    ask.services(),
-                    replaceLocal,
-                    who.actor(),
-                    delay,
-                    reservationToken);
+        final UpdateRequest written = submitAsk(ctx, kind, ask, who.actor(), delay, replaceLocal);
+        if (written == null) {
+            return;
         }
         log.info(
                 "run submitted: actor=\"{}\" kind={} request={} services=\"{}\"",
@@ -554,6 +404,57 @@ public final class Updates {
         ctx.status(202)
                 .json(describe(
                         written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), packOffer));
+    }
+
+    private static UpdateKind parseAskKind(final @Nullable Ask ask) {
+        if (ask == null || ask.kind() == null) {
+            throw new BadRequestResponse("kind is UPDATE, BACKUP, RESTART, DOWN, START, RECREATE, DEPLOY or LIVE_SWAP");
+        }
+        final UpdateKind kind;
+        try {
+            kind = UpdateKind.valueOf(ask.kind().trim().toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException e) {
+            throw new BadRequestResponse(ask.kind() + " is not a kind of run");
+        }
+        if (kind == UpdateKind.SWITCH_MODE) {
+            throw new BadRequestResponse("a mode switch is asked for at /api/season/switch");
+        }
+        return kind;
+    }
+
+    private static void validateAsk(final UpdateKind kind, final Ask ask) {
+        if ((kind == UpdateKind.DOWN || kind == UpdateKind.RECREATE)
+                && (ask.services() == null || ask.services().isEmpty())) {
+            throw new BadRequestResponse("a " + kind + " has to name the services it is for");
+        }
+        if (Boolean.TRUE.equals(ask.replaceLocal()) && kind != UpdateKind.UPDATE) {
+            throw new BadRequestResponse("replaceLocal is for an UPDATE only, the one run that replaces a build");
+        }
+        if (ask.precondition() != null && kind != UpdateKind.UPDATE) {
+            throw new BadRequestResponse("precondition is for an UPDATE only");
+        }
+        if (ask.precondition() != null && ask.precondition().isBlank()) {
+            throw new BadRequestResponse("precondition must not be blank");
+        }
+    }
+
+    private @Nullable UpdateRequest submitAsk(
+            final Context ctx,
+            final UpdateKind kind,
+            final Ask ask,
+            final Actor actor,
+            final Duration delay,
+            final boolean replaceLocal) {
+        if (kind == UpdateKind.LIVE_SWAP) {
+            return submitLiveSwap(ask, actor, delay);
+        }
+        final @Nullable String reservationToken = UpdatePreconditions.reserveOrConflict(
+                preconditions, ctx, ask.precondition(), ask.services(), replaceLocal, actor);
+        if (ask.precondition() != null && reservationToken == null) {
+            return null;
+        }
+        return UpdatePreconditions.submitRun(
+                data.updates(), preconditions, kind, ask.services(), replaceLocal, actor, delay, reservationToken);
     }
 
     private UpdateRequest submitLiveSwap(final Ask ask, final Actor actor, final Duration delay) {

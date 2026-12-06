@@ -33,8 +33,6 @@ import eu.nordtal.season.stewardagent.backup.StewardDestination;
 import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.config.AgentSettings;
 import eu.nordtal.season.stewardagent.config.RunSpec;
-import eu.nordtal.season.stewardagent.descriptor.LocalJars;
-import eu.nordtal.season.stewardagent.docker.Containers;
 import eu.nordtal.season.stewardagent.docker.Docker;
 import eu.nordtal.season.stewardagent.docker.DockerSocket;
 import eu.nordtal.season.stewardagent.gamedata.GameAssets;
@@ -314,33 +312,6 @@ public final class StewardAgent {
         });
     }
 
-    private static LocalStack localStack(
-            final InternalServer server,
-            final Compose compose,
-            final Docker docker,
-            final ComposeTopology topology,
-            final AgentApi.Paths paths,
-            final Clock clock) {
-        final LocalJars localJars = new LocalJars(paths.volumesRoot());
-        final Containers.Jars jarReader = new Containers.Jars() {
-            @Override
-            public List<String> localOf(final String service) {
-                return localJars.of(service);
-            }
-
-            @Override
-            public java.util.Map<String, String> digestsOf(final String service) {
-                return localJars.digestsOf(service);
-            }
-        };
-        return new LocalStack(
-                docker,
-                new Containers(docker, compose.projectName(), compose::hashes, jarReader, clock),
-                topology,
-                compose,
-                Boolean.parseBoolean(server.setting("SHARED_DOCKER", "false")));
-    }
-
     private static Runner runner(
             final InternalServer server,
             final Compose compose,
@@ -355,7 +326,7 @@ public final class StewardAgent {
         final AgentApi.Paths paths = pathsOf(server, environment);
         final ComposeTopology topology =
                 new ComposeTopology(compose::definitions, paths.backupSources().toString(), clock);
-        final LocalStack stack = localStack(server, compose, docker, topology, paths, clock);
+        final LocalStack stack = LocalStack.of(server, compose, docker, topology, paths, clock);
         return new Runner(
                 runs.get(),
                 backup::get,
@@ -541,8 +512,8 @@ public final class StewardAgent {
             final RunRoutes runRoutes) {
         final SettingStore settingStore = SettingStore.using(ctx.database().dataSource());
         // Before the bootstrap, so a fresh stack's proxy starts with a pack to offer.
-        final Optional<PackBuilds> pack =
-                packBuilds(ctx.server(), ctx.database(), ctx.scheduler(), ctx.clock(), PackBuildStore.OwnerKind.RESIDENT);
+        final Optional<PackBuilds> pack = packBuilds(
+                ctx.server(), ctx.database(), ctx.scheduler(), ctx.clock(), PackBuildStore.OwnerKind.RESIDENT);
         pack.ifPresent(PackBuilds::start);
         final TerrainStore terrain = startTerrainAndMaps(
                 ctx.server(),
@@ -590,7 +561,7 @@ public final class StewardAgent {
                 plugins,
                 ctx.clock(),
                 api.topology()::read,
-                localStack(ctx.server(), ctx.compose(), ctx.docker(), api.topology(), paths, ctx.clock()),
+                LocalStack.of(ctx.server(), ctx.compose(), ctx.docker(), api.topology(), paths, ctx.clock()),
                 () -> updates.holds().stream().map(ServiceHold::service).toList(),
                 () -> {
                     final Supplier<List<String>> current = resting.get();

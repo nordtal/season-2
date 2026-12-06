@@ -351,14 +351,15 @@ describe("UpdatesPage - its own schedule", () => {
     draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
+    expect(await panel.findByText("Scheduled updates are off.")).toBeTruthy()
     fireEvent.change(asInput(await panel.findByPlaceholderText(/03:30/)), { target: { value: "03:30" } })
-    expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
+    expect(panel.queryByText("Select a day to schedule updates.")).toBeNull()
 
     fireEvent.click(panel.getByRole("button", { name: "Sun" }))
-    expect(panel.getByText("Automatic updates will not run until you select a day.")).toBeTruthy()
+    expect(panel.getByText("Select a day to schedule updates.")).toBeTruthy()
 
     fireEvent.click(panel.getByRole("button", { name: "Mon" }))
-    expect(panel.queryByText("Automatic updates will not run until you select a day.")).toBeNull()
+    expect(panel.queryByText("Select a day to schedule updates.")).toBeNull()
   })
 
   it("warns when stored update days contain only unrecognized weekday names", async () => {
@@ -371,7 +372,7 @@ describe("UpdatesPage - its own schedule", () => {
     draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Update schedule" }))
-    expect(await panel.findByText("Automatic updates will not run until you select a day.")).toBeTruthy()
+    expect(await panel.findByText("Select a day to schedule updates.")).toBeTruthy()
   })
 
   it("says there is no schedule when the update clock is off", async () => {

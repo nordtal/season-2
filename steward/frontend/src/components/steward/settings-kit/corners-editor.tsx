@@ -6,7 +6,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@/components/ui/icons"
-import { useEffect, useEffectEvent, useState, type KeyboardEvent, type RefObject } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react"
 
 import { DraftDot } from "@/components/steward/draft-dot"
 import { EmptyState } from "@/components/steward/empty-state"
@@ -28,8 +28,42 @@ import type { PlanPoint } from "@/components/steward/settings-kit/plan-view"
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import type { GroupId } from "@/lib/setting-groups"
+import type { SettingGroupState } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
+
+/**
+ * Validates that every area in `group` holds at least 3 corners by syncing `group.unread` for each path in
+ * `invalidPaths` and always clearing the exact paths previously set.
+ */
+export function useMinimumCornersValidation<G extends GroupId>(
+  group: SettingGroupState<G>,
+  invalidPaths: readonly string[],
+) {
+  const { unread } = group
+  const key = invalidPaths.join("\0")
+  const missingError = invalidPaths.some((path) => group.errorAt(path) === undefined)
+  const activeRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const next = new Set(key === "" ? [] : key.split("\0"))
+    const message = t("steward.settings-kit.corners-minimum")
+    for (const prev of activeRef.current) {
+      if (!next.has(prev)) unread(prev, null)
+    }
+    for (const path of next) {
+      if (!activeRef.current.has(path) || missingError) unread(path, message)
+    }
+    activeRef.current = next
+  }, [unread, key, missingError])
+  useEffect(
+    () => () => {
+      for (const path of activeRef.current) unread(path, null)
+      activeRef.current = new Set()
+    },
+    [unread],
+  )
+}
 
 export type AreaCornersConfig = {
   id: string
@@ -218,13 +252,15 @@ export function CornersEditor({
 
   const xHeader = corners.xHeader ?? "X"
   const zHeader = corners.zHeader ?? "Z"
+  const countError = corners.rows.length < 3 ? t("steward.settings-kit.corners-minimum") : null
 
   return (
     <Field
+      id={corners.id}
       label={corners.label}
       explanation={corners.explanation}
       changed={corners.changed}
-      error={corners.error}
+      error={corners.error ?? countError ?? undefined}
       action={
         active.imported && active.saved.length > 0 && !corners.disabled ? (
           <Button type="button" variant="ghost" size="sm" onClick={revertArea}>
@@ -234,7 +270,7 @@ export function CornersEditor({
         ) : undefined
       }
     >
-      <div className="flex flex-col gap-2">
+      <div tabIndex={-1} className="flex flex-col gap-2 outline-none">
         {corners.rows.length === 0 ? (
           <EmptyState
             title={t("steward.settings-kit.border-no-corners")}
@@ -247,12 +283,10 @@ export function CornersEditor({
           />
         ) : (
           <div
-            id={corners.id}
             role="table"
             aria-label={corners.label}
-            tabIndex={-1}
             data-slot="corners-editor"
-            className="flex min-w-0 flex-col text-body outline-none"
+            className="flex min-w-0 flex-col text-body"
             onKeyDown={onTableKeyDown}
           >
             <div

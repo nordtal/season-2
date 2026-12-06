@@ -286,4 +286,47 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     expect(iconSideLabels("DOOR", "NORTH", "CLOSED")).toEqual({ front: "North", back: "South" })
     expect(iconSideLabels("DOOR", "NORTH", "OPEN")).toEqual({ front: "East", back: "West" })
   })
+
+  it("selects the protected area and corner named by a focus jump across worlds", async () => {
+    const areaCorners = [
+      { x: 0, z: 0 },
+      { x: 20, z: 0 },
+      { x: 20, z: 20 },
+    ]
+    backend({
+      held: {
+        "smp/spawn": {
+          "protected-areas": [
+            { name: "Hub", world: "nordtal", "min-y": 0, "max-y": 100, corners: areaCorners },
+            { name: "Portal", world: "nordtal_nether", "min-y": 30, "max-y": 80, corners: areaCorners },
+          ],
+        },
+      },
+    })
+    draw(<SpawnSettings title="Spawn" focus="smp/spawn:protected-areas.1.corners.2.z" />)
+
+    const cornerZ = await screen.findByLabelText<HTMLInputElement>("Corner 3 Z")
+    expect(cornerZ.value).toBe("20")
+    await waitFor(() => expect(document.activeElement).toBe(cornerZ))
+    expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Portal")
+  })
+
+  it("validates < 3 corners on unselected areas in other worlds and clears the error once removed", async () => {
+    backend({
+      held: {
+        "smp/spawn": {
+          "protected-areas": [gate, { name: "EmptyFort", world: "nether", "min-y": 30, "max-y": 70, corners: [] }],
+          "nordtal-spawn": spot,
+        },
+      },
+    })
+    draw(<SpawnSettings title="Spawn" />)
+
+    await waitFor(() => expect(within(savebar()).getByText("At least 3 corners are required.")).toBeTruthy())
+
+    fireEvent.click(screen.getByRole("radio", { name: "nether" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Remove EmptyFort" }))
+    await waitFor(() => expect(within(savebar()).queryByText("At least 3 corners are required.")).toBeNull())
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+  })
 })

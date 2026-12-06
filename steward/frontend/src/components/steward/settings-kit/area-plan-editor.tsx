@@ -8,6 +8,7 @@ import { ListRow } from "@/components/steward/list-row"
 import { Segmented } from "@/components/steward/segmented"
 import {
   CornersEditor,
+  useMinimumCornersValidation,
   type AreaCornersConfig,
   type CornerKeyActions,
 } from "@/components/steward/settings-kit/corners-editor"
@@ -34,7 +35,7 @@ import { Switch } from "@/components/ui/switch"
 import type { WorldTerrain } from "@/lib/api"
 import { t } from "@/lib/texts"
 
-export type { AreaCornersConfig }
+export { useMinimumCornersValidation, type AreaCornersConfig }
 
 /** A toggleable read-only or reference layer shown in the map's Layers popover. */
 export type PlanLayerOption = {
@@ -90,6 +91,7 @@ export type AreaGroupConfig = {
   field?: {
     id: string
     label: string
+    help?: string
     explanation?: string
     changed?: boolean
     error?: string
@@ -456,6 +458,7 @@ export function AreaPlanEditor({
             <Field
               id={group.field.id}
               label={group.field.label}
+              help={group.field.help}
               explanation={group.field.explanation}
               changed={group.field.changed}
               error={group.field.error}

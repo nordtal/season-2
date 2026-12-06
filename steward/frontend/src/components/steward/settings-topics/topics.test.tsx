@@ -30,6 +30,7 @@ it("shows English as the network default without a language selector", async () 
   expect(await screen.findByText("English is the network default.")).toBeTruthy()
   expect(screen.queryByRole("combobox", { name: "Default language" })).toBeNull()
   expect(await screen.findByLabelText("Default time zone")).toBeTruthy()
+  expect(screen.getByText("Supported languages")).toBeTruthy()
 })
 
 describe("the Gameplay topic", { timeout: 15_000 }, () => {

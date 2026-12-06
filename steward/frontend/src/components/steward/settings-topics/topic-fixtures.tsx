@@ -1,5 +1,12 @@
 import { useSaveShortcut } from "@/lib/draft-scope"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  RouterContextProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from "@tanstack/react-router"
 import { cleanup, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { vi } from "vitest"
@@ -191,13 +198,21 @@ export function backend({
 
 export function draw(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const root = createRootRoute()
+  const service = createRoute({ getParentRoute: () => root, path: "/services/$name" })
+  const router = createRouter({
+    routeTree: root.addChildren([service]),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  })
   return render(node, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <SaveShortcut />
-          {children}
-        </TooltipProvider>
+        <RouterContextProvider router={router}>
+          <TooltipProvider>
+            <SaveShortcut />
+            {children}
+          </TooltipProvider>
+        </RouterContextProvider>
       </QueryClientProvider>
     ),
   })

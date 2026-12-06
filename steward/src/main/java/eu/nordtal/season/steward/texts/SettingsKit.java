@@ -716,4 +716,49 @@ public interface SettingsKit {
 
     @Name("Secret not set")
     MessageRef secretNotSet();
+
+    @Name("Backup schedule disabled")
+    MessageRef backupScheduleDisabled();
+
+    @Name("Weekly retention off")
+    MessageRef backupRetentionWeeklyOff();
+
+    @Name("Monthly retention off")
+    MessageRef backupRetentionMonthlyOff();
+
+    @Name("Duel kit German name fallback")
+    MessageRef duelKitGermanFallback();
+
+    @Name("Duel kits count and limit")
+    MessageRef duelKitsLimit(@Arg("count") @Example("2") int count, @Arg("most") @Example("4") int most);
+
+    @Name("Duel exit overlaps negotiation area")
+    MessageRef duelsExitOverlap(@Arg("area") @Example("Lobby") String area);
+
+    @Name("Minimum corners validation")
+    MessageRef cornersMinimum();
+
+    @Name("Supported languages")
+    MessageRef languagesSupported();
+
+    @Name("Legacy languages")
+    MessageRef languagesLegacy();
+
+    @Name("Regions using legacy language")
+    MessageRef languagesLegacyRegions(@Arg("regions") @Example("France") String regions);
+
+    @Name("Remove legacy language title")
+    MessageRef languagesLegacyRemoveTitle(@Arg("language") @Example("Français") String language);
+
+    @Name("Remove legacy language with dependent regions")
+    MessageRef languagesLegacyRemoveBody(@Arg("language") @Example("Français") String language);
+
+    @Name("Remove unused legacy language")
+    MessageRef languagesLegacyRemoveBodyUnused(@Arg("language") @Example("Français") String language);
+
+    @Name("Open Discord onboarding")
+    MessageRef languagesOpenOnboarding();
+
+    @Name("Discord language picker emoji preview")
+    MessageRef discordEmojiPreview();
 }

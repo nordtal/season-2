@@ -14,6 +14,7 @@ import { AddPicker } from "@/components/steward/game-groups/parts"
 import {
   AreaPlanEditor,
   starterCorners,
+  useMinimumCornersValidation,
   type PlanLayerOption,
 } from "@/components/steward/settings-kit/area-plan-editor"
 import { savedBorderCornersAt } from "@/components/steward/settings-kit/corner-keys"
@@ -26,7 +27,7 @@ import {
   type PlanSelection,
   type PlanSquare,
 } from "@/components/steward/settings-kit/plan-view"
-import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
+import { useSelectedNestedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint } from "@/components/steward/status"
@@ -179,6 +180,16 @@ function Border({
   onLockChange: (world: string | null) => void
 }) {
   const worlds = walls.get("worlds")
+  const shortCornerPaths = useMemo(
+    () =>
+      worlds.flatMap((entry, worldIdx) =>
+        entry.polygons.flatMap((polygon, polyIdx) =>
+          polygon.corners.length < 3 ? [`worlds.${worldIdx}.polygons.${polyIdx}.corners`] : [],
+        ),
+      ),
+    [worlds],
+  )
+  useMinimumCornersValidation(walls, shortCornerPaths)
   const worldMap = useWorldMap()
   const spawnConfig = useConfig("smp/spawn")
 
@@ -198,10 +209,20 @@ function Border({
   const selection = selectionsByWorld[activeWorldName] ?? null
   const select = (next: PlanSelection) => setSelectionsByWorld((prev) => ({ ...prev, [activeWorldName]: next }))
 
-  useSelectedRecordAtFocus(walls.id, "worlds", (index) => {
-    const named = worlds[index]?.world
-    if (named === undefined) return
-    choose(named)
+  useSelectedNestedRecordAtFocus(walls.id, ["worlds", "polygons", "corners"], ([worldIdx, polygonIdx, cornerIdx]) => {
+    const entry = worlds[worldIdx]
+    if (entry === undefined) return
+    choose(entry.world)
+    const polygon = polygonIdx !== undefined ? entry.polygons[polygonIdx] : undefined
+    if (polygon !== undefined) {
+      setSelectionsByWorld((prev) => ({
+        ...prev,
+        [entry.world]:
+          cornerIdx !== undefined && cornerIdx < polygon.corners.length
+            ? { polygon: String(polygonIdx), corner: cornerIdx }
+            : { polygon: String(polygonIdx) },
+      }))
+    }
   })
 
   const areas = world?.polygons ?? []
@@ -523,6 +544,7 @@ function Border({
                 field: {
                   id: fieldId(walls.id, "worlds"),
                   label: walls.node("worlds.polygons").label,
+                  help: walls.node("worlds.polygons").help || undefined,
                   explanation: walls.node("worlds.polygons").explanation || undefined,
                   changed: walls.differs(`worlds.${at}.polygons`),
                   error: walls.errorAt(`worlds.${at}.polygons`) ?? walls.errorAt("worlds"),

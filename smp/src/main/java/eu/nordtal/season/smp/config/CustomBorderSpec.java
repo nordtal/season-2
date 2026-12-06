@@ -6,6 +6,7 @@ import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.settings.rule.Unique;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
+import eu.nordtal.season.spec.annotation.Help;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -49,7 +50,8 @@ public interface CustomBorderSpec {
         @Order(3)
         @Name("Border areas")
         @Key("polygons")
-        @Explain("Players stay inside these areas. Where two areas touch, the wall between them is left out.")
+        @Explain("Players stay inside these areas.")
+        @Help("Players cross between adjoining areas freely.")
         default List<Polygon> polygons() {
             return List.of();
         }
@@ -70,7 +72,7 @@ public interface CustomBorderSpec {
         @Name("Corners")
         @Key("corners")
         @Position(Position.Shape.CENTRE)
-        @Explain("In order around the area, at least three. The last corner joins the first.")
+        @NoExplanationNeeded
         default List<Corner> corners() {
             return List.of();
         }

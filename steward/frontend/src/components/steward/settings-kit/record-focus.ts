@@ -17,6 +17,31 @@ export function recordIndexAt(focus: string | undefined, group: string, list: st
 }
 
 /**
+ * Returns the numeric indices of nested `lists` in `group` that `focus` traverses, stopping before the first list that
+ * does not appear in `focus`. Returns `undefined` when `focus` does not enter `lists[0]`.
+ */
+export function recordIndicesAt(
+  focus: string | undefined,
+  group: string,
+  lists: readonly string[],
+): number[] | undefined {
+  if (focus === undefined || lists.length === 0) return undefined
+  const groupPrefix = `${group}:`
+  if (!focus.startsWith(groupPrefix)) return undefined
+  let rest = focus.slice(groupPrefix.length)
+  const indices: number[] = []
+  for (const list of lists) {
+    const prefix = `${list}.`
+    if (!rest.startsWith(prefix)) break
+    const match = /^(\d+)(?:\.(.*))?$/.exec(rest.slice(prefix.length))
+    if (!match) break
+    indices.push(Number(match[1]))
+    rest = match[2] ?? ""
+  }
+  return indices.length > 0 ? indices : undefined
+}
+
+/**
  * Selects the record of `list` that a jump to one of its fields names, so the field is on the page when the workspace
  * focuses it, once for each focus asked. A list whose records are all on the page needs no selection.
  */
@@ -37,4 +62,32 @@ export function useSelectedRecordAtFocus(group: string, list: string, select: (i
     apply()
     return onFieldJump(apply)
   }, [focus, target, group, list])
+}
+
+/**
+ * Selects a nested record path (such as `worlds`, `polygons`, and `corners`) when a search hit or error jump targets
+ * a field inside it, so the plan editor opens the matching world, area, and corner before focus settles.
+ */
+export function useSelectedNestedRecordAtFocus(
+  group: string,
+  lists: readonly string[],
+  select: (indices: number[]) => void,
+) {
+  const focus = useContext(FocusedFieldContext)
+  const target = useContext(FocusedFieldTargetContext)
+  const latest = useRef(select)
+  useEffect(() => {
+    latest.current = select
+  })
+  const key = lists.join(".")
+  useEffect(() => {
+    const parts = key.split(".")
+    const apply = () => {
+      const id = target ? target.id : focus
+      const indices = recordIndicesAt(id, group, parts)
+      if (indices !== undefined) latest.current(indices)
+    }
+    apply()
+    return onFieldJump(apply)
+  }, [focus, target, group, key])
 }

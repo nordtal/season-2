@@ -1,8 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { BorderSettings } from "@/components/steward/settings-topics/border"
-import { backend, draw, resetTopics } from "@/components/steward/settings-topics/topic-fixtures"
+import { backend, draw, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
+import { fieldId } from "@/lib/setting-groups"
 
 afterEach(resetTopics)
 
@@ -59,5 +60,108 @@ describe("Border map and corner identity", { timeout: 15_000 }, () => {
     const readout = document.querySelector('[data-slot="map-coordinates"]')
     expect(readout?.textContent).toContain("X 0")
     expect(readout?.textContent).toContain("Z 0")
+  })
+
+  it("selects the world, area, and corner on a focus jump and validates minimum corners", async () => {
+    const validArea = {
+      name: "Spawn",
+      corners: [
+        { x: 0, z: 0 },
+        { x: 100, z: 0 },
+        { x: 100, z: 100 },
+      ],
+    }
+    const shortArea = {
+      name: "Short",
+      corners: [
+        { x: 10, z: 20 },
+        { x: 30, z: 40 },
+      ],
+    }
+    backend({
+      held: {
+        "smp/custom-border": {
+          worlds: [
+            { world: "nordtal", enabled: true, polygons: [validArea] },
+            { world: "nordtal_nether", enabled: true, polygons: [validArea, shortArea] },
+          ],
+        },
+      },
+    })
+    draw(<BorderSettings title="Border" focus="smp/custom-border:worlds.1.polygons.1.corners.1.x" />)
+
+    const cornerInput = await screen.findByLabelText<HTMLInputElement>("Corner 2 X")
+    expect(cornerInput.value).toBe("30")
+    expect(document.activeElement).toBe(cornerInput)
+    expect(screen.getByRole("alert").textContent).toBe("At least 3 corners are required.")
+  })
+
+  it("blocks Save for unselected 0-corner and 2-corner areas across worlds and clears cleanly without leaking unread paths", async () => {
+    const validArea = {
+      name: "Spawn",
+      corners: [
+        { x: 0, z: 0 },
+        { x: 100, z: 0 },
+        { x: 100, z: 100 },
+      ],
+    }
+    const emptyArea = { name: "Empty", corners: [] }
+    backend({
+      held: {
+        "smp/custom-border": {
+          worlds: [
+            { world: "nordtal", enabled: true, polygons: [validArea] },
+            { world: "nordtal_nether", enabled: true, polygons: [emptyArea] },
+          ],
+        },
+      },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    // Even before selecting nordtal_nether or Empty, SaveBar surfaces the 0-corner error.
+    await waitFor(() => expect(within(savebar()).getByText("At least 3 corners are required.")).toBeTruthy())
+
+    // Clicking Discard keeps stored <3-corner validation active instead of clearing it.
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(within(savebar()).getByText("At least 3 corners are required.")).toBeTruthy())
+
+    // Select nordtal_nether and Empty, verify unique focus target on SaveBar error click, then remove Empty.
+    fireEvent.click(screen.getByRole("radio", { name: "nordtal_nether" }))
+    fireEvent.click(await screen.findByRole("button", { name: /^Empty/ }))
+    const cornersId = fieldId("smp/custom-border", "worlds.1.polygons.0.corners")
+    expect(document.querySelectorAll(`[id="${cornersId}"]`)).toHaveLength(1)
+    fireEvent.click(within(savebar()).getByText("At least 3 corners are required."))
+    await waitFor(() => expect(document.activeElement?.id).toBe(cornersId))
+    fireEvent.click(screen.getByRole("button", { name: "Remove Empty" }))
+
+    await waitFor(() => expect(within(savebar()).queryByText("At least 3 corners are required.")).toBeNull())
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+  })
+
+  it("shows @Help popover for Border areas and corner index numbers on selected polygon handles", async () => {
+    const validArea = {
+      name: "Spawn",
+      corners: [
+        { x: 0, z: 0 },
+        { x: 100, z: 0 },
+        { x: 100, z: 100 },
+      ],
+    }
+    backend({
+      held: {
+        "smp/custom-border": {
+          worlds: [{ world: "nordtal", enabled: true, polygons: [validArea] }],
+        },
+      },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    const helpButton = await screen.findByRole("button", { name: "Help for Border areas" })
+    fireEvent.click(helpButton)
+    expect(await screen.findByText("Players cross between adjoining areas freely.")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: /^Spawn/ }))
+    const labels = [...document.querySelectorAll("[data-corner-label]")].map((el) => el.textContent)
+    expect(labels).toEqual(["1", "2", "3"])
   })
 })

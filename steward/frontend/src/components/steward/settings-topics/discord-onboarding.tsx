@@ -1,14 +1,18 @@
 import { DiscordRoleCatalogue } from "@/components/steward/settings-topics/discord-role-catalogue"
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useMemo, useState } from "react"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
 import { QueryState } from "@/components/steward/query-state"
 import { GlyphTile } from "@/components/steward/message-editor/preview"
-import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
+import {
+  FocusedFieldContext,
+  FocusedFieldTargetContext,
+  useSelectedRecordAtFocus,
+} from "@/components/steward/settings-kit/record-focus"
 import { ReferenceSetting, SelectSetting, SwitchSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
-import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
+import { focusField, SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
@@ -69,6 +73,24 @@ function DiscordOnboardingCountries({
 
   const languagePath = at("language")
   const glyphPath = at("glyph")
+  const focus = useContext(FocusedFieldContext)
+  const focusTarget = useContext(FocusedFieldTargetContext)
+  const retriedGlyphFocus = useRef<{ id: string; seq: number } | null>(null)
+  const glyphFieldId = fieldId(onboarding.id, glyphPath)
+
+  useEffect(() => {
+    if (!glyphsQuery.isSuccess) return undefined
+    const targetId = focusTarget ? focusTarget.id : focus
+    const seq = focusTarget?.seq ?? 0
+    if (targetId !== glyphFieldId) return undefined
+    if (retriedGlyphFocus.current?.id === targetId && retriedGlyphFocus.current.seq === seq) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      if (focusField(targetId)) {
+        retriedGlyphFocus.current = { id: targetId, seq }
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [glyphsQuery.isSuccess, focus, focusTarget, glyphFieldId])
 
   return (
     <FormSection title={onboarding.node("countries").label} columns={1}>

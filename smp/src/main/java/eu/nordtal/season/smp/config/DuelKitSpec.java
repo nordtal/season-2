@@ -4,7 +4,6 @@ import eu.nordtal.season.settings.Refers;
 import eu.nordtal.season.settings.rule.Longest;
 import eu.nordtal.season.settings.rule.Required;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
-import eu.nordtal.season.spec.annotation.Explain;
 import eu.nordtal.season.spec.annotation.Key;
 import eu.nordtal.season.spec.annotation.Name;
 import eu.nordtal.season.spec.annotation.NoExplanationNeeded;
@@ -30,7 +29,7 @@ public interface DuelKitSpec {
     @Name("German name")
     @Key("name-de")
     @Longest(64)
-    @Explain("Leave it empty to show the English name to German players too.")
+    @NoExplanationNeeded
     default String nameDe() {
         return "";
     }

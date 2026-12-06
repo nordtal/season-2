@@ -1,6 +1,7 @@
 package eu.nordtal.season.settings.network;
 
 import eu.nordtal.season.settings.rule.Between;
+import eu.nordtal.season.settings.rule.NotNegative;
 import eu.nordtal.season.settings.rule.Positive;
 import eu.nordtal.season.spec.annotation.ConfigSpec;
 import eu.nordtal.season.spec.annotation.Explain;
@@ -20,7 +21,7 @@ public interface BackupSpec {
     @Order(1)
     @Name("Scheduled backup time")
     @Key("at")
-    @Explain("Empty means no nightly backup.")
+    @NoExplanationNeeded
     default String at() {
         return "04:45";
     }
@@ -28,7 +29,7 @@ public interface BackupSpec {
     @Order(2)
     @Name("Backup days")
     @Key("days")
-    @Explain("Empty means no nightly backup.")
+    @NoExplanationNeeded
     default List<String> days() {
         return List.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY");
     }
@@ -87,6 +88,7 @@ public interface BackupSpec {
         @Order(1)
         @Name("Daily history")
         @Key("daily")
+        @Between(least = 1)
         @NoExplanationNeeded
         default int daily() {
             return 14;
@@ -96,7 +98,8 @@ public interface BackupSpec {
         @Order(2)
         @Name("Weekly history")
         @Key("weekly")
-        @Explain("0 ends the history where the daily window ends.")
+        @NotNegative
+        @NoExplanationNeeded
         default int weekly() {
             return 8;
         }
@@ -105,7 +108,8 @@ public interface BackupSpec {
         @Order(3)
         @Name("Monthly history")
         @Key("monthly")
-        @Explain("0 turns the monthly step off.")
+        @NotNegative
+        @NoExplanationNeeded
         default int monthly() {
             return 6;
         }

@@ -156,13 +156,37 @@ describe("BackupsPage - the backup settings panel", () => {
 
     const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
     fireEvent.click(await panel.findByRole("button", { name: "Mon" }))
-    expect(panel.queryByText("Nightly backups will not run until you select a day.")).toBeNull()
+    expect(panel.queryByText("Select a day to schedule backups.")).toBeNull()
 
     fireEvent.click(panel.getByRole("button", { name: "Thu" }))
-    expect(panel.getByText("Nightly backups will not run until you select a day.")).toBeTruthy()
+    expect(panel.getByText("Select a day to schedule backups.")).toBeTruthy()
 
     fireEvent.click(panel.getByRole("button", { name: "Mon" }))
-    expect(panel.queryByText("Nightly backups will not run until you select a day.")).toBeNull()
+    expect(panel.queryByText("Select a day to schedule backups.")).toBeNull()
+  })
+
+  it("shows off status when backup time is blank and when weekly or monthly retention is zero", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        config: documentOf(
+          "network/backup",
+          {
+            at: "",
+            days: ["MONDAY"],
+            retention: { daily: 0, weekly: 0, monthly: 0, "collapse-after-days": 3 },
+          },
+          "rev-1",
+        ),
+      }),
+    )
+    draw("?tab=storage")
+
+    const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
+    expect(await panel.findByText("Scheduled backups are off.")).toBeTruthy()
+    expect(panel.getByText("Weekly retention is off.")).toBeTruthy()
+    expect(panel.getByText("Monthly retention is off.")).toBeTruthy()
+    expect(panel.getByRole("alert").textContent).toBe("Daily history must be at least 1.")
   })
 
   it("warns when stored backup days contain only unrecognized weekday names", async () => {
@@ -183,7 +207,7 @@ describe("BackupsPage - the backup settings panel", () => {
     draw("?tab=storage")
 
     const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
-    expect(await panel.findByText("Nightly backups will not run until you select a day.")).toBeTruthy()
+    expect(await panel.findByText("Select a day to schedule backups.")).toBeTruthy()
   })
 })
 

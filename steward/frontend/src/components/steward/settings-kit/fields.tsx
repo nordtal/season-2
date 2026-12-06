@@ -6,8 +6,15 @@ import { ReferencePicker } from "@/components/steward/reference-picker"
 import { ChipCombobox } from "@/components/steward/settings-kit/chip-combobox"
 import { CurrencyInput, NumberBox } from "@/components/steward/settings-kit/number-inputs"
 import { StringListInput } from "@/components/steward/settings-kit/string-list-input"
-import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
+import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
+import {
+  OwnerHoistedContext,
+  RestartHoistedContext,
+  StepUpHoistedContext,
+} from "@/components/steward/settings-kit/restart-context"
 import { SettingActions, settingStatus } from "@/components/steward/settings-kit/setting-cell"
+import { Tip } from "@/components/steward/status"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -23,6 +30,7 @@ import {
 } from "@/lib/setting-groups"
 import { setDraftValue, useDraft } from "@/lib/drafts"
 import type { Json } from "@/lib/setting-rules"
+import { fieldOwner, requiresStepUp } from "@/lib/settings-registry"
 import type { SettingGroupState } from "@/lib/use-setting-group"
 import { choice, t } from "@/lib/texts"
 import { recognizedWeekdays } from "@/lib/weekdays"
@@ -47,11 +55,9 @@ export function hexColourProblem(value: string): string | null {
 function numberOf(value: Json | undefined): number {
   return typeof value === "number" ? value : 0
 }
-
 function textOf(value: Json | undefined): string {
   return typeof value === "string" ? value : ""
 }
-
 /** A field of a record of a list, such as `boards.2.world`. `every-setting-has-a-control.test.ts` holds these names. */
 export type RecordPath = `${string}.${number}.${string}`
 
@@ -78,8 +84,7 @@ function useField<G extends GroupId>(group: SettingGroupState<G>, path: string) 
 function formatSavedValue(value: Json | undefined): string {
   if (value === undefined || value === null) return ""
   if (typeof value === "string") return value === "" ? '""' : value
-  if (typeof value === "number" || typeof value === "boolean") return String(value)
-  return JSON.stringify(value)
+  return typeof value === "number" || typeof value === "boolean" ? String(value) : JSON.stringify(value)
 }
 
 function Shell<G extends GroupId>({
@@ -112,6 +117,30 @@ function Shell<G extends GroupId>({
   children: ReactNode
 }) {
   const restartHoisted = use(RestartHoistedContext)
+  const stepUpHoisted = use(StepUpHoistedContext)
+  const ownerHoisted = use(OwnerHoistedContext)
+  const owner = fieldOwner(group.id, path)
+  const ownerBadge = owner !== "steward" && ownerHoisted !== owner ? <OwnerBadge owner={owner} /> : undefined
+  const stepUpBadge =
+    !stepUpHoisted && !locked && group.writable && requiresStepUp(group.id) ? (
+      <Tip
+        content={t("steward.settings-kit.permission-step-up-tip")}
+        className="items-center pointer-coarse:min-h-control pointer-coarse:min-w-control pointer-coarse:justify-center"
+      >
+        <Badge variant="outline" className="font-normal text-muted-foreground">
+          {t("steward.settings-kit.permission-step-up")}
+        </Badge>
+      </Tip>
+    ) : undefined
+  const fieldBadge =
+    stepUpBadge && ownerBadge ? (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        {stepUpBadge}
+        {ownerBadge}
+      </span>
+    ) : (
+      (stepUpBadge ?? ownerBadge)
+    )
   const shownLabel = label ?? node.label
   const envInfo = locked ? group.envOverride(path) : undefined
   const variable = envInfo?.variable?.trim() || ""
@@ -130,9 +159,11 @@ function Shell<G extends GroupId>({
         ? t("steward.settings.env-override-saved", { variable, saved: savedText })
         : t("steward.settings.env-override-var", { variable })
       : t("steward.settings.env-override")
-    : group.group.live || restartHoisted
+    : restartHoisted
       ? undefined
-      : t("steward.settings.applies-after-restart")
+      : group.group.live
+        ? t("steward.settings-kit.live-badge")
+        : t("steward.settings.applies-after-restart")
   const hint = locked
     ? variable
       ? showSaved
@@ -153,6 +184,7 @@ function Shell<G extends GroupId>({
     <Field
       id={id}
       label={fieldLabel}
+      badge={fieldBadge}
       hint={hint}
       help={node.help || undefined}
       explanation={node.explanation || undefined}

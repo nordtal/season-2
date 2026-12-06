@@ -31,6 +31,7 @@ type ControlProps = {
 export function Field({
   id,
   label,
+  badge,
   hint,
   help,
   explanation,
@@ -47,6 +48,8 @@ export function Field({
 }: {
   id?: string
   label: ReactNode
+  /** Quiet metadata badge placed beside the label, such as a non-Steward setting owner. */
+  badge?: ReactNode
   /** Short hint shown in a tooltip on the label's info icon. */
   hint?: ReactNode
   /** Optional guidance behind a help button beside the label. */
@@ -71,11 +74,12 @@ export function Field({
   const generatedId = useId()
   const childId = isValidElement<ControlProps>(children) ? children.props.id : undefined
   const fieldId = id ?? childId ?? generatedId
+  const badgeId = badge ? `${fieldId}-badge` : undefined
   const explanationId = explanation ? `${fieldId}-explanation` : undefined
   const noteId = note ? `${fieldId}-note` : undefined
   const errorId = error ? `${fieldId}-error` : undefined
   const statusId = status ? `${fieldId}-status` : undefined
-  const describedBy = [statusId, explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
+  const describedBy = [badgeId, statusId, explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
 
   const control = isValidElement<ControlProps>(children)
     ? cloneElement(children, {
@@ -94,11 +98,16 @@ export function Field({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <label htmlFor={fieldId} className="min-w-0 break-words text-label font-medium text-foreground">
           {label}
         </label>
         {changed ? <DraftDot label={changeLabel} /> : null}
+        {badge ? (
+          <span id={badgeId} className="inline-flex items-center">
+            {badge}
+          </span>
+        ) : null}
         {hint ? (
           <Hint tip={hint}>
             <span

@@ -183,6 +183,36 @@ describe("searchAcross", () => {
     const hits = searchAcross([locationOf("steward/alerts")], "alerts")
     expect(hits.map((hit) => hit.entry.path)).toEqual(["disk-percent", "memory-percent", "backup-age-hours"])
   })
+
+  it("tags provisioning-owned and release-default settings and finds them by owner", () => {
+    const provisioning = searchAcross([locationOf("steward/web"), locationOf("network/backup")], "provisioning")
+    expect(provisioning.some((hit) => hit.location.path === "steward/web" && hit.entry.path === "public-url")).toBe(
+      true,
+    )
+    expect(
+      provisioning.some((hit) => hit.location.path === "network/backup" && hit.entry.path === "database-service"),
+    ).toBe(true)
+    expect(
+      provisioning.some((hit) => hit.location.path === "network/backup" && hit.entry.path === "budget-percent"),
+    ).toBe(false)
+    expect(provisioning[0]?.entry.owner).toBe("provisioning")
+
+    const releaseDefaults = searchAcross([locationOf("proxy/gate"), locationOf("smp/nametags")], "release defaults")
+    expect(
+      releaseDefaults.some(
+        (hit) => hit.location.path === "proxy/gate" && hit.entry.path === "playtime-flush-interval-seconds",
+      ),
+    ).toBe(true)
+    expect(
+      releaseDefaults.some((hit) => hit.location.path === "proxy/gate" && hit.entry.path === "link-code-ttl-minutes"),
+    ).toBe(false)
+    expect(
+      releaseDefaults.some((hit) => hit.location.path === "smp/nametags" && hit.entry.path === "show-to-self"),
+    ).toBe(true)
+
+    const stewardOwned = searchAcross([locationOf("network/backup")], "backup share")
+    expect(stewardOwned[0]?.entry.owner).toBeUndefined()
+  })
 })
 
 describe("parseSettingsQuery", () => {

@@ -102,7 +102,7 @@ function DiscordAccessLanguages({
   })
 
   return (
-    <FormSection title={access.node("languages").label} columns={1}>
+    <FormSection group={access} title={access.node("languages").label} columns={1}>
       {current === undefined ? null : (
         <div className="flex flex-col gap-3">
           {/* The switcher picks the tag, so a search or error jump to a binding's tag lands here. */}

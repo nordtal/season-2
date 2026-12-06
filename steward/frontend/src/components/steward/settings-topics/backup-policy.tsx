@@ -4,13 +4,21 @@ import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+import { serviceTitle } from "@/lib/words"
 import { ScheduleFields } from "@/components/steward/settings-kit/schedule-fields"
 
 /** The backup schedule, retention windows, disk budget and database dump, on the Backups page. */
 export function BackupPolicySettings({ title, focus, embedded }: TopicViewProps) {
   const backup = useSettingGroup("network/backup")
   return (
-    <SettingsWorkspace title={title} groups={[backup]} focus={focus} embedded={embedded}>
+    // `network/backup` lives in the shared network namespace, while Steward runs backup jobs.
+    <SettingsWorkspace
+      title={title}
+      groups={[backup]}
+      scope={serviceTitle("steward")}
+      focus={focus}
+      embedded={embedded}
+    >
       <BackupPolicyFields backup={backup} />
     </SettingsWorkspace>
   )

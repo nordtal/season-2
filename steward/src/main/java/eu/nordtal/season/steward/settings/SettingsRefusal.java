@@ -3,6 +3,7 @@ package eu.nordtal.season.steward.settings;
 import eu.nordtal.season.database.DatabaseMessages;
 import eu.nordtal.season.database.setting.SettingRule;
 import eu.nordtal.season.messages.MessageRef;
+import eu.nordtal.season.settings.SettingRefused;
 import eu.nordtal.season.settings.rule.SettingRules;
 import java.util.List;
 import java.util.Objects;
@@ -54,6 +55,28 @@ public final class SettingsRefusal extends RuntimeException {
     static SettingsRefusal declared(final String service, final String shown, final SettingRules.Breach breach) {
         return new SettingsRefusal(
                 DatabaseMessages.MESSAGES.server().settingsRefused(service, shown, breach.rule(), breach.value()),
+                breach);
+    }
+
+    /** Refuses a write to an environment-pinned path, naming the variable when published. */
+    static SettingsRefusal pinned(final String path, final @Nullable String variable) {
+        final @Nullable String named = variable == null || variable.isBlank() ? null : variable;
+        final SettingRules.Breach breach =
+                new SettingRules.Breach(path, List.of(), SettingRule.VALID, named, "steward.settings.pinned");
+        final MessageRef why = named == null
+                ? DatabaseMessages.MESSAGES.server().settingPinnedDeployment(path)
+                : DatabaseMessages.MESSAGES.server().settingPinned(path, named);
+        return new SettingsRefusal(why, breach);
+    }
+
+    /** Refuses with a pure validator's {@link SettingRefused}, keeping its field-level breach. */
+    static SettingsRefusal ofCheck(final String service, final SettingRefused refused) {
+        final SettingRules.Breach breach =
+                new SettingRules.Breach(refused.setting(), List.of(), refused.rule(), refused.value());
+        return new SettingsRefusal(
+                DatabaseMessages.MESSAGES
+                        .server()
+                        .settingsRefused(service, refused.setting(), refused.rule(), refused.value()),
                 breach);
     }
 

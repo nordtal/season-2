@@ -123,6 +123,16 @@ public interface DatabaseMessages {
                 @Arg("rule") @Example("most-entries") SettingRule rule,
                 @Arg("value") @Example("5") @Nullable String value);
 
+        @Name("Setting pinned by environment variable")
+        @Shown(Display.STEWARD)
+        MessageRef settingPinned(
+                @Arg("setting") @Example("world-nether") String setting,
+                @Arg("variable") @Example("NORDTAL_SMP_WORLDS_WORLD_NETHER") String variable);
+
+        @Name("Setting pinned by deployment")
+        @Shown(Display.STEWARD)
+        MessageRef settingPinnedDeployment(@Arg("setting") @Example("world-nether") String setting);
+
         @Name("Stack changed")
         @Shown(Display.STEWARD)
         MessageRef stackChanged();

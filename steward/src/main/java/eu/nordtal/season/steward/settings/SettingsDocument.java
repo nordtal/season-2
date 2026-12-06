@@ -281,7 +281,8 @@ public final class SettingsDocument {
             final JsonElement fallback = at(defaults, path);
             final JsonElement sent = change.getValue();
             if (environment.contains(path)) {
-                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+                final @Nullable EnvOverride override = envOverridesMap().get(path);
+                throw SettingsRefusal.pinned(path, override == null ? null : override.variable());
             }
             if (sent instanceof final JsonObject operation && operation.size() == 1 && operation.has("reset")) {
                 if (fallback == null || !fallback.equals(operation.get("reset"))) {
@@ -298,9 +299,9 @@ public final class SettingsDocument {
 
     /**
      * Refuses {@code rows} when the group they leave breaks a rule its spec declares, as the server would.
-     * A path the environment holds is skipped, because Steward does not know its value.
+     * Declared rules skip environment-held paths, then published environment values are merged into the returned tree.
      *
-     * @return the merged candidate tree with defaults filled in
+     * @return the merged effective candidate tree with defaults and published environment values applied
      * @throws SettingsRefusal for the first breach
      */
     JsonObject requireRules(final Map<String, @Nullable String> rows) {
@@ -319,6 +320,13 @@ public final class SettingsDocument {
         if (!breaches.isEmpty()) {
             final SettingRules.Breach first = breaches.getFirst();
             throw SettingsRefusal.declared(group.service(), SettingRules.shown(schema, first), first);
+        }
+        // Apply published environment values so downstream pure group checks see the effective candidate.
+        for (final Map.Entry<String, EnvOverride> entry : envOverridesMap().entrySet()) {
+            final JsonElement override = entry.getValue().value();
+            if (override != null) {
+                put(merged, entry.getKey(), override.deepCopy());
+            }
         }
         return merged;
     }

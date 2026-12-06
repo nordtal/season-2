@@ -111,7 +111,15 @@ class SettingsApiTest {
         store.set("smp", "example", "max-players", "10");
         final var held = store.overrides(List.of("smp"));
 
-        assertEquals(409, save("{\"max-players\": 20}").statusCode());
+        final HttpResponse<String> answer = save("{\"max-players\": 20}");
+        assertEquals(422, answer.statusCode(), answer.body());
+        final JsonObject body = JsonParser.parseString(answer.body()).getAsJsonObject();
+        assertEquals("SETTINGS_REFUSED", body.get("code").getAsString());
+        assertEquals(
+                JsonParser.parseString("{\"setting\":\"max-players\",\"entries\":[],\"rule\":\"VALID\","
+                        + "\"value\":\"NORDTAL_MAX_PLAYERS\",\"reason\":\"steward.settings.pinned\"}"),
+                body.get("refusal"));
+        assertTrue(body.get("error").getAsString().contains("NORDTAL_MAX_PLAYERS"), answer.body());
         assertEquals(List.of(), asked);
         assertEquals(held, store.overrides(List.of("smp")));
     }
@@ -271,15 +279,57 @@ class SettingsApiTest {
                 ]}
                 """.formatted(revision, revision));
 
-        assertEquals(409, answer.statusCode(), answer.body());
+        assertEquals(422, answer.statusCode(), answer.body());
+        final JsonObject body = JsonParser.parseString(answer.body()).getAsJsonObject();
+        assertEquals("SETTINGS_REFUSED", body.get("code").getAsString(), answer.body());
+        assertEquals("smp/example", body.get("group").getAsString(), answer.body());
         assertEquals(
-                "smp/example",
-                JsonParser.parseString(answer.body())
-                        .getAsJsonObject()
-                        .get("group")
-                        .getAsString());
+                JsonParser.parseString("{\"setting\":\"max-players\",\"entries\":[],\"rule\":\"VALID\","
+                        + "\"reason\":\"steward.settings.pinned\"}"),
+                body.get("refusal"));
+        assertTrue(body.get("error").getAsString().contains("set by the deployment"), answer.body());
         assertEquals(List.of(), asked);
         assertEquals(List.of(), store.overrides(List.of("smp", "steward")));
+    }
+
+    @Test
+    void aSingleAndBatchSaveOfAPinnedSettingWithValidSiblingChangesRefuseWithoutWriting() throws Exception {
+        store.settings(
+                        "smp",
+                        Environment.of("NORDTAL_SMP").reading(Map.of("NORDTAL_SMP_EXAMPLE_MAX_PLAYERS", "42")::get))
+                .load(EXAMPLE);
+        final String revision = SettingsDocument.revisionOf(List.of());
+        startServer();
+
+        final HttpResponse<String> single = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web.port() + "/settings/smp/example"))
+                                .POST(HttpRequest.BodyPublishers.ofString("""
+                                        {"revision":"%s","changes":{"max-players":10,"motd":"Updated"}}
+                                        """.formatted(revision)))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertEquals(422, single.statusCode(), single.body());
+        final JsonObject singleBody = JsonParser.parseString(single.body()).getAsJsonObject();
+        assertEquals(
+                "NORDTAL_SMP_EXAMPLE_MAX_PLAYERS",
+                singleBody.getAsJsonObject("refusal").get("value").getAsString());
+        assertEquals(List.of(), asked);
+        assertEquals(List.of(), store.overrides(List.of("smp")));
+
+        final HttpResponse<String> batch = putBatch("""
+                {"groups":[
+                  {"service":"smp","name":"example","revision":"%s","changes":{"max-players":10,"motd":"Updated"}}
+                ]}
+                """.formatted(revision));
+        assertEquals(422, batch.statusCode(), batch.body());
+        final JsonObject batchBody = JsonParser.parseString(batch.body()).getAsJsonObject();
+        assertEquals("smp/example", batchBody.get("group").getAsString());
+        assertEquals(
+                "NORDTAL_SMP_EXAMPLE_MAX_PLAYERS",
+                batchBody.getAsJsonObject("refusal").get("value").getAsString());
+        assertEquals(List.of(), asked);
+        assertEquals(List.of(), store.overrides(List.of("smp")));
     }
 
     @Test

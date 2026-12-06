@@ -421,12 +421,6 @@ public interface NpcsPage {
     @Name("Typing sound pitch")
     MessageRef pitch();
 
-    @Name("World")
-    MessageRef world();
-
-    @Name("Facing")
-    MessageRef facing();
-
     @Name("Items")
     MessageRef items();
 

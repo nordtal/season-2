@@ -272,7 +272,7 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Override
     protected void prepare() {
-        worldsSettings = setting(Group.of("worlds", WorldsSpec.class));
+        worldsSettings = setting(Group.of("worlds", WorldsSpec.class).checkedBy(SmpSettings::checkWorlds));
         borderSettings = setting(Group.of("border", BorderSpec.class).whileRunning());
         wheelSettings = setting(Group.of("wheel", WheelSpec.class)
                 .checkedBy(spec -> SmpSettings.checkWheel(spec, ExplorerMaps::knowsTag))
@@ -491,6 +491,10 @@ public final class SmpPlugin extends NordtalPlugin {
         final World nordtal = candidate.bootstrap(getLogger()).orElse(null);
         if (nordtal == null) {
             throw fatal("smp not starting, world missing: world=" + config.worldNordtal());
+        }
+        final String wrong = candidate.wrongWorld().orElse(null);
+        if (wrong != null) {
+            throw fatal("smp not starting, world check failed: " + wrong);
         }
 
         // A missing first-join world is a warning, not a refusal.

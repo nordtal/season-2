@@ -116,6 +116,9 @@ public interface SettingsEditor {
     @Name("Environment overrides of a group")
     MessageRef envPinnedCount(@Arg("count") @Example("2") int count);
 
+    @Name("Pinned by environment variable")
+    MessageRef pinned(@Arg("variable") @Example("NORDTAL_SMP_WORLDS_WORLD_NETHER") String variable);
+
     @Name("Pick a colour")
     MessageRef pickColour();
 

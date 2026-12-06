@@ -111,6 +111,12 @@ x-database:
 x-steward:
   url: &steward-url ${STEWARD_PUBLIC_URL:-https://${STEWARD_HOST:?set STEWARD_HOST in .env - the name this interface answers on, e.g. steward.nordtal.eu}}
 
+# The three core SMP worlds belong to the deployment that mounts them; smp and steward read the same names.
+x-smp-worlds: &smp-worlds
+  NORDTAL_SMP_WORLDS_WORLD_NORDTAL: ${SMP_LEVEL_NAME:-nordtal}
+  NORDTAL_SMP_WORLDS_WORLD_NETHER: ${SMP_NETHER_NAME:-nordtal_nether}
+  NORDTAL_SMP_WORLDS_WORLD_END: ${SMP_END_NAME:-nordtal_the_end}
+
 services:
   postgres:
     profiles: ["db"]
@@ -385,7 +391,7 @@ services:
     # As the proxy's.
     mem_limit: ${SMP_MEMORY:-9g}
     environment:
-      <<: *minecraft-env
+      <<: [*minecraft-env, *smp-worlds]
       SERVER_KIND: *smp-kind
       SERVER_VERSION: "26.3"
       SERVER_PLUGINS: *smp-plugins
@@ -441,6 +447,7 @@ services:
       retries: 6
       start_period: 60s
     environment:
+      <<: *smp-worlds
       TZ: ${TZ:-Europe/Berlin}
       JAVA_OPTS: *jvm-heap
       # The database group.

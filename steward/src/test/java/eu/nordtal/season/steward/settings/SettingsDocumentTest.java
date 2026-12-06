@@ -228,4 +228,30 @@ class SettingsDocumentTest {
         assertEquals(
                 "changed in between", document().document().values().get("motd").getAsString());
     }
+
+    @Test
+    void rowsForRefusesEnvironmentPinnedPathAndRequireRulesMergesEnvironmentValues() throws Exception {
+        final Map<String, String> env = Map.of("NORDTAL_SMP_EXAMPLE_MAX_PLAYERS", "42");
+        store.settings("smp", Environment.of("NORDTAL_SMP").reading(env::get)).load(EXAMPLE);
+        final SettingStore.Group group = store.group("smp", "example").orElseThrow();
+        final SettingsDocument settings = SettingsDocument.of(group, List.of(), NAMES::get);
+
+        final JsonObject pinnedWrite = new JsonObject();
+        pinnedWrite.addProperty("max-players", 10);
+        final SettingsRefusal refused = assertThrows(SettingsRefusal.class, () -> settings.rowsFor(pinnedWrite));
+        assertNotNull(refused.breach());
+        assertEquals("max-players", Objects.requireNonNull(refused.breach()).setting());
+        assertEquals(
+                "steward.settings.pinned",
+                Objects.requireNonNull(refused.breach()).reason());
+        assertEquals(
+                "NORDTAL_SMP_EXAMPLE_MAX_PLAYERS",
+                Objects.requireNonNull(refused.breach()).value());
+
+        final JsonObject otherWrite = new JsonObject();
+        otherWrite.addProperty("motd", "Updated");
+        final JsonObject merged = settings.requireRules(settings.rowsFor(otherWrite));
+        assertEquals(42, merged.get("max-players").getAsInt());
+        assertEquals("Updated", merged.get("motd").getAsString());
+    }
 }

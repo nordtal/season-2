@@ -22,7 +22,13 @@ export type JsonObject = { [key: string]: Json }
  * A setting that broke a declared rule. `setting` is the dotted path, which for an entry of a list is the list and
  * the field; `entries` holds the index of the entry in each list on the way, outermost first.
  */
-export type Breach = { setting: string; entries: number[]; rule: SettingRule; value: string | null }
+export type Breach = {
+  setting: string
+  entries: number[]
+  rule: SettingRule
+  value: string | null
+  reason?: string | null
+}
 
 type Place = { setting: string; shown: string; entries: number[] }
 
@@ -278,6 +284,9 @@ function nodeAt(schema: Labelled, setting: string): { node?: Labelled; parent: L
 
 /** `breach` in words, with the field's label and, for a rule that names a sibling, the sibling's label. */
 export function worded(schema: Labelled, breach: Breach): string {
+  if (breach.reason === "steward.settings.pinned") {
+    return breach.value ? t("steward.settings.pinned", { variable: breach.value }) : t("steward.location.pinned")
+  }
   const { node, parent } = nodeAt(schema, breach.setting)
   const value =
     breach.rule === "ABOVE" && breach.value !== null
@@ -319,5 +328,11 @@ export function refusalOf(error: unknown): Breach | null {
   if (!(error instanceof ApiError) || error.code !== "SETTINGS_REFUSED") return null
   const refusal = error.body?.refusal
   if (!isBreach(refusal)) return null
-  return { setting: refusal.setting, entries: refusal.entries, rule: refusal.rule, value: refusal.value ?? null }
+  return {
+    setting: refusal.setting,
+    entries: refusal.entries,
+    rule: refusal.rule,
+    value: refusal.value ?? null,
+    reason: refusal.reason ?? null,
+  }
 }

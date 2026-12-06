@@ -99,6 +99,8 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
   read: (path: string) => Json | undefined
   /** Writes the value at a control's path: a leaf, or one field of a record of a list. */
   write: (path: string, value: Json) => void
+  /** Writes several control paths at once, batching mutations that share a list leaf into one draft update. */
+  writeMany: (updates: Record<string, Json>) => void
   /** Stages a reset to the default shown by the form. */
   reset: (path: string) => void
   fieldState: (path: string) => { changed: boolean; overridden: boolean; resetting: boolean; canReset: boolean }
@@ -134,26 +136,39 @@ export function useSettingGroup<G extends GroupId>(
     () => (scopeKey === null ? null : new Set(scopeKey === "" ? [] : scopeKey.split("\0"))),
     [scopeKey],
   )
+  const document = query.data
+  const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
+  const pinnedInDraft = useMemo(() => {
+    if (skipped.size === 0) return []
+    return Object.keys(rawDraft).filter(
+      (path) => (scope === null || scope.has(path)) && skipped.has(leafOf(group.schema, path)),
+    )
+  }, [rawDraft, scope, skipped, group.schema])
+  useEffect(() => {
+    if (pinnedInDraft.length === 0) return
+    const keysToDrop = new Set(pinnedInDraft)
+    clearDraft(id, keysToDrop)
+    clearDraft(entryFile(id), keysToDrop)
+  }, [id, pinnedInDraft])
   const draft = useMemo(() => {
-    if (scope === null) return rawDraft
-    const scoped: Record<string, Json> = {}
+    const filtered: Record<string, Json> = {}
     for (const [path, value] of Object.entries(rawDraft)) {
-      if (scope.has(path)) scoped[path] = value
+      if (scope !== null && !scope.has(path)) continue
+      if (skipped.has(leafOf(group.schema, path))) continue
+      filtered[path] = value
     }
-    return scoped
-  }, [rawDraft, scope])
+    return filtered
+  }, [rawDraft, scope, skipped, group.schema])
   const [unreadTexts, setUnread] = useState<Unread>({})
   const [sent, setSent] = useState<string | null>(null)
   const [batchError, setBatchError] = useState<Error | null>(null)
   const [batchSaving, setBatchSaving] = useState(false)
   const [restartDue, setRestartDue] = useState(false)
-  const document = query.data
 
   const stored = useMemo(
     () => (document ? valuesOf(group, document) : structuredClone(group.defaults)),
     [group, document],
   )
-  const skipped = useMemo(() => new Set(document?.environment ?? []), [document])
   const values = useMemo(() => {
     const merged: JsonObject = structuredClone(stored)
     for (const [path, edit] of Object.entries(draft)) put(merged, path, settingEditValue(edit))
@@ -229,6 +244,31 @@ export function useSettingGroup<G extends GroupId>(
     set(leaf, next)
   }
 
+  const writeMany = (updates: Record<string, Json>) => {
+    const byLeaf = new Map<string, [string, Json][]>()
+    for (const [path, value] of Object.entries(updates)) {
+      const leaf = leafOf(group.schema, path)
+      const list = byLeaf.get(leaf)
+      if (list) list.push([path, value])
+      else byLeaf.set(leaf, [[path, value]])
+    }
+    for (const [leaf, entries] of byLeaf) {
+      if (entries.length === 1 && entries[0][0] === leaf) {
+        set(leaf, entries[0][1])
+        continue
+      }
+      const next = structuredClone(valueAt(values, leaf) ?? null)
+      for (const [path, value] of entries) {
+        if (path === leaf) {
+          set(leaf, value)
+          continue
+        }
+        putAt(next, path.slice(leaf.length + 1).split("."), value)
+      }
+      set(leaf, next)
+    }
+  }
+
   const latestStored = () => {
     const cached = queryClient.getQueryData<ConfigDocument>(keys.config(id))
     return cached ? valuesOf(group, cached) : stored
@@ -258,6 +298,7 @@ export function useSettingGroup<G extends GroupId>(
     },
     read: (path) => valueAt(values, path),
     write,
+    writeMany,
     reset: (path) => {
       const fallback = valueAt(group.defaults, path)
       if (fallback === undefined) return

@@ -217,6 +217,24 @@ public interface SettingsKit {
     @Name("Unit blocks per second squared")
     MessageRef unitBlocksPerSecondSquared();
 
+    @Name("Numbered wheel block")
+    MessageRef wheelBlockNumbered(@Arg("index") @Example("2") int index);
+
+    @Name("Add a wheel block")
+    MessageRef wheelAddBlock();
+
+    @Name("Suggestions label")
+    MessageRef suggestions();
+
+    @Name("Add a suggestion")
+    MessageRef addSuggestion(@Arg("name") @Example("farmworld") String name);
+
+    @Name("Chip removed announcement")
+    MessageRef chipRemoved(@Arg("name") @Example("farmworld") String name);
+
+    @Name("Loading options")
+    MessageRef loadingOptions();
+
     @Name("Unit degrees")
     MessageRef unitDegrees();
 

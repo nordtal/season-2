@@ -44,12 +44,18 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/milestone-track.tsx", { count: 1, reason: "milestone and objective identifiers" }],
   ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
+  [
+    "components/steward/settings-kit/chip-combobox.tsx",
+    { count: 2, reason: "world and entry identifiers in chips and options" },
+  ],
   ["components/steward/settings-kit/fields.tsx", { count: 1, reason: "technical text settings" }],
+  ["components/steward/settings-kit/location.tsx", { count: 2, reason: "world identifiers and coordinate tokens" }],
   ["components/steward/settings-topics/awards.tsx", { count: 1, reason: "canonical advancement identifier" }],
   [
     "components/steward/settings-topics/milestones.tsx",
     { count: 2, reason: "milestone and objective key identifiers" },
   ],
+  ["components/steward/settings-topics/worlds.tsx", { count: 1, reason: "core world identifiers in read-only strip" }],
   ["components/steward/stack-details.tsx", { count: 1, reason: "Minecraft item identifier" }],
   ["components/steward/texts.tsx", { count: 1, reason: "message key in warning" }],
   ["pages/account.tsx", { count: 1, reason: "Discord snowflake identifier" }],

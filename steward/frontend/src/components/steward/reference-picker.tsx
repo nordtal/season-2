@@ -33,6 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { Hint, TONES } from "@/components/steward/status"
 import { t } from "@/lib/texts"
+import { useWorldRoles } from "@/lib/world-roles"
 
 /** How many rows a search draws at once. The rest wait for a narrower search. */
 const SHOWN = 200
@@ -60,11 +61,12 @@ export function useChoices(
   const roles = useGuildRoles(isDiscordRole)
   const people = usePeople(kind === "DISCORD_USER")
   const service = use(SettingsService)
+  const worldRoles = useWorldRoles()
   const choices = useMemo(() => {
     if (isDiscordChannel) return guildChoices(channels.data, kind)
     if (isDiscordRole) return guildRoleChoices(roles.data, kind === "DISCORD_ROLE_NAME")
     if (kind === "DISCORD_USER") return peopleChoices(people.data)
-    if (kind === "WORLD") return worldChoices(game.data, service)
+    if (kind === "WORLD") return worldChoices(game.data, service, worldRoles)
     return gameChoices(game.data, registryOf(reference, game.data, sibling), reference.except)
   }, [
     isDiscordChannel,
@@ -73,6 +75,7 @@ export function useChoices(
     reference,
     sibling,
     service,
+    worldRoles,
     game.data,
     channels.data,
     roles.data,

@@ -130,4 +130,33 @@ class GameDataApiTest extends WebTestSupport {
     void aVersionWithoutIconsIsNotFound() throws Exception {
         assertEquals(404, get("/api/game-data/26.9/icons.png").statusCode());
     }
+
+    @Test
+    void smpExportCarriesOnlySmpsDatapacksAndTimestamp() throws Exception {
+        final GameDataStore store = GameDataStore.using(WebFixture.postgres.dataSource());
+        store.publish(
+                "hunger-games",
+                new GameCatalogue("26.3", List.of("vanilla", "file/ArenaPack.zip"), Map.of(), Map.of(), List.of()));
+
+        final JsonObject before = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
+        assertTrue(before.get("smp") == null || before.get("smp").isJsonNull(), "no smp export before smp reports");
+
+        store.publish(
+                "smp",
+                new GameCatalogue(
+                        "26.3",
+                        List.of("vanilla", "file/Incendium_Legacy.zip"),
+                        Map.of(),
+                        Map.of(),
+                        List.of("nordtal"),
+                        Map.of("nordtal", new GameCatalogue.WorldHeight(-64, 320))));
+
+        final JsonObject after = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
+        final JsonObject smp = after.getAsJsonObject("smp");
+        assertEquals(GSON.toJsonTree(List.of("vanilla", "file/Incendium_Legacy.zip")), smp.get("datapacks"));
+        assertTrue(!smp.get("exportedAt").getAsString().isBlank());
+        final JsonObject nordtalHeight = smp.getAsJsonObject("worldHeights").getAsJsonObject("nordtal");
+        assertEquals(-64, nordtalHeight.get("minY").getAsInt());
+        assertEquals(320, nordtalHeight.get("maxYExclusive").getAsInt());
+    }
 }

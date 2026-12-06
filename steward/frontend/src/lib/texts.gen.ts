@@ -1672,6 +1672,45 @@ export type TextArgs = {
   "steward.keys.waiting": Record<string, never>
   "steward.keys.with-discord": Record<string, never>
   "steward.keys.wrong-domain": Record<string, never>
+  "steward.location.apply": Record<string, never>
+  "steward.location.capture-dropped": Record<string, never>
+  "steward.location.capture-other-world": {
+    world: Arg["text"]
+    pinned: Arg["text"]
+  }
+  "steward.location.captured": Record<string, never>
+  "steward.location.edit": Record<string, never>
+  "steward.location.edit-named": {
+    name: Arg["text"]
+  }
+  "steward.location.height-warning": {
+    world: Arg["text"]
+    min: Arg["number"]
+    max: Arg["number"]
+  }
+  "steward.location.number": Record<string, never>
+  "steward.location.pinned": Record<string, never>
+  "steward.location.pinned-remove": Record<string, never>
+  "steward.location.pitch": Record<string, never>
+  "steward.location.range": {
+    least: Arg["number"]
+    most: Arg["number"]
+  }
+  "steward.location.revert-field": {
+    field: Arg["text"]
+    value: Arg["text"]
+  }
+  "steward.location.revert-named": {
+    name: Arg["text"]
+  }
+  "steward.location.unset": Record<string, never>
+  "steward.location.whole": Record<string, never>
+  "steward.location.world": Record<string, never>
+  "steward.location.world-required": Record<string, never>
+  "steward.location.x": Record<string, never>
+  "steward.location.y": Record<string, never>
+  "steward.location.yaw": Record<string, never>
+  "steward.location.z": Record<string, never>
   "steward.message-editor.action": Record<string, never>
   "steward.message-editor.add-case": Record<string, never>
   "steward.message-editor.add-colour": Record<string, never>
@@ -1860,7 +1899,6 @@ export type TextArgs = {
   "steward.npcs.edit": Record<string, never>
   "steward.npcs.empty-slot": Record<string, never>
   "steward.npcs.end": Record<string, never>
-  "steward.npcs.facing": Record<string, never>
   "steward.npcs.fit": Record<string, never>
   "steward.npcs.graph": Record<string, never>
   "steward.npcs.is-live": Record<string, never>
@@ -2123,7 +2161,6 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.npcs.warnings-heading": Record<string, never>
-  "steward.npcs.world": Record<string, never>
   "steward.npcs.world-filter": Record<string, never>
   "steward.npcs.zoom-in": Record<string, never>
   "steward.npcs.zoom-out": Record<string, never>
@@ -3078,6 +3115,9 @@ export type TextArgs = {
     state: Arg["choice"]
   }
   "steward.service.unhealthy": Record<string, never>
+  "steward.settings-kit.add-suggestion": {
+    name: Arg["text"]
+  }
   "steward.settings-kit.alerts-thresholds": Record<string, never>
   "steward.settings-kit.appearance-colours": Record<string, never>
   "steward.settings-kit.appearance-sounds": Record<string, never>
@@ -3106,6 +3146,9 @@ export type TextArgs = {
     world: Arg["text"]
   }
   "steward.settings-kit.bunq-polling": Record<string, never>
+  "steward.settings-kit.chip-removed": {
+    name: Arg["text"]
+  }
   "steward.settings-kit.conflict-blocks": Record<string, never>
   "steward.settings-kit.conflict-draft": Record<string, never>
   "steward.settings-kit.conflict-empty": Record<string, never>
@@ -3197,6 +3240,7 @@ export type TextArgs = {
     languages: Arg["text"]
   }
   "steward.settings-kit.limbo-world": Record<string, never>
+  "steward.settings-kit.loading-options": Record<string, never>
   "steward.settings-kit.milestones-add-border-region": Record<string, never>
   "steward.settings-kit.milestones-all-border-polygons": Record<string, never>
   "steward.settings-kit.milestones-empty": Record<string, never>
@@ -3283,6 +3327,7 @@ export type TextArgs = {
   "steward.settings-kit.steward-updates-no-day": Record<string, never>
   "steward.settings-kit.steward-web-keys": Record<string, never>
   "steward.settings-kit.steward-web-push": Record<string, never>
+  "steward.settings-kit.suggestions": Record<string, never>
   "steward.settings-kit.topic-alerts": Record<string, never>
   "steward.settings-kit.topic-appearance": Record<string, never>
   "steward.settings-kit.topic-awards": Record<string, never>
@@ -3324,6 +3369,10 @@ export type TextArgs = {
   "steward.settings-kit.unit-weeks": Record<string, never>
   "steward.settings-kit.unsaved-change": Record<string, never>
   "steward.settings-kit.use-latest": Record<string, never>
+  "steward.settings-kit.wheel-add-block": Record<string, never>
+  "steward.settings-kit.wheel-block-numbered": {
+    index: Arg["number"]
+  }
   "steward.settings-kit.wheel-new-prize": Record<string, never>
   "steward.settings-kit.wheel-no-blocks": Record<string, never>
   "steward.settings-kit.wheel-no-prizes": Record<string, never>
@@ -3393,6 +3442,9 @@ export type TextArgs = {
   }
   "steward.settings.not-readable": Record<string, never>
   "steward.settings.pick-colour": Record<string, never>
+  "steward.settings.pinned": {
+    variable: Arg["text"]
+  }
   "steward.settings.plugin-files": Record<string, never>
   "steward.settings.preview": {
     shown: Arg["choice"]
@@ -3615,4 +3667,36 @@ export type TextArgs = {
   "steward.updates.status-unreadable": Record<string, never>
   "steward.updates.update-everything": Record<string, never>
   "steward.updates.when": Record<string, never>
+  "steward.worlds.core-world": {
+    name: Arg["text"]
+  }
+  "steward.worlds.no-other-worlds": Record<string, never>
+  "steward.worlds.pack-missing": Record<string, never>
+  "steward.worlds.pack-space": Record<string, never>
+  "steward.worlds.packs-from": {
+    date: Arg["text"]
+  }
+  "steward.worlds.packs-missing": {
+    packs: Arg["text"]
+  }
+  "steward.worlds.packs-none": Record<string, never>
+  "steward.worlds.packs-unavailable": Record<string, never>
+  "steward.worlds.packs-unknown": Record<string, never>
+  "steward.worlds.removed-in-use": {
+    world: Arg["text"]
+    count: Arg["number"]
+    where: Arg["text"]
+  }
+  "steward.worlds.retry": Record<string, never>
+  "steward.worlds.save-anyway": Record<string, never>
+  "steward.worlds.save-missing-packs-body": {
+    count: Arg["number"]
+    packs: Arg["text"]
+  }
+  "steward.worlds.save-missing-packs-title": Record<string, never>
+  "steward.worlds.world-name": Record<string, never>
+  "steward.worlds.worlds-from": {
+    date: Arg["text"]
+  }
+  "steward.worlds.worlds-unavailable": Record<string, never>
 }

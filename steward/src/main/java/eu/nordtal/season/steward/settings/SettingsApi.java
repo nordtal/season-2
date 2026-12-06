@@ -273,12 +273,7 @@ public final class SettingsApi {
             pending.put(group.service() + "/" + group.name(), merged);
         }
         for (final Prepared entry : prepared) {
-            try {
-                GroupChecks.check(entry.group(), entry.merged(), store, pending);
-            } catch (final RequestRefused refused) {
-                throw refused.inSettingGroup(
-                        entry.group().service(), entry.group().name());
-            }
+            checkBatchGroup(entry.group(), entry.merged(), pending);
         }
         final List<ServerTrial.Verdict> verdicts = new ArrayList<>(prepared.size());
         for (final Prepared entry : prepared) {
@@ -303,6 +298,17 @@ public final class SettingsApi {
             saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked)));
         }
         return new BatchSaved(saved);
+    }
+
+    private void checkBatchGroup(
+            final SettingStore.Group group, final JsonObject merged, final Map<String, JsonObject> pending) {
+        try {
+            GroupChecks.check(group, merged, store, pending);
+        } catch (final SettingsRefusal refused) {
+            throw refused.inGroup(group.service(), group.name());
+        } catch (final RequestRefused refused) {
+            throw refused.inSettingGroup(group.service(), group.name());
+        }
     }
 
     /** Refuses a batch whose group, named {@code service/name}, changed since it was read. */

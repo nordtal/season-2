@@ -82,7 +82,7 @@ export function Field({
         id: fieldId,
         "aria-invalid": error ? true : children.props["aria-invalid"],
         "aria-describedby": [children.props["aria-describedby"], describedBy].filter(Boolean).join(" ") || undefined,
-        className: unit ? cn(children.props.className, "pr-16") : children.props.className,
+        className: cn(children.props.className, unit && "pr-16"),
       })
     : children
 

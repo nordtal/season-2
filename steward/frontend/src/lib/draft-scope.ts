@@ -83,11 +83,10 @@ export function useDraftScopes(): readonly DraftScope[] {
 }
 
 /**
- * The scope that `Ctrl+S` saves. Inside an open dialog it is the scope whose save bar the focused dialog holds.
- * Otherwise it is the editor whose files were edited last, and the one registered last when no edit tells them apart.
+ * The active page scope, ignoring any open modal. Used when a dialog applies its form and triggers the host page's save
+ * while the dialog is closing.
  */
-export function activeDraftScope(): DraftScope | undefined {
-  if (hasOpenModal()) return modalDraftScope()
+export function pageDraftScope(): DraftScope | undefined {
   let active: DraftScope | undefined
   let latest = -1
   for (const scope of snapshot) {
@@ -98,6 +97,15 @@ export function activeDraftScope(): DraftScope | undefined {
     }
   }
   return active
+}
+
+/**
+ * The scope that `Ctrl+S` saves. Inside an open dialog it is the scope whose save bar the focused dialog holds.
+ * Otherwise it is the editor whose files were edited last, and the one registered last when no edit tells them apart.
+ */
+export function activeDraftScope(): DraftScope | undefined {
+  if (hasOpenModal()) return modalDraftScope()
+  return pageDraftScope()
 }
 
 function modalDraftScope(): DraftScope | undefined {

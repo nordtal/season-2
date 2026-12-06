@@ -3,6 +3,7 @@ import { use, useCallback, useEffect, useId, useRef, useState, type ReactNode } 
 import { ColourControl } from "@/components/steward/colour-control"
 import { Field, type FieldWidth } from "@/components/steward/field"
 import { ReferencePicker } from "@/components/steward/reference-picker"
+import { ChipCombobox } from "@/components/steward/settings-kit/chip-combobox"
 import { StringListInput } from "@/components/steward/settings-kit/string-list-input"
 import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
 import { SettingActions, settingStatus } from "@/components/steward/settings-kit/setting-cell"
@@ -580,7 +581,12 @@ export function StringListSetting<G extends GroupId>({
   width = "full",
   className,
   normalize,
-}: Bound<G, string[]> & { normalize?: (text: string) => string }) {
+  ...extras
+}: Bound<G, string[]> &
+  Pick<
+    Parameters<typeof StringListInput>[0],
+    "normalize" | "fold" | "check" | "warningOf" | "suggestions" | "caption"
+  >) {
   const field = useField(group, path)
   const held = group.read(path)
   const values = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
@@ -594,8 +600,57 @@ export function StringListSetting<G extends GroupId>({
         id={field.id}
         label={field.node.label}
         normalize={normalize}
+        {...extras}
         text={typed}
-        onText={(next) => setDraftValue(entries, path, next.trim() === "" ? undefined : next)}
+        onText={(next) => setDraftValue(entries, path, next.length === 0 ? undefined : next)}
+        onPending={pendingOf}
+        values={values}
+        disabled={field.disabled}
+        invalid={field.error !== undefined}
+        onChange={(next) => group.write(path, next)}
+      />
+    </Shell>
+  )
+}
+
+/** A list of strings edited through the shared WAI-ARIA ChipCombobox. */
+export function ChipComboboxSetting<G extends GroupId>({
+  group,
+  path,
+  width = "full",
+  className,
+  ...extras
+}: Bound<G, string[]> &
+  Pick<
+    Parameters<typeof ChipCombobox>[0],
+    | "mono"
+    | "normalize"
+    | "fold"
+    | "check"
+    | "warningOf"
+    | "renderIcon"
+    | "options"
+    | "catalogueState"
+    | "emptyMessage"
+    | "unavailableMessage"
+    | "onRetry"
+    | "caption"
+  >) {
+  const field = useField(group, path)
+  const held = group.read(path)
+  const values = Array.isArray(held) ? held.filter((item): item is string => typeof item === "string") : []
+  const { unread } = group
+  const pendingOf = useCallback((problem: string | null) => unread(path, problem), [unread, path])
+  const entries = entryFile(group.id)
+  const typed = useDraft(entries, isTextRecord)[path] ?? ""
+  return (
+    <Shell group={group} path={path} {...field} width={width} className={className}>
+      <ChipCombobox
+        id={field.id}
+        label={field.node.label}
+        {...extras}
+        text={typed}
+        onText={(next) => setDraftValue(entries, path, next.length === 0 ? undefined : next)}
         onPending={pendingOf}
         values={values}
         disabled={field.disabled}

@@ -35,6 +35,7 @@ public final class GameDataRoutes {
      * @param version {@code null} before any server exported, and then every registry is empty
      * @param icons {@code null} until steward-agent has drawn them
      * @param worlds the worlds each server reported at its last export, by server, kept while it is down
+     * @param smp the datapacks SMP enabled at its last export, or {@code null} before SMP ever exported
      */
     public record GameData(
             @Nullable String version,
@@ -42,7 +43,17 @@ public final class GameDataRoutes {
             Map<String, List<GameCatalogue.Entry>> registries,
             Map<String, List<GameCatalogue.Tag>> tags,
             @Nullable Icons icons,
-            Map<String, List<String>> worlds) {}
+            Map<String, List<String>> worlds,
+            @Nullable SmpExport smp) {}
+
+    /**
+     * What SMP enabled and loaded at its last export, for datapack checks and advisory build heights.
+     *
+     * @param datapacks the enabled packs as Paper names them, such as {@code file/Terralith.zip}; empty when none
+     * @param worldHeights build height bounds per loaded world
+     */
+    public record SmpExport(
+            List<String> datapacks, Instant exportedAt, Map<String, GameCatalogue.WorldHeight> worldHeights) {}
 
     /**
      * The icon sheet of one version.
@@ -65,14 +76,20 @@ public final class GameDataRoutes {
         final Merged current = merged(store);
         final GameCatalogue catalogue = current.catalogue();
         if (catalogue == null) {
-            return new GameData(null, List.of(), Map.of(), Map.of(), null, current.worlds());
+            return new GameData(null, List.of(), Map.of(), Map.of(), null, current.worlds(), current.smp());
         }
         final String version = catalogue.minecraftVersion();
         final Icons icons = store.iconIndex(version)
                 .map(index -> new Icons(iconsUrl(version, index.painter()), index.columns(), index.slots()))
                 .orElse(null);
         return new GameData(
-                version, catalogue.datapacks(), catalogue.registries(), catalogue.tags(), icons, current.worlds());
+                version,
+                catalogue.datapacks(),
+                catalogue.registries(),
+                catalogue.tags(),
+                icons,
+                current.worlds(),
+                current.smp());
     }
 
     /** Returns the SMP's item IDs once it has exported its item registry. */
@@ -112,10 +129,18 @@ public final class GameDataRoutes {
                 latest == null ? null : GameCatalogue.union(latest.minecraftVersion(), catalogues.values());
         final Map<String, List<String>> worlds = new TreeMap<>();
         catalogues.forEach((server, catalogue) -> worlds.put(server, catalogue.worlds()));
-        merged = new Merged(exports, union, worlds);
+        final GameCatalogue smpCatalogue = catalogues.get("smp");
+        final Instant smpExportedAt = exports.get("smp");
+        final SmpExport smp = smpCatalogue == null || smpExportedAt == null
+                ? null
+                : new SmpExport(smpCatalogue.datapacks(), smpExportedAt, smpCatalogue.worldHeights());
+        merged = new Merged(exports, union, worlds, smp);
         return merged;
     }
 
     private record Merged(
-            Map<String, Instant> exports, @Nullable GameCatalogue catalogue, Map<String, List<String>> worlds) {}
+            Map<String, Instant> exports,
+            @Nullable GameCatalogue catalogue,
+            Map<String, List<String>> worlds,
+            @Nullable SmpExport smp) {}
 }

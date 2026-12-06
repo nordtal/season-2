@@ -9,6 +9,8 @@ import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.settings.Colours;
 import eu.nordtal.season.settings.DiscordSettingRules;
 import eu.nordtal.season.settings.Group;
+import eu.nordtal.season.settings.SettingRefused;
+import eu.nordtal.season.settings.WorldsCheck;
 import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.spec.Specs;
@@ -72,7 +74,11 @@ final class GroupChecks {
                 validateMilestoneRegions(merged, mergedOf("smp", "custom-border", store, pending));
             } else if ("smp/custom-border".equals(id)) {
                 validateMilestoneRegions(mergedOf("smp", "milestones", store, pending), merged);
+            } else if ("smp/worlds".equals(id)) {
+                validateWorlds(merged);
             }
+        } catch (final SettingRefused refused) {
+            throw SettingsRefusal.ofCheck(group.service(), refused);
         } catch (final IllegalArgumentException refused) {
             final String detail = refused.getMessage() == null ? "invalid setting" : refused.getMessage();
             throw new RequestRefused(422, ANSWER.settingsRefused(detail));
@@ -196,6 +202,25 @@ final class GroupChecks {
                 stringOf(merged, "lock-role"),
                 countries,
                 network);
+    }
+
+    private static void validateWorlds(final JsonObject merged) {
+        WorldsCheck.check(
+                stringOf(merged, "world-nordtal"),
+                stringOf(merged, "world-nether"),
+                stringOf(merged, "world-end"),
+                stringsOf(merged, "extra-worlds"),
+                stringsOf(merged, "required-datapacks"));
+    }
+
+    private static List<String> stringsOf(final JsonObject parent, final String key) {
+        final List<String> out = new ArrayList<>();
+        for (final JsonElement element : arrayOf(parent, key)) {
+            if (element.isJsonPrimitive()) {
+                out.add(element.getAsString());
+            }
+        }
+        return out;
     }
 
     private static JsonObject objectOf(final JsonObject parent, final String key) {

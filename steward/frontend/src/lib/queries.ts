@@ -530,12 +530,13 @@ export function useCommandTree(service: string) {
   })
 }
 
-export function usePlugins(service: string) {
+export function usePlugins(service: string, enabled = true) {
   return useQuery({
     queryKey: keys.plugins(service),
     queryFn: () => api<ServicePlugins>(`/api/services/${encodeURIComponent(service)}/plugins`),
     ...live("RUNS"),
     retry: retryUnless404,
+    enabled,
   })
 }
 

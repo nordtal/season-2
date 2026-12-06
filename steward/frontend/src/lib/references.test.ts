@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest"
 
 import type { GameData } from "@/lib/api"
 import { words } from "@/lib/query-fixtures"
-import { choiceFor, gameChoices, gameKey, guildChoices, namespacesOf, registryOf } from "@/lib/references"
+import {
+  choiceFor,
+  gameChoices,
+  gameKey,
+  guildChoices,
+  namespaceOf,
+  namespacesOf,
+  registryOf,
+  resolveGameReference,
+  resolveObservedItem,
+} from "@/lib/references"
 
 const GAME: GameData = {
   version: "26.2",
@@ -160,5 +170,186 @@ describe("guildChoices", () => {
 describe("namespacesOf", () => {
   it("puts minecraft first", () => {
     expect(namespacesOf(gameChoices(GAME, "item").choices)).toEqual(["minecraft", "nordtal"])
+  })
+})
+
+describe("resolveGameReference and block icons", () => {
+  const SCOPED: GameData = {
+    version: "26.2",
+    datapacks: ["vanilla"],
+    registries: GAME.registries,
+    tags: GAME.tags,
+    worlds: {},
+    icons: {
+      url: "/icons.png",
+      columns: 32,
+      slots: {
+        "minecraft:oak_log": 0,
+        "minecraft:water": 1,
+        "block:minecraft:water": 2,
+      },
+    },
+    servers: {
+      smp: {
+        version: "26.2",
+        datapacks: ["vanilla"],
+        registries: {
+          item: [{ id: "minecraft:oak_log", text: "Oak Log" }],
+          block: [{ id: "minecraft:water", text: "Water" }],
+          statistic: [{ id: "minecraft:mine_block", text: "Times Mined", subject: "block" }],
+          advancement: [
+            { id: "minecraft:story/root", text: "Minecraft", frame: "task" },
+            { id: "minecraft:recipes/decorations/torch" },
+          ],
+          enchantment: [],
+          biome: [{ id: "minecraft:plains", text: "Plains" }],
+        },
+        tags: {},
+        completeRegistries: ["item", "block", "statistic", "advancement", "enchantment"],
+      },
+    },
+  }
+
+  it("prefers registry-qualified block slots over item slots", () => {
+    const blockChoices = gameChoices(SCOPED, "block", [], "smp")
+    expect(blockChoices.choices.find((entry) => entry.id === "minecraft:water")?.icon).toBe("block:minecraft:water")
+  })
+
+  it("distinguishes absent, partial and complete empty registries on typed references", () => {
+    const emptyComplete = resolveGameReference({
+      reference: { to: "ENCHANTMENT", optional: false },
+      value: "minecraft:sharpness",
+      game: SCOPED,
+      service: "smp",
+      mode: "typed",
+    })
+    expect(emptyComplete.status).toBe("unknown")
+    expect(emptyComplete.label).toBe("minecraft:sharpness")
+    expect(emptyComplete.warning).toContain("minecraft:sharpness")
+
+    const partial = resolveGameReference({
+      reference: { to: "BIOME", optional: false },
+      value: "minecraft:desert",
+      game: SCOPED,
+      service: "smp",
+      mode: "typed",
+    })
+    expect(partial.status).toBe("unresolved")
+    expect(partial.warning).toBeUndefined()
+    expect(partial.label).toBe("Desert")
+
+    const absentRegistry = resolveGameReference({
+      reference: { to: "MOB_EFFECT", optional: false },
+      value: "minecraft:speed",
+      game: SCOPED,
+      service: "smp",
+      mode: "typed",
+    })
+    expect(absentRegistry.status).toBe("unresolved")
+    expect(absentRegistry.warning).toBeUndefined()
+  })
+
+  it("never warns for unsupported services, version mismatches, or observed stacks", () => {
+    const wrongService = resolveGameReference({
+      reference: { to: "ITEM", optional: false },
+      value: "custom:relic",
+      game: SCOPED,
+      service: "hunger-games",
+      mode: "typed",
+    })
+    expect(wrongService.status).toBe("unresolved")
+    expect(wrongService.warning).toBeUndefined()
+    expect(wrongService.namespace).toBe("custom")
+
+    const wrongVersion = resolveGameReference({
+      reference: { to: "ITEM", optional: false },
+      value: "custom:relic",
+      game: SCOPED,
+      service: "smp",
+      expectedVersion: "26.3",
+      mode: "typed",
+    })
+    expect(wrongVersion.status).toBe("unresolved")
+    expect(wrongVersion.warning).toBeUndefined()
+
+    const unscopedWithServers = resolveGameReference({
+      reference: { to: "ITEM", optional: false },
+      value: "custom:relic",
+      game: SCOPED,
+      mode: "typed",
+    })
+    expect(unscopedWithServers.status).toBe("unresolved")
+    expect(unscopedWithServers.warning).toBeUndefined()
+
+    const unscopedUnionOnly = resolveGameReference({
+      reference: { to: "ITEM", optional: false },
+      value: "custom:relic",
+      game: GAME,
+      mode: "typed",
+    })
+    expect(unscopedUnionOnly.status).toBe("unresolved")
+    expect(unscopedUnionOnly.warning).toBeUndefined()
+
+    const observed = resolveObservedItem("custom:relic", SCOPED, { service: "smp", customName: "Ancient Blade" })
+    expect(observed.status).toBe("unresolved")
+    expect(observed.warning).toBeUndefined()
+    expect(observed.label).toBe("Ancient Blade")
+    expect(observed.baseName).toBe("Relic")
+    expect(observed.namespace).toBe("custom")
+  })
+
+  it("keeps recipe advancements valid in unfiltered existence even when omitted from picker choices", () => {
+    const choices = gameChoices(SCOPED, "advancement", [], "smp")
+    expect(choices.choices.map((entry) => entry.id)).toEqual(["minecraft:story/root"])
+
+    const recipe = resolveGameReference({
+      reference: { to: "ADVANCEMENT", optional: false },
+      value: "minecraft:recipes/decorations/torch",
+      game: SCOPED,
+      service: "smp",
+      mode: "typed",
+    })
+    expect(recipe.status).toBe("known")
+    expect(recipe.label).toBe("Torch")
+    expect(recipe.warning).toBeUndefined()
+  })
+
+  it("resolves contextual statistic subjects against the scoped server and keeps custom names over unknown IDs", () => {
+    const subjectRef = { to: "SUBJECT", dependsOn: "statistic", optional: false } as const
+    const validSubject = resolveGameReference({
+      reference: subjectRef,
+      value: "minecraft:water",
+      sibling: "minecraft:mine_block",
+      game: SCOPED,
+      service: "smp",
+      mode: "typed",
+    })
+    expect(validSubject.status).toBe("known")
+    expect(validSubject.icon).toBe("block:minecraft:water")
+
+    const unknownStatSubject = resolveGameReference({
+      reference: subjectRef,
+      value: "minecraft:water",
+      sibling: "minecraft:unknown_stat",
+      game: SCOPED,
+      service: "smp",
+      mode: "typed",
+    })
+    expect(unknownStatSubject.status).toBe("unresolved")
+    expect(unknownStatSubject.warning).toBeUndefined()
+
+    const customNamedUnknown = resolveGameReference({
+      reference: { to: "ITEM", optional: false },
+      value: "custom:lost_blade",
+      game: SCOPED,
+      service: "smp",
+      mode: "typed",
+      customName: "Frostbite",
+    })
+    expect(customNamedUnknown.status).toBe("unknown")
+    expect(customNamedUnknown.label).toBe("Frostbite")
+    expect(customNamedUnknown.raw).toBe("custom:lost_blade")
+    expect(namespaceOf("minecraft:oak_log")).toBeUndefined()
+    expect(namespaceOf("custom:lost_blade")).toBe("custom")
   })
 })

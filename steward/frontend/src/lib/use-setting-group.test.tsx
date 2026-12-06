@@ -8,7 +8,7 @@ import { clearDraft, draftRevision, draftValue, setDraftValue } from "@/lib/draf
 import { keys } from "@/lib/query-keys"
 import { configSaved, words } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
-import type { GroupId } from "@/lib/setting-groups"
+import { unreadFile, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 import { combined, useSettingGroup } from "@/lib/use-setting-group"
 
@@ -473,5 +473,26 @@ describe("useSettingGroup", () => {
 
     expect(draftValue(ID, "death-penalty")).toBe(9)
     expect(result.current.get("death-penalty")).toBe(9)
+  })
+
+  it("filters out and clears environment-pinned unreadFile entries", async () => {
+    const doc = { ...documentOf(ID), environment: ["death-penalty"] }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(doc)),
+    )
+    setDraftValue(unreadFile(ID), "row-0:death-penalty", {
+      text: "12.5",
+      problem: "Must be a whole number.",
+      path: "death-penalty",
+    })
+    const { result } = mount()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    expect(result.current.errors).toEqual([])
+    expect(result.current.errorAt("death-penalty")).toBeUndefined()
+    expect(result.current.unreadDraft("row-0:death-penalty")).toBeUndefined()
+    await waitFor(() => expect(draftValue(unreadFile(ID), "row-0:death-penalty")).toBeUndefined())
+    clearDraft(unreadFile(ID))
   })
 })

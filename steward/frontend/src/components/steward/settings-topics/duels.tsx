@@ -1,17 +1,12 @@
-import { PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useCallback, useRef, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
-import { EnchantmentBadges, ItemIcon, itemTip, useItemDetails } from "@/components/steward/game-item"
 import { AreaEditorPanel, mergeInGameShapes, type LiveDraft } from "@/components/steward/game-groups/border-editor"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d } from "@/components/steward/game-groups/model"
-import { AddPicker } from "@/components/steward/game-groups/parts"
-import { TakeInButton } from "@/components/steward/game-groups/take-in"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { savedCornersAt } from "@/components/steward/settings-kit/corner-keys"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
-import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { LocationSummaryRow, SPOT_FACING, settingLocation } from "@/components/steward/settings-kit/location"
 import {
   extentOf,
@@ -19,10 +14,9 @@ import {
   type PlanPolygon,
   type PlanSelection,
 } from "@/components/steward/settings-kit/plan-view"
-import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
+import { DuelKits } from "@/components/steward/settings-topics/duel-kits"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
-import { Hint, Tip } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveAlertDialog,
@@ -34,16 +28,12 @@ import {
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-dialog"
 import { useWorldMap, worldTerrainOf } from "@/lib/queries-world-map"
-import { nameOfId } from "@/lib/references"
 import { fieldId, sameJson } from "@/lib/setting-groups"
-import { mostEntries } from "@/lib/setting-rules"
 import { t } from "@/lib/texts"
 import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 
 type AreaKey = "negotiation-area" | "arena"
 type SpotKey = "fighter-start-first" | "fighter-start-second" | "exit"
-type KitRow = SettingGroupState<"smp/duels">["values"]["duel-kits"][number]
-type LoadoutRow = KitRow["loadout"][number]
 
 /** Duels arenas on a stacked terrain map, fighter start and exit spots, and duel kits. */
 export function DuelsSettings({ title, focus }: TopicViewProps) {
@@ -445,256 +435,4 @@ function SpotBlock({
 }) {
   const label = duels.node(path).label
   return <LocationSummaryRow name={label} labelled shape={SPOT_FACING} disabled={!duels.writable} {...bound} />
-}
-
-function LoadoutLine({ piece }: { piece: LoadoutRow }) {
-  const details = useItemDetails(piece.data)
-  const name = details.name || (piece.item ? nameOfId(piece.item) : t("steward.game.item"))
-  return <li>{t("steward.game.loadout-line", { amount: piece.amount, name })}</li>
-}
-
-function KitRowLabel({ kit, index }: { kit: KitRow; index: number }) {
-  const label = kit.name || t("steward.game.kit-numbered", { index: index + 1 })
-  const content = (
-    <span className="flex min-w-0 items-center gap-2">
-      {kit.icon ? <ItemIcon item={kit.icon} size={20} className="shrink-0" /> : null}
-      <span className="truncate">{label}</span>
-    </span>
-  )
-  if (kit.loadout.length === 0) return content
-  return (
-    <Tip
-      content={
-        <ul className="flex flex-col gap-0.5 text-left text-xs">
-          {kit.loadout.map((piece, idx) => (
-            <LoadoutLine key={idx} piece={piece} />
-          ))}
-        </ul>
-      }
-    >
-      {content}
-    </Tip>
-  )
-}
-
-function LoadoutPieceTile({
-  duels,
-  kitIndex,
-  pieceIndex,
-  piece,
-  disabled,
-  onReplace,
-  onRemove,
-}: {
-  duels: SettingGroupState<"smp/duels">
-  kitIndex: number
-  pieceIndex: number
-  piece: LoadoutRow
-  disabled: boolean
-  onReplace: (next: LoadoutRow) => void
-  onRemove: () => void
-}) {
-  const details = useItemDetails(piece.data)
-  const name = details.name || (piece.item ? nameOfId(piece.item) : t("steward.game.item"))
-  const tip = itemTip(details, piece.amount)
-  const badge = (
-    <span
-      id={fieldId(duels.id, `duel-kits.${kitIndex}.loadout.${pieceIndex}.item`)}
-      tabIndex={-1}
-      className="flex min-w-0 flex-1 items-center gap-2.5 outline-none"
-    >
-      {piece.item ? <ItemIcon item={piece.item} size={28} className="shrink-0" /> : null}
-      <span className="flex min-w-0 flex-col items-start gap-0.5">
-        <span className="truncate text-label font-medium">{name}</span>
-        <EnchantmentBadges enchantments={details.enchantments} most={2} className="justify-start" />
-      </span>
-    </span>
-  )
-  return (
-    <div
-      id={fieldId(duels.id, `duel-kits.${kitIndex}.loadout.${pieceIndex}.data`)}
-      tabIndex={-1}
-      data-slot="field"
-      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2 outline-none transition-shadow data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary data-[field-highlight=true]:ring-offset-2 data-[field-highlight=true]:ring-offset-background"
-    >
-      {tip ? <Tip content={tip}>{badge}</Tip> : badge}
-      <div className="flex items-center gap-1.5">
-        <TakeInButton
-          purpose="DUEL_KIT"
-          disabled={disabled}
-          onTaken={({ item, data }) => onReplace({ ...piece, item, data })}
-        />
-        <div className="w-24">
-          <NumberSetting group={duels} path={`duel-kits.${kitIndex}.loadout.${pieceIndex}.amount`} width="full" />
-        </div>
-        <Hint tip={t("steward.form.remove-named", { name })}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={disabled}
-            aria-label={t("steward.form.remove-named", { name })}
-            onClick={onRemove}
-          >
-            <TrashIcon aria-hidden />
-          </Button>
-        </Hint>
-      </div>
-    </div>
-  )
-}
-
-const BLANK_KIT: KitRow = { name: "", "name-de": "", icon: "", loadout: [] }
-
-function isUntouchedKit(kit: KitRow | undefined, made: KitRow): boolean {
-  return kit !== undefined && JSON.stringify(kit) === JSON.stringify(made)
-}
-
-function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
-  const rows = duels.get("duel-kits")
-  const [chosen, choose] = useState<number | null>(null)
-  const [added, setAdded] = useState<{ index: number; values: KitRow } | null>(null)
-  const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
-  const disabled = !duels.writable || duels.environmentOverridden("duel-kits")
-  const at = (key: string): `${string}.${number}.${string}` => `duel-kits.${selected ?? 0}.${key}`
-  const kit = selected === null ? undefined : rows[selected]
-  const most = mostEntries(duels.node("duel-kits").rules) ?? 4
-  const full = rows.length >= most
-  const canRemove = rows.length > 1
-  const loadoutItemRef = duels.node("duel-kits.loadout.item").refers ?? { to: "ITEM", optional: false }
-
-  const selectKit = (next: number) => {
-    if (added !== null && added.index !== next && isUntouchedKit(rows[added.index], added.values)) {
-      duels.write(
-        "duel-kits",
-        rows.filter((_, idx) => idx !== added.index),
-      )
-      setAdded(null)
-      choose(next > added.index ? next - 1 : next)
-      return
-    }
-    if (added !== null && added.index !== next) setAdded(null)
-    choose(next)
-  }
-
-  useSelectedRecordAtFocus(duels.id, "duel-kits", selectKit)
-
-  const addKit = () => {
-    if (full) return
-    if (added !== null && isUntouchedKit(rows[added.index], added.values)) {
-      choose(added.index)
-      return
-    }
-    const made: KitRow = { ...BLANK_KIT, loadout: [] }
-    duels.write("duel-kits", [...rows, made])
-    setAdded({ index: rows.length, values: made })
-    choose(rows.length)
-  }
-
-  return (
-    <ListInspector
-      sticky
-      id={fieldId(duels.id, "duel-kits")}
-      label={duels.node("duel-kits").label}
-      rows={rows}
-      rowKey={(_, index) => String(index)}
-      renderLabel={(item, index) => <KitRowLabel kit={item} index={index} />}
-      renderDetail={(item) => (
-        <span className="tnum">{t("steward.settings-kit.duels-items-count", { count: item.loadout.length })}</span>
-      )}
-      selected={selected}
-      onSelect={selectKit}
-      empty={t("steward.game.no-kits")}
-      actions={
-        <Hint tip={full ? t("steward.game.kits-full", { most }) : undefined}>
-          <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={addKit}>
-            <PlusIcon aria-hidden />
-            {t("steward.game.kit")}
-          </Button>
-        </Hint>
-      }
-      inspectorTitle={kit?.name || t("steward.game.kit")}
-      inspectorActions={
-        selected === null || !canRemove ? null : (
-          <Hint tip={t("steward.form.remove-named", { name: kit?.name || String(selected + 1) })}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={disabled}
-              aria-label={t("steward.form.remove-named", { name: kit?.name || String(selected + 1) })}
-              onClick={() => {
-                setAdded(null)
-                duels.write(
-                  "duel-kits",
-                  rows.filter((_, idx) => idx !== selected),
-                )
-              }}
-            >
-              <TrashIcon aria-hidden />
-            </Button>
-          </Hint>
-        )
-      }
-    >
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <TextSetting group={duels} path={at("name")} width="full" />
-        <TextSetting group={duels} path={at("name-de")} width="full" />
-        <ReferenceSetting group={duels} path={at("icon")} width="full" className="col-span-2" />
-      </div>
-      {kit && selected !== null ? (
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-label font-medium">{duels.node("duel-kits.loadout").label}</span>
-            <AddPicker
-              id={fieldId(duels.id, `duel-kits.${selected}.loadout`)}
-              label={t("steward.game.item")}
-              reference={loadoutItemRef}
-              disabled={disabled}
-              action={
-                <TakeInButton
-                  purpose="DUEL_KIT"
-                  disabled={disabled}
-                  onTaken={({ item, data }) =>
-                    duels.write(`duel-kits.${selected}.loadout`, [...kit.loadout, { item, amount: 1, data }])
-                  }
-                />
-              }
-              onPick={(item) =>
-                duels.write(`duel-kits.${selected}.loadout`, [...kit.loadout, { item, amount: 1, data: "" }])
-              }
-            />
-          </div>
-          {kit.loadout.length === 0 ? (
-            <p className="text-caption text-muted-foreground">{t("steward.game.no-loadout")}</p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {kit.loadout.map((entry, idx) => (
-                <LoadoutPieceTile
-                  key={idx}
-                  duels={duels}
-                  kitIndex={selected}
-                  pieceIndex={idx}
-                  piece={entry}
-                  disabled={disabled}
-                  onReplace={(next) =>
-                    duels.write(
-                      `duel-kits.${selected}.loadout`,
-                      kit.loadout.map((held, atIdx) => (atIdx === idx ? next : held)),
-                    )
-                  }
-                  onRemove={() =>
-                    duels.write(
-                      `duel-kits.${selected}.loadout`,
-                      kit.loadout.filter((_, atIdx) => atIdx !== idx),
-                    )
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      ) : null}
-    </ListInspector>
-  )
 }

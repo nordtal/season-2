@@ -24,6 +24,10 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
     { count: 2, reason: "world identifiers in open game draft status" },
   ],
   ["components/steward/game-icon.tsx", { count: 1, reason: "fallback item identifier monogram" }],
+  [
+    "components/steward/game-reference.tsx",
+    { count: 2, reason: "non-vanilla namespace badge and canonical resource identifier" },
+  ],
   ["components/steward/identity.tsx", { count: 1, reason: "UUID and Discord snowflake copy field" }],
   ["components/steward/kbd.tsx", { count: 1, reason: "keyboard shortcut keycap" }],
   [
@@ -49,6 +53,10 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
   [
+    "components/steward/reference-picker-options.tsx",
+    { count: 3, reason: "Minecraft tag selectors and non-game option identifiers" },
+  ],
+  [
     "components/steward/settings-kit/area-plan-editor.tsx",
     { count: 1, reason: "world identifiers in map world switcher" },
   ],
@@ -61,12 +69,14 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/settings-kit/plan-view-parts.tsx", { count: 1, reason: "map coordinate readout tokens" }],
   ["components/steward/settings-topics/awards.tsx", { count: 1, reason: "canonical advancement identifier" }],
   ["components/steward/settings-topics/border.tsx", { count: 1, reason: "world identifier in Border wall heading" }],
+  ["components/steward/settings-topics/duel-kits.tsx", { count: 1, reason: "unknown typed loadout item identifier" }],
   [
     "components/steward/settings-topics/milestones.tsx",
     { count: 2, reason: "milestone and objective key identifiers" },
   ],
+  ["components/steward/settings-topics/wheel.tsx", { count: 2, reason: "unknown typed wheel prize identifier" }],
   ["components/steward/settings-topics/worlds.tsx", { count: 1, reason: "core world identifiers in read-only strip" }],
-  ["components/steward/stack-details.tsx", { count: 1, reason: "Minecraft item identifier" }],
+  ["components/steward/stack-details.tsx", { count: 2, reason: "Minecraft item and contained stack identifiers" }],
   ["components/steward/texts.tsx", { count: 1, reason: "message key in warning" }],
   ["pages/account.tsx", { count: 1, reason: "Discord snowflake identifier" }],
   ["components/steward/restore-dialog.tsx", { count: 1, reason: "restore target identifier" }],

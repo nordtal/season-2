@@ -1,9 +1,11 @@
 import { CaretRightIcon } from "@/components/ui/icons"
 import { useState } from "react"
 
-import type { Dialogue, Npc, NpcMenu, NpcStep, NpcVersion, PlateColour, Slot } from "@/lib/api"
+import type { Dialogue, GameData, Npc, NpcMenu, NpcStep, NpcVersion, PlateColour, Slot } from "@/lib/api"
 import { dateTime } from "@/lib/format"
 import { useNpcMenus, useNpcVersions } from "@/lib/queries-npcs"
+import { useGameData } from "@/lib/queries-settings"
+import { resolveObservedItem } from "@/lib/references"
 import { choice, t } from "@/lib/texts"
 import { stepNumbers } from "@/lib/npc"
 import { displayWords, useDialogueWords, type DialogueWords } from "@/components/steward/npc/dialogue-words"
@@ -99,10 +101,11 @@ export function diffNpcVersions(
   previous: NpcVersion | undefined,
   words: DialogueWords = rawWords,
   menus: NpcMenu[] = [],
+  game?: GameData,
 ): VersionDiffEntry[] {
   if (current.removal || !previous || previous.removal) return []
   const out: VersionDiffEntry[] = []
-  if (previous.npc && current.npc) diffFields(previous.npc, current.npc, out, words)
+  if (previous.npc && current.npc) diffFields(previous.npc, current.npc, out, words, game)
   const prevDialogue = previous.npc?.dialogue ?? previous.dialogue
   const nextDialogue = current.npc?.dialogue ?? current.dialogue
   if (prevDialogue && nextDialogue) {
@@ -117,14 +120,15 @@ export function diffNpcs(
   current: Npc,
   words: DialogueWords = rawWords,
   menus: NpcMenu[] = [],
+  game?: GameData,
 ): VersionDiffEntry[] {
   const out: VersionDiffEntry[] = []
-  diffFields(previous, current, out, words)
+  diffFields(previous, current, out, words, game)
   diffDialogue(previous.dialogue, current.dialogue, out, words, menus)
   return out
 }
 
-function diffFields(prevNpc: Npc, nextNpc: Npc, out: VersionDiffEntry[], words: DialogueWords): void {
+function diffFields(prevNpc: Npc, nextNpc: Npc, out: VersionDiffEntry[], words: DialogueWords, game?: GameData): void {
   if (prevNpc.name.en !== nextNpc.name.en) {
     out.push({ field: "English name", before: words(prevNpc.name.en, "en"), after: words(nextNpc.name.en, "en") })
   }
@@ -165,10 +169,32 @@ function diffFields(prevNpc: Npc, nextNpc: Npc, out: VersionDiffEntry[], words: 
   }
   const slots: readonly Slot[] = ["HEAD", "CHEST", "LEGS", "FEET", "HAND", "OFF_HAND"]
   for (const slot of slots) {
-    const beforeItem = prevNpc.equipment[slot]?.item
-    const afterItem = nextNpc.equipment[slot]?.item
-    if (beforeItem !== afterItem) {
-      out.push({ field: `Equipment (${slot})`, before: beforeItem ?? "Empty", after: afterItem ?? "Empty" })
+    const before = prevNpc.equipment[slot]
+    const after = nextNpc.equipment[slot]
+    const sameItem = before?.item === after?.item
+    const sameData = (before?.data ?? "") === (after?.data ?? "")
+    if (sameItem && sameData) continue
+    const beforeLabel =
+      before === undefined ? "Empty" : resolveObservedItem(before.item, game, { service: "smp" }).label
+    const afterLabel = after === undefined ? "Empty" : resolveObservedItem(after.item, game, { service: "smp" }).label
+    if (before && after && sameItem) {
+      out.push({
+        field: `Equipment (${slot})`,
+        before: beforeLabel,
+        after: t("steward.game.item-data-changed", { name: afterLabel }),
+      })
+    } else if (before && after && beforeLabel === afterLabel) {
+      out.push({
+        field: `Equipment (${slot})`,
+        before: `${beforeLabel} (${before.item})`,
+        after: `${afterLabel} (${after.item})`,
+      })
+    } else {
+      out.push({
+        field: `Equipment (${slot})`,
+        before: beforeLabel,
+        after: afterLabel,
+      })
     }
   }
 }
@@ -193,6 +219,7 @@ export function NpcVersions({
   const versions = useNpcVersions(id, open)
   const words = useDialogueWords()
   const menus = useNpcMenus().data
+  const game = useGameData(open).data
   const [expanded, setExpanded] = useState<number | null>(null)
   return (
     <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
@@ -205,7 +232,7 @@ export function NpcVersions({
             <ol className="flex max-h-list flex-col divide-y overflow-y-auto">
               {list.map((version, index) => {
                 const previous = list[index + 1]
-                const diffs = diffNpcVersions(version, previous, words, menus)
+                const diffs = diffNpcVersions(version, previous, words, menus, game)
                 const isInitial = !version.removal && (!previous || previous.removal)
                 const isOpen = expanded === version.number
                 return (

@@ -40,6 +40,8 @@ export function NumberBox({
   unit,
   disabled,
   className,
+  draftText,
+  onDraftText,
   onChange,
   onProblem,
   ...props
@@ -50,36 +52,45 @@ export function NumberBox({
   unit?: string
   disabled?: boolean
   className?: string
+  /** Optional unfinished text held by an owning draft across remounts and selection switches. */
+  draftText?: string
+  /** Called with unfinished text and its problem when invalid, or `(null, null)` once valid. */
+  onDraftText?: (text: string | null, problem: string | null) => void
   onChange: (value: number) => void
   onProblem?: (problem: string | null) => void
   "aria-label"?: string
   "aria-invalid"?: boolean
   "aria-describedby"?: string
 }) {
+  const persisted = onDraftText !== undefined
   const generatedUnitId = useId()
-  const [text, setText] = useState(String(value))
+  const [text, setText] = useState(draftText ?? String(value))
   const [held, setHeld] = useState(value)
   const [forId, setForId] = useState(id)
   const [wasInvalid, setWasInvalid] = useState(false)
   const problemFor = useRef<{ id: string | undefined; clear: () => void } | null>(null)
   const invalid = props["aria-invalid"] === true
+  const shown = persisted ? (draftText ?? String(value)) : text
   // Switching to another record, a value set from outside or a Discard replaces what was typed.
-  if (forId !== id) {
-    setForId(id)
-    setHeld(value)
-    setText(String(value))
-    setWasInvalid(false)
-  } else if (held !== value) {
-    setHeld(value)
-    if (numberProblem(text, whole) !== null || Number(text) !== value) setText(String(value))
-  } else if (wasInvalid && !invalid && numberProblem(text, whole) !== null) {
-    setWasInvalid(false)
-    setText(String(value))
+  if (!persisted) {
+    if (forId !== id) {
+      setForId(id)
+      setHeld(value)
+      setText(String(value))
+      setWasInvalid(false)
+    } else if (held !== value) {
+      setHeld(value)
+      if (numberProblem(text, whole) !== null || Number(text) !== value) setText(String(value))
+    } else if (wasInvalid && !invalid && numberProblem(text, whole) !== null) {
+      setWasInvalid(false)
+      setText(String(value))
+    }
+    if (invalid && !wasInvalid) setWasInvalid(true)
+    else if (!invalid && wasInvalid) setWasInvalid(false)
   }
-  if (invalid && !wasInvalid) setWasInvalid(true)
-  else if (!invalid && wasInvalid) setWasInvalid(false)
   // A field that leaves the page or switches to another record clears the problem it reported for its prior id.
   useEffect(() => {
+    if (persisted) return undefined
     if (problemFor.current !== null && problemFor.current.id !== id) {
       problemFor.current.clear()
       problemFor.current = null
@@ -91,14 +102,15 @@ export function NumberBox({
         problemFor.current = null
       }
     }
-  }, [id])
+  }, [id, persisted])
   useEffect(() => {
+    if (persisted) return
     if (numberProblem(text, whole) === null && problemFor.current !== null) {
       problemFor.current.clear()
       problemFor.current = null
     }
-  }, [text, whole])
-  const localProblem = numberProblem(text, whole)
+  }, [text, whole, persisted])
+  const localProblem = numberProblem(shown, whole)
   const unitId = unit === undefined ? undefined : id ? `${id}-unit` : generatedUnitId
   const describedBy = [props["aria-describedby"], unitId].filter(Boolean).join(" ") || undefined
   const input = (
@@ -107,15 +119,24 @@ export function NumberBox({
       id={id}
       inputMode={whole ? "numeric" : "decimal"}
       autoComplete="off"
-      value={text}
+      value={shown}
       disabled={disabled}
       aria-invalid={invalid || localProblem !== null || undefined}
       aria-describedby={describedBy}
       className={cn("tnum", unit !== undefined && "pr-16", className)}
       onChange={(event) => {
         const next = event.target.value
-        setText(next)
         const problem = numberProblem(next, whole)
+        if (persisted) {
+          if (problem === null) {
+            onDraftText(null, null)
+            onChange(Number(next))
+          } else {
+            onDraftText(next, problem)
+          }
+          return
+        }
+        setText(next)
         onProblem?.(problem)
         problemFor.current = problem === null ? null : { id, clear: () => onProblem?.(null) }
         if (problem === null) {

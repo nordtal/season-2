@@ -660,6 +660,7 @@ export type GameData = {
   icons?: GameIcons
   worlds: Record<string, string[]>
   smp?: SmpExport
+  servers?: Record<string, GameServerCatalogue>
 }
 
 export type ConsoleTree = {
@@ -1595,6 +1596,15 @@ export type SmpExport = {
   datapacks: string[]
   exportedAt: string
   worldHeights: Record<string, WorldHeight>
+}
+
+export type GameServerCatalogue = {
+  version: string
+  exportedAt?: string
+  datapacks: string[]
+  registries: Record<string, GameEntry[]>
+  tags: Record<string, GameTag[]>
+  completeRegistries: string[]
 }
 
 export type CommandNode = {

@@ -100,8 +100,16 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "The snapshot or receipt supplies the stack. The catalogue adds names and an icon to facts already drawn.",
   ],
   [
+    "components/steward/settings-topics/duel-kits.tsx",
+    "useGameData only enriches duel kit icons and loadout item names; SettingsWorkspace handles the loading state.",
+  ],
+  [
     "components/steward/settings-topics/milestones.tsx",
     "useGameData only hides the subjects field when a statistic has no subject registry; SettingsWorkspace handles the loading state.",
+  ],
+  [
+    "components/steward/settings-topics/wheel.tsx",
+    "useGameData only enriches wheel prize icons and names; SettingsWorkspace handles the loading state.",
   ],
   [
     "components/steward/settings-topics/worlds.tsx",

@@ -56,7 +56,33 @@ describe("diffNpcVersions", () => {
     const diffs = diffNpcVersions(v2, v1)
     expect(diffs.map((entry) => entry.field)).toEqual(["English name", "Equipment (HAND)", "Step 1"])
     expect(diffs[0]).toEqual({ field: "English name", before: "Runa", after: "Warden Runa" })
-    expect(diffs[1]).toEqual({ field: "Equipment (HAND)", before: "Empty", after: "minecraft:diamond_sword" })
+    expect(diffs[1]).toEqual({ field: "Equipment (HAND)", before: "Empty", after: "Diamond sword" })
+  })
+
+  it("discloses raw IDs when two distinct items share a display name and detects item-data-only changes", () => {
+    const v1 = versionOf(1, {
+      npc: {
+        ...versionOf(1).npc!,
+        equipment: {
+          HAND: { item: "minecraft:stone", data: "" },
+          HEAD: { item: "minecraft:diamond_helmet", data: "AAA" },
+        },
+      },
+    })
+    const v2 = versionOf(2, {
+      npc: {
+        ...versionOf(1).npc!,
+        equipment: {
+          HAND: { item: "nordtal:stone", data: "" },
+          HEAD: { item: "minecraft:diamond_helmet", data: "BBB" },
+        },
+      },
+    })
+    const diffs = diffNpcVersions(v2, v1)
+    expect(diffs).toEqual([
+      { field: "Equipment (HEAD)", before: "Diamond helmet", after: "Diamond helmet (item data updated)" },
+      { field: "Equipment (HAND)", before: "Stone (minecraft:stone)", after: "Stone (nordtal:stone)" },
+    ])
   })
   it("includes the old and new German text when only a German answer changes", () => {
     const changes = diffNpcVersions(withAnswer(2, "Weitergehen"), withAnswer(1, "Weiter"))

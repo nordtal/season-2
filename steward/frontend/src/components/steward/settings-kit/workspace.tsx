@@ -7,7 +7,7 @@ import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
 import { PINNED } from "@/components/steward/settings-view"
 import { ConflictReview, findConflicts } from "@/components/steward/settings-kit/conflict-review"
-import { FocusedFieldContext } from "@/components/steward/settings-kit/record-focus"
+import { FocusedFieldContext, FocusedFieldTargetContext } from "@/components/steward/settings-kit/record-focus"
 import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
 import {
   OwnerHoistedContext,
@@ -29,9 +29,11 @@ import {
   fieldId,
   isGroupId,
   isJson,
+  leafOf,
   put,
   settingEditValue,
   settingGroup,
+  unreadFile,
   valuesOf,
 } from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
@@ -68,11 +70,11 @@ function topicName(topics: readonly SettingsTopic[], groupId: string): string {
 const highlightTimers = new WeakMap<HTMLElement, number>()
 
 /** Moves the keyboard to `id`, scrolls every scrollable ancestor viewport so the field is visible, and highlights it. */
-export function focusField(id: string | undefined) {
-  if (id === undefined) return
+export function focusField(id: string | undefined): boolean {
+  if (id === undefined) return false
   const control =
     document.getElementById(id) ?? document.querySelector<HTMLElement>(`[data-field-ids~="${CSS.escape(id)}"]`)
-  if (control === null) return
+  if (control === null) return false
   const container = control.closest<HTMLElement>('[data-slot="field"]') ?? control
   const viewportSelector = '[data-slot="scroll-area-viewport"]'
   const viewports: HTMLElement[] = []
@@ -107,6 +109,7 @@ export function focusField(id: string | undefined) {
   )
   const isDisabled = "disabled" in control && control.disabled === true
   if (!isDisabled) control.focus({ preventScroll: true })
+  return true
 }
 
 /**
@@ -213,6 +216,36 @@ export function SettingsWorkspace({
             }
           }
         }
+        if (firstError === null) {
+          const unreadEntries = allDrafts.get(unreadFile(groupId))
+          if (unreadEntries !== undefined) {
+            const cached = isGroupId(groupId)
+              ? queryClient.getQueryData<ConfigDocument>(keys.config(groupId))
+              : undefined
+            const pinned = cached ? new Set(cached.environment) : undefined
+            const schema = isGroupId(groupId) ? settingGroup(groupId).schema : undefined
+            for (const value of Object.values(unreadEntries)) {
+              if (
+                typeof value === "object" &&
+                value !== null &&
+                "path" in value &&
+                typeof value.path === "string" &&
+                "problem" in value &&
+                typeof value.problem === "string" &&
+                topicOfField(groupId, value.path)?.id === topic.id &&
+                !(pinned && schema && pinned.has(leafOf(schema, value.path)))
+              ) {
+                firstError = {
+                  message: value.problem,
+                  topicId: topic.id,
+                  topicTitle: t(topic.title),
+                  controlId: fieldId(groupId, value.path),
+                }
+                break
+              }
+            }
+          }
+        }
         const held = ownedDraft(topic, groupId, allDrafts.get(groupId))
         const count = Object.keys(held).length
         if (count === 0) continue
@@ -278,6 +311,20 @@ export function SettingsWorkspace({
         if (currentGroupIds.has(groupId)) continue
         const typed = ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId)))
         clearDraft(entryFile(groupId), new Set(Object.keys(typed)))
+        const unreadEntries = allDrafts.get(unreadFile(groupId))
+        if (unreadEntries !== undefined) {
+          const drop = Object.entries(unreadEntries)
+            .filter(
+              ([, value]) =>
+                typeof value === "object" &&
+                value !== null &&
+                "path" in value &&
+                typeof value.path === "string" &&
+                topicOfField(groupId, value.path)?.id === topic.id,
+            )
+            .map(([key]) => key)
+          if (drop.length > 0) clearDraft(unreadFile(groupId), new Set(drop))
+        }
       }
     }
   }
@@ -378,12 +425,33 @@ export function SettingsWorkspace({
     }
   }
 
+  const [errorJump, setErrorJump] = useState<{ id: string; seq: number } | null>(null)
+  const [prevFocus, setPrevFocus] = useState(focus)
+  if (focus !== prevFocus) {
+    setPrevFocus(focus)
+    setErrorJump(null)
+  }
+  const focusTarget = useMemo(() => errorJump ?? { id: focus, seq: 0 }, [errorJump, focus])
+  const jumpToErrorField = (id: string) => {
+    if (focusField(id)) return
+    setErrorJump((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
+  }
+
   useEffect(() => {
     if (loading) return undefined
-    focusField(focus)
-    // Re-apply after layout, dialog teardown and router scroll restoration settle.
-    let frame = focus !== undefined ? window.requestAnimationFrame(() => focusField(focus)) : 0
+    const targetId = focusTarget.id
+    focusField(targetId)
+    // Re-apply after layout, dialog teardown, record selection and router scroll restoration settle.
+    let frame =
+      targetId !== undefined
+        ? window.requestAnimationFrame(() => {
+            if (!focusField(targetId)) {
+              frame = window.requestAnimationFrame(() => focusField(targetId))
+            }
+          })
+        : 0
     const stop = onFieldJump(() => {
+      setErrorJump(null)
       window.cancelAnimationFrame(frame)
       frame = window.requestAnimationFrame(() => focusField(focus))
     })
@@ -391,7 +459,7 @@ export function SettingsWorkspace({
       stop()
       window.cancelAnimationFrame(frame)
     }
-  }, [loading, focus])
+  }, [loading, focus, focusTarget])
 
   const hoisted = hoistsRestart ? <RestartHoistedContext value={true}>{children}</RestartHoistedContext> : children
   const permissioned = hoistsStepUp ? <StepUpHoistedContext value={true}>{hoisted}</StepUpHoistedContext> : hoisted
@@ -401,7 +469,11 @@ export function SettingsWorkspace({
     ) : (
       permissioned
     )
-  const content = <FocusedFieldContext value={focus}>{owned}</FocusedFieldContext>
+  const content = (
+    <FocusedFieldContext value={focusTarget.id}>
+      <FocusedFieldTargetContext value={focusTarget}>{owned}</FocusedFieldTargetContext>
+    </FocusedFieldContext>
+  )
 
   const body = loading ? (
     <div className="flex flex-col gap-3 p-4">
@@ -431,10 +503,11 @@ export function SettingsWorkspace({
   const blockingError = conflicted
     ? t("steward.settings-kit.conflict-blocks")
     : (draft.error ?? (crossTopic.error ? `${crossTopic.error.topicTitle}: ${crossTopic.error.message}` : null))
+  const errorField = draft.errorField
   const onJumpToError = conflicted
     ? () => setReviewing(true)
-    : draft.errorField !== undefined
-      ? () => focusField(draft.errorField)
+    : errorField !== undefined
+      ? () => jumpToErrorField(errorField)
       : crossTopic.error && jumpToTopic
         ? () => jumpToTopic(crossTopic.error!.topicId, crossTopic.error!.controlId)
         : undefined

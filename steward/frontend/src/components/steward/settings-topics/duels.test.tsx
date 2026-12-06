@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { areaSeedFingerprint, writeSeedRecord } from "@/components/steward/game-groups/border-editor"
 import { DuelsSettings } from "@/components/steward/settings-topics/duels"
@@ -11,7 +11,8 @@ import {
   resetTopics,
   savebar,
 } from "@/components/steward/settings-topics/topic-fixtures"
-import { compound, itemData, stack, text } from "@/lib/item-data-fixtures"
+import { compound, int, itemData, stack, text } from "@/lib/item-data-fixtures"
+import { asInput } from "@/lib/test-elements"
 
 afterEach(resetTopics)
 
@@ -208,5 +209,321 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
     expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true")
     expect(screen.queryByText("1 changed")).toBeNull()
+  })
+
+  it("shows leading size-5 artwork, empty-kit glyph, German placeholder, and reserved loadout reset slot", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [kit("Knight"), { name: "Empty", "name-de": "", icon: "", loadout: [] }],
+        },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    const emptyOption = await screen.findByRole("option", { name: /Empty/ })
+    expect(emptyOption.querySelector("span.size-5 svg")).not.toBeNull()
+
+    const deInput = asInput(document.getElementById("smp/duels:duel-kits.0.name-de"))
+    expect(deInput.placeholder).toBe("Knight")
+    expect(deInput.getAttribute("aria-describedby")).toBeTruthy()
+
+    expect(document.querySelector('[data-slot="loadout-reset-slot"]')).not.toBeNull()
+  })
+
+  it("preserves unfinished numeric amount across kit switches and remounts, and clears it on discard or delete", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [
+            {
+              name: "Knight",
+              "name-de": "Ritter",
+              icon: "minecraft:iron_sword",
+              loadout: [
+                { item: "minecraft:bread", amount: 4, data: "" },
+                { item: "minecraft:arrow", amount: 16, data: "" },
+              ],
+            },
+            kit("Archer"),
+          ],
+        },
+      },
+    })
+    const rendered = draw(<DuelsSettings title="Duels" />)
+
+    const amount0 = await waitFor(() => asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")))
+    fireEvent.change(amount0, { target: { value: "12.5" } })
+    expect(amount0.value).toBe("12.5")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    // Switch to another kit and return: unfinished numeric value stays blocked and intact.
+    fireEvent.click(screen.getByRole("option", { name: /Archer/ }))
+    await waitFor(() => expect(document.getElementById("smp/duels:duel-kits.1.name")).not.toBeNull())
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.click(screen.getByRole("option", { name: /Knight/ }))
+    const returnedAmount = await waitFor(() =>
+      asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")),
+    )
+    expect(returnedAmount.value).toBe("12.5")
+
+    // Remount the topic completely: draft-persisted unfinished value still survives.
+    rendered.unmount()
+    draw(<DuelsSettings title="Duels" />)
+    const remountedAmount = await waitFor(() =>
+      asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")),
+    )
+    expect(remountedAmount.value).toBe("12.5")
+
+    // Reorder keeps the unfinished text attached to Bread as it moves to index 1.
+    fireEvent.click(screen.getByRole("button", { name: "Move Bread down" }))
+    await waitFor(() => {
+      const movedInput = asInput(document.getElementById("smp/duels:duel-kits.0.loadout.1.amount"))
+      expect(movedInput.value).toBe("12.5")
+    })
+
+    // Deleting the row clears its unfinished draft error and restores Save availability.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bread" }))
+    await waitFor(() =>
+      expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false),
+    )
+  })
+
+  it("keeps unfinished numeric text bound to the right row after reorder and remount without orphaning unread entries", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [
+            {
+              name: "Knight",
+              "name-de": "Ritter",
+              icon: "minecraft:iron_sword",
+              loadout: [
+                { item: "minecraft:bread", amount: 4, data: "" },
+                { item: "minecraft:arrow", amount: 16, data: "" },
+              ],
+            },
+          ],
+        },
+      },
+    })
+    const first = draw(<DuelsSettings title="Duels" />)
+
+    const amount0 = await waitFor(() => asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")))
+    fireEvent.change(amount0, { target: { value: "12.5" } })
+    fireEvent.click(screen.getByRole("button", { name: "Move Bread down" }))
+    await waitFor(() =>
+      expect(asInput(document.getElementById("smp/duels:duel-kits.0.loadout.1.amount")).value).toBe("12.5"),
+    )
+
+    // Remount after reorder: Bread (now index 1) still holds "12.5", Arrow (index 0) still holds "16".
+    first.unmount()
+    draw(<DuelsSettings title="Duels" />)
+    await waitFor(() => {
+      expect(asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")).value).toBe("16")
+      expect(asInput(document.getElementById("smp/duels:duel-kits.0.loadout.1.amount")).value).toBe("12.5")
+    })
+
+    // Deleting Bread after remount clears its unread error and restores Save availability.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bread" }))
+    await waitFor(() =>
+      expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false),
+    )
+  })
+
+  it("assigns unique row keys when appending to a kit that starts with more than ten loadout items", async () => {
+    const loadout = Array.from({ length: 12 }, (_, idx) => ({
+      item: `minecraft:item_${idx}`,
+      amount: idx + 1,
+      data: "",
+    }))
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [{ name: "Large", "name-de": "Gross", icon: "minecraft:chest", loadout }],
+        },
+      },
+      game: {
+        version: "26.2",
+        datapacks: ["vanilla"],
+        registries: { item: [{ id: "minecraft:apple", text: "Apple" }] },
+        tags: {},
+        worlds: {},
+        servers: {
+          smp: {
+            version: "26.2",
+            datapacks: ["vanilla"],
+            registries: { item: [{ id: "minecraft:apple", text: "Apple" }] },
+            tags: {},
+            completeRegistries: ["item"],
+          },
+        },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Item" }))
+    const list = await screen.findByRole("list", { name: "Item" })
+    fireEvent.click(within(list).getByRole("button", { name: /^Apple$/ }))
+
+    await waitFor(() => {
+      const keys = [...document.querySelectorAll<HTMLElement>("[data-loadout-row]")].map((el) =>
+        el.getAttribute("data-loadout-row"),
+      )
+      expect(keys).toHaveLength(13)
+      expect(new Set(keys).size).toBe(13)
+    })
+  })
+
+  it("selects an unselected duel kit and focuses its offending field on SaveBar error click and Ctrl+S", async () => {
+    backend({
+      held: { "smp/duels": { "duel-kits": [kit("Knight"), kit("Archer")] } },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    fireEvent.click(await screen.findByRole("option", { name: /Archer/ }))
+    const archerAmount = await waitFor(() => asInput(document.getElementById("smp/duels:duel-kits.1.loadout.0.amount")))
+    fireEvent.change(archerAmount, { target: { value: "12.5" } })
+
+    // Switch back to Knight so Archer's failing amount input is unmounted.
+    fireEvent.click(screen.getByRole("option", { name: /Knight/ }))
+    await waitFor(() => expect(document.getElementById("smp/duels:duel-kits.1.loadout.0.amount")).toBeNull())
+
+    // Clicking the SaveBar error button selects Archer and focuses the offending input.
+    fireEvent.click(within(savebar()).getByRole("button", { name: /whole number/i }))
+    await waitFor(() => {
+      const target = document.getElementById("smp/duels:duel-kits.1.loadout.0.amount")
+      expect(target).not.toBeNull()
+      expect(document.activeElement).toBe(target)
+    })
+
+    // Switch to Knight again and trigger Ctrl+S: must also select Archer and focus the offending input.
+    fireEvent.click(screen.getByRole("option", { name: /Knight/ }))
+    await waitFor(() => expect(document.getElementById("smp/duels:duel-kits.1.loadout.0.amount")).toBeNull())
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true })
+    await waitFor(() => {
+      const target = document.getElementById("smp/duels:duel-kits.1.loadout.0.amount")
+      expect(target).not.toBeNull()
+      expect(document.activeElement).toBe(target)
+    })
+  })
+
+  it("recovers focus to an enabled control when deleting a loadout row while capture is blocked", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [
+            {
+              name: "Knight",
+              "name-de": "Ritter",
+              icon: "minecraft:iron_sword",
+              loadout: [
+                { item: "minecraft:bread", amount: 4, data: "" },
+                { item: "minecraft:arrow", amount: 16, data: "" },
+              ],
+            },
+          ],
+        },
+      },
+    })
+    const origFetch = globalThis.fetch
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+      if (url === "/api/smp/capture") {
+        return new Response(JSON.stringify({ taker: "OFFLINE" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      }
+      return origFetch(input, init)
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    const removeBread = await screen.findByRole("button", { name: "Remove Bread" })
+    await waitFor(() => {
+      const captureButtons = screen.getAllByRole("button", { name: "Import from game" })
+      expect(captureButtons.every((button) => button.hasAttribute("disabled"))).toBe(true)
+    })
+    fireEvent.click(removeBread)
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body)
+      expect(document.activeElement?.hasAttribute("disabled")).toBe(false)
+    })
+  })
+
+  it("wires aria-describedby for error/status and shows environment override note on loadout rows", async () => {
+    backend({
+      held: { "smp/duels": { "duel-kits": [kit("Knight")] } },
+      environment: { "smp/duels": ["duel-kits"] },
+      environmentOverrides: {
+        "smp/duels": { "duel-kits": { variable: "NORDTAL_DUEL_KITS", value: null } },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    const amount = await waitFor(() => asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")))
+    expect(amount.disabled).toBe(true)
+    const describedBy = amount.getAttribute("aria-describedby") ?? ""
+    expect(describedBy).toContain("smp/duels:duel-kits.0.loadout.0.amount-note")
+    expect(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount-note")?.textContent).toContain(
+      "NORDTAL_DUEL_KITS",
+    )
+  })
+
+  it("scopes captured loadout item enchantment details to smp rather than the unscoped union", async () => {
+    const data = await itemData(
+      stack("minecraft:diamond_sword", {
+        "minecraft:enchantments": compound({
+          "nordtal:custom_edge": int(2),
+          "nordtal:other_server_only": int(1),
+        }),
+      }),
+    )
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [
+            {
+              name: "Knight",
+              "name-de": "Ritter",
+              icon: "minecraft:iron_sword",
+              loadout: [{ item: "minecraft:diamond_sword", amount: 1, data }],
+            },
+          ],
+        },
+      },
+      game: {
+        version: "26.2",
+        datapacks: ["vanilla"],
+        registries: {
+          item: [{ id: "minecraft:diamond_sword", text: "Diamond Sword" }],
+          enchantment: [
+            { id: "nordtal:custom_edge", text: "Union Edge" },
+            { id: "nordtal:other_server_only", text: "Other Server Only" },
+          ],
+        },
+        tags: {},
+        worlds: {},
+        servers: {
+          smp: {
+            version: "26.2",
+            datapacks: ["vanilla"],
+            registries: {
+              item: [{ id: "minecraft:diamond_sword", text: "Diamond Sword" }],
+              enchantment: [{ id: "nordtal:custom_edge", text: "SMP Edge" }],
+            },
+            tags: {},
+            completeRegistries: ["item", "enchantment"],
+          },
+        },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    expect(await screen.findByText("SMP Edge II")).toBeTruthy()
+    expect(screen.queryByText("Union Edge II")).toBeNull()
+    expect(screen.getByText("Other server only")).toBeTruthy()
+    expect(screen.queryByText("Other Server Only")).toBeNull()
   })
 })

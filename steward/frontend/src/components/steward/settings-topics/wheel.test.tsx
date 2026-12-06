@@ -111,11 +111,25 @@ describe("the Wheel topic", { timeout: 15_000 }, () => {
     await screen.findByRole("option", { name: /Diamond/ })
     const item = await screen.findByLabelText("Item")
     fireEvent.click(item.closest("button") ?? item)
-    fireEvent.click(await screen.findByRole("option", { name: /^Emerald/ }))
+    const list = await screen.findByRole("list", { name: "Item" })
+    fireEvent.click(within(list).getByRole("button", { name: /^Emerald$/ }))
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(puts).toHaveLength(1))
     expect(changesOf(puts, "smp/wheel")).toEqual({ "wheel-prizes": [prize("minecraft:emerald", 3)] })
+  })
+
+  it("flattens the prize preview and uses resolved names in duplicate and remove actions", async () => {
+    backend({
+      held: { "smp/wheel": { "wheel-prizes": [prize("minecraft:diamond", 3)] } },
+      game: catalogue,
+    })
+    draw(<WheelSettings title="Wheel" />)
+
+    await screen.findByRole("option", { name: /Diamond/ })
+    expect(screen.getByRole("button", { name: "Duplicate Diamond" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Remove Diamond" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Details for Diamond" })).toBeTruthy()
   })
 
   it("names a failed resource pack build and asks for it again", async () => {

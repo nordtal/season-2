@@ -15,6 +15,7 @@ import type {
   StateMode,
 } from "@/lib/api"
 import { useGameData, useInventories, useOpenInventory, useRefreshInventories, useRemoveStack } from "@/lib/queries"
+import { gameKey, nameOfId, resolveObservedItem, scopedCatalogue } from "@/lib/references"
 import { cn } from "@/lib/utils"
 import { choice, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
@@ -137,14 +138,11 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
   const [occupied, setOccupied] = useState(false)
   const tier = useTier()
   const game = useGameData()
-  const names = useMemo(
-    () => new Map((game.data?.registries.item ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
-    [game.data],
-  )
-  const enchantmentNames = useMemo(
-    () => new Map((game.data?.registries.enchantment ?? []).map((entry) => [entry.id, entry.text ?? entry.id])),
-    [game.data],
-  )
+  const enchantmentNames = useMemo(() => {
+    const scoped = scopedCatalogue(game.data, server)
+    const entries = scoped.registries.enchantment ?? []
+    return new Map(entries.map((entry) => [entry.id, entry.text?.trim() || nameOfId(entry.id)]))
+  }, [game.data, server])
   const [filter, setFilter] = useState("")
   const needle = filter.trim().toLowerCase()
   const [removing, setRemoving] = useState<{ stack: InventoryStack; target: StackRemoval }>()
@@ -155,8 +153,8 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
   const remove = useRemoveStack(person.discordId)
   const opening = useOpenInventory(person.discordId)
   const refresh = useRefreshInventories(person.discordId)
-  const nameOf = (item: string) => names.get(item) ?? item
-  const stackTitle = (stack: InventoryStack) => stack.displayName ?? nameOf(stack.item)
+  const nameOf = (item: string) => resolveObservedItem(item, game.data, { service: server }).baseName
+  const stackTitle = (stack: InventoryStack) => stack.displayName?.trim() || nameOf(stack.item)
   const serverLabel = serviceTitle(state.server)
   const refreshable = answer.states.find(
     (candidate) => candidate.server === answer.online && candidate.server !== "limbo" && candidate.status === "HELD",
@@ -507,15 +505,17 @@ function StackSlot({
   confirming: boolean
 }) {
   const tier = useTier()
-  const [preview, setPreview] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const { stack, icons, nameOf } = details
-  const title = stack.displayName ?? nameOf(stack.item)
+  const title = stack.displayName?.trim() || nameOf(stack.item)
   const label = t("steward.people.inventory-slot", {
     item: title,
     amount: stack.amount,
     container: choice(stack.container),
     slot: stack.slot,
   })
+  const otherFocused = focused !== undefined && focused !== id
+  const previewOpen = !paused && (focused === id || (hovered && !otherFocused))
   const trigger = (
     <button
       type="button"
@@ -524,6 +524,17 @@ function StackSlot({
       tabIndex={selected ? 0 : -1}
       onFocus={() => setFocused(id)}
       onBlur={() => setFocused(undefined)}
+      onPointerEnter={(event) => {
+        if (otherFocused || paused) {
+          event.preventDefault()
+          return
+        }
+        setHovered(true)
+      }}
+      onPointerMove={(event) => {
+        if (otherFocused || paused) event.preventDefault()
+      }}
+      onPointerLeave={() => setHovered(false)}
       className={cn(
         "relative flex items-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
         list ? "min-h-10 gap-2 px-2 text-left" : "aspect-square justify-center",
@@ -533,7 +544,7 @@ function StackSlot({
     >
       <GameIcon
         icons={icons}
-        item={stack.item}
+        item={gameKey(stack.item)}
         size={24}
         className={cn(!list && stack.amount > 1 && "max-sm:-translate-y-1.5 max-sm:scale-80")}
       />
@@ -594,10 +605,19 @@ function StackSlot({
       open={open}
       onOpenChange={(next) => {
         if (!confirming) onOpenChange(next)
-        setPreview(false)
+        setHovered(false)
       }}
     >
-      <Tooltip open={preview && !paused && (!focused || focused === id)} onOpenChange={setPreview}>
+      <Tooltip
+        open={previewOpen}
+        onOpenChange={(next) => {
+          if (!next) {
+            setHovered(false)
+            return
+          }
+          if (!otherFocused && !paused) setHovered(true)
+        }}
+      >
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>{trigger}</PopoverTrigger>
         </TooltipTrigger>

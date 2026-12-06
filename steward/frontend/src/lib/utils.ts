@@ -9,9 +9,11 @@ export const cn = createCn({
   extend: {
     theme: {
       text: ["title", "heading", "body", "label", "caption", "figure", "badge", "npc-title", "npc-body", "inline"],
-      container: ["page", "rows", "person"],
+      container: ["page", "rows", "person", "list-inspector", "inspector-fields"],
       spacing: [
         "list",
+        "list-inspector-min",
+        "list-inspector-max",
         "row",
         "cell",
         "control",

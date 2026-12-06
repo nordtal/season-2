@@ -87,6 +87,35 @@ function formatSavedValue(value: Json | undefined): string {
   return typeof value === "number" || typeof value === "boolean" ? String(value) : JSON.stringify(value)
 }
 
+/** Returns the environment-override note and tooltip hint for `path` when pinned by an environment variable. */
+export function envOverrideCopy<G extends GroupId>(
+  group: SettingGroupState<G>,
+  path: string,
+): { note?: string; hint?: string } {
+  if (!group.environmentOverridden(path)) return {}
+  const envInfo = group.envOverride(path)
+  const variable = envInfo?.variable?.trim() || ""
+  const saved = group.savedValue(path)
+  const savedText = formatSavedValue(saved)
+  const showSaved =
+    savedText !== "" &&
+    (envInfo?.value === undefined ||
+      envInfo.value === null ||
+      !isJson(envInfo.value) ||
+      !sameJson(saved, envInfo.value))
+  const note = variable
+    ? showSaved
+      ? t("steward.settings.env-override-saved", { variable, saved: savedText })
+      : t("steward.settings.env-override-var", { variable })
+    : t("steward.settings.env-override")
+  const hint = variable
+    ? showSaved
+      ? t("steward.settings.env-override-saved-tip", { variable, saved: savedText })
+      : t("steward.settings.env-override-var-tip", { variable })
+    : t("steward.settings.env-override-tip")
+  return { note, hint }
+}
+
 function Shell<G extends GroupId>({
   group,
   path,
@@ -142,35 +171,15 @@ function Shell<G extends GroupId>({
       (stepUpBadge ?? ownerBadge)
     )
   const shownLabel = label ?? node.label
-  const envInfo = locked ? group.envOverride(path) : undefined
-  const variable = envInfo?.variable?.trim() || ""
-  const saved = locked ? group.savedValue(path) : undefined
-  const savedText = formatSavedValue(saved)
-  const showSaved =
-    locked &&
-    savedText !== "" &&
-    (envInfo?.value === undefined ||
-      envInfo.value === null ||
-      !isJson(envInfo.value) ||
-      !sameJson(saved, envInfo.value))
+  const envCopy = locked ? envOverrideCopy(group, path) : {}
   const note = locked
-    ? variable
-      ? showSaved
-        ? t("steward.settings.env-override-saved", { variable, saved: savedText })
-        : t("steward.settings.env-override-var", { variable })
-      : t("steward.settings.env-override")
+    ? envCopy.note
     : restartHoisted
       ? undefined
       : group.group.live
         ? t("steward.settings-kit.live-badge")
         : t("steward.settings.applies-after-restart")
-  const hint = locked
-    ? variable
-      ? showSaved
-        ? t("steward.settings.env-override-saved-tip", { variable, saved: savedText })
-        : t("steward.settings.env-override-var-tip", { variable })
-      : t("steward.settings.env-override-tip")
-    : undefined
+  const hint = locked ? envCopy.hint : undefined
   const fieldLabel =
     labelIcon !== undefined ? (
       <span className="inline-flex items-center gap-1.5">
@@ -625,6 +634,7 @@ export function ReferenceSetting<G extends GroupId>({
         values={values}
         multi={multi}
         sibling={resolvedSibling}
+        service={group.group.service}
         action={action}
         disabled={effectiveDisabled}
         typed={typed}

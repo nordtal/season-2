@@ -202,9 +202,17 @@
   --container-location: 43rem;
   /* Minimum container width for the side-by-side map split (25rem form + 1.5rem gap + 28rem map). */
   --container-map-split: 54.5rem;
+  /* Width of a list-inspector container from which the list and inspector sit side by side. */
+  --container-list-inspector: 40rem;
+  /* Inner width of an inspector from which paired fields and loadout rows use wide columns. */
+  --container-inspector-fields: 26rem;
 
   /* The height of a list that scrolls inside a page, a dialog or a drawer. */
   --spacing-list: 60svh;
+  /* List column bounds and preferred share beside the inspector above `--container-list-inspector`. */
+  --spacing-list-inspector-min: 15rem;
+  --spacing-list-inspector-max: 20rem;
+  --list-inspector-share: 32%;
   /* Shell chrome dimensions: sidebar, collapsed icon rail, page head and docked save bar. */
   --spacing-sidebar: 15rem;
   --spacing-rail: 3.5rem;
@@ -554,4 +562,16 @@
 /* One polygon corner row: index/drag handle, X field with inline revert, Z field with inline revert, and row menu. */
 @utility grid-cols-corners {
   grid-template-columns: 2.25rem minmax(0, 1fr) minmax(0, 1fr) 2rem;
+}
+
+/* List beside inspector above `--container-list-inspector`: bounded list share and flexible inspector. */
+@utility grid-cols-list-inspector {
+  grid-template-columns:
+    clamp(var(--spacing-list-inspector-min), var(--list-inspector-share), var(--spacing-list-inspector-max))
+    minmax(0, 1fr);
+}
+
+/* Duel loadout wide tracks: flexible item, field-xs amount, reserved reset slot and shared idle-action column. */
+@utility grid-cols-loadout {
+  grid-template-columns: minmax(0, 1fr) var(--spacing-field-xs) minmax(var(--spacing-control), max-content) max-content;
 }

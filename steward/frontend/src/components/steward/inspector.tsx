@@ -49,7 +49,7 @@ export function Inspector({
         </div>
       </div>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-4 p-3">{children}</div>
+        <div className="@container/inspector-fields flex flex-col gap-4 p-3">{children}</div>
       </ScrollArea>
       {footer ? <div className="shrink-0 border-t border-border p-3">{footer}</div> : null}
     </aside>

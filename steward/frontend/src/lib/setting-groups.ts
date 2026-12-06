@@ -210,3 +210,8 @@ export function fieldId(group: string, path: string): string {
 export function entryFile(group: string): string {
   return `entry:${group}`
 }
+
+/** The draft store file that keeps unfinished numeric text and its error across selection switches and remounts. */
+export function unreadFile(group: string): string {
+  return `unread:${group}`
+}

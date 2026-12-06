@@ -9,7 +9,7 @@ import type { ConfigEnvOverride, GameData, GlyphInfo, PackStatus } from "@/lib/a
 import { clearDraft } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
 import { documentOf, locationOf } from "@/lib/setting-fixtures"
-import { entryFile, GROUP_IDS, isGroupId, isJsonObject, type GroupId } from "@/lib/setting-groups"
+import { entryFile, GROUP_IDS, isGroupId, isJsonObject, unreadFile, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 
 export function json(body: unknown, status = 200): Response {
@@ -238,6 +238,7 @@ export function resetTopics() {
   for (const id of GROUP_IDS) {
     clearDraft(id)
     clearDraft(entryFile(id))
+    clearDraft(unreadFile(id))
   }
   vi.unstubAllGlobals()
 }

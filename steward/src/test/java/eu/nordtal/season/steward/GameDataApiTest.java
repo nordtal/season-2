@@ -159,4 +159,92 @@ class GameDataApiTest extends WebTestSupport {
         assertEquals(-64, nordtalHeight.get("minY").getAsInt());
         assertEquals(320, nordtalHeight.get("maxYExclusive").getAsInt());
     }
+
+    @Test
+    void eachServerExposesItsOwnUnfilteredCatalogueVersionAndCompleteRegistries() throws Exception {
+        final GameDataStore store = GameDataStore.using(WebFixture.postgres.dataSource());
+        store.publish(
+                "smp",
+                new GameCatalogue(
+                        "26.2",
+                        List.of("vanilla"),
+                        Map.of(
+                                "advancement",
+                                List.of(
+                                        new GameCatalogue.Entry(
+                                                "minecraft:story/root",
+                                                "advancements.story.root.title",
+                                                "Minecraft",
+                                                null,
+                                                null,
+                                                "task",
+                                                "minecraft:grass_block",
+                                                false,
+                                                null),
+                                        GameCatalogue.Entry.named("minecraft:recipes/misc/charcoal", null, null)),
+                                "biome",
+                                List.of()),
+                        Map.of(),
+                        List.of("nordtal")));
+        store.publish(
+                "hunger-games",
+                new GameCatalogue(
+                        "26.3",
+                        List.of("vanilla"),
+                        Map.of("item", List.of(GameCatalogue.Entry.named("minecraft:stone", null, "Stone"))),
+                        Map.of(),
+                        List.of("arena")));
+
+        final JsonObject read = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
+        final JsonObject servers = read.getAsJsonObject("servers");
+        final JsonObject smp = servers.getAsJsonObject("smp");
+        assertEquals("26.2", smp.get("version").getAsString());
+        assertEquals(GSON.toJsonTree(List.of("advancement", "biome")), smp.get("completeRegistries"));
+        assertEquals(
+                2,
+                smp.getAsJsonObject("registries").getAsJsonArray("advancement").size());
+        assertEquals(
+                0, smp.getAsJsonObject("registries").getAsJsonArray("biome").size());
+        assertEquals(
+                "26.3", servers.getAsJsonObject("hunger-games").get("version").getAsString());
+    }
+
+    @Test
+    void recipeAdvancementsStayInUnfilteredServerCataloguesAndOutOfPickerRegistries() throws Exception {
+        final GameDataStore store = GameDataStore.using(WebFixture.postgres.dataSource());
+        store.publish(
+                "smp",
+                new GameCatalogue(
+                        "26.3",
+                        List.of("vanilla"),
+                        Map.of(
+                                "advancement",
+                                List.of(
+                                        new GameCatalogue.Entry(
+                                                "minecraft:story/root",
+                                                "advancements.story.root.title",
+                                                "Minecraft",
+                                                null,
+                                                null,
+                                                "task",
+                                                "minecraft:grass_block",
+                                                false,
+                                                null),
+                                        GameCatalogue.Entry.named("minecraft:recipes/decorations/torch", null, null))),
+                        Map.of(),
+                        List.of("nordtal")));
+
+        final JsonObject read = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
+        final var pickerAdvancements = read.getAsJsonObject("registries").getAsJsonArray("advancement");
+        assertEquals(1, pickerAdvancements.size());
+        assertEquals(
+                "minecraft:story/root",
+                pickerAdvancements.get(0).getAsJsonObject().get("id").getAsString());
+
+        final var smpAdvancements = read.getAsJsonObject("servers")
+                .getAsJsonObject("smp")
+                .getAsJsonObject("registries")
+                .getAsJsonArray("advancement");
+        assertEquals(2, smpAdvancements.size());
+    }
 }

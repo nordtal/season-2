@@ -15,6 +15,7 @@ export function ListInspector<R>({
   rows,
   rowKey,
   rowLabel,
+  renderLeading,
   renderLabel,
   renderDetail,
   selected,
@@ -32,6 +33,7 @@ export function ListInspector<R>({
   rows: R[]
   rowKey: (row: R, index: number) => string
   rowLabel?: (row: R, index: number) => ReactNode
+  renderLeading?: (row: R, index: number) => ReactNode
   renderLabel?: (row: R, index: number) => ReactNode
   renderDetail?: (row: R, index: number) => ReactNode
   selected: number | null
@@ -56,59 +58,66 @@ export function ListInspector<R>({
     event.currentTarget.querySelector<HTMLElement>(`[data-index="${next}"]`)?.focus()
   }
   return (
-    <div
-      data-slot="list-inspector"
-      className={cn(
-        "grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,var(--spacing-inspector))]",
-        sticky && "items-start",
-        className,
-      )}
-    >
+    <div className="@container/list-inspector min-w-0">
       <div
+        data-slot="list-inspector"
         className={cn(
-          "flex min-w-0 flex-col gap-2",
-          sticky && "lg:sticky lg:top-0 lg:max-h-settings-workspace lg:overflow-y-auto",
+          "grid min-w-0 grid-cols-1 gap-4 @list-inspector/list-inspector:grid-cols-list-inspector",
+          sticky && "items-start",
+          className,
         )}
       >
-        {rows.length === 0 ? (
-          <EmptyState title={empty} action={actions} />
-        ) : (
-          <>
-            <div
-              id={id}
-              role="listbox"
-              aria-label={label}
-              tabIndex={-1}
-              className="flex flex-col"
-              onKeyDown={onKeyDown}
-            >
-              {rows.map((row, index) => (
-                <ListRow
-                  key={rowKey(row, index)}
-                  role="option"
-                  aria-selected={selected === index}
-                  data-index={index}
-                  selected={selected === index}
-                  trailing={renderDetail?.(row, index)}
-                  onClick={() => onSelect(index)}
-                >
-                  {renderLabel ? renderLabel(row, index) : rowLabel?.(row, index)}
-                </ListRow>
-              ))}
-            </div>
-            {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
-          </>
-        )}
-      </div>
-      {selected !== null && rows[selected] !== undefined ? (
-        <Inspector
-          title={inspectorTitle}
-          actions={inspectorActions}
-          className={cn("rounded-lg border border-border lg:w-full", sticky && "lg:sticky lg:top-0")}
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-2",
+            sticky &&
+              "@list-inspector/list-inspector:sticky @list-inspector/list-inspector:top-0 @list-inspector/list-inspector:max-h-settings-workspace @list-inspector/list-inspector:overflow-y-auto",
+          )}
         >
-          {children}
-        </Inspector>
-      ) : null}
+          {rows.length === 0 ? (
+            <EmptyState title={empty} action={actions} />
+          ) : (
+            <>
+              <div
+                id={id}
+                role="listbox"
+                aria-label={label}
+                tabIndex={-1}
+                className="flex flex-col"
+                onKeyDown={onKeyDown}
+              >
+                {rows.map((row, index) => (
+                  <ListRow
+                    key={rowKey(row, index)}
+                    role="option"
+                    aria-selected={selected === index}
+                    data-index={index}
+                    selected={selected === index}
+                    leading={renderLeading?.(row, index)}
+                    trailing={renderDetail?.(row, index)}
+                    onClick={() => onSelect(index)}
+                  >
+                    {renderLabel ? renderLabel(row, index) : rowLabel?.(row, index)}
+                  </ListRow>
+                ))}
+              </div>
+              {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+            </>
+          )}
+        </div>
+        {selected !== null && rows[selected] !== undefined ? (
+          <Inspector
+            title={inspectorTitle}
+            actions={inspectorActions}
+            className={cn(
+              "rounded-lg border border-border lg:w-full",
+              sticky && "@list-inspector/list-inspector:sticky @list-inspector/list-inspector:top-0",
+            )}
+          >
+            {children}
+          </Inspector>
+        ) : null}
+      </div>
     </div>
   )
 }

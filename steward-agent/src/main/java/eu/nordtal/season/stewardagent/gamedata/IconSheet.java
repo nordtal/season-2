@@ -21,11 +21,18 @@ final class IconSheet {
 
     /**
      * Draws {@code items} from {@code assets}, then each of {@code advancements} whose icon carries banner patterns.
-     *
-     * An item the jar draws nothing for has no slot; an advancement's slot is under its own id.
      */
     static GameDataStore.Icons draw(
             final AssetSource assets, final List<String> items, final List<String> advancements) {
+        return draw(assets, items, List.of(), advancements);
+    }
+
+    /** Draws {@code items}, vanilla {@code blocks} under {@code block:} slots, and patterned {@code advancements}. */
+    static GameDataStore.Icons draw(
+            final AssetSource assets,
+            final List<String> items,
+            final List<String> blocks,
+            final List<String> advancements) {
         final IconPainter painter = new IconPainter(assets);
         final List<BufferedImage> icons = new ArrayList<>();
         final Map<String, Integer> slots = new LinkedHashMap<>();
@@ -35,6 +42,18 @@ final class IconSheet {
                 slots.put(item, icons.size());
                 icons.add(icon);
             }
+        }
+        for (final String block : blocks) {
+            final BufferedImage icon = painter.paintBlock(block);
+            if (icon == null) {
+                continue;
+            }
+            final Integer itemSlot = slots.get(block);
+            if (itemSlot != null && sameImage(icons.get(itemSlot), icon)) {
+                continue;
+            }
+            slots.put("block:" + block, icons.size());
+            icons.add(icon);
         }
         for (final String advancement : advancements) {
             final AdvancementIcon shown = AdvancementIcon.of(assets, advancement);
@@ -58,5 +77,19 @@ final class IconSheet {
             throw new UncheckedIOException(impossible);
         }
         return new GameDataStore.Icons(png.toByteArray(), COLUMNS, slots, Painter.id());
+    }
+
+    private static boolean sameImage(final BufferedImage first, final BufferedImage second) {
+        if (first.getWidth() != second.getWidth() || first.getHeight() != second.getHeight()) {
+            return false;
+        }
+        for (int y = 0; y < first.getHeight(); y++) {
+            for (int x = 0; x < first.getWidth(); x++) {
+                if (first.getRGB(x, y) != second.getRGB(x, y)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 }

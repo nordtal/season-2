@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 
 import type { Npc, NpcMenu, NpcView } from "@/lib/api"
+import { useGameData } from "@/lib/queries-settings"
 import { t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { useDialogueWords } from "@/components/steward/npc/dialogue-words"
@@ -26,9 +27,10 @@ export function PublishAsk({
   onPublish: () => void
 }) {
   const words = useDialogueWords()
+  const game = useGameData(open).data
   const changes = useMemo(
-    () => (open && published ? diffNpcs(published.npc, npc, words, menus) : []),
-    [open, published, npc, words, menus],
+    () => (open && published ? diffNpcs(published.npc, npc, words, menus, game) : []),
+    [open, published, npc, words, menus, game],
   )
   return (
     <AskThenAct

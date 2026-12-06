@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 
 import { ApiError, type ConfigLocation, type PluginFile } from "@/lib/api"
 import { setOpened, useDirtyFiles, useOpened } from "@/lib/drafts"
-import { useConfigs, usePluginFiles, useService } from "@/lib/queries"
+import { useConfigs, usePluginFiles, usePlugins, useService } from "@/lib/queries"
 import {
   SETTINGS_SECTIONS,
   TOPICS,
@@ -39,7 +39,7 @@ import { DraftDot } from "@/components/steward/draft-dot"
 import { atMost, useTier } from "@/lib/viewport"
 import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
-import { SettingsService } from "@/components/steward/reference-picker"
+import { SettingsService, SettingsVersion } from "@/components/steward/reference-picker"
 import { Thumbnail } from "@/components/steward/plugins"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { t } from "@/lib/texts"
@@ -86,6 +86,8 @@ export function ServiceSettings({
   )
   const ownService = useService(service)
   const pluginFiles = usePluginFiles(service, ownService.data?.hasPlugins === true)
+  const servicePlugins = usePlugins(service, ownService.data?.hasPlugins === true)
+  const expectedVersion = servicePlugins.data?.gameVersion
   const plugins = useMemo(() => pluginFileTree(pluginFiles.data?.files ?? []), [pluginFiles.data])
   const pluginLeaves = useMemo(() => (pluginFiles.data?.files ?? []).map(pluginLeaf), [pluginFiles.data])
   const loading = configs.isPending
@@ -118,9 +120,11 @@ export function ServiceSettings({
     return (
       <ServiceTopicsContext value={topics}>
         <TopicJumpContext value={jumpToTopic}>
-          <SettingsService value={service}>
-            <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
-          </SettingsService>
+          <SettingsVersion value={expectedVersion}>
+            <SettingsService value={service}>
+              <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+            </SettingsService>
+          </SettingsVersion>
         </TopicJumpContext>
       </ServiceTopicsContext>
     )
@@ -215,34 +219,36 @@ export function ServiceSettings({
               file === undefined && "max-lg:hidden",
             )}
           >
-            <SettingsService value={service}>
-              {topic && TopicView ? (
-                <>
-                  <BackRow label={t(topic.title)} onFile={onFile} />
-                  <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
-                </>
-              ) : selectedPlugin ? (
-                <>
-                  <BackRow
-                    label={
-                      <>
-                        {pluginLabel(selectedPlugin.file)}
-                        <span className="truncate font-normal text-muted-foreground">{selectedPlugin.file.path}</span>
-                      </>
-                    }
-                    onFile={onFile}
-                  />
-                  <PluginFileEditor
-                    key={selectedPlugin.id}
-                    id={selectedPlugin.id}
-                    file={selectedPlugin.file}
-                    label={selectedPlugin.label}
-                  />
-                </>
-              ) : file !== undefined && !loading && !ownService.isPending && !pluginFiles.isLoading ? (
-                <Empty title={t("steward.settings.no-such-file")} />
-              ) : null}
-            </SettingsService>
+            <SettingsVersion value={expectedVersion}>
+              <SettingsService value={service}>
+                {topic && TopicView ? (
+                  <>
+                    <BackRow label={t(topic.title)} onFile={onFile} />
+                    <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                  </>
+                ) : selectedPlugin ? (
+                  <>
+                    <BackRow
+                      label={
+                        <>
+                          {pluginLabel(selectedPlugin.file)}
+                          <span className="truncate font-normal text-muted-foreground">{selectedPlugin.file.path}</span>
+                        </>
+                      }
+                      onFile={onFile}
+                    />
+                    <PluginFileEditor
+                      key={selectedPlugin.id}
+                      id={selectedPlugin.id}
+                      file={selectedPlugin.file}
+                      label={selectedPlugin.label}
+                    />
+                  </>
+                ) : file !== undefined && !loading && !ownService.isPending && !pluginFiles.isLoading ? (
+                  <Empty title={t("steward.settings.no-such-file")} />
+                ) : null}
+              </SettingsService>
+            </SettingsVersion>
           </div>
         </div>
       </TopicJumpContext>

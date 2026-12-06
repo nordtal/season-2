@@ -12,6 +12,7 @@ const STORAGE_KEY = "steward.drafts.v1"
 let account: string | undefined
 
 const drafts = new Map<string, Record<string, unknown>>()
+const draftMeta = new Map<string, Record<string, unknown>>()
 const revisions = new Map<string, string>()
 const opened = new Map<string, Record<string, boolean>>()
 /** Files whose draft nobody edited yet, such as a fresh NPC copy, so closing the tab loses no work. */
@@ -37,12 +38,18 @@ function restoreDrafts() {
     if (!isPlainRecord(parsed) || parsed.account !== account || !isPlainRecord(parsed.drafts)) return
     const storedRevisions = isPlainRecord(parsed.revisions) ? parsed.revisions : NOTHING
     const storedUntouched = Array.isArray(parsed.untouched) ? parsed.untouched : []
+    const storedMeta = isPlainRecord(parsed.meta) ? parsed.meta : NOTHING
     for (const [file, entries] of Object.entries(parsed.drafts)) {
       if (isPlainRecord(entries) && Object.keys(entries).length > 0) {
         drafts.set(file, entries)
         const revision = storedRevisions[file]
         if (typeof revision === "string") revisions.set(file, revision)
         if (storedUntouched.includes(file)) untouched.add(file)
+      }
+    }
+    for (const [file, entries] of Object.entries(storedMeta)) {
+      if (isPlainRecord(entries) && Object.keys(entries).length > 0) {
+        draftMeta.set(file, entries)
       }
     }
   } catch {
@@ -53,7 +60,7 @@ function restoreDrafts() {
 function writeStorage() {
   if (typeof window === "undefined") return
   try {
-    if (account === undefined || drafts.size === 0) {
+    if (account === undefined || (drafts.size === 0 && draftMeta.size === 0)) {
       window.sessionStorage.removeItem(STORAGE_KEY)
     } else {
       window.sessionStorage.setItem(
@@ -63,6 +70,7 @@ function writeStorage() {
           drafts: Object.fromEntries(drafts),
           revisions: Object.fromEntries(revisions),
           untouched: [...untouched],
+          meta: Object.fromEntries(draftMeta),
         }),
       )
     }
@@ -109,14 +117,10 @@ export function setDraftValue(file: string, key: string, value: unknown, revisio
   changed()
 }
 
-export function clearDraft(file: string, keys?: ReadonlySet<string>) {
-  if (keys === undefined) {
-    if (!drafts.delete(file)) return
-    changed()
-    return
-  }
-  const current = drafts.get(file)
-  if (current === undefined) return
+function clearMeta(file: string, keys?: ReadonlySet<string>): boolean {
+  if (keys === undefined) return draftMeta.delete(file)
+  const current = draftMeta.get(file)
+  if (current === undefined) return false
   let removed = false
   const next = { ...current }
   for (const key of keys) {
@@ -125,7 +129,34 @@ export function clearDraft(file: string, keys?: ReadonlySet<string>) {
       removed = true
     }
   }
-  if (!removed) return
+  if (!removed) return false
+  if (Object.keys(next).length === 0) draftMeta.delete(file)
+  else draftMeta.set(file, next)
+  return true
+}
+
+export function clearDraft(file: string, keys?: ReadonlySet<string>) {
+  const metaRemoved = clearMeta(file, keys)
+  if (keys === undefined) {
+    const draftRemoved = drafts.delete(file)
+    if (!draftRemoved && !metaRemoved) return
+    changed()
+    return
+  }
+  const current = drafts.get(file)
+  if (current === undefined) {
+    if (metaRemoved) changed()
+    return
+  }
+  let removed = false
+  const next = { ...current }
+  for (const key of keys) {
+    if (Object.hasOwn(next, key)) {
+      delete next[key]
+      removed = true
+    }
+  }
+  if (!removed && !metaRemoved) return
   if (Object.keys(next).length === 0) drafts.delete(file)
   else drafts.set(file, next)
   changed()
@@ -194,12 +225,15 @@ export function clearSavedDraft(
   if (current === undefined) return
   let removed = false
   const next = { ...current }
+  const clearedKeys = new Set<string>()
   for (const [key, value] of Object.entries(saved)) {
     if (Object.hasOwn(next, key) && sameDraftValue(next[key], value)) {
       delete next[key]
+      clearedKeys.add(key)
       removed = true
     }
   }
+  if (clearedKeys.size > 0) clearMeta(file, clearedKeys)
   const sameBase = revision !== undefined && revisions.get(file) === revision.base
   if (!removed && !sameBase) return
   if (Object.keys(next).length === 0) drafts.delete(file)
@@ -216,17 +250,41 @@ export function pruneDraftMatches(file: string, valueOf: (key: string) => unknow
   if (current === undefined) return
   let removed = false
   const next = { ...current }
+  const clearedKeys = new Set<string>()
   for (const [key, value] of Object.entries(current)) {
     if (keys !== undefined && !keys.has(key)) continue
     if (sameDraftValue(value, valueOf(key))) {
       delete next[key]
+      clearedKeys.add(key)
       removed = true
     }
   }
   if (!removed) return
+  clearMeta(file, clearedKeys)
   if (Object.keys(next).length === 0) drafts.delete(file)
   else drafts.set(file, next)
   changed()
+}
+
+/** Persists session UI metadata associated with a draft file without marking the file dirty. */
+export function setDraftMeta(file: string, key: string, value: unknown) {
+  const next = { ...draftMeta.get(file) }
+  if (value === undefined) delete next[key]
+  else next[key] = value
+  if (Object.keys(next).length === 0) draftMeta.delete(file)
+  else draftMeta.set(file, next)
+  writeStorage()
+  notify()
+}
+
+/** Reads the current session metadata for `file` and `key`. */
+export function draftMetaValue(file: string, key: string): unknown {
+  return draftMeta.get(file)?.[key]
+}
+
+/** Subscribes to session metadata for `file` and `key`, cleared alongside `file`'s draft. */
+export function useDraftMeta(file: string, key: string): unknown {
+  return useSyncExternalStore(subscribe, () => draftMeta.get(file)?.[key])
 }
 
 export function useDraft<T>(file: string, isValue: (value: unknown) => value is Record<string, T>): Record<string, T> {
@@ -261,6 +319,7 @@ export function useOpened(file: string): Record<string, boolean> {
 /** Reloads the in-memory draft map from `sessionStorage`, for tests simulating a browser reload. */
 export function hydrateDraftsFromStorage() {
   drafts.clear()
+  draftMeta.clear()
   revisions.clear()
   untouched.clear()
   restoreDrafts()
@@ -282,6 +341,7 @@ export function setDraftAccount(next: string | undefined) {
 
 export function resetDrafts() {
   drafts.clear()
+  draftMeta.clear()
   opened.clear()
   changed()
 }

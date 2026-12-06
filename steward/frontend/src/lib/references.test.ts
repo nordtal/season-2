@@ -272,6 +272,24 @@ describe("resolveGameReference and block icons", () => {
     expect(wrongVersion.status).toBe("unresolved")
     expect(wrongVersion.warning).toBeUndefined()
 
+    const unscopedWithServers = resolveGameReference({
+      reference: { to: "ITEM", optional: false },
+      value: "custom:relic",
+      game: SCOPED,
+      mode: "typed",
+    })
+    expect(unscopedWithServers.status).toBe("unresolved")
+    expect(unscopedWithServers.warning).toBeUndefined()
+
+    const unscopedUnionOnly = resolveGameReference({
+      reference: { to: "ITEM", optional: false },
+      value: "custom:relic",
+      game: GAME,
+      mode: "typed",
+    })
+    expect(unscopedUnionOnly.status).toBe("unresolved")
+    expect(unscopedUnionOnly.warning).toBeUndefined()
+
     const observed = resolveObservedItem("custom:relic", SCOPED, { service: "smp", customName: "Ancient Blade" })
     expect(observed.status).toBe("unresolved")
     expect(observed.warning).toBeUndefined()

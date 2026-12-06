@@ -143,7 +143,16 @@ export function scopedCatalogue(
   if (!game) {
     return { registries: {}, tags: {}, completeRegistries: new Set(), authoritative: false }
   }
-  if (game.servers !== undefined && service !== undefined) {
+  if (service === undefined || service === "network") {
+    return {
+      version: game.version,
+      registries: game.registries,
+      tags: game.tags,
+      completeRegistries: new Set(),
+      authoritative: false,
+    }
+  }
+  if (game.servers !== undefined) {
     const server = game.servers[service]
     if (server !== undefined) {
       const versionMatches = expectedVersion === undefined || server.version === expectedVersion
@@ -153,15 +162,6 @@ export function scopedCatalogue(
         tags: server.tags,
         completeRegistries: new Set(server.completeRegistries),
         authoritative: versionMatches,
-      }
-    }
-    if (service === "network") {
-      return {
-        version: game.version,
-        registries: game.registries,
-        tags: game.tags,
-        completeRegistries: new Set(),
-        authoritative: false,
       }
     }
     return { registries: {}, tags: {}, completeRegistries: new Set(), authoritative: false }
@@ -363,11 +363,17 @@ export function resolveObservedEnchantment(
   })
 }
 
+function isRecipeAdvancement(id: string): boolean {
+  const colon = id.indexOf(":")
+  const path = colon >= 0 ? id.slice(colon + 1) : id
+  return path.startsWith("recipes/")
+}
+
 /**
- * Returns an advancement tree flattened in order, with children under their parents. Only advancements with a display are in it.
+ * Returns an advancement tree flattened in order, with children under their parents. Only non-recipe advancements with a display are in it.
  */
 function advancementTree(entries: GameEntry[], items: ReadonlySet<string>): Choice[] {
-  const shown = entries.filter((entry) => entry.frame !== undefined)
+  const shown = entries.filter((entry) => entry.frame !== undefined && !isRecipeAdvancement(entry.id))
   const ids = new Set(shown.map((entry) => entry.id))
   const children = new Map<string, GameEntry[]>()
   const roots: GameEntry[] = []

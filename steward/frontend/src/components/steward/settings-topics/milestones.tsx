@@ -1,10 +1,11 @@
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon, XIcon } from "@/components/ui/icons"
-import { useMemo, useState } from "react"
+import { use, useMemo, useState } from "react"
 
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { SmpActions } from "@/components/steward/milestone-track"
+import { SettingsVersion } from "@/components/steward/reference-picker"
 import {
   NumberSetting,
   ReferenceSetting,
@@ -444,6 +445,7 @@ function ObjectivesEditor({
   disabled: boolean
 }) {
   const game = useGameData()
+  const expectedVersion = use(SettingsVersion)
   const [pendingRemoval, setPendingRemoval] = useState<number | null>(null)
   const base = `milestones.${milestoneIndex}.objectives` as const
   const subjectsRef = milestones.node("milestones.objectives.subjects").refers
@@ -488,7 +490,8 @@ function ObjectivesEditor({
       {objectives.map((objective, idx) => {
         const prefix = `${base}.${idx}` as const
         const reward = objective["reward-item"][0]
-        const hideSubjects = subjectsRef !== undefined && namesNothing(subjectsRef, game.data, objective.statistic)
+        const hideSubjects =
+          subjectsRef !== undefined && namesNothing(subjectsRef, game.data, objective.statistic, "smp", expectedVersion)
         return (
           <div key={idx} className="flex flex-col gap-3 rounded-md border border-border p-3">
             <div className="flex items-center justify-between gap-2">

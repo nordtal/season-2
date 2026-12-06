@@ -143,7 +143,7 @@ function EquipmentSlotCard({
   game: GameData | undefined
   edit: Edit
 }) {
-  const details = useItemDetails(held?.data ?? "")
+  const details = useItemDetails(held?.data ?? "", "smp")
   const resolved =
     held === undefined ? undefined : resolveObservedItem(held.item, game, { service: "smp", customName: details.name })
   const key = held === undefined ? undefined : gameKey(held.item)

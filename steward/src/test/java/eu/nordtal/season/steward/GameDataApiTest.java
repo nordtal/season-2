@@ -208,4 +208,43 @@ class GameDataApiTest extends WebTestSupport {
         assertEquals(
                 "26.3", servers.getAsJsonObject("hunger-games").get("version").getAsString());
     }
+
+    @Test
+    void recipeAdvancementsStayInUnfilteredServerCataloguesAndOutOfPickerRegistries() throws Exception {
+        final GameDataStore store = GameDataStore.using(WebFixture.postgres.dataSource());
+        store.publish(
+                "smp",
+                new GameCatalogue(
+                        "26.3",
+                        List.of("vanilla"),
+                        Map.of(
+                                "advancement",
+                                List.of(
+                                        new GameCatalogue.Entry(
+                                                "minecraft:story/root",
+                                                "advancements.story.root.title",
+                                                "Minecraft",
+                                                null,
+                                                null,
+                                                "task",
+                                                "minecraft:grass_block",
+                                                false,
+                                                null),
+                                        GameCatalogue.Entry.named("minecraft:recipes/decorations/torch", null, null))),
+                        Map.of(),
+                        List.of("nordtal")));
+
+        final JsonObject read = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
+        final var pickerAdvancements = read.getAsJsonObject("registries").getAsJsonArray("advancement");
+        assertEquals(1, pickerAdvancements.size());
+        assertEquals(
+                "minecraft:story/root",
+                pickerAdvancements.get(0).getAsJsonObject().get("id").getAsString());
+
+        final var smpAdvancements = read.getAsJsonObject("servers")
+                .getAsJsonObject("smp")
+                .getAsJsonObject("registries")
+                .getAsJsonArray("advancement");
+        assertEquals(2, smpAdvancements.size());
+    }
 }

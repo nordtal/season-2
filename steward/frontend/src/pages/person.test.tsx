@@ -415,4 +415,84 @@ describe("PersonPage - one person on an address of their own", () => {
     expect(within(dialog).getByText("nordtal:star_shard")).toBeTruthy()
     expect(dialog.querySelector(".text-warning")).toBeNull()
   })
+
+  it("scopes inventory enchantment names to the selected server and falls back to friendly labels when text is absent", async () => {
+    const baseFetch = backend({
+      inventories: () => ({
+        linked: true,
+        states: [
+          {
+            server: "hunger-games",
+            mode: "SURVIVAL",
+            status: "HELD",
+            level: 3,
+            progress: 0,
+            saved: "2026-10-20T09:00:00Z",
+            editable: false,
+            stacks: [
+              {
+                container: "INVENTORY",
+                slot: 0,
+                item: "minecraft:diamond_sword",
+                amount: 1,
+                enchantments: [
+                  { id: "nordtal:soul_bind", level: 1 },
+                  { id: "nordtal:smp_only_blade", level: 2 },
+                ],
+                lore: [],
+              },
+            ],
+          },
+        ],
+      }),
+    })
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (new URL(url, "http://localhost").pathname === "/api/game-data") {
+        return new Response(
+          JSON.stringify({
+            version: "26.2",
+            datapacks: ["vanilla"],
+            registries: {
+              item: [{ id: "minecraft:diamond_sword", text: "Diamond Sword" }],
+              enchantment: [{ id: "nordtal:soul_bind" }, { id: "nordtal:smp_only_blade", text: "SMP Exclusive Name" }],
+            },
+            tags: {},
+            worlds: {},
+            servers: {
+              smp: {
+                version: "26.2",
+                datapacks: ["vanilla"],
+                registries: {
+                  enchantment: [{ id: "nordtal:smp_only_blade", text: "SMP Exclusive Name" }],
+                },
+                tags: {},
+                completeRegistries: ["enchantment"],
+              },
+              "hunger-games": {
+                version: "26.2",
+                datapacks: ["vanilla"],
+                registries: {
+                  item: [{ id: "minecraft:diamond_sword", text: "Diamond Sword" }],
+                  enchantment: [{ id: "nordtal:soul_bind" }],
+                },
+                tags: {},
+                completeRegistries: ["item", "enchantment"],
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        )
+      }
+      return baseFetch(url, init)
+    })
+    draw(<PersonPage />, `/users/${ALLY}?tab=inventories`)
+
+    const slot = await screen.findByRole("button", { name: /Diamond Sword/i })
+    fireEvent.click(slot)
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByText("Soul bind I")).toBeTruthy()
+    expect(within(dialog).queryByText("nordtal:soul_bind I")).toBeNull()
+    expect(within(dialog).getByText("SMP only blade II")).toBeTruthy()
+    expect(within(dialog).queryByText("SMP Exclusive Name II")).toBeNull()
+  })
 })

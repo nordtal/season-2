@@ -1,5 +1,5 @@
 import type { GameData } from "@/lib/api"
-import { gameKey, nameOfId } from "@/lib/references"
+import { gameKey, nameOfId, scopedCatalogue } from "@/lib/references"
 import { t } from "@/lib/texts"
 
 /**
@@ -159,10 +159,11 @@ function isCompound(value: Nbt | undefined): value is Compound {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-/** Answers the English text of a translation key from the catalogue, which names every key an entry has. */
-export function translationsOf(game: GameData | undefined): Map<string, string> {
+/** Answers the English text of a translation key from the catalogue, optionally scoped to `service`. */
+export function translationsOf(game: GameData | undefined, service?: string): Map<string, string> {
   const out = new Map<string, string>()
-  for (const entries of Object.values(game?.registries ?? {}))
+  const registries = service === undefined ? (game?.registries ?? {}) : scopedCatalogue(game, service).registries
+  for (const entries of Object.values(registries))
     for (const entry of entries) if (entry.key !== undefined && entry.text !== undefined) out.set(entry.key, entry.text)
   return out
 }

@@ -24,7 +24,6 @@ describe("Awards reference resolution", { timeout: 15_000 }, () => {
         registries: {
           advancement: [
             { id: "minecraft:story/root", text: "Minecraft", frame: "task" },
-            { id: "minecraft:recipes/decorations/torch" },
             { id: "nordtal:special/quest", text: "Special Quest", frame: "goal" },
           ],
         },
@@ -38,6 +37,7 @@ describe("Awards reference resolution", { timeout: 15_000 }, () => {
               advancement: [
                 { id: "minecraft:story/root", text: "Minecraft", frame: "task" },
                 { id: "minecraft:recipes/decorations/torch" },
+                { id: "minecraft:recipes/misc/charcoal", text: "Charcoal", frame: "task" },
                 { id: "nordtal:special/quest", text: "Special Quest", frame: "goal" },
               ],
             },
@@ -60,5 +60,12 @@ describe("Awards reference resolution", { timeout: 15_000 }, () => {
     fireEvent.click(within(table).getByRole("button", { name: "Details for Torch" }))
     const details = await screen.findByRole("dialog", { name: "Details for Torch" })
     expect(within(details).getByText("minecraft:recipes/decorations/torch")).toBeTruthy()
+
+    // Recipe advancements stay excluded from selectable picker choices even when present in unfiltered server registries.
+    fireEvent.click(screen.getByRole("button", { name: "Advancement" }))
+    const pickerList = await screen.findByRole("list", { name: "Advancement" })
+    expect(within(pickerList).getByText("Minecraft")).toBeTruthy()
+    expect(within(pickerList).queryByText("Torch")).toBeNull()
+    expect(within(pickerList).queryByText("Charcoal")).toBeNull()
   })
 })

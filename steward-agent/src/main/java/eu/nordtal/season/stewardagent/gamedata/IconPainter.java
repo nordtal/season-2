@@ -173,8 +173,8 @@ final class IconPainter {
         if (model == null) {
             return null;
         }
-        final int x = entry.get("x") instanceof JsonPrimitive value ? value.getAsInt() : 0;
-        final int y = entry.get("y") instanceof JsonPrimitive value ? value.getAsInt() : 0;
+        final int x = entry.get("x") instanceof JsonPrimitive value && value.isNumber() ? value.getAsInt() : 0;
+        final int y = entry.get("y") instanceof JsonPrimitive value && value.isNumber() ? value.getAsInt() : 0;
         return new BlockVariant(model, x, y);
     }
 

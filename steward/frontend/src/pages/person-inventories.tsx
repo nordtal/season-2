@@ -15,7 +15,7 @@ import type {
   StateMode,
 } from "@/lib/api"
 import { useGameData, useInventories, useOpenInventory, useRefreshInventories, useRemoveStack } from "@/lib/queries"
-import { gameKey, resolveObservedItem, scopedCatalogue } from "@/lib/references"
+import { gameKey, nameOfId, resolveObservedItem, scopedCatalogue } from "@/lib/references"
 import { cn } from "@/lib/utils"
 import { choice, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
@@ -140,8 +140,8 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
   const game = useGameData()
   const enchantmentNames = useMemo(() => {
     const scoped = scopedCatalogue(game.data, server)
-    const entries = scoped.registries.enchantment ?? game.data?.registries.enchantment ?? []
-    return new Map(entries.map((entry) => [entry.id, entry.text ?? entry.id]))
+    const entries = scoped.registries.enchantment ?? []
+    return new Map(entries.map((entry) => [entry.id, entry.text?.trim() || nameOfId(entry.id)]))
   }, [game.data, server])
   const [filter, setFilter] = useState("")
   const needle = filter.trim().toLowerCase()

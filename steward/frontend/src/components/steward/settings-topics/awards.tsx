@@ -44,7 +44,11 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
     () => group.group.schema.children?.[LIST]?.children?.advancement?.refers ?? NO_REFERENCE,
     [group.group],
   )
-  const { choices, icons, game, service, pending } = useChoices(reference, undefined, group.group.service)
+  const { choices, icons, game, service, expectedVersion, pending } = useChoices(
+    reference,
+    undefined,
+    group.group.service,
+  )
   const listed = choices.choices.length > 0
   const unavailable = !pending && choices.unavailable !== undefined && !listed
   const unawarded: ConfigReference = useMemo(
@@ -59,11 +63,12 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
           value: award.advancement,
           game,
           service,
+          expectedVersion,
           mode: "typed",
         })
         return { award, index, resolved, name: resolved.label }
       }),
-    [awards, reference, game, service],
+    [awards, reference, game, service, expectedVersion],
   )
   const shown = useMemo(() => {
     if (query.trim() === "") return rows

@@ -26,6 +26,7 @@ export function PickerOptions({
   reference,
   sibling,
   service,
+  expectedVersion,
   game,
   choices,
   icons,
@@ -42,6 +43,7 @@ export function PickerOptions({
   reference: ConfigReference
   sibling?: string
   service?: string
+  expectedVersion?: string
   game?: GameData
   choices: Choices
   icons: GameIcons | undefined
@@ -75,6 +77,7 @@ export function PickerOptions({
   const asTree = choices.tree && query.trim() === "" && tag === ALL
   const isGamePicker = choices.registry !== undefined
   const visible = filtered.slice(0, SHOWN)
+  const openDetailId = detailId !== null && visible.some((choice) => choice.id === detailId) ? detailId : null
   const activeRowId =
     activeId !== null && (activeId === CLEAR_ROW ? clearable : visible.some((choice) => choice.id === activeId))
       ? activeId
@@ -97,7 +100,10 @@ export function PickerOptions({
         <SearchField
           inputRef={search}
           value={query}
-          onValueChange={setQuery}
+          onValueChange={(next) => {
+            setQuery(next)
+            setDetailId(null)
+          }}
           label={t("steward.settings.search-in", { what: label })}
           onKeyDown={(event) => {
             const first = isGamePicker ? gameSelectButtons(gameList.current)[0] : options(list.current)[0]
@@ -106,7 +112,7 @@ export function PickerOptions({
               const id = first.dataset.pickerSelect
               if (id) setActiveId(id)
               first.focus()
-            } else if (event.key === "Enter" && !multi && filtered[0] !== undefined && detailId === null) {
+            } else if (event.key === "Enter" && !multi && filtered[0] !== undefined && openDetailId === null) {
               event.preventDefault()
               onPick(filtered[0])
             }
@@ -125,14 +131,23 @@ export function PickerOptions({
                   size="xs"
                   variant={namespace === name ? "secondary" : "ghost"}
                   aria-pressed={namespace === name}
-                  onClick={() => setNamespace(name)}
+                  onClick={() => {
+                    setNamespace(name)
+                    setDetailId(null)
+                  }}
                 >
                   {name === ALL ? t("steward.settings.all") : name}
                 </Button>
               ))
             : null}
           {multi && choices.tags.length > 0 ? (
-            <Select value={tag} onValueChange={setTag}>
+            <Select
+              value={tag}
+              onValueChange={(next) => {
+                setTag(next)
+                setDetailId(null)
+              }}
+            >
               <SelectTrigger
                 size="sm"
                 aria-label={t("steward.settings.tag")}
@@ -168,7 +183,7 @@ export function PickerOptions({
           ref={gameList}
           aria-label={label}
           onKeyDown={(event) => {
-            if (detailId !== null) return
+            if (openDetailId !== null) return
             if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
             const all = gameSelectButtons(gameList.current)
             const active = document.activeElement
@@ -210,10 +225,11 @@ export function PickerOptions({
               value: choice.id,
               game,
               service,
+              expectedVersion,
               sibling,
               mode: "typed",
             })
-            const detailsOpen = detailId === choice.id
+            const detailsOpen = openDetailId === choice.id
             const detailsLabel = t("steward.settings.details-for", { name: choice.name })
             return (
               <li key={choice.id} className="flex min-w-0 items-center gap-1">
@@ -246,7 +262,7 @@ export function PickerOptions({
                   open={detailsOpen}
                   onOpenChange={(next) => {
                     if (next) setDetailId(choice.id)
-                    else if (detailId === choice.id) closeDetails(choice.id)
+                    else if (openDetailId === choice.id) closeDetails(choice.id)
                   }}
                 >
                   <PopoverTrigger asChild>

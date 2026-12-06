@@ -73,13 +73,5 @@ export function useListKeys<T extends Json>(
     onRemove: (index: number) => {
       setState({ keys: keys.filter((_, at) => at !== index), revision })
     },
-    onMove: (from: number, to: number) => {
-      if (from === to || from < 0 || to < 0 || from >= keys.length || to >= keys.length) return
-      const next = [...keys]
-      const [moved] = next.splice(from, 1)
-      if (moved === undefined) return
-      next.splice(to, 0, moved)
-      setState({ keys: next, revision })
-    },
   }
 }

@@ -31,9 +31,8 @@ import org.bukkit.enchantments.Enchantment;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reads every registry that the pickers offer, and the server's worlds, into one {@link GameCatalogue}.
+ * Reads every game registry and the server's worlds into one {@link GameCatalogue}.
  * English is the server's en_us.
- * Recipe advancements are left out.
  */
 public final class GameDataExport {
 
@@ -180,12 +179,9 @@ public final class GameDataExport {
         return ids;
     }
 
-    private static List<GameCatalogue.Entry> advancements(final Iterator<Advancement> all) {
+    static List<GameCatalogue.Entry> advancements(final Iterator<Advancement> all) {
         final List<GameCatalogue.Entry> entries = new ArrayList<>();
         all.forEachRemaining(advancement -> {
-            if (advancement.getKey().getKey().startsWith("recipes/")) {
-                return;
-            }
             final AdvancementDisplay display = advancement.getDisplay();
             final Advancement parent = advancement.getParent();
             final String parentId = parent == null ? null : parent.getKey().toString();

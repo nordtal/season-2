@@ -5,7 +5,7 @@ import { type ItemDetails, type ItemLine, detailsOf, readItemData, translationsO
 import { GameIcon } from "@/components/steward/game-icon"
 import { Badge } from "@/components/ui/badge"
 import { useGameData } from "@/lib/queries"
-import { gameKey } from "@/lib/references"
+import { gameKey, scopedCatalogue } from "@/lib/references"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -15,7 +15,7 @@ const NONE: ItemDetails = { enchantments: [], lines: [] }
  * Answers what a stored item shows beyond its material: its name, enchantments and tooltip lines. A plain material,
  * an item still being read and data that does not read show nothing more than the material.
  */
-export function useItemDetails(data: string): ItemDetails {
+export function useItemDetails(data: string, service?: string): ItemDetails {
   const game = useGameData()
   const stored = useQuery({
     queryKey: ["item-data", data],
@@ -26,11 +26,11 @@ export function useItemDetails(data: string): ItemDetails {
   })
   return useMemo(() => {
     if (stored.data === undefined) return NONE
-    const registries = game.data?.registries ?? {}
+    const registries = scopedCatalogue(game.data, service).registries
     const names = (registry: string, id: string) =>
-      registries[registry]?.find((entry) => entry.id === gameKey(id))?.text
-    return detailsOf(stored.data, names, translationsOf(game.data))
-  }, [stored.data, game.data])
+      registries[registry]?.find((entry) => entry.id === gameKey(id))?.text?.trim() || undefined
+    return detailsOf(stored.data, names, translationsOf(game.data, service))
+  }, [stored.data, game.data, service])
 }
 
 /** Draws an item's sprite from the game catalogue, or its two-letter monogram until the catalogue arrives. */

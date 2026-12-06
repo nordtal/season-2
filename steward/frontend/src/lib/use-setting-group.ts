@@ -150,6 +150,8 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
   setUnreadDraft: (key: string, entry: UnreadDraftEntry | null) => void
   /** Clears persisted unfinished entries whose stable key begins with `prefix`. */
   clearUnreadPrefix: (prefix: string) => void
+  /** Drops persisted unfinished entries under `prefix` whose keys are not in `keep`. */
+  pruneUnreadKeys: (prefix: string, keep: ReadonlySet<string>) => void
 }
 
 /** Reads and edits the group `service/name`, optionally scoped to a subset of its setting paths. */
@@ -176,12 +178,34 @@ export function useSettingGroup<G extends GroupId>(
       (path) => (scope === null || scope.has(path)) && skipped.has(leafOf(group.schema, path)),
     )
   }, [rawDraft, scope, skipped, group.schema])
+  const pinnedUnreadKeys = useMemo(() => {
+    if (skipped.size === 0) return []
+    return Object.entries(persistedUnread)
+      .filter(([, entry]) => {
+        const leaf = leafOf(group.schema, entry.path)
+        return (scope === null || scope.has(leaf)) && skipped.has(leaf)
+      })
+      .map(([key]) => key)
+  }, [persistedUnread, scope, skipped, group.schema])
   useEffect(() => {
-    if (pinnedInDraft.length === 0) return
-    const keysToDrop = new Set(pinnedInDraft)
-    clearDraft(id, keysToDrop)
-    clearDraft(entryFile(id), keysToDrop)
-  }, [id, pinnedInDraft])
+    if (pinnedInDraft.length > 0) {
+      const keysToDrop = new Set(pinnedInDraft)
+      clearDraft(id, keysToDrop)
+      clearDraft(entryFile(id), keysToDrop)
+    }
+    if (pinnedUnreadKeys.length > 0) {
+      clearDraft(unreadFile(id), new Set(pinnedUnreadKeys))
+    }
+  }, [id, pinnedInDraft, pinnedUnreadKeys])
+  const activePersistedUnread = useMemo(() => {
+    if (skipped.size === 0) return persistedUnread
+    const filtered: Record<string, UnreadDraftEntry> = {}
+    for (const [key, entry] of Object.entries(persistedUnread)) {
+      if (skipped.has(leafOf(group.schema, entry.path))) continue
+      filtered[key] = entry
+    }
+    return filtered
+  }, [persistedUnread, skipped, group.schema])
   const draft = useMemo(() => {
     const filtered: Record<string, Json> = {}
     for (const [path, value] of Object.entries(rawDraft)) {
@@ -227,15 +251,17 @@ export function useSettingGroup<G extends GroupId>(
   const errorsById = useMemo(() => {
     const found = breaches(group.schema, values, skipped)
     const byId = breachesById(group.schema, refusal !== null && refusalVisible ? [...found, refusal] : found)
-    for (const [path, problem] of Object.entries(unreadTexts)) byId.set(path, problem)
-    for (const entry of Object.values(persistedUnread)) byId.set(entry.path, entry.problem)
+    for (const [path, problem] of Object.entries(unreadTexts)) {
+      if (!skipped.has(leafOf(group.schema, path))) byId.set(path, problem)
+    }
+    for (const entry of Object.values(activePersistedUnread)) byId.set(entry.path, entry.problem)
     if (scope !== null) {
       for (const path of byId.keys()) {
         if (!scope.has(leafOf(group.schema, path))) byId.delete(path)
       }
     }
     return byId
-  }, [group, values, skipped, refusal, refusalVisible, unreadTexts, persistedUnread, scope])
+  }, [group, values, skipped, refusal, refusalVisible, unreadTexts, activePersistedUnread, scope])
 
   const set = useCallback(
     (path: string, value: Json) => {
@@ -267,7 +293,7 @@ export function useSettingGroup<G extends GroupId>(
   const clearUnreadForPath = useCallback(
     (path: string) => {
       const matching = Object.entries(persistedUnread)
-        .filter(([, entry]) => entry.path === path)
+        .filter(([, entry]) => entry.path === path || entry.path.startsWith(`${path}.`))
         .map(([key]) => key)
       if (matching.length > 0) clearDraft(unreadFile(id), new Set(matching))
     },
@@ -277,6 +303,13 @@ export function useSettingGroup<G extends GroupId>(
     (prefix: string) => {
       const matching = Object.keys(persistedUnread).filter((key) => key.startsWith(prefix))
       if (matching.length > 0) clearDraft(unreadFile(id), new Set(matching))
+    },
+    [id, persistedUnread],
+  )
+  const pruneUnreadKeys = useCallback(
+    (prefix: string, keep: ReadonlySet<string>) => {
+      const stale = Object.keys(persistedUnread).filter((key) => key.startsWith(prefix) && !keep.has(key))
+      if (stale.length > 0) clearDraft(unreadFile(id), new Set(stale))
     },
     [id, persistedUnread],
   )
@@ -374,7 +407,7 @@ export function useSettingGroup<G extends GroupId>(
       const resetting = edit !== undefined && isSettingReset(edit)
       // A field of a record added in this draft has no saved value to return to, so only the record counts as changed.
       const added = leafOf(group.schema, path) !== path && valueAt(stored, path) === undefined
-      const hasPersistedUnread = Object.values(persistedUnread).some((entry) => entry.path === path)
+      const hasPersistedUnread = Object.values(activePersistedUnread).some((entry) => entry.path === path)
       const changed =
         editable &&
         (Object.hasOwn(unreadTexts, path) ||
@@ -415,9 +448,10 @@ export function useSettingGroup<G extends GroupId>(
     },
     errorAt: (path) => errorsById.get(path),
     unread,
-    unreadDraft: (key) => persistedUnread[key],
+    unreadDraft: (key) => activePersistedUnread[key],
     setUnreadDraft,
     clearUnreadPrefix,
+    pruneUnreadKeys,
     changes,
     errors: [...errorsById].map(([path, message]) => ({ id: fieldId(id, path), message })),
     saveError,

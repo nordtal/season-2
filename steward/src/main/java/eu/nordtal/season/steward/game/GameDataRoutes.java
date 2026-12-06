@@ -8,6 +8,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -106,12 +107,32 @@ public final class GameDataRoutes {
         return new GameData(
                 version,
                 catalogue.datapacks(),
-                catalogue.registries(),
+                pickerRegistries(catalogue.registries()),
                 catalogue.tags(),
                 icons,
                 current.worlds(),
                 current.smp(),
                 current.servers());
+    }
+
+    private static Map<String, List<GameCatalogue.Entry>> pickerRegistries(
+            final Map<String, List<GameCatalogue.Entry>> registries) {
+        final List<GameCatalogue.Entry> advancements = registries.get("advancement");
+        if (advancements == null) {
+            return registries;
+        }
+        final List<GameCatalogue.Entry> selectable = advancements.stream()
+                .filter(entry -> !isRecipeAdvancement(entry.id()))
+                .toList();
+        final Map<String, List<GameCatalogue.Entry>> filtered = new LinkedHashMap<>(registries);
+        filtered.put("advancement", selectable);
+        return Map.copyOf(filtered);
+    }
+
+    private static boolean isRecipeAdvancement(final String id) {
+        final int colon = id.indexOf(':');
+        final String path = colon >= 0 ? id.substring(colon + 1) : id;
+        return path.startsWith("recipes/");
     }
 
     /** Returns the SMP's item IDs once it has exported its item registry. */

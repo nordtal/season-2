@@ -187,4 +187,32 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
       ],
     })
   })
+
+  it("scopes statistic subject visibility to smp rather than the unscoped union catalogue", async () => {
+    const scopedOnly: GameData = {
+      version: "26.2",
+      datapacks: [],
+      registries: {
+        statistic: [{ id: "minecraft:mined", text: "Blocks mined" }],
+      },
+      tags: {},
+      worlds: {},
+      servers: {
+        smp: {
+          version: "26.2",
+          datapacks: [],
+          registries: {
+            statistic: [{ id: "minecraft:mined", text: "Blocks mined", subject: "block" }],
+            block: [{ id: "minecraft:stone", text: "Stone" }],
+          },
+          tags: {},
+          completeRegistries: ["statistic", "block"],
+        },
+      },
+    }
+    backend({ held: { "smp/milestones": statisticTrack }, game: scopedOnly })
+    draw(<MilestonesSettings title="Milestones" />)
+
+    expect(await screen.findByRole("button", { name: "Add to Subjects" })).toBeTruthy()
+  })
 })

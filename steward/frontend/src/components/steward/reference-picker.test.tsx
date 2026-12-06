@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { ConfigReference, GameData, GuildList, GuildRoleList, Person } from "@/lib/api"
 import { queryResult, words } from "@/lib/query-fixtures"
-import { ReferencePicker, SettingsService } from "@/components/steward/reference-picker"
+import { ReferencePicker, SettingsService, SettingsVersion } from "@/components/steward/reference-picker"
 
 const GAME: GameData = {
   version: "26.2",
@@ -385,5 +385,60 @@ describe("ReferencePicker", () => {
       window.innerWidth = previousWidth
       window.dispatchEvent(new Event("resize"))
     }
+  })
+
+  it("clears open details state when the matching row is filtered out so keyboard navigation stays responsive", async () => {
+    const onChange = draw(ITEM, [], false)
+
+    fireEvent.click(document.getElementById("field")!)
+    const search = await screen.findByRole("searchbox", { name: "Search Items" })
+    fireEvent.click(screen.getByRole("button", { name: "Details for Relic Blade" }))
+    await screen.findByRole("dialog", { name: "Details for Relic Blade" })
+
+    // Filter out Relic Blade while its Details popover is open.
+    fireEvent.change(search, { target: { value: "sto" } })
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details for Relic Blade" })).toBeNull())
+
+    // Arrow navigation and Enter selection must not be wedged by stale detailId.
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemButtons()[0])
+    fireEvent.keyDown(itemButtons()[0], { key: "ArrowUp" })
+    expect(document.activeElement).toBe(search)
+    fireEvent.keyDown(search, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith(["minecraft:stone"])
+  })
+
+  it("suppresses confirmed-unknown warnings when SettingsVersion differs from the server catalogue version", () => {
+    game = {
+      ...GAME,
+      servers: {
+        smp: {
+          version: "26.2",
+          datapacks: ["vanilla"],
+          registries: { item: [{ id: "minecraft:oak_log", text: "Oak Log" }] },
+          tags: {},
+          completeRegistries: ["item"],
+        },
+      },
+    }
+    render(
+      <SettingsVersion value="26.3">
+        <SettingsService value="smp">
+          <ReferencePicker
+            id="field"
+            label="Items"
+            reference={ITEM}
+            values={["custom:future_item"]}
+            multi={false}
+            disabled={false}
+            typed={<p>typed</p>}
+            onChange={() => {}}
+          />
+        </SettingsService>
+      </SettingsVersion>,
+    )
+
+    expect(screen.getByText("Future item")).toBeTruthy()
+    expect(document.querySelector(".text-warning")).toBeNull()
   })
 })

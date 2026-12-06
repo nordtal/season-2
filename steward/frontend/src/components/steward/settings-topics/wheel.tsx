@@ -1,5 +1,5 @@
 import { CopyIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useRef, useState } from "react"
+import { use, useRef, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
 import { EnchantmentBadges, ItemLines, useItemDetails } from "@/components/steward/game-item"
@@ -13,6 +13,7 @@ import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-cap
 import { chance } from "@/components/steward/game-groups/model"
 import { PackState } from "@/components/steward/game-groups/pack-state"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
+import { SettingsVersion } from "@/components/steward/reference-picker"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { useListKeys } from "@/components/steward/settings-kit/list-keys"
 import {
@@ -44,6 +45,7 @@ function resolvePrize(
   customName: string | undefined,
   itemRef: ConfigReference,
   game: GameData | undefined,
+  expectedVersion: string | undefined,
 ) {
   if (prize.data.trim() !== "") {
     return resolveObservedItem(prize.item, game, { service: "smp", customName })
@@ -53,6 +55,7 @@ function resolvePrize(
     value: prize.item,
     game,
     service: "smp",
+    expectedVersion,
     mode: "typed",
     customName,
   })
@@ -149,10 +152,12 @@ function PrizeRowLeading({
   prize,
   itemRef,
   game,
+  expectedVersion,
 }: {
   prize: PrizeRow
   itemRef: ConfigReference
   game: GameData | undefined
+  expectedVersion: string | undefined
 }) {
   if (!prize.item.trim()) {
     return (
@@ -161,7 +166,7 @@ function PrizeRowLeading({
       </span>
     )
   }
-  const resolved = resolvePrize(prize, undefined, itemRef, game)
+  const resolved = resolvePrize(prize, undefined, itemRef, game, expectedVersion)
   return (
     <span className="flex size-5 shrink-0 items-center justify-center">
       <ReferenceMark resolved={resolved} icons={game?.icons} size={20} />
@@ -173,13 +178,15 @@ function PrizeRowLabel({
   prize,
   itemRef,
   game,
+  expectedVersion,
 }: {
   prize: PrizeRow
   itemRef: ConfigReference
   game: GameData | undefined
+  expectedVersion: string | undefined
 }) {
-  const details = useItemDetails(prize.data)
-  const resolved = resolvePrize(prize, details.name, itemRef, game)
+  const details = useItemDetails(prize.data, "smp")
+  const resolved = resolvePrize(prize, details.name, itemRef, game, expectedVersion)
   const label = prize.item.trim() || details.name ? resolved.label : t("steward.settings-kit.wheel-new-prize")
   const unknown = resolved.status === "unknown"
   return (
@@ -195,14 +202,16 @@ function PrizeItemPreview({
   prize,
   itemRef,
   game,
+  expectedVersion,
 }: {
   prize: PrizeRow
   itemRef: ConfigReference
   game: GameData | undefined
+  expectedVersion: string | undefined
 }) {
-  const details = useItemDetails(prize.data)
+  const details = useItemDetails(prize.data, "smp")
   if (!prize.item && !prize.data) return null
-  const resolved = resolvePrize(prize, details.name, itemRef, game)
+  const resolved = resolvePrize(prize, details.name, itemRef, game, expectedVersion)
   const unknown = resolved.status === "unknown"
   return (
     <InspectFocusScope>
@@ -227,6 +236,7 @@ function PrizeItemPreview({
 
 function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
   const game = useGameData()
+  const expectedVersion = use(SettingsVersion)
   const rows = wheel.get("wheel-prizes")
   const [chosen, choose] = useState<number | null>(null)
   useSelectedRecordAtFocus(wheel.id, "wheel-prizes", choose)
@@ -237,8 +247,10 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
   const totalWeight = rows.reduce((sum, prize) => sum + Math.max(0, prize.weight), 0)
   const current = selected === null ? undefined : rows[selected]
   const itemRef = wheel.node("wheel-prizes.item").refers ?? { to: "ITEM", optional: false }
-  const currentDetails = useItemDetails(current?.data ?? "")
-  const currentResolved = current ? resolvePrize(current, currentDetails.name, itemRef, game.data) : undefined
+  const currentDetails = useItemDetails(current?.data ?? "", "smp")
+  const currentResolved = current
+    ? resolvePrize(current, currentDetails.name, itemRef, game.data, expectedVersion)
+    : undefined
   const currentLabel =
     current && (current.item.trim() || currentDetails.name)
       ? (currentResolved?.label ?? t("steward.settings-kit.wheel-prize-fallback"))
@@ -263,8 +275,12 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
       label={wheel.node("wheel-prizes").label}
       rows={rows}
       rowKey={(_, index) => String(index)}
-      renderLeading={(prize) => <PrizeRowLeading prize={prize} itemRef={itemRef} game={game.data} />}
-      renderLabel={(prize) => <PrizeRowLabel prize={prize} itemRef={itemRef} game={game.data} />}
+      renderLeading={(prize) => (
+        <PrizeRowLeading prize={prize} itemRef={itemRef} game={game.data} expectedVersion={expectedVersion} />
+      )}
+      renderLabel={(prize) => (
+        <PrizeRowLabel prize={prize} itemRef={itemRef} game={game.data} expectedVersion={expectedVersion} />
+      )}
       renderDetail={(prize) => (
         <span className="flex items-center gap-2 tnum">
           <span>{prize.amount}x</span>
@@ -317,7 +333,9 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         )
       }
     >
-      {current ? <PrizeItemPreview prize={current} itemRef={itemRef} game={game.data} /> : null}
+      {current ? (
+        <PrizeItemPreview prize={current} itemRef={itemRef} game={game.data} expectedVersion={expectedVersion} />
+      ) : null}
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
         <ReferenceSetting
           group={wheel}

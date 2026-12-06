@@ -49,15 +49,20 @@ const GENERIC: Record<string, Icon> = {
 /** The service whose settings are open, so that a world or game registry is scoped to that server. */
 export const SettingsService = createContext<string | undefined>(undefined)
 
+/** The expected Minecraft version of the active settings service, when known from service metadata. */
+export const SettingsVersion = createContext<string | undefined>(undefined)
+
 export function useChoices(
   reference: ConfigReference,
   sibling: string | undefined,
   serviceOverride?: string,
+  expectedVersionOverride?: string,
 ): {
   choices: Choices
   icons?: GameIcons
   game?: GameData
   service?: string
+  expectedVersion?: string
   pending: boolean
   catalogue?: GuildRoleList
 } {
@@ -69,14 +74,22 @@ export function useChoices(
   const roles = useGuildRoles(isDiscordRole)
   const people = usePeople(kind === "DISCORD_USER")
   const contextService = use(SettingsService)
+  const contextVersion = use(SettingsVersion)
   const service = serviceOverride ?? contextService
+  const expectedVersion = expectedVersionOverride ?? contextVersion
   const worldRoles = useWorldRoles()
   const choices = useMemo(() => {
     if (isDiscordChannel) return guildChoices(channels.data, kind)
     if (isDiscordRole) return guildRoleChoices(roles.data, kind === "DISCORD_ROLE_NAME")
     if (kind === "DISCORD_USER") return peopleChoices(people.data)
     if (kind === "WORLD") return worldChoices(game.data, service, worldRoles)
-    return gameChoices(game.data, registryOf(reference, game.data, sibling, service), reference.except, service)
+    return gameChoices(
+      game.data,
+      registryOf(reference, game.data, sibling, service, expectedVersion),
+      reference.except,
+      service,
+      expectedVersion,
+    )
   }, [
     isDiscordChannel,
     isDiscordRole,
@@ -84,6 +97,7 @@ export function useChoices(
     reference,
     sibling,
     service,
+    expectedVersion,
     worldRoles,
     game.data,
     channels.data,
@@ -91,7 +105,15 @@ export function useChoices(
     people.data,
   ])
   const asked = isDiscordChannel ? channels : isDiscordRole ? roles : kind === "DISCORD_USER" ? people : game
-  return { choices, icons: game.data?.icons, game: game.data, service, pending: asked.isPending, catalogue: roles.data }
+  return {
+    choices,
+    icons: game.data?.icons,
+    game: game.data,
+    service,
+    expectedVersion,
+    pending: asked.isPending,
+    catalogue: roles.data,
+  }
 }
 
 export function Mark({
@@ -229,7 +251,7 @@ export function ReferenceValues({
   sibling?: string
   service?: string
 }) {
-  const { choices, icons, game, service, pending } = useChoices(reference, sibling, serviceOverride)
+  const { choices, icons, game, service, expectedVersion, pending } = useChoices(reference, sibling, serviceOverride)
   if (pending) return <SkeletonText width="short" />
   const isGameRef = isGameReference(reference) && reference.to !== "WORLD"
   if (isGameRef) {
@@ -237,7 +259,15 @@ export function ReferenceValues({
       <InspectFocusScope>
         <span className="flex flex-wrap gap-1">
           {values.map((value, index) => {
-            const resolved = resolveGameReference({ reference, value, game, service, sibling, mode: "typed" })
+            const resolved = resolveGameReference({
+              reference,
+              value,
+              game,
+              service,
+              expectedVersion,
+              sibling,
+              mode: "typed",
+            })
             return <GameChip key={`${value}-${index}`} resolved={resolved} icons={icons} disabled />
           })}
         </span>
@@ -284,7 +314,7 @@ export function ReferenceMarks({
   max?: number
   named?: boolean
 }) {
-  const { choices, icons, game, service, pending } = useChoices(reference, sibling, serviceOverride)
+  const { choices, icons, game, service, expectedVersion, pending } = useChoices(reference, sibling, serviceOverride)
   if (pending) return <Skeleton className="size-5" />
   const shown = values.slice(0, max)
   const isGameRef = isGameReference(reference) && reference.to !== "WORLD"
@@ -293,7 +323,15 @@ export function ReferenceMarks({
       <InspectFocusScope>
         <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
           {shown.map((value, index) => {
-            const resolved = resolveGameReference({ reference, value, game, service, sibling, mode: "typed" })
+            const resolved = resolveGameReference({
+              reference,
+              value,
+              game,
+              service,
+              expectedVersion,
+              sibling,
+              mode: "typed",
+            })
             const unknown = resolved.status === "unknown"
             return (
               <ReferenceInspectTrigger
@@ -415,7 +453,11 @@ export function ReferencePicker({
   triggerRef?: React.RefObject<HTMLButtonElement | null>
   onChange: (values: string[]) => void
 }) {
-  const { choices, icons, game, service, pending, catalogue } = useChoices(reference, sibling, serviceOverride)
+  const { choices, icons, game, service, expectedVersion, pending, catalogue } = useChoices(
+    reference,
+    sibling,
+    serviceOverride,
+  )
   const [open, setOpen] = useState(false)
   const localTriggerRef = useRef<HTMLButtonElement>(null)
   const triggerRef = externalTriggerRef ?? localTriggerRef
@@ -517,6 +559,7 @@ export function ReferencePicker({
           reference={reference}
           sibling={sibling}
           service={service}
+          expectedVersion={expectedVersion}
           game={game}
           choices={choices}
           icons={icons}
@@ -546,7 +589,15 @@ export function ReferencePicker({
             values.map((value, index) => (
               <GameChip
                 key={`${value}-${index}`}
-                resolved={resolveGameReference({ reference, value, game, service, sibling, mode: "typed" })}
+                resolved={resolveGameReference({
+                  reference,
+                  value,
+                  game,
+                  service,
+                  expectedVersion,
+                  sibling,
+                  mode: "typed",
+                })}
                 icons={icons}
                 disabled={disabled}
                 onRemove={() => onChange(values.filter((_, at) => at !== index))}
@@ -588,7 +639,7 @@ export function ReferencePicker({
   const choice = value === "" ? undefined : known(value)
   const resolved =
     isGameRef && value !== ""
-      ? resolveGameReference({ reference, value, game, service, sibling, mode: "typed" })
+      ? resolveGameReference({ reference, value, game, service, expectedVersion, sibling, mode: "typed" })
       : undefined
   // The roster is capped at one page, and the bot can create roles by name.
   if (reference.to === "DISCORD_USER" || isRoleName) {

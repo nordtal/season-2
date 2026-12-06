@@ -246,6 +246,26 @@ class IconSheetTest {
         assertTrue((only(icons, "block:minecraft:fence").getRGB(16, 16) >>> 24) > 0);
     }
 
+    @Test
+    void aBlockstateWithNonNumericRotationTreatsInvalidAnglesAsZeroWithoutThrowing() throws IOException {
+        blockstate(
+                "weird_stone",
+                "{\"variants\":{\"\":{\"model\":\"minecraft:block/weird_stone\",\"x\":\"bad\",\"y\":true}}}");
+        model("block/weird_stone", """
+                {"textures": {"all": "minecraft:block/weird_stone"},
+                 "elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {
+                   "up": {"texture": "#all"}, "down": {"texture": "#all"},
+                   "north": {"texture": "#all"}, "south": {"texture": "#all"},
+                   "east": {"texture": "#all"}, "west": {"texture": "#all"}}}]}""");
+        texture("block/weird_stone", square(16, 0, RED));
+
+        final GameDataStore.Icons icons =
+                IconSheet.draw(assets, List.of(), List.of("minecraft:weird_stone"), List.of());
+
+        assertEquals(Map.of("block:minecraft:weird_stone", 0), icons.index().slots());
+        assertTrue((only(icons, "block:minecraft:weird_stone").getRGB(16, 16) >>> 24) > 0);
+    }
+
     private BufferedImage only(final GameDataStore.Icons icons, final String item) throws IOException {
         final int slot = icons.index().slots().get(item);
         final BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(icons.png()));

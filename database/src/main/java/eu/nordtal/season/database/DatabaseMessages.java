@@ -172,5 +172,13 @@ public interface DatabaseMessages {
         @Name("No spawn exception draft")
         @Shown(Display.STEWARD)
         MessageRef noSpawnExceptionDraft();
+
+        @Name("Pack offer stale")
+        @Shown(Display.STEWARD)
+        MessageRef packOfferStale();
+
+        @Name("Pack offer paused")
+        @Shown(Display.STEWARD)
+        MessageRef packOfferGuarded();
     }
 }

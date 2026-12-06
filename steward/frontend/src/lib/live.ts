@@ -44,8 +44,36 @@ function topicsOf(query: Query): readonly unknown[] {
   return Array.isArray(topics) ? topics : []
 }
 
+const topicListeners = new Map<Topic, Set<() => void>>()
+const reconnectListeners = new Set<() => void>()
+
+/** Subscribes to live change notifications for a single topic outside TanStack Query. */
+export function onLiveTopic(topic: Topic, listener: () => void): () => void {
+  let set = topicListeners.get(topic)
+  if (!set) {
+    set = new Set()
+    topicListeners.set(topic, set)
+  }
+  set.add(listener)
+  return () => {
+    set?.delete(listener)
+  }
+}
+
+/** Subscribes to live stream reconnects after an interruption. */
+export function onLiveReconnect(listener: () => void): () => void {
+  reconnectListeners.add(listener)
+  return () => {
+    reconnectListeners.delete(listener)
+  }
+}
+
 export function announce(client: ReturnType<typeof useQueryClient>, topic: Topic) {
   void client.invalidateQueries({ predicate: (query) => topicsOf(query).includes(topic) })
+  const listeners = topicListeners.get(topic)
+  if (listeners) {
+    for (const listener of listeners) listener()
+  }
 }
 
 function isTopicChange(value: unknown): value is { topic: Topic } {
@@ -68,7 +96,10 @@ export function useLiveStream(enabled: boolean) {
         },
       },
       opened: () => {
-        if (!first) void client.invalidateQueries({ predicate: (query) => topicsOf(query).length > 0 })
+        if (!first) {
+          void client.invalidateQueries({ predicate: (query) => topicsOf(query).length > 0 })
+          for (const listener of reconnectListeners) listener()
+        }
         first = false
       },
       sessionEnded: () => {

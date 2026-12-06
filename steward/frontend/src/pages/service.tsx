@@ -7,6 +7,7 @@ import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
 import { useAlerts, useAvailable, useConfigs, useMetrics, useService } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
+import { ResourcePackSection } from "@/components/steward/resource-pack-section"
 import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
@@ -283,6 +284,7 @@ function ServiceView({
         <QueryState query={service}>
           {(data) => <ServiceHead service={data} name={name} showState={false} />}
         </QueryState>
+        {name === "smp" ? <ResourcePackSection /> : null}
         <ServiceConsole
           name={name}
           hasConsole={service.data?.hasConsole ?? false}

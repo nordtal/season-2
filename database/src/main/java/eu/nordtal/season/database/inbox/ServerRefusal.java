@@ -73,7 +73,13 @@ public enum ServerRefusal implements RefusalReason {
     CAPTURE_ACTIVE,
 
     /** The admin's player holds no spawn exception capture draft. */
-    NO_SPAWN_EXCEPTION_DRAFT;
+    NO_SPAWN_EXCEPTION_DRAFT,
+
+    /** The pack offer expired or targeted an earlier SMP process generation before any player received it. */
+    PACK_OFFER_STALE,
+
+    /** An unresolved earlier pack offer pauses new offers to affected players or the SMP path. */
+    PACK_OFFER_GUARDED;
 
     /** Returns the names of the values that {@link #with} takes, in order: the message's arguments and columns. */
     public List<String> arguments() {
@@ -91,7 +97,9 @@ public enum ServerRefusal implements RefusalReason {
                     WRONG_WORLD,
                     NO_EXAMPLE,
                     CAPTURE_ACTIVE,
-                    NO_SPAWN_EXCEPTION_DRAFT -> List.of();
+                    NO_SPAWN_EXCEPTION_DRAFT,
+                    PACK_OFFER_STALE,
+                    PACK_OFFER_GUARDED -> List.of();
             case NO_SUCH_OBJECTIVE -> List.of("key");
             case MILESTONE_NOT_ACTIVE -> List.of("key", "active");
             case WRONG_STATE -> List.of("state");
@@ -133,6 +141,8 @@ public enum ServerRefusal implements RefusalReason {
                     case NO_EXAMPLE -> words.noExample();
                     case CAPTURE_ACTIVE -> words.captureActive();
                     case NO_SPAWN_EXCEPTION_DRAFT -> words.noSpawnExceptionDraft();
+                    case PACK_OFFER_STALE -> words.packOfferStale();
+                    case PACK_OFFER_GUARDED -> words.packOfferGuarded();
                 });
     }
 

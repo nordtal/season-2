@@ -45,6 +45,7 @@ public enum JournalKind {
                 Set.copyOf(EnumSet.of(
                         JournalAction.REQUEST_RUN,
                         JournalAction.CANCEL_RUN,
+                        JournalAction.RESOLVE_PACK_OFFER,
                         JournalAction.DOWNLOAD_BACKUP,
                         JournalAction.CONNECT_BACKUP_ACCOUNT,
                         JournalAction.DISCONNECT_BACKUP_ACCOUNT,

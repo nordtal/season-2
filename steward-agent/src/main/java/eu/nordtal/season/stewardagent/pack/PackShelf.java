@@ -1,5 +1,6 @@
 package eu.nordtal.season.stewardagent.pack;
 
+import eu.nordtal.season.database.pack.PackOfferStore;
 import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.settings.PackState;
 import java.io.IOException;
@@ -18,13 +19,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Holds the built packs as {@code <sha1>.zip} in the folder Caddy serves.
  *
- * Older packs stay a while, so a player who was offered one can still download it.
+ * Older packs stay while published, reserved for active offers, or among the newest {@code keep}.
  */
 final class PackShelf {
 
@@ -41,7 +43,7 @@ final class PackShelf {
     private final Clock clock;
 
     /**
-     * @param keep how many of the newest packs stay besides the active ones
+     * @param keep how many of the newest packs stay besides the active and reserved ones
      * @param clock dates a pack put on the shelf, which decides the newest
      */
     PackShelf(final Path dir, final int keep, final Clock clock) {
@@ -68,31 +70,47 @@ final class PackShelf {
     }
 
     /**
-     * Moves the built zip {@code built} onto the shelf as {@code <sha1>.zip}, readable for Caddy.
-     * A pack already there stays and counts as new again.
+     * Moves {@code built} onto the shelf as {@code <sha1>.zip}, readable for Caddy.
      *
-     * @param built a file on the file system of {@link #dir()}, so the move is atomic
+     * @return {@code true} if the file was newly placed, {@code false} if an identical zip was already on the shelf
      */
-    void put(final Path built, final String sha1) throws IOException {
+    boolean put(final Path built, final String sha1) throws IOException {
         final Path target = path(sha1);
+        final boolean newlyPlaced;
         if (Files.isRegularFile(target)) {
             Files.delete(built);
+            newlyPlaced = false;
         } else {
             Files.setPosixFilePermissions(built, PosixFilePermissions.fromString("rw-r--r--"));
             Files.move(built, target, StandardCopyOption.ATOMIC_MOVE);
+            newlyPlaced = true;
         }
         Files.setLastModifiedTime(target, FileTime.from(clock.instant()));
+        return newlyPlaced;
     }
 
-    /** Deletes the old packs, keeping {@code built} and both packs the proxy offers, and logs what went. */
-    void prune(final PublishedPackStore packs, final String built) {
+    /** Removes a newly shelved zip whose publication failed before commit, if nothing else references it. */
+    void collectOrphan(final String sha1, final PublishedPackStore packs, final @Nullable PackOfferStore offers) {
         try {
-            final Set<String> active = new HashSet<>();
+            final Set<String> protectedSha1s = protectedSha1s(packs, offers);
+            if (!protectedSha1s.contains(sha1)) {
+                Files.deleteIfExists(path(sha1));
+            }
+        } catch (final IOException | RuntimeException failure) {
+            log.warn("orphaned pack zip not removed: sha1={} cause={}", sha1, failure.getMessage());
+        }
+    }
+
+    /** Deletes old packs while keeping {@code built}, published packs, and reserved offer artifacts. */
+    void prune(final PublishedPackStore packs, final String built) {
+        prune(packs, null, built);
+    }
+
+    /** Deletes old packs while keeping {@code built}, published packs, and reserved offer artifacts. */
+    void prune(final PublishedPackStore packs, final @Nullable PackOfferStore offers, final String built) {
+        try {
+            final Set<String> active = protectedSha1s(packs, offers);
             active.add(built);
-            Stream.of(PackState.read(packs), PackState.readMap(packs))
-                    .map(PackState::sha1)
-                    .filter(Objects::nonNull)
-                    .forEach(active::add);
             final List<String> gone = prune(active);
             if (!gone.isEmpty()) {
                 log.info("old packs removed: files={}", gone);
@@ -100,6 +118,18 @@ final class PackShelf {
         } catch (final IOException | RuntimeException failure) {
             log.warn("old packs not removed: cause={}", failure.getMessage());
         }
+    }
+
+    private Set<String> protectedSha1s(final PublishedPackStore packs, final @Nullable PackOfferStore offers) {
+        final Set<String> active = new HashSet<>();
+        Stream.of(PackState.read(packs), PackState.readMap(packs))
+                .map(PackState::sha1)
+                .filter(Objects::nonNull)
+                .forEach(active::add);
+        if (offers != null) {
+            active.addAll(offers.activeReservedSha1s(clock.instant()));
+        }
+        return active;
     }
 
     /**

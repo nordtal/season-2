@@ -22,7 +22,7 @@ class ChildZipperTest {
         final IOException failed = assertThrows(
                 IOException.class,
                 () -> new ChildZipper(Duration.ofMinutes(1))
-                        .zip(missing, missing, missing, work.resolve("pack.zip"), List.of(work)));
+                        .zip(missing, missing, work.resolve("pack.zip"), List.of(work)));
 
         assertTrue(failed.getMessage().startsWith("the pack builder exited with "), failed.getMessage());
         assertTrue(failed.getMessage().contains("missing.zip"), failed.getMessage());

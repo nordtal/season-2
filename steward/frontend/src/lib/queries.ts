@@ -32,6 +32,7 @@ import {
   type Run,
   type ActiveRun,
   type Incident,
+  type PackRetryQueued,
   type PackStatus,
   type Schedule,
   type Service,
@@ -485,9 +486,14 @@ export function useAskForRun() {
       services?: string[]
       /** For an update: whether it may replace the builds made on the host. */
       replaceLocal?: boolean
+      /** For a live swap: exact published main pack publication id approved by the admin. */
+      packPublicationId?: number
+      /** For a live swap: exact published main pack SHA-1 approved by the admin. */
+      packSha1?: string
     }) => api<Run>("/api/updates", { method: "POST", body: ask }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["runs"] })
+      void client.invalidateQueries({ queryKey: keys.pack })
     },
   })
 }
@@ -502,10 +508,35 @@ export function usePackStatus(enabled = true) {
   })
 }
 
-/** Asks for a build of the resource pack now. Its progress arrives through the pack's topic. */
+/** Asks for a build retry of the latest failed attempt. Its progress arrives through the pack's topic. */
 export function useBuildPackAgain() {
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: () => api<void>("/api/pack/build", { method: "POST" }),
+    mutationFn: (failedAttemptId?: number) =>
+      api<PackRetryQueued>("/api/pack/build", {
+        method: "POST",
+        body: failedAttemptId === undefined ? {} : { failedAttemptId },
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.pack })
+    },
+  })
+}
+
+/** Marks an investigated uncertain pack offer resolved so manual and automatic offers can resume. */
+export function useResolvePackOffer() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (offerId: string) =>
+      api<PackStatus>(`/api/pack/offers/${encodeURIComponent(offerId)}/resolve`, {
+        method: "POST",
+        body: {},
+      }),
+    onSuccess: (status) => {
+      client.setQueryData(keys.pack, status)
+      void client.invalidateQueries({ queryKey: ["runs"] })
+      void client.invalidateQueries({ queryKey: ["journal"] })
+    },
   })
 }
 

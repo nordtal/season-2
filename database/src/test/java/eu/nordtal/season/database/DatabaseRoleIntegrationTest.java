@@ -134,7 +134,58 @@ class DatabaseRoleIntegrationTest {
         cases.addAll(discordRoles());
         cases.addAll(commandTrees());
         cases.addAll(prism());
+        cases.addAll(packBuildsAndOffers());
         assertAll(cases.stream().map(DatabaseRoleIntegrationTest::check));
+    }
+
+    /** Pack publications, attempts, reservations, process generations, and exact offers enforce least privilege. */
+    private static List<Case> packBuildsAndOffers() {
+        final String sha = "0123456789abcdef0123456789abcdef01234567";
+        return List.of(
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM pack_publication"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM pack_build_attempt"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM pack_build_lane"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM pack_artifact_reservation"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM steward_live_swap"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM smp_process_generation"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM pack_offer"),
+                may(DatabaseRole.STEWARD, "SELECT count(*) FROM pack_offer_recipient"),
+                may(DatabaseRole.STEWARD, "INSERT INTO pack_build_attempt (state) SELECT 'QUEUED' WHERE false"),
+                may(DatabaseRole.STEWARD, "INSERT INTO steward_live_swap (request, source) VALUES (0, 'MANUAL')"),
+                may(DatabaseRole.STEWARD, "UPDATE pack_offer SET resolved_at = now() WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE pack_build_attempt SET state = 'FAILED' WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE pack_build_lane SET input_error = 'x' WHERE false"),
+                mayNot(
+                        DatabaseRole.STEWARD,
+                        "INSERT INTO pack_publication (kind, url, sha1) SELECT 'MAIN', 'https://x', '"
+                                + sha
+                                + "' WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "UPDATE pack_offer SET state = 'SENT' WHERE false"),
+                mayNot(DatabaseRole.STEWARD, "DELETE FROM pack_offer WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "INSERT INTO smp_process_generation (generation, effect_version)"
+                                + " SELECT gen_random_uuid(), 1 WHERE false"),
+                may(DatabaseRole.SMP, "UPDATE smp_process_generation SET active = false, ended_at = now() WHERE false"),
+                mayNot(DatabaseRole.SMP, "DELETE FROM smp_process_generation WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "UPDATE pack_offer SET state = 'CLAIMED', refusal_reason = NULL, zero_offer_proved = false,"
+                                + " audience_unknown = false, claimed_at = now(), completed_at = now() WHERE false"),
+                mayNot(DatabaseRole.SMP, "UPDATE pack_offer SET main_sha1 = '" + sha + "' WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "INSERT INTO pack_offer_recipient (offer_id, player_uuid, session_id, state)"
+                                + " SELECT gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'POSSIBLE' WHERE false"),
+                may(
+                        DatabaseRole.SMP,
+                        "UPDATE pack_offer_recipient SET state = 'LOADED', main_status = 'LOADED', map_status = NULL,"
+                                + " updated_at = now() WHERE false"),
+                may(DatabaseRole.SMP, "UPDATE pack_artifact_reservation SET released_at = now() WHERE false"),
+                mayNot(DatabaseRole.SMP, "DELETE FROM pack_artifact_reservation WHERE false"),
+                mayNot(DatabaseRole.SMP, "INSERT INTO pack_build_attempt (state) SELECT 'QUEUED' WHERE false"),
+                mayNot(DatabaseRole.PROXY, "INSERT INTO pack_build_attempt (state) SELECT 'QUEUED' WHERE false"),
+                mayNot(DatabaseRole.DISCORD_BOT, "UPDATE pack_offer SET resolved_at = now() WHERE false"));
     }
 
     /** Steward writes private test payloads; the bot and Steward only read them, and nobody edits or deletes them. */

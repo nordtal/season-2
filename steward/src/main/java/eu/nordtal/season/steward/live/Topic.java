@@ -105,7 +105,7 @@ public enum Topic {
             case TOPOLOGY -> Set.of(Channel.UPDATE);
             case GAME_DATA -> Set.of(Channel.GAME_DATA);
             case COMMANDS -> Set.of(Channel.COMMAND_TREE);
-            case PACK -> Set.of(Channel.PACK);
+            case PACK -> Set.of(Channel.PACK, Channel.PACK_BUILD, Channel.UPDATE);
             case NPCS -> Set.of(Channel.NPC);
             case CONTENT -> Set.of(Channel.MESSAGES, Channel.SETTINGS);
             case ANNOUNCEMENTS -> Set.of(Channel.BOT, Channel.ANNOUNCE);

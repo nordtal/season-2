@@ -72,6 +72,9 @@ public interface AdminTexts {
         @Name("Pack exempted")
         MessageRef exemptPack();
 
+        @Name("Pack offer guard cleared")
+        MessageRef resolvePackOffer();
+
         @Name("Access granted")
         @Shown({Display.STEWARD, Display.DISCORD_TEXT})
         MessageRef grantAccess(

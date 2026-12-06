@@ -294,7 +294,7 @@ class RunnerTest {
         final List<String> events = new ArrayList<>();
         final Runner oneShot = oneShotWithDeferredPack(older, schemaCurrent, events);
         final Steps record = new Steps(directory.recorder(), request.id());
-        assertEquals(java.util.Optional.empty(), UpdatePack.build(runner.asOneShot(), record));
+        assertEquals(java.util.Optional.empty(), UpdatePack.build(runner.asOneShot(), request.id(), record));
 
         containers.watcher = call -> {
             events.add(call);
@@ -305,7 +305,8 @@ class RunnerTest {
         final var emptyPlan = new eu.nordtal.season.stewardagent.plan.UpdatePlan(
                 java.time.Instant.EPOCH, null, false, List.of(), List.of(), List.of());
         final Run.Plan plan = java.util.Objects.requireNonNull(
-                Kinds.movingNothing(oneShot, emptyPlan, false, true, record).plan());
+                Kinds.movingNothing(oneShot, request.id(), emptyPlan, null, true, record)
+                        .plan());
         final Outcome outcome = new Run(
                         oneShot,
                         new UpdateRun(request.id(), containers, snapshots, progress::add, record),
@@ -316,8 +317,8 @@ class RunnerTest {
         assertEquals(UpdateStatus.DONE, outcome.status(), steps().toString());
         assertTrue(outcome.swapsPack(), "a deferred pack change with no stopped servers asks for a live swap");
         assertEquals(List.of("migrate", "renew:steward-agent"), containers.calls);
-        assertEquals(List.of("migrate", "pack@175"), events);
-        assertEquals("175", eu.nordtal.season.stewardagent.schema.Schema.version(database));
+        assertEquals(List.of("migrate", "pack@176"), events);
+        assertEquals("176", eu.nordtal.season.stewardagent.schema.Schema.version(database));
     }
 
     private Runner oneShotWithDeferredPack(
@@ -325,7 +326,7 @@ class RunnerTest {
         final String newSha1 = "a".repeat(40);
         return runner.asOneShot()
                 .buildingPack(
-                        () -> {
+                        runId -> {
                             events.add("pack@" + eu.nordtal.season.stewardagent.schema.Schema.version(database));
                             eu.nordtal.season.stewardagent.apply.PackWriter.write(
                                     eu.nordtal.season.database.pack.PublishedPackStore.using(older.dataSource()),

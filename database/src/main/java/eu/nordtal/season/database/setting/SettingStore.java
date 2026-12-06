@@ -1,6 +1,7 @@
 package eu.nordtal.season.database.setting;
 
 import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.database.PackSaveReceipt;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -126,6 +127,9 @@ public interface SettingStore {
     record BatchChange(
             String service, String name, Map<String, @Nullable String> values, Predicate<List<Value>> current) {}
 
+    /** Result of {@link #changeAllWithReceipt}: either a conflicting group or the committed save receipt. */
+    record BatchResult(@Nullable String conflict, @Nullable PackSaveReceipt receipt) {}
+
     /**
      * Sets and removes values of one group in one transaction if {@code current} holds. The group may be unpublished.
      *
@@ -141,9 +145,32 @@ public interface SettingStore {
             Predicate<List<Value>> current);
 
     /**
+     * Applies {@link #change} and returns the transaction save receipt when the write commits.
+     *
+     * @return the save receipt on commit, or empty when {@code current} rejected the write
+     */
+    default Optional<PackSaveReceipt> changeWithReceipt(
+            final String service,
+            final String name,
+            final Map<String, @Nullable String> values,
+            final Actor actor,
+            final Predicate<List<Value>> current) {
+        return change(service, name, values, actor, current)
+                ? Optional.of(new PackSaveReceipt("0", null, null))
+                : Optional.empty();
+    }
+
+    /**
      * Applies every group change in {@code batch} in one transaction.
      *
      * @return empty when all changes commit, or {@code service/name} of the first group whose revision check failed
      */
     Optional<String> changeAll(List<BatchChange> batch, Actor actor);
+
+    /** Applies {@link #changeAll} and returns either the conflicting group name or the transaction save receipt. */
+    default BatchResult changeAllWithReceipt(final List<BatchChange> batch, final Actor actor) {
+        final Optional<String> conflict = changeAll(batch, actor);
+        return conflict.map(name -> new BatchResult(name, null))
+                .orElseGet(() -> new BatchResult(null, batch.isEmpty() ? null : new PackSaveReceipt("0", null, null)));
+    }
 }

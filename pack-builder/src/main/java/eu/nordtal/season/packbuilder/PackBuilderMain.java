@@ -18,8 +18,8 @@ import java.util.stream.Stream;
 
 /**
  * The pack builder's command line, one subcommand a step.
- * {@code facts <client jar> <facts>}, {@code timetable <file>}, {@code wheel <facts> <prizes> <texts> <folder>},
- * {@code zip <facts> <prizes> <texts> <zip> <root>...}, {@code map <tiles> <zip>} and {@code sha1 <file> <sha1 file>}.
+ * {@code facts <client jar> <facts>}, {@code timetable <file>}, {@code wheel <facts> <prizes> <folder>},
+ * {@code zip <facts> <prizes> <zip> <root>...}, {@code map <tiles> <zip>} and {@code sha1 <file> <sha1 file>}.
  */
 public final class PackBuilderMain {
 
@@ -48,13 +48,12 @@ public final class PackBuilderMain {
     private static Map<String, byte[]> wheelFiles(final List<Path> paths) throws IOException {
         final VanillaFacts facts = VanillaFacts.read(paths.get(0));
         final List<WheelPack.Prize> prizes = WheelPack.prizes(Json.parse(Files.readAllBytes(paths.get(1))));
-        final Map<String, String> labels = WheelPack.labels(Json.parse(Files.readAllBytes(paths.get(2))));
-        return PackBuilder.wheel(facts, prizes, labels);
+        return PackBuilder.wheel(facts, prizes);
     }
 
     /** Writes the wheel's files into a fresh folder, for the tools that read the pack unzipped. */
     private static void wheel(final List<Path> paths) throws IOException {
-        final Path folder = paths.get(3);
+        final Path folder = paths.get(2);
         clear(folder);
         for (final Map.Entry<String, byte[]> file : wheelFiles(paths).entrySet()) {
             write(folder.resolve(file.getKey()), file.getValue());
@@ -62,8 +61,8 @@ public final class PackBuilderMain {
     }
 
     private static void zip(final List<Path> paths) throws IOException {
-        final List<Path> roots = new ArrayList<>(paths.subList(4, paths.size()));
-        write(paths.get(3), PackBuilder.build(roots, wheelFiles(paths)));
+        final List<Path> roots = new ArrayList<>(paths.subList(3, paths.size()));
+        write(paths.get(2), PackBuilder.build(roots, wheelFiles(paths)));
     }
 
     private static void clear(final Path folder) throws IOException {

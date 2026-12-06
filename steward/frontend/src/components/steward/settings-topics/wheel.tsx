@@ -11,7 +11,6 @@ import {
 } from "@/components/steward/game-reference"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { chance } from "@/components/steward/game-groups/model"
-import { PackState } from "@/components/steward/game-groups/pack-state"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
 import { SettingsVersion } from "@/components/steward/reference-picker"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
@@ -67,9 +66,6 @@ export function WheelSettings({ title, focus }: TopicViewProps) {
   return (
     <SettingsWorkspace title={title} groups={[wheel]} focus={focus}>
       <CaptureNoticeScope>
-        <FormSection title={t("steward.game.pack")} columns={1}>
-          <PackState />
-        </FormSection>
         <FormSection title={wheel.node("wheel-blocks").label} columns={1}>
           <WheelBlocks wheel={wheel} />
         </FormSection>

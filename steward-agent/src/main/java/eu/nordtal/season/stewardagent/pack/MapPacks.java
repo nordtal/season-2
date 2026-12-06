@@ -1,10 +1,10 @@
 package eu.nordtal.season.stewardagent.pack;
 
 import eu.nordtal.season.common.time.Scheduler;
+import eu.nordtal.season.database.pack.PackOfferStore;
 import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
 import eu.nordtal.season.settings.PackState;
-import eu.nordtal.season.stewardagent.apply.PackWriter;
 import eu.nordtal.season.stewardagent.map.TerrainStore;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,6 +42,7 @@ public final class MapPacks {
     private final @Nullable Path tiles;
     private final @Nullable TerrainStore terrain;
     private final PublishedPackStore packs;
+    private final @Nullable PackOfferStore offers;
     private final PackShelf shelf;
     private final MapZipper zipper;
     private final String baseUrl;
@@ -63,7 +64,7 @@ public final class MapPacks {
             final Scheduler scheduler,
             final ZoneId zone,
             final Clock clock) {
-        this(Objects.requireNonNull(tiles, "tiles"), null, packs, shelf, zipper, baseUrl, scheduler, zone, clock);
+        this(Objects.requireNonNull(tiles, "tiles"), null, packs, null, shelf, zipper, baseUrl, scheduler, zone, clock);
     }
 
     /** Creates the map-pack publisher reading the active terrain generation under {@code terrain}'s lock. */
@@ -76,13 +77,24 @@ public final class MapPacks {
             final Scheduler scheduler,
             final ZoneId zone,
             final Clock clock) {
-        this(null, Objects.requireNonNull(terrain, "terrain"), packs, shelf, zipper, baseUrl, scheduler, zone, clock);
+        this(
+                null,
+                Objects.requireNonNull(terrain, "terrain"),
+                packs,
+                null,
+                shelf,
+                zipper,
+                baseUrl,
+                scheduler,
+                zone,
+                clock);
     }
 
     private MapPacks(
             final @Nullable Path tiles,
             final @Nullable TerrainStore terrain,
             final PublishedPackStore packs,
+            final @Nullable PackOfferStore offers,
             final PackShelf shelf,
             final MapZipper zipper,
             final String baseUrl,
@@ -92,6 +104,7 @@ public final class MapPacks {
         this.tiles = tiles;
         this.terrain = terrain;
         this.packs = Objects.requireNonNull(packs, "packs");
+        this.offers = offers;
         this.shelf = Objects.requireNonNull(shelf, "shelf");
         this.zipper = Objects.requireNonNull(zipper, "zipper");
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl").replaceAll("/+$", "");
@@ -100,40 +113,11 @@ public final class MapPacks {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /**
-     * Returns the map builds that put their packs on the shelf the language packs use.
-     *
-     * @param zone the network's zone, which {@link #AT} is in
-     */
-    public static MapPacks fromTiles(
-            final Path tiles,
-            final PublishedPackStore packs,
-            final Path shelf,
-            final String baseUrl,
-            final Scheduler scheduler,
-            final ZoneId zone,
-            final Clock clock)
-            throws IOException {
-        Files.createDirectories(shelf);
-        return new MapPacks(
-                tiles,
-                packs,
-                new PackShelf(shelf, PackBuilds.KEEP, clock),
-                new ChildZipper(TIMEOUT),
-                baseUrl,
-                scheduler,
-                zone,
-                clock);
-    }
-
-    /**
-     * Returns the map builds backed by the shared {@link TerrainStore}.
-     *
-     * @param zone the network's zone, which {@link #AT} is in
-     */
+    /** Returns the map builds backed by the shared {@link TerrainStore}. */
     public static MapPacks fromTerrain(
             final TerrainStore terrain,
             final PublishedPackStore packs,
+            final @Nullable PackOfferStore offers,
             final Path shelf,
             final String baseUrl,
             final Scheduler scheduler,
@@ -142,8 +126,10 @@ public final class MapPacks {
             throws IOException {
         Files.createDirectories(shelf);
         return new MapPacks(
-                terrain,
+                null,
+                Objects.requireNonNull(terrain, "terrain"),
                 packs,
+                offers,
                 new PackShelf(shelf, PackBuilds.KEEP, clock),
                 new ChildZipper(TIMEOUT),
                 baseUrl,
@@ -210,9 +196,9 @@ public final class MapPacks {
                 return false;
             }
             shelf.put(zip, sha1);
-            PackWriter.writeMap(packs, PackShelf.url(baseUrl, sha1), sha1);
+            packs.publishMap(PackShelf.url(baseUrl, sha1), sha1, (long) bytes.length, clock.instant());
             log.info("map pack built: sha1={} bytes={} generation={}", sha1, bytes.length, generation);
-            shelf.prune(packs, sha1);
+            shelf.prune(packs, offers, sha1);
             return true;
         } catch (final IOException | RuntimeException failure) {
             log.warn(

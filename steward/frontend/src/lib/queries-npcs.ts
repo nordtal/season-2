@@ -13,6 +13,7 @@ import {
 } from "@/lib/api"
 import { live } from "@/lib/live"
 import { LONGEST_TEXT } from "@/lib/npc"
+import { registerPackWatch } from "@/lib/pack-watch"
 import { retryUnless404, useTranslationBlocks } from "@/lib/queries-settings"
 import { keys } from "@/lib/query-keys"
 
@@ -96,6 +97,7 @@ export function usePublishNpc() {
       // A read that was on its way holds the version before this one.
       await client.cancelQueries({ queryKey: keys.npc(view.npc.id) })
       client.setQueryData(keys.npc(view.npc.id), view)
+      if (view.packWatch) registerPackWatch(view.packWatch)
       void client.invalidateQueries({ queryKey: keys.npcs, exact: true })
       void client.invalidateQueries({ queryKey: keys.npcVersions(view.npc.id) })
       void client.invalidateQueries({ queryKey: ["journal"] })
@@ -107,7 +109,21 @@ export function useRemoveNpc() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id, version }: { id: string; version: number }) =>
-      api<void>(`/api/npcs/${id}`, { method: "DELETE", headers: { "If-Match": String(version) } }),
+      api<void>(`/api/npcs/${id}`, {
+        method: "DELETE",
+        headers: { "If-Match": String(version) },
+        onHeaders: (headers) => {
+          const saveXid = headers.get("X-Pack-Save-Xid")
+          if (!saveXid) return
+          const rawPubId = headers.get("X-Pack-Observed-Publication-Id")
+          const parsedPubId = rawPubId ? Number(rawPubId) : undefined
+          registerPackWatch({
+            saveXid,
+            observedPublicationId: parsedPubId !== undefined && Number.isFinite(parsedPubId) ? parsedPubId : undefined,
+            observedSha1: headers.get("X-Pack-Observed-Sha1") ?? undefined,
+          })
+        },
+      }),
     onSuccess: (_, { id }) => {
       client.removeQueries({ queryKey: keys.npc(id) })
       void client.invalidateQueries({ queryKey: keys.npcs, exact: true })
@@ -123,6 +139,7 @@ export function useDuplicateNpc() {
     mutationFn: (id: string) => api<NpcView>(`/api/npcs/${id}/duplicate`, { method: "POST" }),
     onSuccess: (view) => {
       client.setQueryData(keys.npc(view.npc.id), view)
+      if (view.packWatch) registerPackWatch(view.packWatch)
       void client.invalidateQueries({ queryKey: keys.npcs, exact: true })
       void client.invalidateQueries({ queryKey: ["journal"] })
     },

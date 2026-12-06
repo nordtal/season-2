@@ -132,24 +132,12 @@ describe("the Wheel topic", { timeout: 15_000 }, () => {
     expect(screen.getByRole("button", { name: "Details for Diamond" })).toBeTruthy()
   })
 
-  it("names a failed resource pack build and asks for it again", async () => {
-    const puts = backend({
-      pack: {
-        latest: { id: 2, state: "FAILED", started: "2026-12-01T10:00:00Z", error: "missing texture" },
-        active: {
-          id: 1,
-          state: "ACTIVE",
-          started: "2026-11-30T10:00:00Z",
-          finished: "2026-11-30T10:01:00Z",
-          sizeBytes: 2048,
-        },
-      },
-    })
+  it("does not render the moved resource pack section inside the Wheel topic", async () => {
+    backend({ held: { "smp/wheel": { "wheel-prizes": [prize("minecraft:diamond", 3)] } } })
     draw(<WheelSettings title="Wheel" />)
 
-    expect(await screen.findByText("Build failed: missing texture")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Apply resource pack" })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
-    await waitFor(() => expect(puts).toEqual([{ group: "/api/pack/build", body: null }]))
+    await screen.findByRole("option", { name: /Diamond/ })
+    expect(screen.queryByRole("button", { name: "Apply to SMP" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Apply resource pack" })).toBeNull()
   })
 })

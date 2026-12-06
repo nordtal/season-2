@@ -116,8 +116,14 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                     REQUEST_RUN,
                     CANCEL_RUN,
                     DOWNLOAD_BACKUP -> stack(action, rs);
-            case ADMIN_ROOT, GRANT_ADMIN, ENFORCE_PACK, EXEMPT_PACK, LINK, ADD_AUTHENTICATOR, WEB_PUSH_SUBSCRIBE ->
-                null;
+            case ADMIN_ROOT,
+                    GRANT_ADMIN,
+                    ENFORCE_PACK,
+                    EXEMPT_PACK,
+                    RESOLVE_PACK_OFFER,
+                    LINK,
+                    ADD_AUTHENTICATOR,
+                    WEB_PUSH_SUBSCRIBE -> null;
             case WEB_PUSH_UNSUBSCRIBE, START_GAME, OPEN_INVENTORY, LINK_CODES_EXHAUSTED, SAVE_NPC, REMOVE_NPC -> null;
             case CONNECT_BACKUP_ACCOUNT, DISCONNECT_BACKUP_ACCOUNT, CHOOSE_BACKUP_ACCOUNT, DOWNLOAD_RECOVERY_FILE ->
                 backupDestination(action, rs);

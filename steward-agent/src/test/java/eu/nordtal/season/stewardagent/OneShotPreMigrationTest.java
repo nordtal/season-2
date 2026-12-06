@@ -17,13 +17,13 @@ class OneShotPreMigrationTest {
         final AtomicBoolean built = new AtomicBoolean();
         final Runner.PackBuild deferred = StewardAgent.lazyPack(() -> {
             constructed.set(true);
-            return () -> built.set(true);
+            return runId -> built.set(true);
         });
 
         assertFalse(constructed.get());
         assertFalse(built.get());
 
-        deferred.build();
+        deferred.build(1L);
 
         assertTrue(constructed.get());
         assertTrue(built.get());
@@ -35,6 +35,6 @@ class OneShotPreMigrationTest {
             throw new IllegalStateException("database unavailable");
         });
 
-        assertDoesNotThrow(failing::build);
+        assertDoesNotThrow(() -> failing.build(1L));
     }
 }

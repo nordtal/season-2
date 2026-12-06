@@ -201,6 +201,9 @@ public final class SmpPlugin extends NordtalPlugin {
     @Nullable
     BukkitCinematics cinematics;
 
+    @Nullable
+    PackSwap packSwap;
+
     private PlayerSurfacesListener presence;
 
     WorldsSpec worldsSpec() {
@@ -509,6 +512,7 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Override
     protected void disable() {
+        stopQuietly("packSwap.stop", packSwap, PackSwap::stop);
         stopQuietly("cinematics.stop", cinematics, BukkitCinematics::stop);
         stopQuietly("npcDialogues.stop", npcDialogues, NpcDialogues::stop);
         stopQuietly("wheel.stop", wheel, Wheel::stop);

@@ -496,17 +496,24 @@ public sealed interface SmpRequest
     }
 
     /**
-     * Sends the resource pack at {@code url} and the map pack to every player not exempt, in place of their packs.
-     * Each player stands still and takes no damage while they load, and it settles once nobody loads.
+     * Sends an exact main resource pack and optional map pack to eligible players on the SMP.
+     * Each player stands still and takes no damage while loading, keyed by offer-specific protocol UUIDs.
      *
-     * @param sha1 the SHA-1 of the zip in lower-case hex, from which the pack's id derives as at the proxy
-     * @param mapUrl the map pack's URL, or {@code null} with {@code mapSha1} when no map pack was built
+     * @param sha1 the SHA-1 of the main pack zip in lower-case hex
+     * @param mapUrl the map pack's URL, or {@code null} with {@code mapSha1} when no map pack is included
      */
     record SendPack(
             String url,
             String sha1,
             @Nullable String mapUrl,
-            @Nullable String mapSha1) implements SmpRequest {
+            @Nullable String mapSha1,
+            @Nullable UUID offerId,
+            @Nullable UUID mainProtocolId,
+            @Nullable UUID mapProtocolId,
+            @Nullable UUID targetGeneration,
+            @Nullable Instant deadline,
+            @Nullable Integer effectVersion)
+            implements SmpRequest {
 
         public SendPack {
             Objects.requireNonNull(url, "url");
@@ -517,6 +524,19 @@ public sealed interface SmpRequest
             if (mapSha1 != null) {
                 requireSha1(mapSha1);
             }
+            if (offerId != null) {
+                Objects.requireNonNull(mainProtocolId, "mainProtocolId");
+                Objects.requireNonNull(deadline, "deadline");
+                if ((mapUrl == null) != (mapProtocolId == null)) {
+                    throw new IllegalArgumentException("a map pack offer needs a map protocol id");
+                }
+            }
+        }
+
+        /** Legacy 4-argument constructor without offer binding metadata. */
+        public SendPack(
+                final String url, final String sha1, final @Nullable String mapUrl, final @Nullable String mapSha1) {
+            this(url, sha1, mapUrl, mapSha1, null, null, null, null, null, null);
         }
 
         private static void requireSha1(final @Nullable String sha1) {

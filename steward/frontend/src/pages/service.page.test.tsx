@@ -86,6 +86,22 @@ function backend(
     if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
     if (url === "/api/agent") return json(200, { available: true, reachable: true })
     if (url === "/api/schedule") return json(200, { nextBackupAt: null, backupAt: "", zone: "UTC" })
+    if (url.startsWith("/api/pack")) {
+      return json(200, {
+        main: {
+          publicationId: 1,
+          sha1: "1111111111111111111111111111111111111111",
+          url: "https://pack/1.zip",
+          sizeBytes: 2048,
+          builtAt: "2026-12-01T10:00:00Z",
+          legacy: false,
+        },
+        apply: { eligible: true, reasons: [] },
+        retry: { eligible: false, reasons: ["NO_FAILED_BUILD"] },
+        unresolvedOffers: [],
+        countdownSeconds: 30,
+      })
+    }
     return json(404, { error: `not stubbed: ${url}` })
   })
 }

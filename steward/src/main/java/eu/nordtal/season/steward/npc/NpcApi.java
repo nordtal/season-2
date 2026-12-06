@@ -3,6 +3,7 @@ package eu.nordtal.season.steward.npc;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.language.Locales;
+import eu.nordtal.season.database.PackSaveReceipt;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.npc.Dialogue;
 import eu.nordtal.season.database.npc.Npc;
@@ -20,6 +21,7 @@ import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.journal.Journaled;
 import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.journal.Unjournaled;
+import eu.nordtal.season.steward.pack.PackWatch;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
@@ -98,8 +100,13 @@ public final class NpcApi {
         this.smpItems = smpItems;
     }
 
-    /** An NPC as published, and how many versions it has: the number of the live one. */
-    public record NpcView(Npc npc, int version) {}
+    /** An NPC as published, its version number, and optional pack save attribution on writes. */
+    public record NpcView(Npc npc, int version, @Nullable PackWatch packWatch) {
+
+        public NpcView(final Npc npc, final int version) {
+            this(npc, version, null);
+        }
+    }
 
     /** A publication: the whole NPC, and the version its editor read, 0 for a new NPC. */
     public record NpcPublication(Npc npc, @Nullable Integer version) {}
@@ -156,12 +163,14 @@ public final class NpcApi {
         final Npc npc = checked(publication.npc());
         final @Nullable Integer supplied = publication.version();
         final int version = supplied == null ? Math.toIntExact(EditorialRevision.number(ctx)) : supplied;
-        if (!store.publish(npc, accounts.apply(ctx).actor(), version)) {
+        final Optional<PackSaveReceipt> receipt =
+                store.publishWithReceipt(npc, accounts.apply(ctx).actor(), version);
+        if (receipt.isEmpty()) {
             throw new RequestRefused(409, ANSWER.npcChanged(npc.name().en()), "NPC_CHANGED", false);
         }
         Journaling.line(ctx, null, null);
         log.info("npc published: npc={} version={}", id, version + 1);
-        ctx.json(view(id));
+        ctx.json(view(id, PackWatch.of(receipt.get())));
     }
 
     /** {@code POST /api/npcs/{id}/duplicate}: publishes a copy of an existing NPC under a new id. */
@@ -185,12 +194,14 @@ public final class NpcApi {
         final List<Dialogue.Problem> problems = new ArrayList<>();
         checkEquipment(copy, refs, problems);
         refuseProblems(refs, problems);
-        if (!store.publish(copy, accounts.apply(ctx).actor(), 0)) {
+        final Optional<PackSaveReceipt> receipt =
+                store.publishWithReceipt(copy, accounts.apply(ctx).actor(), 0);
+        if (receipt.isEmpty()) {
             throw new IllegalStateException("fresh copy id collided: " + copyId);
         }
         Journaling.line(ctx, null, null);
         log.info("npc duplicated: source={} copy={}", source.id(), copyId);
-        ctx.status(201).json(view(copyId));
+        ctx.status(201).json(view(copyId, PackWatch.of(receipt.get())));
     }
 
     private static String copyName(final String name, final String suffix) {
@@ -205,8 +216,19 @@ public final class NpcApi {
     public void remove(final Context ctx) {
         final UUID id = id(ctx);
         final Npc npc = found(id);
-        if (!store.remove(id, accounts.apply(ctx).actor(), Math.toIntExact(EditorialRevision.number(ctx)))) {
+        final Optional<PackSaveReceipt> receipt = store.removeWithReceipt(
+                id, accounts.apply(ctx).actor(), Math.toIntExact(EditorialRevision.number(ctx)));
+        if (receipt.isEmpty()) {
             throw new RequestRefused(409, ANSWER.npcChanged(npc.name().en()), "NPC_CHANGED", false);
+        }
+        ctx.header("X-Pack-Save-Xid", receipt.get().saveXid());
+        if (receipt.get().observedPublicationId() != null) {
+            ctx.header(
+                    "X-Pack-Observed-Publication-Id",
+                    String.valueOf(receipt.get().observedPublicationId()));
+        }
+        if (receipt.get().observedSha1() != null) {
+            ctx.header("X-Pack-Observed-Sha1", receipt.get().observedSha1());
         }
         Journaling.line(ctx, null, null);
         ctx.status(204);
@@ -498,8 +520,12 @@ public final class NpcApi {
 
     /** Reads the version before the NPC, for the reason {@link #list} gives. */
     private NpcView view(final UUID id) {
+        return view(id, null);
+    }
+
+    private NpcView view(final UUID id, final @Nullable PackWatch packWatch) {
         final int version = store.published(id);
-        return new NpcView(found(id), version);
+        return new NpcView(found(id), version, packWatch);
     }
 
     private Npc found(final UUID id) {

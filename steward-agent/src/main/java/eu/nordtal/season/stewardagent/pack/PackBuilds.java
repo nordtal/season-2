@@ -1,35 +1,21 @@
 package eu.nordtal.season.stewardagent.pack;
 
 import eu.nordtal.season.common.time.Scheduler;
-import eu.nordtal.season.database.document.AppliedDocuments;
-import eu.nordtal.season.database.document.DocumentStore;
-import eu.nordtal.season.database.message.AdminBlockStore;
-import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
-import eu.nordtal.season.database.npc.NpcStore;
 import eu.nordtal.season.database.pack.PackBuildStore;
+import eu.nordtal.season.database.pack.PackBuildStore.Attempt;
+import eu.nordtal.season.database.pack.PackBuildStore.LaneLease;
+import eu.nordtal.season.database.pack.PackBuildStore.OwnerKind;
+import eu.nordtal.season.database.pack.PackBuildStore.PublishOutcome;
+import eu.nordtal.season.database.pack.PackOfferStore;
 import eu.nordtal.season.database.pack.PublishedPackStore;
-import eu.nordtal.season.database.setting.SettingStore;
-import eu.nordtal.season.messages.Messages;
-import eu.nordtal.season.messages.Palette;
-import eu.nordtal.season.messages.Tone;
-import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.database.pack.PublishedPackStore.PublishedPack;
 import eu.nordtal.season.packbuilder.PackBuilderMain;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
-import eu.nordtal.season.settings.Colours;
-import eu.nordtal.season.settings.DatabaseSettings;
 import eu.nordtal.season.settings.PackState;
-import eu.nordtal.season.settings.SettingsException;
-import eu.nordtal.season.settings.network.LanguageAndTimeSpec;
-import eu.nordtal.season.settings.network.NetworkSettings;
-import eu.nordtal.season.settings.network.SeasonSpec;
-import eu.nordtal.season.spec.Specs;
-import eu.nordtal.season.stewardagent.apply.PackWriter;
 import java.io.IOException;
 import java.net.URISyntaxException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,11 +26,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -52,51 +36,60 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Builds the resource pack whenever smp's wheel prizes or the wheel's label change, and makes the proxy offer it.
- *
- * A build writes {@code <sha1>.zip} onto Caddy's shelf, then the proxy's url and sha1; a failed one changes neither.
+ * Builds the main resource pack from wheel prizes, NPC skins, NPC artworks, and fixed image assets.
+ * Uses a fenced build-lane owner token, MVCC input snapshots, and atomic shelf-and-database publication.
  */
-public final class PackBuilds {
+public final class PackBuilds implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(PackBuilds.class);
 
-    /** Reads the inputs as they apply now. */
+    /** Reads the effective inputs as they apply now. */
     @FunctionalInterface
     interface Source {
 
         PackInputs read() throws IOException;
     }
 
+    /** Quiet window after the latest observed change before building. */
+    static final Duration QUIET = Duration.ofSeconds(30);
+    /** Maximum build duration before failing. */
+    static final Duration TIMEOUT = Duration.ofMinutes(5);
+    /** Fenced build-lane lease duration. */
+    static final Duration LANE_TTL = Duration.ofMinutes(10);
+    /** How many of the newest packs stay on the shelf besides published and reserved ones. */
+    static final int KEEP = 5;
+    /** Shelf file recording the image fingerprint of the active pack. */
+    static final String IMAGE_MARK = "image";
+
+    private static final String STRANDED_REASON = "the agent stopped during the build";
+
     private final Source source;
     private final PackBuildStore record;
     private final PublishedPackStore packs;
+    private final @Nullable PackOfferStore offers;
     private final PackShelf shelf;
     private final PackZipper zipper;
     private final Path facts;
     private final List<Path> roots;
     private final String baseUrl;
     private final Clock clock;
+    private final OwnerKind ownerKind;
+    private final @Nullable Scheduler scheduler;
+    private final UUID ownerToken = UUID.randomUUID();
 
-    /** The inputs of the active pack, once known. */
+    private volatile long fencingEpoch;
     private volatile @Nullable PackInputs built;
-    /** The inputs a waiting build was asked for, so the same change asks only once. */
     private volatile @Nullable PackInputs wanted;
-    /** The inputs of the build that runs now, so a change back during it still asks for a build. */
     private volatile @Nullable PackInputs building;
-    /** Whether a build reads its inputs now, before {@link #building} names them, so a change then still asks. */
+    private volatile @Nullable String lastObservedRevision;
+    private volatile boolean hasInputError;
     private volatile boolean reading;
+    private volatile Scheduler.@Nullable Task laneRefresh;
 
     private @Nullable Debounce debounce;
-    /** The pack builder's code, so a release that changes only the builder builds the pack anew. */
     private List<Path> code = List.of();
-    /** The fingerprint of {@link #facts}, {@link #roots} and {@link #code}, read once: the image does not change. */
     private @Nullable String image;
 
-    /**
-     * @param facts the vanilla facts zip the wheel reads
-     * @param roots the pack's fixed folders, everything but the wheel
-     * @param baseUrl the address Caddy serves the shelf under, without a trailing slash
-     */
     PackBuilds(
             final Source source,
             final PackBuildStore record,
@@ -107,185 +100,118 @@ public final class PackBuilds {
             final List<Path> roots,
             final String baseUrl,
             final Clock clock) {
+        this(source, record, packs, null, shelf, zipper, facts, roots, baseUrl, clock, OwnerKind.RESIDENT, null);
+    }
+
+    PackBuilds(
+            final Source source,
+            final PackBuildStore record,
+            final PublishedPackStore packs,
+            final @Nullable PackOfferStore offers,
+            final PackShelf shelf,
+            final PackZipper zipper,
+            final Path facts,
+            final List<Path> roots,
+            final String baseUrl,
+            final Clock clock,
+            final OwnerKind ownerKind,
+            final @Nullable Scheduler scheduler) {
         this.source = Objects.requireNonNull(source, "source");
         this.record = Objects.requireNonNull(record, "record");
         this.packs = Objects.requireNonNull(packs, "packs");
+        this.offers = offers;
         this.shelf = Objects.requireNonNull(shelf, "shelf");
         this.zipper = Objects.requireNonNull(zipper, "zipper");
         this.facts = Objects.requireNonNull(facts, "facts");
         this.roots = List.copyOf(roots);
         this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl").replaceAll("/+$", "");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.ownerKind = Objects.requireNonNull(ownerKind, "ownerKind");
+        this.scheduler = scheduler;
     }
 
-    /** The quiet time after the last change before the build, so an admin's edits in a row make one pack. */
-    static final Duration QUIET = Duration.ofSeconds(30);
-    /** The time a build may take before it counts as failed. */
-    static final Duration TIMEOUT = Duration.ofMinutes(5);
-    /** How many of the newest packs stay on the shelf besides the two the proxy offers. */
-    static final int KEEP = 5;
-    /** The service whose texts the pack draws. */
-    private static final String NAMESPACE = "smp";
-    /** The file on the shelf that names the image files the active pack was built from; Caddy serves only zips. */
-    static final String IMAGE_MARK = "image";
-
-    private @Nullable AppliedDocuments documents;
-    private @Nullable Messages messages;
-    private @Nullable MessageOverrideStore overrideStore;
-    private @Nullable AdminBlockStore adminBlockStore;
-
-    /**
-     * Returns the pack builds from the files this agent's image ships.
-     *
-     * @param image the image's pack folder: {@code base/}, {@code vanilla-facts.zip}, {@code wheel-prizes.json}
-     *     and {@code documents/}
-     * @param shelf the folder Caddy serves
-     */
+    /** Returns pack builds from the files shipped in this agent's image. */
     public static PackBuilds fromImage(
             final DataSource dataSource,
-            final SettingStore settings,
             final Path image,
             final Path shelf,
             final String baseUrl,
             final Scheduler scheduler,
-            final Clock clock)
+            final Clock clock,
+            final OwnerKind ownerKind)
             throws IOException {
-        final Messages messages = loadMessages(settings);
-        final AppliedDocuments documents = imageDocuments(image, messages);
         final Path prizes = image.resolve("wheel-prizes.json");
         Files.createDirectories(shelf);
         final PackBuilds builds = new PackBuilds(
-                () -> PackInputs.read(settings, documents, messages, prizes, NpcStore.using(dataSource)),
+                () -> PackInputs.readSnapshot(dataSource, prizes),
                 PackBuildStore.using(dataSource),
                 PublishedPackStore.using(dataSource),
+                PackOfferStore.using(dataSource),
                 new PackShelf(shelf, KEEP, clock),
                 new ChildZipper(TIMEOUT),
                 image.resolve("vanilla-facts.zip"),
                 List.of(image.resolve("base")),
                 baseUrl,
-                clock);
-        builds.documents = documents;
-        builds.messages = messages;
-        builds.overrideStore = MessageOverrideStore.using(dataSource);
-        builds.adminBlockStore = AdminBlockStore.using(dataSource);
+                clock,
+                ownerKind,
+                scheduler);
         builds.code = builderCode();
         builds.debounceWith(new Debounce(scheduler, QUIET, scheduler.serial(), builds::build));
         return builds;
     }
 
-    private static Messages loadMessages(final SettingStore settings) {
-        Locale[] locales;
-        try {
-            locales = NetworkSettings.languages(
-                            DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME))
-                    .locales();
-        } catch (final SettingsException unreadable) {
-            locales = NetworkSettings.defaultLanguages().locales();
+    /** Builds the pack for an update run under a fenced lane lease; one-shot ownership lasts until {@link #close()}. */
+    public synchronized Optional<String> beforeRun(final @Nullable Long runId) {
+        final Optional<LaneLease> lease = claimLane(runId, true);
+        if (lease.isEmpty()) {
+            log.warn("pack build lane held by higher-priority owner, pre-run build skipped");
+            return active();
         }
-        return Messages.load(PackBuilds.class.getClassLoader(), List.of("messages/" + Messages.TERMS), locales)
-                .within(() -> currentEnvironment(settings));
-    }
-
-    private static MessageEnvironment currentEnvironment(final SettingStore settings) {
-        SeasonSpec season;
-        try {
-            season = DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.SEASON);
-        } catch (final SettingsException unreadable) {
-            season = Specs.createDefault(SeasonSpec.class);
+        if (ownerKind == OwnerKind.ONE_SHOT) {
+            startLaneRefresh();
         }
-        LanguageAndTimeSpec languageAndTime;
-        try {
-            languageAndTime =
-                    DatabaseSettings.current(settings, SettingStore.NETWORK, NetworkSettings.LANGUAGE_AND_TIME);
-        } catch (final SettingsException unreadable) {
-            languageAndTime = Specs.createDefault(LanguageAndTimeSpec.class);
+        if (built == null) {
+            adoptSafe();
         }
-        final Map<Tone, String> colours = Colours.current(settings, "smp");
-        final Palette palette = tone -> colours.getOrDefault(tone, tone.hex());
-        return NetworkSettings.environment("smp", season, languageAndTime, palette);
-    }
-
-    /**
-     * Settles the pack at the agent's start, with the admins' texts read first, as {@link #start()} does.
-     *
-     * @param store where the admins' documents are, read now because the hub is not running yet
-     */
-    public void start(final DocumentStore store) {
-        holdTexts(store);
-        start();
-    }
-
-    /**
-     * Builds the pack for an update's countdown, unless this image and today's inputs drew the active one.
-     *
-     * @param store where the admins' documents are, read now because a run hears no signal
-     * @return the SHA-1 of the active pack afterwards, which a failed build left as it was, empty if there is none
-     */
-    public synchronized Optional<String> beforeRun(final DocumentStore store) {
-        holdTexts(store);
-        return beforeRun();
+        return buildInternal(runId);
     }
 
     synchronized Optional<String> beforeRun() {
-        if (built == null) {
-            try {
-                adopt();
-            } catch (final RuntimeException failure) {
-                log.warn("active pack unreadable, rebuild selected: cause={}", failure.getMessage());
-            }
-        }
-        return build();
+        return beforeRun(null);
     }
 
-    private void holdTexts(final DocumentStore store) {
-        if (messages != null && adminBlockStore != null && overrideStore != null) {
-            try {
-                messages.adminBlocks(adminBlockStore.blocks());
-                messages.override(overrideStore.overrides(messages.bundles()));
-            } catch (final RuntimeException unreadable) {
-                log.warn("building blocks unreadable, packaged blocks used: cause={}", unreadable.getMessage());
-            }
+    /** Stops lane refresh and releases one-shot lane ownership once an update run ends. */
+    @Override
+    public synchronized void close() {
+        final Scheduler.Task task = laneRefresh;
+        laneRefresh = null;
+        if (task != null) {
+            task.cancel();
         }
-        if (documents != null) {
-            try {
-                documents.hold(store.documents(Set.of(NAMESPACE)));
-            } catch (final RuntimeException unreadable) {
-                log.warn("wheel text overrides unreadable, packaged texts used: cause={}", unreadable.getMessage());
-            }
+        if (ownerKind == OwnerKind.ONE_SHOT) {
+            releaseLaneSafe();
         }
     }
 
-    /** Takes the active pack's inputs as built when it is on the shelf and was built from this image. */
-    private void adopt() {
-        final String sha1 = PackState.read(packs).sha1();
-        if (sha1 == null || !shelf.has(sha1) || !builtFromThisImage()) {
-            return;
-        }
-        record.active()
-                .filter(active -> sha1.equals(active.sha1()))
-                .ifPresent(active -> built = PackInputs.drawnBy(active));
-    }
-
-    /**
-     * Asks for a build on every change of smp's settings or the admins' documents, and at once when an admin asks.
-     * Call before the hub starts.
-     */
-    public void listen(final SignalHub signals, final DocumentStore store) {
+    /** Listens only to wheel settings, NPCs, and pack retry signals (never texts or building blocks). */
+    public void listen(final SignalHub signals) {
         signals.on(Channel.SETTINGS, "the wheel prizes", this::requestIfChanged);
         signals.on(Channel.NPC, "the NPC skins and artworks", this::requestIfChanged);
-        // The hub re-reads on every wake, so a build runs only when the ask moved on since the last read.
         signals.watch(
                 Channel.PACK_BUILD, "a pack build asked for", askedAtListen(), record::asked, asked -> buildNow());
-        if (messages != null && overrideStore != null) {
-            overrideStore.follow(messages, signals);
-        }
-        if (documents != null) {
-            documents.follow(store, signals, this::requestIfChanged);
-        }
-        signals.on(Channel.MESSAGES, "building blocks for the wheel", this::requestIfChanged);
+        signals.on(Channel.PACK_BUILD, "a queued pack retry", this::runIfRetryQueued);
     }
 
-    /** Returns the last ask as the agent starts, so an ask from before the start builds nothing again. */
+    private void runIfRetryQueued() {
+        try {
+            if (record.openQueuedRetry().isPresent()) {
+                buildNow();
+            }
+        } catch (final RuntimeException unreadable) {
+            log.warn("queued pack retry unreadable: cause={}", unreadable.getMessage());
+        }
+    }
+
     private Optional<Instant> askedAtListen() {
         try {
             return record.asked();
@@ -295,79 +221,88 @@ public final class PackBuilds {
         }
     }
 
-    /** Builds now, as an admin asked after a failed build; it builds nothing when the active pack is drawn the same. */
+    /** Requests an immediate build on the debounced worker lane. */
     void buildNow() {
-        log.info("pack build requested by admin");
+        log.info("pack build requested");
         final Debounce lane = debounce;
         if (lane != null) {
             lane.now();
         }
     }
 
-    /** Sets where a change asks for its build. */
     void debounceWith(final Debounce debounce) {
         this.debounce = debounce;
     }
 
-    /** Returns the address the proxy sends for the pack {@code sha1}. */
     String url(final String sha1) {
         return PackShelf.url(baseUrl, sha1);
     }
 
-    /**
-     * Settles the pack at the agent's start, and never throws, so the agent starts without its pack.
-     *
-     * It builds now unless the proxy's pack is on the shelf, and asks for one if the inputs or the image changed.
-     */
-    synchronized void start() {
-        try {
-            record.abandon(clock.instant(), "the agent stopped during the build");
-        } catch (final RuntimeException unwritten) {
-            log.warn("unfinished pack builds not closed: cause={}", unwritten.getMessage());
+    /** Reconciles stranded attempts under a fresh owner token and settles startup pack state. */
+    public synchronized void start() {
+        final Optional<LaneLease> lease = claimLane(null, true);
+        if (lease.isEmpty()) {
+            log.info("pack build lane currently owned by active one-shot, startup build deferred");
+            return;
         }
         try {
             shelf.clearUnfinished();
-            final String sha1 = PackState.read(packs).sha1();
+            final Optional<PublishedPack> current = packs.read(PublishedPackStore.Kind.MAIN);
+            final String sha1 = current.map(PublishedPack::sha1).orElse(null);
             if (sha1 == null || !shelf.has(sha1)) {
                 log.info("active pack missing, build selected: sha1={}", sha1);
-                build();
+                buildInternal(null);
                 return;
             }
-            if (PackWriter.write(packs, url(sha1), sha1)) {
-                log.info("resource pack url set: url={}", url(sha1));
-            }
-            if (builtFromThisImage()) {
+            if (isProvenCurrent(current.get())) {
                 record.active()
                         .filter(active -> sha1.equals(active.sha1()))
                         .ifPresent(active -> built = PackInputs.drawnBy(active));
             } else {
-                log.info("pack inputs changed, rebuild selected");
+                log.info("pack provenance incomplete or image changed, rebuild selected");
             }
         } catch (final RuntimeException failure) {
             log.warn("pack startup reconciliation failed: cause={}", failure.getMessage());
             return;
         }
-        requestIfChanged();
+        requestIfChanged(true);
     }
 
-    /** Asks for a build if the inputs changed before the hub ran, since a change then sent no signal to this agent. */
+    /** Checks for input changes that occurred before the signal hub connected. */
     public void catchUp() {
-        requestIfChanged();
+        requestIfChanged(false);
     }
 
-    /** Asks for a build after the quiet time if the inputs draw another pack than the active one. */
+    /** Schedules a build after the quiet window when inputs, source revision, or failure state require an attempt. */
     void requestIfChanged() {
+        requestIfChanged(false);
+    }
+
+    private void requestIfChanged(final boolean baseline) {
         final PackInputs now;
         try {
             now = source.read();
         } catch (final IOException | RuntimeException unreadable) {
-            log.warn("pack inputs unreadable, active pack kept: cause={}", unreadable.getMessage());
+            recordInputReadFailure(unreadable);
             return;
+        }
+        clearInputErrorSafe();
+        final @Nullable String previousRevision = lastObservedRevision;
+        final boolean revisionChanged = now.sourceRevision() != null
+                && !baseline
+                && (previousRevision == null || !previousRevision.equals(now.sourceRevision()));
+        if (baseline && now.sourceRevision() != null) {
+            lastObservedRevision = now.sourceRevision();
         }
         final PackInputs waiting = wanted;
         final PackInputs running = building;
         final PackInputs last = waiting != null ? waiting : running != null ? running : built;
-        if (!reading && last != null && last.drawsSame(now)) {
+        if (!reading
+                && last != null
+                && last.drawsSame(now)
+                && !revisionChanged
+                && !hasQueuedRetry()
+                && !latestAttemptIsFailed()) {
             return;
         }
         wanted = now;
@@ -377,76 +312,123 @@ public final class PackBuilds {
         }
     }
 
-    /**
-     * Builds the pack from the inputs as they are now, unless the active pack was built from the same.
-     *
-     * @return the SHA-1 of the active pack afterwards, empty if there is none
-     */
+    /** Builds the main pack now if needed, returning the active SHA-1 afterwards. */
     synchronized Optional<String> build() {
+        return buildInternal(null);
+    }
+
+    private Optional<String> buildInternal(final @Nullable Long runId) {
         wanted = null;
+        if (claimLane(runId, false).isEmpty()) {
+            return active();
+        }
         final PackInputs inputs;
         reading = true;
         try {
             inputs = source.read();
         } catch (final IOException | RuntimeException unreadable) {
             reading = false;
-            log.warn("pack inputs unreadable, active pack kept: cause={}", unreadable.getMessage());
+            recordInputReadFailure(unreadable);
             return active();
         }
-        if (built != null && built.drawsSame(inputs)) {
+        clearInputErrorSafe();
+        final Optional<Attempt> queuedRetry = readQueuedRetrySafe();
+        final Optional<PublishedPack> current = readMainSafe();
+        final boolean provenSame = built != null
+                && built.drawsSame(inputs)
+                && current.filter(this::isProvenCurrent).isPresent();
+        if (provenSame) {
             reading = false;
+            recordUnchangedAttempt(inputs, queuedRetry.orElse(null), current.get());
+            lastObservedRevision = inputs.sourceRevision();
             return active();
         }
         building = inputs;
         reading = false;
         try {
-            return build(inputs);
+            return executeAttempt(inputs, queuedRetry.orElse(null), runId);
         } finally {
             building = null;
         }
     }
 
-    private Optional<String> build(final PackInputs inputs) {
-        final long id;
+    private void recordUnchangedAttempt(
+            final PackInputs inputs, final @Nullable Attempt queuedRetry, final PublishedPack current) {
+        if (inputs.snapshot() == null
+                && inputs.sourceRevision() == null
+                && queuedRetry == null
+                && !latestAttemptIsFailed()) {
+            return;
+        }
         try {
-            id = record.start(clock.instant(), inputs.prizes(), inputs.label(), inputs.npcs(), inputs.artworks());
-        } catch (final RuntimeException unwritten) {
-            log.warn("pack build record not written, build not started: cause={}", unwritten.getMessage());
+            final Instant now = clock.instant();
+            final String snapshot = inputs.snapshot() == null ? "0:0:" : inputs.snapshot();
+            final Optional<Attempt> attempt = record.startAttempt(
+                    ownerToken, fencingEpoch, snapshot, now, queuedRetry == null ? null : queuedRetry.id());
+            if (attempt.isPresent()) {
+                record.completeAttemptUnchanged(
+                        attempt.get().id(),
+                        ownerToken,
+                        fencingEpoch,
+                        current.publicationId(),
+                        current.sha1(),
+                        clock.instant());
+            }
+        } catch (final RuntimeException failure) {
+            log.warn("unchanged pack attempt not recorded: cause={}", failure.getMessage());
+        }
+    }
+
+    private Optional<String> executeAttempt(
+            final PackInputs inputs, final @Nullable Attempt queuedRetry, final @Nullable Long runId) {
+        final Instant startedAt = clock.instant();
+        final Optional<Attempt> attempt = startAttemptSafe(inputs, queuedRetry, startedAt);
+        if (attempt.isEmpty()) {
             return active();
         }
+        final long attemptId = attempt.get().id();
         Path work = null;
+        String shelvedSha1 = null;
+        boolean newlyShelved = false;
         try {
             work = shelf.workspace();
-            final Path prizes = Files.writeString(work.resolve("prizes.json"), inputs.prizes(), StandardCharsets.UTF_8);
-            final Path texts = Files.writeString(work.resolve("texts.json"), inputs.texts(), StandardCharsets.UTF_8);
-            final Path zip = work.resolve("pack.zip");
-            final Path npcRoot = Files.createDirectories(work.resolve("npc"));
-            if (!inputs.skins().isEmpty() || !inputs.pictures().isEmpty()) {
-                NpcPack.write(npcRoot, inputs.skins(), inputs.pictures(), NpcPack.vanilla(facts));
+            final BuiltZip builtZip = zipInputs(work, inputs);
+            final String sha1 = builtZip.sha1();
+            final String imageHash = image();
+            newlyShelved = shelf.put(builtZip.zip(), sha1);
+            shelvedSha1 = sha1;
+            final PublishOutcome outcome = record.commitPublishedAttempt(
+                    attemptId,
+                    ownerToken,
+                    fencingEpoch,
+                    startedAt,
+                    clock.instant(),
+                    inputs.prizes(),
+                    inputs.npcs(),
+                    inputs.artworks(),
+                    url(sha1),
+                    sha1,
+                    builtZip.sizeBytes(),
+                    imageHash,
+                    runId);
+            if (!outcome.committed()) {
+                log.info("pack build superseded before commit: attempt={} sha1={}", attemptId, sha1);
+                if (newlyShelved) {
+                    shelf.collectOrphan(sha1, packs, offers);
+                }
+                return active();
             }
-            zipper.zip(
-                    facts,
-                    prizes,
-                    texts,
-                    zip,
-                    Stream.concat(roots.stream(), Stream.of(npcRoot)).toList());
-            final byte[] bytes = Files.readAllBytes(zip);
-            final String sha1 = ReproducibleZip.sha1(bytes);
-            shelf.put(zip, sha1);
-            PackWriter.write(packs, url(sha1), sha1);
             built = inputs;
+            lastObservedRevision = inputs.sourceRevision();
             markImage();
-            log.info("pack built: id={} sha1={} bytes={}", id, sha1, bytes.length);
-            succeed(id, sha1, bytes.length);
-            shelf.prune(packs, sha1);
+            log.info("pack built: attempt={} sha1={} bytes={}", attemptId, sha1, builtZip.sizeBytes());
+            shelf.prune(packs, offers, sha1);
             return Optional.of(sha1);
         } catch (final IOException | RuntimeException failure) {
-            log.warn("pack build failed, active pack kept: id={} cause={}", id, failure.getMessage());
-            try {
-                record.fail(id, clock.instant(), String.valueOf(failure.getMessage()));
-            } catch (final RuntimeException unwritten) {
-                log.warn("failed pack build not recorded: id={} cause={}", id, unwritten.getMessage());
+            if (newlyShelved && shelvedSha1 != null) {
+                shelf.collectOrphan(shelvedSha1, packs, offers);
             }
+            recordAttemptFailure(attemptId, startedAt, inputs, failure);
             return active();
         } finally {
             if (work != null) {
@@ -455,16 +437,192 @@ public final class PackBuilds {
         }
     }
 
-    /** Records the good build; the proxy offers the pack already, whether or not the record is written. */
-    private void succeed(final long id, final String sha1, final long size) {
+    private record BuiltZip(Path zip, String sha1, long sizeBytes) {}
+
+    private BuiltZip zipInputs(final Path work, final PackInputs inputs) throws IOException {
+        final Path prizes = Files.writeString(work.resolve("prizes.json"), inputs.prizes(), StandardCharsets.UTF_8);
+        final Path zip = work.resolve("pack.zip");
+        final Path npcRoot = Files.createDirectories(work.resolve("npc"));
+        if (!inputs.skins().isEmpty() || !inputs.pictures().isEmpty()) {
+            NpcPack.write(npcRoot, inputs.skins(), inputs.pictures(), NpcPack.vanilla(facts));
+        }
+        zipper.zip(
+                facts,
+                prizes,
+                zip,
+                Stream.concat(roots.stream(), Stream.of(npcRoot)).toList());
+        final byte[] bytes = Files.readAllBytes(zip);
+        return new BuiltZip(zip, ReproducibleZip.sha1(bytes), bytes.length);
+    }
+
+    private Optional<Attempt> startAttemptSafe(
+            final PackInputs inputs, final @Nullable Attempt queuedRetry, final Instant startedAt) {
         try {
-            record.succeed(id, clock.instant(), sha1, size);
+            final String snapshot = inputs.snapshot() == null ? "0:0:" : inputs.snapshot();
+            return record.startAttempt(
+                    ownerToken, fencingEpoch, snapshot, startedAt, queuedRetry == null ? null : queuedRetry.id());
         } catch (final RuntimeException unwritten) {
-            log.warn("pack built and offered, record not written: id={} cause={}", id, unwritten.getMessage());
+            log.warn("pack attempt not started: cause={}", unwritten.getMessage());
+            return Optional.empty();
         }
     }
 
-    /** Returns whether the active pack was built from this image's fixed files, as the mark on the shelf says. */
+    private void recordAttemptFailure(
+            final long attemptId, final Instant startedAt, final PackInputs inputs, final Exception failure) {
+        log.warn("pack build failed, active pack kept: attempt={} cause={}", attemptId, failure.getMessage());
+        try {
+            final String imageHash = imageSafe();
+            record.failAttempt(
+                    attemptId,
+                    ownerToken,
+                    fencingEpoch,
+                    startedAt,
+                    clock.instant(),
+                    inputs.prizes(),
+                    inputs.npcs(),
+                    inputs.artworks(),
+                    imageHash,
+                    String.valueOf(failure.getMessage()));
+        } catch (final RuntimeException unwritten) {
+            log.warn("failed pack attempt not recorded: attempt={} cause={}", attemptId, unwritten.getMessage());
+        }
+    }
+
+    private void recordInputReadFailure(final Exception unreadable) {
+        log.warn("pack inputs unreadable, active pack kept: cause={}", unreadable.getMessage());
+        hasInputError = true;
+        try {
+            if (fencingEpoch > 0) {
+                record.recordInputError(
+                        ownerToken, fencingEpoch, clock.instant(), String.valueOf(unreadable.getMessage()), null);
+            }
+        } catch (final RuntimeException unwritten) {
+            log.warn("pack input error not recorded: cause={}", unwritten.getMessage());
+        }
+    }
+
+    private void clearInputErrorSafe() {
+        if (!hasInputError || fencingEpoch <= 0) {
+            return;
+        }
+        try {
+            record.clearInputError(ownerToken, fencingEpoch);
+            hasInputError = false;
+        } catch (final RuntimeException failure) {
+            log.warn("pack input error not cleared: cause={}", failure.getMessage());
+        }
+    }
+
+    private void startLaneRefresh() {
+        final Scheduler activeScheduler = scheduler;
+        if (activeScheduler == null || laneRefresh != null) {
+            return;
+        }
+        final Duration period = LANE_TTL.dividedBy(3);
+        laneRefresh = activeScheduler.every(period, period, this::refreshLaneSafe);
+    }
+
+    private void refreshLaneSafe() {
+        final long epoch = fencingEpoch;
+        if (epoch <= 0) {
+            return;
+        }
+        try {
+            if (!record.refreshLane(ownerToken, epoch, LANE_TTL, clock.instant())) {
+                log.warn("one-shot pack build lane lost during refresh: epoch={}", epoch);
+            }
+        } catch (final RuntimeException failure) {
+            log.warn("one-shot pack build lane not refreshed: cause={}", failure.getMessage());
+        }
+    }
+
+    private Optional<LaneLease> claimLane(final @Nullable Long runId, final boolean reconcile) {
+        try {
+            final Optional<LaneLease> lease = reconcile
+                    ? record.reconcileAndClaimLane(
+                            ownerToken, ownerKind, runId, LANE_TTL, clock.instant(), STRANDED_REASON)
+                    : record.claimLane(ownerToken, ownerKind, runId, LANE_TTL, clock.instant());
+            lease.ifPresent(held -> {
+                fencingEpoch = held.fencingEpoch();
+                if (held.inputError() != null) {
+                    hasInputError = true;
+                }
+            });
+            return lease;
+        } catch (final RuntimeException failure) {
+            log.warn("pack build lane claim failed: cause={}", failure.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private void releaseLaneSafe() {
+        try {
+            if (fencingEpoch > 0) {
+                record.releaseLane(ownerToken, fencingEpoch, clock.instant());
+            }
+        } catch (final RuntimeException failure) {
+            log.warn("pack build lane not released: cause={}", failure.getMessage());
+        }
+    }
+
+    private void adoptSafe() {
+        try {
+            final Optional<PublishedPack> current = packs.read(PublishedPackStore.Kind.MAIN);
+            if (current.isEmpty() || !isProvenCurrent(current.get())) {
+                return;
+            }
+            record.active()
+                    .filter(active -> current.get().sha1().equals(active.sha1()))
+                    .ifPresent(active -> built = PackInputs.drawnBy(active));
+        } catch (final RuntimeException failure) {
+            log.warn("active pack unreadable, rebuild selected: cause={}", failure.getMessage());
+        }
+    }
+
+    private boolean isProvenCurrent(final PublishedPack current) {
+        if (current.legacy() || !shelf.has(current.sha1())) {
+            return false;
+        }
+        final String expectedImage = imageSafe();
+        if (expectedImage == null) {
+            return false;
+        }
+        if (current.builderImage() != null) {
+            return expectedImage.equals(current.builderImage());
+        }
+        return builtFromThisImage();
+    }
+
+    private boolean hasQueuedRetry() {
+        return readQueuedRetrySafe().isPresent();
+    }
+
+    private boolean latestAttemptIsFailed() {
+        try {
+            return record.latestNonQueuedAttempt()
+                    .filter(attempt -> attempt.state() == PackBuildStore.AttemptState.FAILED)
+                    .isPresent();
+        } catch (final RuntimeException unreadable) {
+            return false;
+        }
+    }
+
+    private Optional<Attempt> readQueuedRetrySafe() {
+        try {
+            return record.openQueuedRetry();
+        } catch (final RuntimeException unreadable) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<PublishedPack> readMainSafe() {
+        try {
+            return packs.read(PublishedPackStore.Kind.MAIN);
+        } catch (final RuntimeException unreadable) {
+            return Optional.empty();
+        }
+    }
+
     private boolean builtFromThisImage() {
         try {
             final Path mark = shelf.dir().resolve(IMAGE_MARK);
@@ -475,12 +633,19 @@ public final class PackBuilds {
         }
     }
 
-    /** Notes on the shelf that the active pack was built from this image; without the note the next start builds. */
     private void markImage() {
         try {
             Files.writeString(shelf.dir().resolve(IMAGE_MARK), image());
         } catch (final IOException | RuntimeException failure) {
             log.warn("pack image fingerprint not stored: cause={}", failure.getMessage());
+        }
+    }
+
+    private @Nullable String imageSafe() {
+        try {
+            return image();
+        } catch (final IOException failure) {
+            return null;
         }
     }
 
@@ -492,20 +657,6 @@ public final class PackBuilds {
         return image;
     }
 
-    /** The smp documents of the image, which keeps them under {@code documents/smp/} as smp's jar does. */
-    static AppliedDocuments imageDocuments(final Path image) throws IOException {
-        final URLClassLoader loader =
-                new URLClassLoader(new URL[] {image.toUri().toURL()}, null);
-        return new AppliedDocuments(loader, Set.of(NAMESPACE));
-    }
-
-    static AppliedDocuments imageDocuments(final Path image, final Messages messages) throws IOException {
-        final URLClassLoader loader =
-                new URLClassLoader(new URL[] {image.toUri().toURL()}, null);
-        return new AppliedDocuments(loader, Set.of(NAMESPACE), messages);
-    }
-
-    /** Returns the jar the pack builder runs from, none when it runs from a folder of classes, as in a test. */
     private static List<Path> builderCode() {
         try {
             final Path jar = Path.of(PackBuilderMain.class
@@ -520,11 +671,7 @@ public final class PackBuilds {
         }
     }
 
-    /**
-     * Returns the SHA-1 over the facts zip and every file under {@code roots}, with its path; a root may be a file.
-     *
-     * @param facts the facts zip; a missing one counts as empty
-     */
+    /** Returns the SHA-1 over the facts zip and every file under {@code roots}. */
     static String fingerprint(final Path facts, final List<Path> roots) throws IOException {
         final MessageDigest digest;
         try {
@@ -548,7 +695,6 @@ public final class PackBuilds {
         return HexFormat.of().formatHex(digest.digest());
     }
 
-    /** Returns the SHA-1 the proxy offers now, empty if none or if the published pack cannot be read. */
     private Optional<String> active() {
         try {
             return Optional.ofNullable(PackState.read(packs).sha1());

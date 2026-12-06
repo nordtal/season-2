@@ -1,16 +1,17 @@
 package eu.nordtal.season.stewardagent.run;
 
+import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.Doorbell;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.UpdateDirectory;
-import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
@@ -173,15 +174,17 @@ public final class UpdateServer implements AutoCloseable {
         } else {
             log.info("request finished: request={} status={}", request.id(), outcome.status());
             if (outcome.swapsPack()) {
-                swapPack(request);
+                swapPack(request, outcome);
             }
         }
     }
 
-    /** Asks for a live swap after a run that changed only the pack; without one, players get it in the waiting room. */
-    private void swapPack(final UpdateRequest after) {
+    /** Asks for a post-update live swap after a run that changed only the pack. */
+    private void swapPack(final UpdateRequest after, final Outcome outcome) {
         try {
-            final UpdateRequest swap = directory.submit(UpdateKind.LIVE_SWAP, after.actor(), Duration.ZERO, null);
+            final StewardRequest.LiveSwap payload =
+                    StewardRequest.LiveSwap.postUpdate(outcome.swapPublicationId(), outcome.swapSha1(), after.id());
+            final UpdateRequest swap = directory.submit(payload, List.of(), after.actor(), Duration.ZERO);
             log.info("live swap requested after run: request={} swap={}", after.id(), swap.id());
         } catch (final RuntimeException refused) {
             log.warn("live swap not requested: request={} cause={}", after.id(), refused.getMessage());

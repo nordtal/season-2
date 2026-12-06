@@ -119,7 +119,11 @@ public final class RunStep {
         /** A service's own secrets file lacks a value, which ./nordtal.sh update adds; the step names each. */
         MISSING_SECRET,
         /** A standby answers a status ping with another protocol than the service it stands in for. */
-        PROTOCOL_MISMATCH
+        PROTOCOL_MISMATCH,
+        /** The published main resource pack changed before the offer was sent to the SMP. */
+        PACK_CHANGED,
+        /** An unresolved earlier pack offer pauses repeat offers on the affected SMP path. */
+        RECOVERY_GUARD
     }
 
     /** Which image a container was recreated from. */

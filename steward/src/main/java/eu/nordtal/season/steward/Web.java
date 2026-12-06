@@ -20,7 +20,6 @@ import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.npc.NpcMenuStore;
 import eu.nordtal.season.database.npc.NpcStore;
-import eu.nordtal.season.database.pack.PackBuildStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.backup.BackupDestinationWire;
 import eu.nordtal.season.messages.Messages;
@@ -76,6 +75,7 @@ import eu.nordtal.season.steward.metric.Metrics;
 import eu.nordtal.season.steward.npc.NpcApi;
 import eu.nordtal.season.steward.npc.NpcSkins;
 import eu.nordtal.season.steward.pack.PackApi;
+import eu.nordtal.season.steward.pack.PackEligibility;
 import eu.nordtal.season.steward.push.PushSubscriptions;
 import eu.nordtal.season.steward.push.WebPushSender;
 import eu.nordtal.season.steward.season.SeasonRoutes;
@@ -122,16 +122,11 @@ public final class Web {
     public static final String GENERATE_VAPID_KEYS = "generate-vapid-keys";
 
     private final WebSpec config;
-
     private final Data data;
-
     private final StackApi stack;
-
     private final Sessions sessions;
-
     private final SecondFactor secondFactor;
     private final AuthenticatorApp authenticatorApp;
-
     private final PushEndpoints push;
 
     /** Measures the stack and raises what changed. */
@@ -306,27 +301,27 @@ public final class Web {
         this.metrics = new Metrics(data, clock);
         this.guild = new DiscordApi(
                 config.discord(), GuildChannels.using(data.dataSource()), GuildRoles.using(data.dataSource()));
-        this.commands = new CommandApi(data, ctx -> account(ctx).orElseThrow(), this::database);
+        final Function<Context, DiscordAuth.Account> signedIn =
+                ctx -> account(ctx).orElseThrow();
+        this.commands = new CommandApi(data, signedIn, this::database);
         this.games = new GameActions(data.dataSource(), commands, trackNames(stack, clock));
-        this.inventories = new Inventories(data, games, ctx -> account(ctx).orElseThrow(), Waiting.on(clock));
+        this.inventories = new Inventories(data, games, signedIn, Waiting.on(clock));
         this.admins = AdminTree.using(data.dataSource());
         this.announcements = announcementsOf(config, data, stack, clock);
         this.gameData = new GameDataRoutes(GameDataStore.using(data.dataSource()));
         this.worldMap = worldMapOf(mapTilesDir, data, gameData, clock);
-        this.npcs =
-                npcsOf(data, actors, stack, commands, ctx -> account(ctx).orElseThrow(), texts.messages(), gameData);
-        this.access = new AccessApi(data, ctx -> account(ctx).orElseThrow());
-        this.roster = new RosterRoutes(
-                data, admins, texts.messages(), ctx -> account(ctx).orElseThrow(), actors);
+        this.npcs = npcsOf(data, actors, stack, commands, signedIn, texts.messages(), gameData);
+        this.access = new AccessApi(data, signedIn);
+        this.roster = new RosterRoutes(data, admins, texts.messages(), signedIn, actors);
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
         this.settings = new Settings(config, systemEnvironment);
-        this.adminApi = new AdminApi(admins, this.sessions, ctx -> account(ctx).orElseThrow());
-        this.packExemptionApi = new PackExemptionApi(
-                PackExemptions.using(data.dataSource()), ctx -> account(ctx).orElseThrow());
+        this.adminApi = new AdminApi(admins, this.sessions, signedIn);
+        this.packExemptionApi = new PackExemptionApi(PackExemptions.using(data.dataSource()), signedIn);
         this.authFlow = new AuthFlow(
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
-        this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp, actors, clock);
-        this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
+        final PackEligibility packEligibility = packEligibilityOf(data, stack);
+        this.updates = new Updates(data, signedIn, secondFactor::requireStepUp, actors, clock, packEligibility);
+        this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility, clock);
         this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
         this.backupDestinations = backupDestinationsOf(config, webEnvironment, agentToken, data, clock);
@@ -341,6 +336,11 @@ public final class Web {
         this.push = pushEndpointsOf(config, webEnvironment, localPushSubscriptions, wiring);
         watchLive(this.live, data, clock);
         this.overrides = MessageOverrideStore.using(data.dataSource());
+    }
+
+    private static PackEligibility packEligibilityOf(final Data data, final StackApi stack) {
+        return new PackEligibility(
+                data.publishedPacks(), data.packBuilds(), data.packOffers(), data.updates(), stack::smpRuntime);
     }
 
     private static WorldMapApi worldMapOf(

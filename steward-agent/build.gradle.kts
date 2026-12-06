@@ -66,21 +66,18 @@ dependencies {
     testAnnotationProcessor(libs.lombok)
 }
 
-// What the agent builds the resource pack from: the pack without the wheel, the vanilla facts, smp's default prizes
-// and smp's documents. The image never downloads the client jar.
+// What the agent builds the resource pack from: the pack without the wheel, the vanilla facts, and smp's default prizes.
+// The image never downloads the client jar.
 val packBase = configurations.dependencyScope("packBase")
 val packBaseFiles = configurations.resolvable("packBaseFiles") { extendsFrom(packBase.get()) }
 val vanillaFacts = configurations.dependencyScope("vanillaFacts")
 val vanillaFactsFiles = configurations.resolvable("vanillaFactsFiles") { extendsFrom(vanillaFacts.get()) }
 val wheelPrizes = configurations.dependencyScope("wheelPrizes")
 val wheelPrizeFiles = configurations.resolvable("wheelPrizeFiles") { extendsFrom(wheelPrizes.get()) }
-val wheelDocuments = configurations.dependencyScope("wheelDocuments")
-val wheelDocumentFiles = configurations.resolvable("wheelDocumentFiles") { extendsFrom(wheelDocuments.get()) }
 dependencies {
     "packBase"(project(":resource-pack", "packBase"))
     "vanillaFacts"(project(":resource-pack", "vanillaFacts"))
     "wheelPrizes"(project(":smp", "wheelPrizes"))
-    "wheelDocuments"(project(":smp", "wheelDocuments"))
 }
 
 abstract class DownloadBlueMapCli : DefaultTask() {
@@ -143,6 +140,5 @@ tasks.named<Sync>("imageContext") {
     into("pack") {
         from(vanillaFactsFiles) { rename { "vanilla-facts.zip" } }
         from(wheelPrizeFiles) { rename { "wheel-prizes.json" } }
-        from(wheelDocumentFiles)
     }
 }

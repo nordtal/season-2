@@ -362,7 +362,9 @@ final class SmpStart {
                 plugin, plugin.pool(), plugin.renderer(), plugin.documents(), plugin.identities(), captureSessions);
         takeIn.watch(plugin.hub());
         ItemTakeIn.examples(plugin::example);
-        final PackSwap packSwap = new PackSwap(plugin, plugin.pool());
+        final PackSwap packSwap = new PackSwap(plugin, plugin.pool(), plugin.clock());
+        plugin.packSwap = packSwap;
+        packSwap.start();
         plugin.getServer().getPluginManager().registerEvents(packSwap, plugin);
         plugin.answerRequests(
                 takeIn,

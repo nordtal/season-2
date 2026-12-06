@@ -107,6 +107,7 @@ export type Run = {
   summary: RunSummary
   restoreArchive?: string
   actor?: ActorRef
+  packOffer?: PackOfferView
 }
 
 export type ActiveRun = {
@@ -123,11 +124,30 @@ export type RunAsk = {
   delaySeconds?: number
   services?: string[]
   replaceLocal?: boolean
+  packPublicationId?: number
+  packSha1?: string
 }
 
 export type PackStatus = {
   latest?: PackBuild
   active?: PackBuild
+  currentAttempt?: PackAttempt
+  main?: PackPublication
+  map?: PackPublication
+  inputError?: PackInputError
+  apply: PackActionEligibility
+  retry: PackRetryEligibility
+  unresolvedOffers: PackUnresolvedOffer[]
+  countdownSeconds: number
+  watch?: PackWatchResolution
+}
+
+export type PackRetryAsk = {
+  failedAttemptId?: number
+}
+
+export type PackRetryQueued = {
+  attemptId: number
 }
 
 export type Router = {
@@ -304,6 +324,7 @@ export type SpawnExceptionDraft = {
 export type NpcView = {
   npc: Npc
   version: number
+  packWatch?: PackWatch
 }
 
 export type NpcPublication = {
@@ -875,6 +896,7 @@ export type ConfigEntry = {
 export type ConfigSaved = {
   document: ConfigDocument
   reload: ReloadOutcome
+  packWatch?: PackWatch
 }
 
 export type ConfigBatchSaveRequest = {
@@ -883,6 +905,7 @@ export type ConfigBatchSaveRequest = {
 
 export type ConfigBatchSaved = {
   groups: ConfigSaved[]
+  packWatch?: PackWatch
 }
 
 export type ConfigRefused = {
@@ -1194,6 +1217,24 @@ export type ActorRef = {
   name?: string
 }
 
+export type PackOfferView = {
+  source: PackSwapSource
+  targetPublicationId?: number
+  targetSha1?: string
+  offerId?: string
+  mainSha1?: string
+  mapSha1?: string
+  state?: PackOfferState
+  refusalReason?: string
+  zeroOfferProved: boolean
+  audienceUnknown: boolean
+  sentCount: number
+  loadedCount: number
+  failedCount: number
+  unresolvedCount: number
+  affectedPlayers: string[]
+}
+
 export type RunChange = {
   artefact: string
   from?: string
@@ -1209,6 +1250,63 @@ export type PackBuild = {
   sha1?: string
   sizeBytes?: number
   durationMs?: number
+  error?: string
+}
+
+export type PackAttempt = {
+  id: number
+  state: PackAttemptState
+  startedAt: string
+  finishedAt?: string
+  publicationId?: number
+  publishedSha1?: string
+  error?: string
+  retryOf?: number
+}
+
+export type PackPublication = {
+  publicationId: number
+  sha1: string
+  url: string
+  sizeBytes?: number
+  builtAt?: string
+  legacy: boolean
+}
+
+export type PackInputError = {
+  message: string
+  at: string
+}
+
+export type PackActionEligibility = {
+  eligible: boolean
+  reasons: PackBlockReason[]
+}
+
+export type PackRetryEligibility = {
+  eligible: boolean
+  failedAttemptId?: number
+  reasons: PackBlockReason[]
+}
+
+export type PackUnresolvedOffer = {
+  offerId: string
+  runId?: number
+  mainSha1: string
+  mapSha1?: string
+  state: PackOfferState
+  audienceUnknown: boolean
+  affectedPlayers: string[]
+  createdAt: string
+}
+
+export type PackWatchResolution = {
+  saveXid: string
+  state: PackWatchState
+  attemptId?: number
+  publicationId?: number
+  sha1?: string
+  changed: boolean
   error?: string
 }
 
@@ -1345,6 +1443,12 @@ export type Npc = {
   skinModel: NpcSkinModel
   plate: Plate
   artwork?: string
+}
+
+export type PackWatch = {
+  saveXid: string
+  observedPublicationId?: number
+  observedSha1?: string
 }
 
 export type Dialogue = {
@@ -1571,6 +1675,7 @@ export type JournalAction =
   | "REMOVE_PLUGIN"
   | "REQUEST_RUN"
   | "CANCEL_RUN"
+  | "RESOLVE_PACK_OFFER"
   | "DOWNLOAD_BACKUP"
   | "CONNECT_BACKUP_ACCOUNT"
   | "DISCONNECT_BACKUP_ACCOUNT"
@@ -1622,6 +1727,7 @@ export type JournalItem = {
   alert?: Alert
   opened?: string
   run?: JournalRun
+  packOffer?: PackOfferView
 }
 
 export type JournalTerm = {
@@ -2096,6 +2202,8 @@ export type StepReason =
   | "VELOCITY_AHEAD"
   | "MISSING_SECRET"
   | "PROTOCOL_MISMATCH"
+  | "PACK_CHANGED"
+  | "RECOVERY_GUARD"
 
 export type RunMove = {
   from: string
@@ -2130,9 +2238,30 @@ export type StepNote = {
   services: string[]
 }
 
+export type PackSwapSource = "MANUAL" | "POST_UPDATE" | "LEGACY"
+
+export type PackOfferState = "QUEUED" | "CLAIMED" | "SENDING" | "SENT" | "REFUSED" | "UNCERTAIN"
+
 export type ChangeImage = "PULLED" | "KEPT"
 
 export type PackBuildState = "BUILDING" | "ACTIVE" | "SUPERSEDED" | "FAILED"
+
+export type PackAttemptState = "QUEUED" | "BUILDING" | "PUBLISHED" | "UNCHANGED" | "FAILED" | "SUPERSEDED"
+
+export type PackBlockReason =
+  | "NO_PUBLISHED_PACK"
+  | "BUILD_RUNNING"
+  | "RUN_OPEN"
+  | "AGENT_UNAVAILABLE"
+  | "SMP_NOT_RUNNING"
+  | "SMP_HELD"
+  | "SMP_GENERATION_MISSING"
+  | "SMP_GENERATION_INCOMPATIBLE"
+  | "RECOVERY_GUARD"
+  | "NO_FAILED_BUILD"
+  | "RETRY_QUEUED"
+
+export type PackWatchState = "PENDING" | "PUBLISHED" | "UNCHANGED" | "FAILED"
 
 export type PathProof = {
   state: PathState

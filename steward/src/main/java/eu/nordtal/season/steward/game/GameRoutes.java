@@ -58,6 +58,7 @@ public final class GameRoutes {
 
         // These routes read the same rows by their target instead of by command name.
         cfg.routes.get("/api/smp/track", games::track, Gate.KEY_HELD);
+        cfg.routes.get("/api/smp/milestones-editor", games::milestonesEditor, Gate.KEY_HELD);
         cfg.routes.post("/api/smp/objective", games::completeObjective, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/smp/milestone", games::unlockMilestone, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/smp/track/reset", games::resetTrack, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);

@@ -36,15 +36,6 @@ public interface GameTexts {
     @Name("Start")
     MessageRef start(@Arg("anyway") boolean anyway);
 
-    @Name("Track")
-    MessageRef track();
-
-    @Name("No track")
-    MessageRef noTrack();
-
-    @Name("Milestones")
-    MessageRef milestones();
-
     @Name("Unlock question")
     MessageRef unlockAsk(@Arg("name") @Example("The Nether") String name);
 
@@ -59,15 +50,6 @@ public interface GameTexts {
 
     @Name("Locked")
     MessageRef locked();
-
-    @Name("Objectives")
-    MessageRef tasks(@Arg("finished") @Example("2") int finished, @Arg("total") @Example("5") int total);
-
-    @Name("Progress")
-    MessageRef progress(@Arg("name") @Example("The Nether") String name);
-
-    @Name("Done at")
-    MessageRef doneAt(@Arg("at") @Example("23 Oct 2026") String at);
 
     @Name("Complete question")
     MessageRef completeAsk(@Arg("name") @Example("Mine 64 diamonds") String name);
@@ -95,6 +77,109 @@ public interface GameTexts {
 
     @Name("Complete")
     MessageRef complete();
+
+    @Name("Add milestone")
+    MessageRef milestonesAddMilestone();
+
+    @Name("Add objective")
+    MessageRef milestonesAddObjective();
+
+    @Name("English name")
+    MessageRef milestonesNameEn();
+
+    @Name("German name")
+    MessageRef milestonesNameDe();
+
+    @Name("Technical key")
+    MessageRef milestonesTechnicalKey();
+
+    @Name("Technical key assigned on save")
+    MessageRef milestonesTechnicalKeyAuto();
+
+    @Name("Legacy name fallback note")
+    MessageRef milestonesLegacyNameNote();
+
+    @Name("Open Translations")
+    MessageRef milestonesOpenTranslations();
+
+    @Name("Pending reload")
+    MessageRef milestonesPendingReload();
+
+    @Name("Server reload refused")
+    MessageRef milestonesReloadRefused();
+
+    @Name("Live progress unavailable")
+    MessageRef milestonesLiveUnavailable();
+
+    @Name("Retry live progress")
+    MessageRef milestonesLiveRetry();
+
+    @Name("Unmatched live rows heading")
+    MessageRef milestonesUnmatchedSection();
+
+    @Name("Unmatched live rows note")
+    MessageRef milestonesUnmatchedNote();
+
+    @Name("Read-only live row notice")
+    MessageRef milestonesReadOnlyNotice();
+
+    @Name("Remove stored row reason")
+    MessageRef milestonesRemoveStoredReason();
+
+    @Name("Remove unavailable without live read")
+    MessageRef milestonesRemoveLiveUnreadReason();
+
+    @Name("Open objective type frozen")
+    MessageRef milestonesOpenTypeFrozen();
+
+    @Name("Completed objective editable note")
+    MessageRef milestonesCompletedEditableNote();
+
+    @Name("Configured season totals")
+    MessageRef milestonesConfiguredTotals();
+
+    @Name("No objectives")
+    MessageRef milestonesNoObjectives();
+
+    @Name("Objective progress")
+    MessageRef milestonesObjectiveProgress(
+            @Arg("amount") @Example("40") int amount, @Arg("target") @Example("64") int target);
+
+    @Name("Completed")
+    MessageRef milestonesCompleted();
+
+    @Name("Milestone track list label")
+    MessageRef milestonesTrackList();
+
+    @Name("Close milestone details")
+    MessageRef milestonesCloseInspector();
+
+    @Name("Participation gate missing")
+    MessageRef milestonesParticipationGateMissing();
+
+    @Name("Participation gate multiple")
+    MessageRef milestonesParticipationGateMultiple();
+
+    @Name("Unlocked milestone order")
+    MessageRef milestonesUnlockedOrder();
+
+    @Name("Consecutive empty milestones")
+    MessageRef milestonesConsecutiveEmpty();
+
+    @Name("Border region in use")
+    MessageRef milestonesBorderRegionInUse(@Arg("region") @Example("ring-1") String region);
+
+    @Name("Saved key immutable")
+    MessageRef milestonesKeyImmutable();
+
+    @Name("Counted blocks subject label")
+    MessageRef milestonesSubjectsBlocks();
+
+    @Name("Counted items subject label")
+    MessageRef milestonesSubjectsItems();
+
+    @Name("Counted entity types subject label")
+    MessageRef milestonesSubjectsEntities();
 
     @Name("Remove question")
     MessageRef removeAsk(@Arg("name") @Example("Mine 64 diamonds") String name);
@@ -307,9 +392,6 @@ public interface GameTexts {
 
     @Name("Waiting for game")
     MessageRef captureWaiting();
-
-    @Name("Season total")
-    MessageRef seasonSum();
 
     @Name("Resource pack")
     MessageRef pack();

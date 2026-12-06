@@ -35,9 +35,20 @@ public record Text(Map<String, List<String>> languages) {
         return languages.getOrDefault(language, languages.getOrDefault(Locales.DEFAULT_TAG, List.of()));
     }
 
+    /** Returns only the versions declared for {@code language}, with no fallback to English. */
+    public List<String> exactVersions(final String language) {
+        return languages.getOrDefault(language, List.of());
+    }
+
     /** Returns one version in {@code language}, else in English. */
     public String pick(final String language, final RandomGenerator random) {
         final List<String> versions = versions(language);
+        return versions.isEmpty() ? "" : versions.get(random.nextInt(versions.size()));
+    }
+
+    /** Returns one version declared for {@code language}, or blank when {@code language} has none. */
+    public String pickExact(final String language, final RandomGenerator random) {
+        final List<String> versions = exactVersions(language);
         return versions.isEmpty() ? "" : versions.get(random.nextInt(versions.size()));
     }
 

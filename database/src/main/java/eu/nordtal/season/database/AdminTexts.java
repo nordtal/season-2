@@ -303,6 +303,11 @@ public interface AdminTexts {
         @Name("Objective completed")
         MessageRef completeObjective(@Arg("objective") @Example("Mine 64 diamonds") String objective);
 
+        @Name("Objective completed in milestone")
+        MessageRef completeObjectiveIn(
+                @Arg("milestone") @Example("the-nether") String milestone,
+                @Arg("objective") @Example("mine-diamonds") String objective);
+
         @Name("Aura set")
         MessageRef setAura(@Arg("aura") @Example("250") int aura);
 

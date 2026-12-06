@@ -12,7 +12,7 @@ import {
   TopicJumpContext,
 } from "@/components/steward/settings-kit/workspace"
 import type { ConfigDocument, GameData } from "@/lib/api"
-import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { clearDraft, draftValue, setDraftValue, adoptDraftRevision } from "@/lib/drafts"
 import { requestFieldJump } from "@/lib/field-jump"
 import { words } from "@/lib/query-fixtures"
 import { keys } from "@/lib/query-keys"
@@ -725,5 +725,74 @@ describe("SettingsWorkspace", () => {
 
     await screen.findByLabelText("Link code lifetime")
     expect(screen.getAllByText("Applies after a restart")).toHaveLength(1)
+  })
+
+  it("enriches off-topic smp/milestones drafts with __clientId and __savedKey during Save all", async () => {
+    setDraftValue("smp/milestones", "milestones", [
+      { key: "foothold", name: "Foothold", objectives: [{ key: "logs", name: "Logs" }] },
+      { key: "", name: "Brand New", objectives: [{ key: "", name: "New Obj" }] },
+    ])
+    adoptDraftRevision("smp/milestones", "rev-ms")
+
+    let batchBody: { groups?: { service: string; name: string; changes: Record<string, unknown> }[] } | null = null
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.pathname : input.url
+        if (url === "/api/setting-groups/smp/milestones") {
+          return Promise.resolve(json(doc("smp", "milestones", { revision: "rev-ms" })))
+        }
+        if (url === "/api/setting-groups" && init?.method === "PUT") {
+          const rawBody = typeof init.body === "string" ? init.body : ""
+          batchBody = JSON.parse(rawBody)
+          return Promise.resolve(
+            json({
+              groups: [
+                {
+                  document: doc("smp", "custom-border", { revision: "rev-b2" }),
+                  reload: { status: "APPLIED", message: words("Saved.") },
+                },
+                {
+                  document: doc("smp", "milestones", { revision: "rev-ms2" }),
+                  reload: { status: "APPLIED", message: words("Saved.") },
+                },
+              ],
+            }),
+          )
+        }
+        return Promise.resolve(json(GAME))
+      }),
+    )
+
+    const borderGroup = dirtyGroup({
+      id: "smp/custom-border",
+      group: settingGroup("smp/custom-border"),
+      batchPayload: payload("smp", "custom-border"),
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ServiceTopicsContext.Provider value={TOPICS.filter((topic) => topic.service === "smp")}>
+          <SettingsWorkspace title="Border" groups={[borderGroup]}>
+            <div />
+          </SettingsWorkspace>
+        </ServiceTopicsContext.Provider>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Save all" }))
+    await waitFor(() => expect(batchBody).not.toBeNull())
+    const msReq = batchBody!.groups?.find((g) => g.service === "smp" && g.name === "milestones")
+    expect(msReq).toBeDefined()
+    const rawRows = msReq?.changes.milestones
+    expect(Array.isArray(rawRows)).toBe(true)
+    const rows = Array.isArray(rawRows)
+      ? rawRows.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+      : []
+    expect(rows[0]?.["__clientId"]).toBeTruthy()
+    expect(rows[0]?.["__savedKey"]).toBe("foothold")
+    expect(rows[1]?.["__clientId"]).toBeTruthy()
+    expect(rows[1]?.["__savedKey"]).toBeUndefined()
+    clearDraft("smp/milestones")
   })
 })

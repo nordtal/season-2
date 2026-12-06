@@ -40,6 +40,8 @@ export function backend({
   takeIn,
   pack,
   glyphs,
+  milestonesEditor,
+  milestonesEditorResponse,
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
   environment?: Partial<Record<GroupId, string[]>>
@@ -62,6 +64,10 @@ export function backend({
   pack?: PackStatus
   /** The released glyphs of the resource pack. */
   glyphs?: GlyphInfo[]
+  /** Composite milestones editor payload served at `/api/smp/milestones-editor`. */
+  milestonesEditor?: Record<string, unknown>
+  /** Custom responder for `/api/smp/milestones-editor`. */
+  milestonesEditorResponse?: () => Response
 } = {}) {
   const puts: { group: string; body: unknown }[] = []
   const runs = new Map<string, Record<string, unknown>>()
@@ -188,6 +194,34 @@ export function backend({
             ? { status: "DONE", answer: { status: "ok", draftId: "exc-1", revision: 1, entries: exceptionDraft } }
             : { status: "REFUSED", reason: "NO_SPAWN_EXCEPTION_DRAFT" },
         )
+      }
+      if (url === "/api/smp/milestones-editor") {
+        if (milestonesEditorResponse) return milestonesEditorResponse()
+        if (milestonesEditor) return json(milestonesEditor)
+        return json({
+          settings: documentOf("smp/milestones", held["smp/milestones"], "r1"),
+          borderRevision: "r1",
+          borderRegions: [],
+          milestoneNames: {},
+          objectiveNames: {},
+          live: {
+            available: true,
+            resetPending: false,
+            resetGeneration: 0,
+            milestones: [],
+            appliedMilestones: [],
+          },
+        })
+      }
+      if (url === "/api/smp/track/reset" && method === "POST") {
+        const body: unknown = JSON.parse(init?.body ?? "{}")
+        puts.push({ group: url, body })
+        return json({ milestones: [], resetPending: true, resetGeneration: 0 })
+      }
+      if ((url === "/api/smp/milestone" || url === "/api/smp/objective") && method === "POST") {
+        const body: unknown = JSON.parse(init?.body ?? "{}")
+        puts.push({ group: url, body })
+        return run({ status: "DONE" })
       }
       if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
       return json({ error: "not in this test" }, 404)

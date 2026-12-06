@@ -17,6 +17,7 @@ import eu.nordtal.season.papercommon.menu.MenuClick;
 import eu.nordtal.season.smp.milestone.MilestoneNames;
 import eu.nordtal.season.smp.milestone.Objective;
 import eu.nordtal.season.smp.milestone.ObjectiveType;
+import eu.nordtal.season.smp.port.Contributions;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -74,6 +75,7 @@ public final class HandInGui extends Menu {
 
     private final Inventory inventory;
     private final Objective objective;
+    private final Contributions.@Nullable Target targetBinding;
     private final Set<String> wanted;
     private final BiConsumer<Player, HandInGui> confirm;
     private final Consumer<Runnable> nextTick;
@@ -87,12 +89,14 @@ public final class HandInGui extends Menu {
     // Set from a hand-in that took items until its credit is known, so a second click waits for it.
     private boolean crediting;
 
-    /** Opens a live hand-in chest for {@code objective} with its opening {@code amount} and {@code target}. */
+    /** Opens a live hand-in chest bound to its milestone, reset generation and applied revision. */
     public HandInGui(
             final MessageRenderer renderer,
             final AppliedDocuments documents,
             final Locale locale,
             final String milestoneKey,
+            final long resetGeneration,
+            final String appliedRevision,
             final Objective objective,
             final long amount,
             final long target,
@@ -105,8 +109,9 @@ public final class HandInGui extends Menu {
                         documents.applied(DOCUMENT),
                         Viewer.of(locale),
                         new Window(Math.max(0L, target - amount))),
-                MilestoneNames.objective(renderer, locale, milestoneKey, objective.key()),
+                MilestoneNames.objective(renderer, locale, milestoneKey, objective),
                 objective,
+                new Contributions.Target(milestoneKey, objective.key(), resetGeneration, appliedRevision),
                 amount,
                 target,
                 completed,
@@ -119,6 +124,7 @@ public final class HandInGui extends Menu {
             final GameDocument document,
             final String name,
             final Objective objective,
+            final Contributions.@Nullable Target targetBinding,
             final long amount,
             final long target,
             final boolean completed,
@@ -128,6 +134,7 @@ public final class HandInGui extends Menu {
         this.document = document;
         this.name = name;
         this.objective = objective;
+        this.targetBinding = targetBinding;
         this.target = Math.max(0L, target);
         this.amount = Math.min(Math.max(0L, amount), this.target);
         this.stillNeeded = completed ? 0L : Math.max(0L, this.target - this.amount);
@@ -164,7 +171,16 @@ public final class HandInGui extends Menu {
                 0,
                 20);
         final HandInGui preview = new HandInGui(
-                drafted, Dialogs.plain(drafted.title()), sample, 120, 256, false, (p, g) -> {}, Runnable::run, true);
+                drafted,
+                Dialogs.plain(drafted.title()),
+                sample,
+                null,
+                120,
+                256,
+                false,
+                (p, g) -> {},
+                Runnable::run,
+                true);
         preview.inventory.setItem(HandInPanel.DEPOSIT_SLOTS.get(0), new ItemStack(Material.IRON_INGOT, 40));
         preview.inventory.setItem(HandInPanel.DEPOSIT_SLOTS.get(1), new ItemStack(Material.IRON_INGOT, 24));
         preview.inventory.setItem(HandInPanel.DEPOSIT_SLOTS.get(2), new ItemStack(Material.BREAD, 12));
@@ -182,6 +198,10 @@ public final class HandInGui extends Menu {
 
     public Objective objective() {
         return objective;
+    }
+
+    public Contributions.@Nullable Target targetBinding() {
+        return targetBinding;
     }
 
     /** Leaves only the five explicit deposit slots and regular player-inventory clicks free; shift-click is handled. */

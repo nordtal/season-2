@@ -180,5 +180,17 @@ public interface DatabaseMessages {
         @Name("Pack offer paused")
         @Shown(Display.STEWARD)
         MessageRef packOfferGuarded();
+
+        @Name("Objective milestone is not active")
+        MessageRef objectiveParentNotActive();
+
+        @Name("Objective is already complete")
+        MessageRef objectiveAlreadyComplete();
+
+        @Name("Track reset generation changed")
+        MessageRef trackResetChanged();
+
+        @Name("Unbound objective request")
+        MessageRef unboundObjectiveRequest();
     }
 }

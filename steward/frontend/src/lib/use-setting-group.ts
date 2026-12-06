@@ -44,7 +44,16 @@ import {
   type SettingValue,
 } from "@/lib/setting-groups"
 import type { SettingValues } from "@/lib/settings.gen"
-import { breaches, breachesById, controlOf, refusalOf, worded, type Json, type JsonObject } from "@/lib/setting-rules"
+import {
+  breaches,
+  breachesById,
+  controlOf,
+  refusalIssuesOf,
+  refusalOf,
+  worded,
+  type Json,
+  type JsonObject,
+} from "@/lib/setting-rules"
 import { t } from "@/lib/texts"
 
 function isJsonRecord(value: unknown): value is Record<string, Json> {
@@ -157,7 +166,19 @@ export type SettingGroupState<G extends GroupId> = SavableGroup & {
 /** Reads and edits the group `service/name`, optionally scoped to a subset of its setting paths. */
 export function useSettingGroup<G extends GroupId>(
   id: G,
-  options?: { paths?: readonly SettingPath<G>[] },
+  options?: {
+    paths?: readonly SettingPath<G>[]
+    /** Rewrites outgoing changes (e.g. attaching client row IDs) and optionally supplies a coupled counterpart revision. */
+    prepareChanges?: (changes: Record<string, Json>) => { changes: Record<string, Json>; counterpartRevision?: string }
+    /** Called after a single or batch save commits for this group. */
+    onSaved?: (saved: ConfigSaved) => void
+    /** Called when a single or batch save fails for this group. */
+    onRefused?: (error: Error) => void
+    /** Extra client-side field validation evaluated against the current merged values. */
+    validateValues?: (values: SettingValues[G]) => readonly { path: string; message: string }[]
+    /** Schema paths whose client-side declared rules are skipped (e.g. server-allocated keys). */
+    skipClientRulesFor?: ReadonlySet<string>
+  },
 ): SettingGroupState<G> {
   const group = settingGroup(id)
   const queryClient = useQueryClient()
@@ -248,20 +269,30 @@ export function useSettingGroup<G extends GroupId>(
   const refusal = sent === currentDraft ? refusalOf(activeError) : null
   const refusalVisible =
     refusal !== null && (scope === null || scope.has(leafOf(group.schema, controlOf(group.schema, refusal))))
-  const errorsById = useMemo(() => {
-    const found = breaches(group.schema, values, skipped)
-    const byId = breachesById(group.schema, refusal !== null && refusalVisible ? [...found, refusal] : found)
+  const validateValues = options?.validateValues
+  const skipClientRulesFor = options?.skipClientRulesFor
+  const errorsById = (() => {
+    const found = breaches(group.schema, values, skipped).filter((item) => !skipClientRulesFor?.has(item.setting))
+    const serverIssues = refusalVisible ? refusalIssuesOf(activeError) : []
+    const byId = breachesById(group.schema, [...found, ...serverIssues])
     for (const [path, problem] of Object.entries(unreadTexts)) {
       if (!skipped.has(leafOf(group.schema, path))) byId.set(path, problem)
     }
     for (const entry of Object.values(activePersistedUnread)) byId.set(entry.path, entry.problem)
+    if (validateValues) {
+      for (const extra of validateValues(typed(id, values))) {
+        if (!byId.has(extra.path) && !skipped.has(leafOf(group.schema, extra.path))) {
+          byId.set(extra.path, extra.message)
+        }
+      }
+    }
     if (scope !== null) {
       for (const path of byId.keys()) {
         if (!scope.has(leafOf(group.schema, path))) byId.delete(path)
       }
     }
     return byId
-  }, [group, values, skipped, refusal, refusalVisible, unreadTexts, activePersistedUnread, scope])
+  })()
 
   const set = useCallback(
     (path: string, value: Json) => {
@@ -461,20 +492,29 @@ export function useSettingGroup<G extends GroupId>(
       if (document === undefined || changes === 0) return
       const label = t("steward.settings.settings-saved", { count: changes })
       const saving = structuredClone(draft)
+      const prepared = options?.prepareChanges ? options.prepareChanges(structuredClone(saving)) : { changes: saving }
       const revision = draftRevision(id) ?? document.revision
       setBatchError(null)
       setSent(JSON.stringify(saving))
-      void mutation.mutateAsync({ revision, changes: saving }).then(
-        (saved) => {
-          clearSavedDraft(id, saving, { base: revision, saved: saved.document.revision })
-          setRestartDue(saved.reload.status === "RESTART_REQUIRED")
-          announceSave(label, saved.reload, group.service)
-        },
-        () => {
-          const currentStored = latestStored()
-          pruneDraftMatches(id, (path) => valueAt(currentStored, path), scope ?? undefined)
-        },
-      )
+      void mutation
+        .mutateAsync({
+          revision,
+          changes: prepared.changes,
+          counterpartRevision: prepared.counterpartRevision,
+        })
+        .then(
+          (saved) => {
+            clearSavedDraft(id, saving, { base: revision, saved: saved.document.revision })
+            setRestartDue(saved.reload.status === "RESTART_REQUIRED")
+            options?.onSaved?.(saved)
+            announceSave(label, saved.reload, group.service)
+          },
+          (error) => {
+            if (error instanceof Error) options?.onRefused?.(error)
+            const currentStored = latestStored()
+            pruneDraftMatches(id, (path) => valueAt(currentStored, path), scope ?? undefined)
+          },
+        )
     },
     discard: () => {
       clearDraft(id, scope ?? undefined)
@@ -494,13 +534,17 @@ export function useSettingGroup<G extends GroupId>(
     batchPayload: () => {
       if (document === undefined || changes === 0) return null
       const snapshot = structuredClone(draft)
+      const prepared = options?.prepareChanges
+        ? options.prepareChanges(structuredClone(snapshot))
+        : { changes: snapshot }
       return {
         snapshot,
         request: {
           service: document.service,
           name: document.name,
           revision: draftRevision(id) ?? document.revision,
-          changes: snapshot,
+          changes: prepared.changes,
+          ...(prepared.counterpartRevision ? { counterpartRevision: prepared.counterpartRevision } : {}),
         },
       }
     },
@@ -514,10 +558,12 @@ export function useSettingGroup<G extends GroupId>(
       setBatchSaving(false)
       clearSavedDraft(id, snapshot, { base: revision, saved: saved.document.revision })
       setRestartDue(saved.reload.status === "RESTART_REQUIRED")
+      options?.onSaved?.(saved)
     },
     onBatchError: (error) => {
       setBatchSaving(false)
       setBatchError(error)
+      if (error !== null) options?.onRefused?.(error)
       const currentStored = latestStored()
       pruneDraftMatches(id, (path) => valueAt(currentStored, path), scope ?? undefined)
     },

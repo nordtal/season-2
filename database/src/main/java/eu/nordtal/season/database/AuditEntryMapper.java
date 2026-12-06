@@ -209,7 +209,7 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
             }
             case COMPLETE_OBJECTIVE -> {
                 final String objective = rs.getString("objective");
-                yield objective == null ? null : new ObjectiveCompleted(objective);
+                yield objective == null ? null : new ObjectiveCompleted(rs.getString("objective_milestone"), objective);
             }
             case UNLOCK_MILESTONE -> {
                 final String milestone = rs.getString("milestone");

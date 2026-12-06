@@ -12,10 +12,12 @@ import eu.nordtal.season.smp.aura.AuraDao;
 import eu.nordtal.season.smp.config.AdvancementAwardSpec;
 import eu.nordtal.season.smp.config.AdvancementAwardsSpec;
 import eu.nordtal.season.smp.feedback.SmpSounds;
+import eu.nordtal.season.smp.milestone.TrackSnapshot;
 import eu.nordtal.season.smp.port.PrizeSource;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -47,6 +49,8 @@ public final class AdvancementListener implements Listener {
     private final SmpSounds sounds;
 
     private final AdvancementAwardsSpec config;
+    private final Supplier<TrackSnapshot> applied;
+    private final Supplier<Optional<String>> activeMilestone;
 
     /** @param jdbi the {@code Jdbi} whose transaction the aura and the spins of one award share */
     public AdvancementListener(
@@ -58,7 +62,9 @@ public final class AdvancementListener implements Listener {
             final Identities identities,
             final AdvancementAwardsSpec config,
             final MessageRenderer renderer,
-            final SmpSounds sounds) {
+            final SmpSounds sounds,
+            final Supplier<TrackSnapshot> applied,
+            final Supplier<Optional<String>> activeMilestone) {
         this.plugin = plugin;
         this.jdbi = jdbi;
         this.aura = aura;
@@ -68,6 +74,8 @@ public final class AdvancementListener implements Listener {
         this.renderer = renderer;
         this.sounds = sounds;
         this.config = config;
+        this.applied = applied;
+        this.activeMilestone = activeMilestone;
     }
 
     /** {@code key} is the namespaced key in lower case. */
@@ -100,6 +108,8 @@ public final class AdvancementListener implements Listener {
 
         final Optional<Award> award = awardOf(config.advancementAwards(), key);
         final NamespacedKey advancement = event.getAdvancement().getKey();
+        final TrackSnapshot snapshot = applied.get();
+        final Optional<String> milestoneKey = activeMilestone.get();
 
         PaperScheduler.of(plugin).execute(() -> {
             award.ifPresent(paid -> {
@@ -119,7 +129,13 @@ public final class AdvancementListener implements Listener {
                     }
                 });
             });
-            engine.creditAdvancement(discordId.get(), advancement, player.getUniqueId());
+            milestoneKey.ifPresent(milestone -> engine.creditAdvancementGuarded(
+                    milestone,
+                    snapshot.resetGeneration(),
+                    snapshot.appliedRevision(),
+                    discordId.get(),
+                    advancement,
+                    player.getUniqueId()));
         });
     }
 }

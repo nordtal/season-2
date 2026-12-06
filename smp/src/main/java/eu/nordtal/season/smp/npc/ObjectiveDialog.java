@@ -142,6 +142,8 @@ public final class ObjectiveDialog {
     private final Dialogs dialogs;
     private final Locale locale;
     private final Milestone milestone;
+    private final long resetGeneration;
+    private final String appliedRevision;
     private final int totalMilestones;
     private final int currentMilestone;
     private final List<ObjectiveRow> rows;
@@ -153,6 +155,42 @@ public final class ObjectiveDialog {
     private final Function<NamespacedKey, @Nullable String> advancementIcon;
     private final boolean readOnly;
     private final Runnable onClose;
+
+    public ObjectiveDialog(
+            final MessageRenderer renderer,
+            final AppliedDocuments documents,
+            final Dialogs dialogs,
+            final Locale locale,
+            final Milestone milestone,
+            final long resetGeneration,
+            final String appliedRevision,
+            final int totalMilestones,
+            final int currentMilestone,
+            final List<ObjectiveRow> rows,
+            final OwnShare.Summary share,
+            final BiConsumer<Player, HandInGui> confirm,
+            final Consumer<Runnable> nextTick,
+            final Runnable onClose) {
+        this(
+                renderer,
+                documents,
+                dialogs,
+                locale,
+                milestone,
+                resetGeneration,
+                appliedRevision,
+                totalMilestones,
+                currentMilestone,
+                rows,
+                share,
+                confirm,
+                nextTick,
+                document(renderer, documents, locale),
+                objective -> MilestoneNames.objective(renderer, locale, milestone.key(), objective),
+                ObjectiveDialog::advancementIconKey,
+                false,
+                onClose);
+    }
 
     public ObjectiveDialog(
             final MessageRenderer renderer,
@@ -172,6 +210,8 @@ public final class ObjectiveDialog {
                 dialogs,
                 locale,
                 milestone,
+                0L,
+                "",
                 totalMilestones,
                 currentMilestone,
                 rows,
@@ -181,44 +221,14 @@ public final class ObjectiveDialog {
                 () -> {});
     }
 
-    public ObjectiveDialog(
-            final MessageRenderer renderer,
-            final AppliedDocuments documents,
-            final Dialogs dialogs,
-            final Locale locale,
-            final Milestone milestone,
-            final int totalMilestones,
-            final int currentMilestone,
-            final List<ObjectiveRow> rows,
-            final OwnShare.Summary share,
-            final BiConsumer<Player, HandInGui> confirm,
-            final Consumer<Runnable> nextTick,
-            final Runnable onClose) {
-        this(
-                renderer,
-                documents,
-                dialogs,
-                locale,
-                milestone,
-                totalMilestones,
-                currentMilestone,
-                rows,
-                share,
-                confirm,
-                nextTick,
-                document(renderer, documents, locale),
-                objective -> MilestoneNames.objective(renderer, locale, milestone.key(), objective.key()),
-                ObjectiveDialog::advancementIconKey,
-                false,
-                onClose);
-    }
-
     private ObjectiveDialog(
             final @Nullable MessageRenderer renderer,
             final @Nullable AppliedDocuments documents,
             final Dialogs dialogs,
             final Locale locale,
             final Milestone milestone,
+            final long resetGeneration,
+            final String appliedRevision,
             final int totalMilestones,
             final int currentMilestone,
             final List<ObjectiveRow> rows,
@@ -235,6 +245,8 @@ public final class ObjectiveDialog {
         this.dialogs = dialogs;
         this.locale = locale;
         this.milestone = milestone;
+        this.resetGeneration = resetGeneration;
+        this.appliedRevision = appliedRevision;
         this.totalMilestones = totalMilestones;
         this.currentMilestone = currentMilestone;
         this.rows = List.copyOf(rows);
@@ -332,6 +344,8 @@ public final class ObjectiveDialog {
                         dialogs,
                         locale,
                         sampleMilestone,
+                        0L,
+                        "",
                         7,
                         3,
                         exampleRows(),
@@ -638,6 +652,8 @@ public final class ObjectiveDialog {
                         documents,
                         locale,
                         milestone.key(),
+                        resetGeneration,
+                        appliedRevision,
                         objective,
                         row.amount(),
                         row.target(),

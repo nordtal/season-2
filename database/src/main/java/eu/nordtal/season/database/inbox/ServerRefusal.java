@@ -79,7 +79,19 @@ public enum ServerRefusal implements RefusalReason {
     PACK_OFFER_STALE,
 
     /** An unresolved earlier pack offer pauses new offers to affected players or the SMP path. */
-    PACK_OFFER_GUARDED;
+    PACK_OFFER_GUARDED,
+
+    /** The objective's parent milestone is no longer the active milestone. */
+    OBJECTIVE_PARENT_NOT_ACTIVE,
+
+    /** The objective is already complete. */
+    OBJECTIVE_ALREADY_COMPLETE,
+
+    /** The track reset generation changed since the caller read the track. */
+    TRACK_RESET_CHANGED,
+
+    /** The queued objective request is missing its milestone key or track generation. */
+    UNBOUND_OBJECTIVE_REQUEST;
 
     /** Returns the names of the values that {@link #with} takes, in order: the message's arguments and columns. */
     public List<String> arguments() {
@@ -99,7 +111,11 @@ public enum ServerRefusal implements RefusalReason {
                     CAPTURE_ACTIVE,
                     NO_SPAWN_EXCEPTION_DRAFT,
                     PACK_OFFER_STALE,
-                    PACK_OFFER_GUARDED -> List.of();
+                    PACK_OFFER_GUARDED,
+                    OBJECTIVE_PARENT_NOT_ACTIVE,
+                    OBJECTIVE_ALREADY_COMPLETE,
+                    TRACK_RESET_CHANGED,
+                    UNBOUND_OBJECTIVE_REQUEST -> List.of();
             case NO_SUCH_OBJECTIVE -> List.of("key");
             case MILESTONE_NOT_ACTIVE -> List.of("key", "active");
             case WRONG_STATE -> List.of("state");
@@ -143,6 +159,10 @@ public enum ServerRefusal implements RefusalReason {
                     case NO_SPAWN_EXCEPTION_DRAFT -> words.noSpawnExceptionDraft();
                     case PACK_OFFER_STALE -> words.packOfferStale();
                     case PACK_OFFER_GUARDED -> words.packOfferGuarded();
+                    case OBJECTIVE_PARENT_NOT_ACTIVE -> words.objectiveParentNotActive();
+                    case OBJECTIVE_ALREADY_COMPLETE -> words.objectiveAlreadyComplete();
+                    case TRACK_RESET_CHANGED -> words.trackResetChanged();
+                    case UNBOUND_OBJECTIVE_REQUEST -> words.unboundObjectiveRequest();
                 });
     }
 

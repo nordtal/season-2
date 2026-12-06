@@ -9,8 +9,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.Strictness;
-import eu.nordtal.season.common.Sha256;
 import eu.nordtal.season.common.json.Json;
+import eu.nordtal.season.database.setting.SettingRevisions;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.settings.Position;
 import eu.nordtal.season.settings.Refers;
@@ -101,15 +101,8 @@ public final class SettingsDocument {
     }
 
     /** Returns a fingerprint of the stored rows. A save sends it back, and a change in between is a conflict. */
-    static String revisionOf(final List<SettingStore.Value> stored) {
-        final StringBuilder text = new StringBuilder();
-        stored.stream()
-                .sorted(Comparator.comparing(SettingStore.Value::path))
-                .forEach(value -> text.append(value.path())
-                        .append('=')
-                        .append(JsonParser.parseString(value.value()))
-                        .append('\n'));
-        return Sha256.hex(text.toString());
+    public static String revisionOf(final List<SettingStore.Value> stored) {
+        return SettingRevisions.of(stored);
     }
 
     String revision() {
@@ -295,6 +288,21 @@ public final class SettingsDocument {
             rows.put(path, value.equals(fallback) ? null : value.toString());
         }
         return rows;
+    }
+
+    /**
+     * Refuses any path in {@code paths} that is currently pinned by an environment override.
+     *
+     * @throws SettingsRefusal for the first pinned path
+     */
+    void requireUnpinned(final Iterable<String> paths) {
+        final Map<String, EnvOverride> overrides = envOverridesMap();
+        for (final String path : paths) {
+            if (environment.contains(path)) {
+                final @Nullable EnvOverride override = overrides.get(path);
+                throw SettingsRefusal.pinned(path, override == null ? null : override.variable());
+            }
+        }
     }
 
     /**

@@ -199,6 +199,8 @@ final class DefaultTrack {
             final List<Map<String, Object>> objectives) {
         final Map<String, Object> values = new LinkedHashMap<>();
         values.put("key", key);
+        values.put("name", "");
+        values.put("name-de", "");
         values.put("unlocks", unlocks);
         values.put("border-regions", borderRegions);
         values.put("admin-unlocked", adminUnlocked);
@@ -244,6 +246,8 @@ final class DefaultTrack {
             final String advancement) {
         final Map<String, Object> values = new LinkedHashMap<>();
         values.put("key", key);
+        values.put("name", "");
+        values.put("name-de", "");
         values.put("type", type);
         values.put("role", role);
         values.put("target", target);

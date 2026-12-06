@@ -70,8 +70,14 @@ public final class Milestones {
             readObjective(key, objectiveEntry, problems, objectives);
         }
 
-        milestones.add(
-                new Milestone(key, unlock, trimmedList(entry.borderRegions()), entry.adminUnlocked(), objectives));
+        milestones.add(new Milestone(
+                key,
+                trimmed(entry.name()),
+                trimmed(entry.nameDe()),
+                unlock,
+                trimmedList(entry.borderRegions()),
+                entry.adminUnlocked(),
+                objectives));
     }
 
     private static void readObjective(
@@ -94,6 +100,8 @@ public final class Milestones {
         final RewardItemSpec reward = rewards == null || rewards.isEmpty() ? null : rewards.getFirst();
         objectives.add(new Objective(
                 objectiveKey,
+                trimmed(objectiveEntry.name()),
+                trimmed(objectiveEntry.nameDe()),
                 type,
                 "",
                 objectiveEntry.target(),

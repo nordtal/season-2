@@ -3,6 +3,7 @@ package eu.nordtal.season.smp.progress;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.smp.milestone.MilestoneTrack;
 import eu.nordtal.season.smp.milestone.Objective;
+import eu.nordtal.season.smp.milestone.TrackSnapshot;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -56,9 +57,9 @@ public final class GateHolders implements Listener {
     }
 
     private record Gate(
-            Optional<String> milestone, @Nullable MilestoneTrack track) {}
+            Optional<String> milestone, @Nullable TrackSnapshot snapshot) {}
 
-    private final Supplier<MilestoneTrack> track;
+    private final Supplier<TrackSnapshot> applied;
     private final Server server;
     private final Function<UUID, Optional<DiscordId>> discordIds;
     private final Executor mainThread;
@@ -68,7 +69,7 @@ public final class GateHolders implements Listener {
     private volatile Gate gate = new Gate(Optional.empty(), null);
 
     /**
-     * Creates the listener.
+     * Creates the listener reading tracks at generation 0.
      *
      * @param discordIds the Discord account of a player, read on the main thread
      */
@@ -79,7 +80,19 @@ public final class GateHolders implements Listener {
             final Executor mainThread,
             final Executor async,
             final ObjectiveEngine engine) {
-        this.track = track;
+        this(() -> new TrackSnapshot(track.get(), 0L, ""), server, discordIds, mainThread, async, engine, true);
+    }
+
+    /** Creates the listener bound to {@code applied} snapshots. */
+    public GateHolders(
+            final Supplier<TrackSnapshot> applied,
+            final Server server,
+            final Function<UUID, Optional<DiscordId>> discordIds,
+            final Executor mainThread,
+            final Executor async,
+            final ObjectiveEngine engine,
+            final boolean guarded) {
+        this.applied = applied;
         this.server = server;
         this.discordIds = discordIds;
         this.mainThread = mainThread;
@@ -87,12 +100,18 @@ public final class GateHolders implements Listener {
         this.engine = engine;
     }
 
-    /** Sets the active milestone and checks every online player when the milestone or the track changed. */
+    /** Sets the active milestone and checks every online player when the milestone, track or generation changed. */
     public void setActiveMilestone(final Optional<String> key) {
-        final Gate now = new Gate(key, track.get());
+        final TrackSnapshot current = applied.get();
+        final Gate now = new Gate(key, current);
         final Gate before = gate;
         gate = now;
-        if (key.isPresent() && (!key.equals(before.milestone()) || now.track() != before.track())) {
+        final boolean changed = before.snapshot() == null
+                || !key.equals(before.milestone())
+                || current.track() != before.snapshot().track()
+                || current.resetGeneration() != before.snapshot().resetGeneration()
+                || !current.appliedRevision().equals(before.snapshot().appliedRevision());
+        if (key.isPresent() && changed) {
             mainThread.execute(() -> count(server.online()));
         }
     }
@@ -108,11 +127,13 @@ public final class GateHolders implements Listener {
     }
 
     private void count(final Collection<UUID> players) {
-        final Optional<String> milestone = gate.milestone();
+        final Gate currentGate = gate;
+        final Optional<String> milestone = currentGate.milestone();
         if (milestone.isEmpty()) {
             return;
         }
-        final List<NamespacedKey> advancements = track.get().milestone(milestone.get()).stream()
+        final TrackSnapshot snapshot = currentGate.snapshot() != null ? currentGate.snapshot() : applied.get();
+        final List<NamespacedKey> advancements = snapshot.track().milestone(milestone.get()).stream()
                 .flatMap(active -> active.objectives().stream())
                 .filter(Objective::isParticipationGate)
                 .flatMap(objective -> objective.advancementKey().stream())
@@ -124,7 +145,13 @@ public final class GateHolders implements Listener {
             }
             for (final NamespacedKey advancement : advancements) {
                 if (server.holds(player, advancement)) {
-                    async.execute(() -> engine.creditAdvancement(discordId.get(), advancement, player));
+                    async.execute(() -> engine.creditAdvancementGuarded(
+                            milestone.get(),
+                            snapshot.resetGeneration(),
+                            snapshot.appliedRevision(),
+                            discordId.get(),
+                            advancement,
+                            player));
                 }
             }
         }

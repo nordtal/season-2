@@ -24,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,13 +41,14 @@ public final class SettingsApi {
     private final PackagedCatalog catalog;
     private final MessageOverrideStore overrides;
     private final ServerTrial trial;
+    private volatile @Nullable DataSource trackDataSource;
 
     public SettingsApi(
             final SettingStore store,
             final AgentClient agent,
             final MessageOverrideStore overrides,
             final ServerTrial trial) {
-        this(store, PackagedCatalog.uncached(agent), overrides, trial);
+        this(store, PackagedCatalog.uncached(agent), overrides, trial, null);
     }
 
     public SettingsApi(
@@ -54,10 +56,30 @@ public final class SettingsApi {
             final PackagedCatalog catalog,
             final MessageOverrideStore overrides,
             final ServerTrial trial) {
+        this(store, catalog, overrides, trial, null);
+    }
+
+    public SettingsApi(
+            final SettingStore store,
+            final PackagedCatalog catalog,
+            final MessageOverrideStore overrides,
+            final ServerTrial trial,
+            final @Nullable DataSource trackDataSource) {
         this.store = store;
         this.catalog = catalog;
         this.overrides = overrides;
         this.trial = trial;
+        this.trackDataSource = trackDataSource;
+    }
+
+    /** Binds the database used to validate coupled milestone saves against stored live track rows. */
+    public void bindTrackDataSource(final @Nullable DataSource dataSource) {
+        this.trackDataSource = dataSource;
+    }
+
+    /** Reads one published setting group as its typed form document, or empty when unpublished. */
+    public java.util.Optional<SettingsDocument.Document> readGroup(final String service, final String name) {
+        return store.group(service, name).map(group -> documentOf(group).document());
     }
 
     /** Answers every group with its changed values, read in one query, so a search or an index asks nothing else. */
@@ -157,19 +179,36 @@ public final class SettingsApi {
         return value != null && value.isJsonPrimitive() ? value.getAsString().trim() : "";
     }
 
-    /** The answer of a save: the group as stored now, whether it applies at once, and optional pack watch receipt. */
+    /** The answer of a save: stored group, reload status, optional pack watch, and generated keys. */
     public record Saved(
             SettingsDocument.Document document,
             Reloading reload,
-            @Nullable PackWatch packWatch) {
+            @Nullable PackWatch packWatch,
+            @Nullable Map<String, String> generatedKeys) {
 
         public Saved(final SettingsDocument.Document document, final Reloading reload) {
-            this(document, reload, null);
+            this(document, reload, null, null);
+        }
+
+        public Saved(
+                final SettingsDocument.Document document, final Reloading reload, final @Nullable PackWatch packWatch) {
+            this(document, reload, packWatch, null);
         }
     }
 
     /** One group inside a batch save request. */
-    public record GroupSaveRequest(String service, String name, String revision, JsonObject changes) {}
+    public record GroupSaveRequest(
+            String service,
+            String name,
+            String revision,
+            JsonObject changes,
+            @Nullable String counterpartRevision) {
+
+        public GroupSaveRequest(
+                final String service, final String name, final String revision, final JsonObject changes) {
+            this(service, name, revision, changes, null);
+        }
+    }
 
     /** Atomic batch save request for several setting groups at once. */
     public record BatchSaveRequest(List<GroupSaveRequest> groups) {}
@@ -191,6 +230,26 @@ public final class SettingsApi {
         if (revision == null || !revision.isJsonPrimitive() || changes == null || !changes.isJsonObject()) {
             throw new BadRequestResponse("a save sends the revision it read and its changes");
         }
+        if (CoupledTrackSave.isCoupled(group.service(), group.name())) {
+            final JsonElement counterpart = body.get("counterpartRevision");
+            final @Nullable String counterpartRev =
+                    counterpart != null && counterpart.isJsonPrimitive() ? counterpart.getAsString() : null;
+            final BatchSaved coupled = CoupledTrackSave.execute(
+                    List.of(new GroupSaveRequest(
+                            group.service(),
+                            group.name(),
+                            revision.getAsString(),
+                            changes.getAsJsonObject(),
+                            counterpartRev)),
+                    actor,
+                    store,
+                    trackDataSource,
+                    trial,
+                    this::documentOf,
+                    SettingsApi::outcomeOf);
+            ctx.json(coupled.groups().getFirst());
+            return;
+        }
         final SettingsDocument document = documentOf(group);
         if (!document.revision().equals(revision.getAsString())) {
             throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
@@ -204,37 +263,42 @@ public final class SettingsApi {
                     ? new RequestRefused(422, ANSWER.settingsRefused(""))
                     : SettingsRefusal.ofServer(verdict.refusal());
         }
-        final boolean packAffecting = "smp".equals(group.service()) && "wheel".equals(group.name());
-        final @Nullable PackWatch packWatch;
-        if (packAffecting) {
-            final java.util.Optional<PackSaveReceipt> receipt = store.changeWithReceipt(
-                    group.service(),
-                    group.name(),
-                    rows,
-                    actor,
-                    held -> SettingsDocument.revisionOf(held).equals(revision.getAsString()));
-            if (receipt.isEmpty()) {
-                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
-            }
-            packWatch = PackWatch.of(receipt.get());
-        } else {
-            final boolean written = store.change(
-                    group.service(),
-                    group.name(),
-                    rows,
-                    actor,
-                    held -> SettingsDocument.revisionOf(held).equals(revision.getAsString()));
-            if (!written) {
-                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
-            }
-            packWatch = null;
-        }
+        final @Nullable PackWatch packWatch = commitSingle(group, rows, revision.getAsString(), actor);
         final SettingStore.Group now =
                 store.group(group.service(), group.name()).orElse(group);
         ctx.json(new Saved(
                 documentOf(now).document(),
                 outcomeOf(now, verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED),
                 packWatch));
+    }
+
+    private @Nullable PackWatch commitSingle(
+            final SettingStore.Group group,
+            final Map<String, @Nullable String> rows,
+            final String revision,
+            final Actor actor) {
+        if ("smp".equals(group.service()) && "wheel".equals(group.name())) {
+            final java.util.Optional<PackSaveReceipt> receipt = store.changeWithReceipt(
+                    group.service(),
+                    group.name(),
+                    rows,
+                    actor,
+                    held -> SettingsDocument.revisionOf(held).equals(revision));
+            if (receipt.isEmpty()) {
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+            }
+            return PackWatch.of(receipt.get());
+        }
+        final boolean written = store.change(
+                group.service(),
+                group.name(),
+                rows,
+                actor,
+                held -> SettingsDocument.revisionOf(held).equals(revision));
+        if (!written) {
+            throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+        }
+        return null;
     }
 
     /** Parses the groups of an atomic batch save request. */
@@ -272,13 +336,21 @@ public final class SettingsApi {
             if (!seen.add(serviceName + "/" + groupName)) {
                 throw new BadRequestResponse("duplicate group in batch save: " + serviceName + "/" + groupName);
             }
-            items.add(new GroupSaveRequest(serviceName, groupName, revision.getAsString(), changes.getAsJsonObject()));
+            final JsonElement counterpart = obj.get("counterpartRevision");
+            final @Nullable String counterpartRev =
+                    counterpart != null && counterpart.isJsonPrimitive() ? counterpart.getAsString() : null;
+            items.add(new GroupSaveRequest(
+                    serviceName, groupName, revision.getAsString(), changes.getAsJsonObject(), counterpartRev));
         }
         return items;
     }
 
     /** Validates and commits every group in {@code items} atomically in one transaction. */
     public BatchSaved saveBatch(final List<GroupSaveRequest> items, final Actor actor) {
+        if (CoupledTrackSave.involvesCoupled(items)) {
+            return CoupledTrackSave.execute(
+                    items, actor, store, trackDataSource, trial, this::documentOf, SettingsApi::outcomeOf);
+        }
         record Prepared(
                 SettingStore.Group group, String revision, Map<String, @Nullable String> rows, JsonObject merged) {}
         final List<Prepared> prepared = new ArrayList<>(items.size());
@@ -379,7 +451,7 @@ public final class SettingsApi {
         return verdict;
     }
 
-    private static SettingsChange changeOf(final SettingStore.Group group, final Map<String, @Nullable String> rows) {
+    static SettingsChange changeOf(final SettingStore.Group group, final Map<String, @Nullable String> rows) {
         final Map<String, String> values = new LinkedHashMap<>();
         final List<String> resets = new ArrayList<>();
         rows.forEach((path, value) -> {

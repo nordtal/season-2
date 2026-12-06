@@ -104,8 +104,20 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "useGameData only enriches duel kit icons and loadout item names; SettingsWorkspace handles the loading state.",
   ],
   [
+    "components/steward/settings-kit/fields.tsx",
+    "useGameData only resolves optional choice icons in SelectSetting; SettingsWorkspace handles the loading state.",
+  ],
+  [
+    "components/steward/settings-topics/milestone-objectives.tsx",
+    "useGameData only hides or labels statistic subjects inside an already loaded milestone; SettingsWorkspace handles the loading state.",
+  ],
+  [
+    "components/steward/settings-topics/milestone-track-list.tsx",
+    "useResetTrack is a mutation behind the reset confirmation dialog. Nothing here waits to draw.",
+  ],
+  [
     "components/steward/settings-topics/milestones.tsx",
-    "useGameData only hides the subjects field when a statistic has no subject registry; SettingsWorkspace handles the loading state.",
+    "useGameData only enriches milestone icons and subject scope; SettingsWorkspace handles the loading state.",
   ],
   [
     "components/steward/settings-topics/wheel.tsx",

@@ -50,6 +50,8 @@ import eu.nordtal.season.steward.game.ConsoleCommands;
 import eu.nordtal.season.steward.game.GameActions;
 import eu.nordtal.season.steward.game.GameDataRoutes;
 import eu.nordtal.season.steward.game.Inventories;
+import eu.nordtal.season.steward.game.MilestonesEditorRead;
+import eu.nordtal.season.steward.game.TrackNames;
 import eu.nordtal.season.steward.map.WorldMapApi;
 import eu.nordtal.season.steward.messages.DocumentsApi;
 import eu.nordtal.season.steward.messages.MessagesApi;
@@ -103,6 +105,7 @@ public final class StewardWire {
             SeasonRoutes.Change.class,
             SeasonChange.class,
             GameActions.SmpTrack.class,
+            MilestonesEditorRead.View.class,
             GameActions.HungerGamesRound.class,
             GameActions.CommandAsked.class,
             Inventories.PlayerInventories.class,
@@ -228,6 +231,11 @@ public final class StewardWire {
             Map.entry(Metrics.Curve.class, "Metrics"),
             Map.entry(GameDataRoutes.Icons.class, "GameIcons"),
             Map.entry(GameDataRoutes.ServerCatalogue.class, "GameServerCatalogue"),
+            Map.entry(MilestonesEditorRead.View.class, "MilestonesEditorView"),
+            Map.entry(MilestonesEditorRead.LiveTrack.class, "MilestonesLiveTrack"),
+            Map.entry(MilestonesEditorRead.AppliedMilestone.class, "AppliedMilestone"),
+            Map.entry(MilestonesEditorRead.AppliedObjective.class, "AppliedObjective"),
+            Map.entry(TrackNames.ResolvedName.class, "MilestoneResolvedName"),
             Map.entry(eu.nordtal.season.database.mode.ModeStateStore.Mode.class, "StateMode"),
             Map.entry(eu.nordtal.season.database.mode.ModeStateStore.Container.class, "StateContainer"),
             Map.entry(eu.nordtal.season.steward.pack.PackApi.Build.class, "PackBuild"),

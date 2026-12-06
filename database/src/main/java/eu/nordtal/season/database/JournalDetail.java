@@ -500,15 +500,21 @@ public sealed interface JournalDetail {
     sealed interface Announcement extends JournalDetail
             permits AnnouncementDetail.Announced, AnnouncementDetail.Removed, AnnouncementDetail.StrayDeleted {}
 
-    record ObjectiveCompleted(String objective) implements JournalDetail {
+    record ObjectiveCompleted(@Nullable String milestone, String objective) implements JournalDetail {
+        public ObjectiveCompleted(final String objective) {
+            this(null, objective);
+        }
+
         @Override
         public MessageRef line() {
-            return TEXTS.journal().completeObjective(objective);
+            return milestone == null
+                    ? TEXTS.journal().completeObjective(objective)
+                    : TEXTS.journal().completeObjectiveIn(milestone, objective);
         }
 
         @Override
         public void insert(final Handle handle, final UUID entry) {
-            row(handle, "journal_objective", entry, "objective", objective);
+            row(handle, "journal_objective", entry, "milestone", milestone, "objective", objective);
         }
     }
 

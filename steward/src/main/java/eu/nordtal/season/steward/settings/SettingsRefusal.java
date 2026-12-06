@@ -6,6 +6,7 @@ import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.settings.SettingRefused;
 import eu.nordtal.season.settings.rule.SettingRules;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -16,17 +17,30 @@ public final class SettingsRefusal extends RuntimeException {
 
     /**
      * The answer to a refused save.
-     * It holds the reason in words, the broken rule where one is named, and the group a batch save refused it in.
+     * It holds the reason in words, the broken rule where one is named, any allocated keys and all field issues.
      */
     public record Answer(
             String error,
             String code,
             SettingRules.@Nullable Breach refusal,
-            @Nullable String group) {}
+            @Nullable String group,
+            @Nullable Map<String, String> generatedKeys,
+            @Nullable List<SettingRules.Breach> issues) {
+
+        public Answer(
+                final String error,
+                final String code,
+                final SettingRules.@Nullable Breach refusal,
+                final @Nullable String group) {
+            this(error, code, refusal, group, null, null);
+        }
+    }
 
     private final transient MessageRef why;
     private final transient SettingRules.@Nullable Breach breach;
     private final @Nullable String group;
+    private final @Nullable Map<String, String> generatedKeys;
+    private final @Nullable List<SettingRules.Breach> issues;
 
     /**
      * Refuses a save.
@@ -35,20 +49,36 @@ public final class SettingsRefusal extends RuntimeException {
      * @param breach the broken rule, or {@code null} for a reason a rule does not name
      */
     public SettingsRefusal(final MessageRef why, final SettingRules.@Nullable Breach breach) {
-        this(why, breach, null);
+        this(why, breach, null, null, null);
     }
 
     private SettingsRefusal(
-            final MessageRef why, final SettingRules.@Nullable Breach breach, final @Nullable String group) {
+            final MessageRef why,
+            final SettingRules.@Nullable Breach breach,
+            final @Nullable String group,
+            final @Nullable Map<String, String> generatedKeys,
+            final @Nullable List<SettingRules.Breach> issues) {
         super(why.key(), null, false, false);
         this.why = Objects.requireNonNull(why, "why");
         this.breach = breach;
         this.group = group;
+        this.generatedKeys = generatedKeys == null || generatedKeys.isEmpty() ? null : Map.copyOf(generatedKeys);
+        this.issues = issues == null || issues.isEmpty() ? null : List.copyOf(issues);
     }
 
     /** Returns this refusal as one of the group {@code service/name} inside a batch save. */
     SettingsRefusal inGroup(final String service, final String name) {
-        return new SettingsRefusal(why, breach, service + "/" + name);
+        return new SettingsRefusal(why, breach, service + "/" + name, generatedKeys, issues);
+    }
+
+    /** Attaches client-to-generated key mappings to this refusal so the editor can jump to new rows. */
+    SettingsRefusal withGeneratedKeys(final Map<String, String> keys) {
+        return new SettingsRefusal(why, breach, group, keys, issues);
+    }
+
+    /** Attaches every structured field issue discovered during validation. */
+    SettingsRefusal withIssues(final List<SettingRules.Breach> allIssues) {
+        return new SettingsRefusal(why, breach, group, generatedKeys, allIssues);
     }
 
     /** Refuses with the first breach of the declared rules, worded with the index of each entry. */
@@ -104,5 +134,13 @@ public final class SettingsRefusal extends RuntimeException {
 
     public @Nullable String group() {
         return group;
+    }
+
+    public @Nullable Map<String, String> generatedKeys() {
+        return generatedKeys;
+    }
+
+    public @Nullable List<SettingRules.Breach> issues() {
+        return issues;
     }
 }

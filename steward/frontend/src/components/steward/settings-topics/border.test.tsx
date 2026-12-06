@@ -164,4 +164,34 @@ describe("Border map and corner identity", { timeout: 15_000 }, () => {
     const labels = [...document.querySelectorAll("[data-corner-label]")].map((el) => el.textContent)
     expect(labels).toEqual(["1", "2", "3"])
   })
+
+  it("sends smp/milestones counterpartRevision when saving smp/custom-border alone", async () => {
+    const puts = backend({
+      held: {
+        "smp/border": {
+          "border-centre": { x: 0, z: 0 },
+          "start-border-diameter": 1000,
+          "nether-border-diameter": 400,
+          "end-border-diameter": 600,
+        },
+        "smp/custom-border": {
+          worlds: [{ world: "nordtal", enabled: true, polygons: [] }],
+        },
+        "smp/milestones": {
+          milestones: [],
+        },
+      },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    const toggle = await screen.findByRole("switch", { name: /Custom border/i })
+    fireEvent.click(toggle)
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(puts.length).toBeGreaterThan(0))
+    const borderSave = puts.find((call) => call.group === "smp/custom-border")
+    expect(borderSave).toBeDefined()
+    const body = borderSave && typeof borderSave.body === "object" && borderSave.body !== null ? borderSave.body : null
+    expect(body && "counterpartRevision" in body ? body.counterpartRevision : undefined).toBe("r1")
+  })
 })

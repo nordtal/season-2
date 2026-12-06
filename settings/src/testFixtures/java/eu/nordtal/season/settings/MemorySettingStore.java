@@ -17,7 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import org.jdbi.v3.core.Handle;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 
@@ -267,6 +269,51 @@ public final class MemorySettingStore implements SettingStore {
             if (!item.current().test(mine)) {
                 return Optional.of(item.service() + "/" + item.name());
             }
+        }
+        for (final BatchChange item : batch) {
+            item.values().forEach((path, value) -> {
+                if (value == null) {
+                    values.remove(key(item.service(), item.name(), path));
+                    actors.remove(key(item.service(), item.name(), path));
+                } else {
+                    values.put(
+                            key(item.service(), item.name(), path),
+                            new Value(item.service(), item.name(), path, value));
+                    actors.put(key(item.service(), item.name(), path), actor);
+                }
+            });
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    public synchronized <T> Optional<T> changeAllIf(
+            final List<BatchChange> batch,
+            final Collection<String> extraLockedGroups,
+            final Actor actor,
+            final Function<LockedTransaction, Optional<T>> verify) {
+        final LockedTransaction view = new LockedTransaction() {
+            @Override
+            public @Nullable Handle handle() {
+                return null;
+            }
+
+            @Override
+            public Optional<Group> group(final String service, final String name) {
+                return MemorySettingStore.this.group(service, name);
+            }
+
+            @Override
+            public List<Value> overrides(final String service, final String name) {
+                return values.values().stream()
+                        .filter(value ->
+                                value.service().equals(service) && value.group().equals(name))
+                        .toList();
+            }
+        };
+        final Optional<T> rejected = verify.apply(view);
+        if (rejected.isPresent()) {
+            return rejected;
         }
         for (final BatchChange item : batch) {
             item.values().forEach((path, value) -> {

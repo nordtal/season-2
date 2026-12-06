@@ -252,6 +252,21 @@ export type SeasonChange = {
 export type SmpTrack = {
   milestones: SmpMilestone[]
   resetPending: boolean
+  resetGeneration: number
+  appliedRevision?: string
+  appliedBorderRevision?: string
+  refusedRevision?: string
+  refusedReason?: string
+}
+
+export type MilestonesEditorView = {
+  settings?: ConfigDocument
+  borderRevision?: string
+  overworldName: string
+  borderRegions: string[]
+  milestoneNames: Record<string, MilestoneResolvedName>
+  objectiveNames: Record<string, MilestoneResolvedName>
+  live: MilestonesLiveTrack
 }
 
 export type HungerGamesRound = {
@@ -940,6 +955,7 @@ export type ConfigSaved = {
   document: ConfigDocument
   reload: ReloadOutcome
   packWatch?: PackWatch
+  generatedKeys?: Record<string, string>
 }
 
 export type ConfigBatchSaveRequest = {
@@ -956,6 +972,8 @@ export type ConfigRefused = {
   code: string
   refusal?: ConfigBreach
   group?: string
+  generatedKeys?: Record<string, string>
+  issues?: ConfigBreach[]
 }
 
 export type PluginDescriptor = {
@@ -1480,9 +1498,32 @@ export type SeasonState = {
 export type SmpMilestone = {
   key: string
   name: string
+  nameDe: string
   state: string
   unlocked?: string
   objectives: SmpObjective[]
+}
+
+export type MilestoneResolvedName = {
+  en: string
+  de: string
+  enFromLegacy: boolean
+  deFromLegacy: boolean
+}
+
+export type MilestonesLiveTrack = {
+  available: boolean
+  error?: string
+  resetPending: boolean
+  resetGeneration: number
+  appliedRevision?: string
+  appliedBorderRevision?: string
+  appliedAt?: string
+  refusedRevision?: string
+  refusedBorderRevision?: string
+  refusedReason?: string
+  milestones: SmpMilestone[]
+  appliedMilestones: AppliedMilestone[]
 }
 
 export type InventoryState = {
@@ -2043,6 +2084,7 @@ export type ConfigGroupSaveRequest = {
   name: string
   revision: string
   changes: Record<string, unknown>
+  counterpartRevision?: string
 }
 
 export type ConfigBreach = {
@@ -2411,11 +2453,21 @@ export type WaitingRoomState = "EXACT" | "UNAVAILABLE"
 export type SmpObjective = {
   key: string
   name: string
+  nameDe: string
   type: string
   amount: number
   target: number
   completed: boolean
   completedAt?: string
+}
+
+export type AppliedMilestone = {
+  key: string
+  name: string
+  nameDe: string
+  unlock: string
+  borderRegions: string[]
+  objectives: AppliedObjective[]
 }
 
 export type StateStatus = "STORED" | "AWAY" | "HELD"
@@ -2771,6 +2823,16 @@ export type AlertTargetKind =
 export type PruneRule = "RETENTION" | "OVER_BUDGET"
 
 export type PathState = "CONFIRMED" | "FALLBACK_ONLY" | "UPDATING" | "BLOCKED" | "UNAVAILABLE"
+
+export type AppliedObjective = {
+  key: string
+  name: string
+  nameDe: string
+  type: string
+  target: number
+  auraBudget: number
+  spinBudget: number
+}
 
 export type PlateColour = "BLUE" | "RED" | "AMBER" | "GREEN" | "TEAL" | "VIOLET" | "ROSE" | "SLATE"
 

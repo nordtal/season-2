@@ -46,6 +46,7 @@ export const keys = {
   captureReadiness: ["capture-readiness"] as const,
   worldMap: ["world-map"] as const,
   smpTrack: ["smp-track"] as const,
+  milestonesEditor: ["milestones-editor"] as const,
   hungerGamesRound: ["hunger-games-round"] as const,
   configs: ["configs"] as const,
   agent: ["agent"] as const,

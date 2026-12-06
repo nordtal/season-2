@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
@@ -59,6 +62,7 @@ final class JdbiSettingStore implements SettingStore {
         final List<String> environment =
                 environmentOverrides.stream().map(EnvOverride::path).toList();
         jdbi.useTransaction(handle -> {
+            lockGroup(handle, service + "/" + name);
             handle.createUpdate("""
                             INSERT INTO setting_group (service, name, schema, defaults, environment, live, problem, published)
                             VALUES (:service, :name, CAST(:schema AS jsonb), CAST(:defaults AS jsonb), :environment, :live,
@@ -103,6 +107,7 @@ final class JdbiSettingStore implements SettingStore {
     @Override
     public void problem(final String service, final String name, final @Nullable String problem) {
         jdbi.useTransaction(handle -> {
+            lockGroup(handle, service + "/" + name);
             final int updated = handle.createUpdate(
                             "UPDATE setting_group SET problem = :problem WHERE service = :service AND name = :name"
                                     + " AND problem IS DISTINCT FROM :problem")
@@ -135,6 +140,7 @@ final class JdbiSettingStore implements SettingStore {
             final String consumer,
             final List<EnvOverride> environmentOverrides) {
         jdbi.useTransaction(handle -> {
+            lockGroup(handle, service + "/" + name);
             handle.createUpdate("""
                             INSERT INTO setting_group_consumer (service, name, consumer, problem, reported)
                             VALUES (:service, :name, :consumer, NULL, now())
@@ -173,6 +179,7 @@ final class JdbiSettingStore implements SettingStore {
     public void consumerProblem(
             final String service, final String name, final String consumer, final @Nullable String problem) {
         jdbi.useTransaction(handle -> {
+            lockGroup(handle, service + "/" + name);
             final int updated = handle.createUpdate("""
                             INSERT INTO setting_group_consumer (service, name, consumer, problem, reported)
                             VALUES (:service, :name, :consumer, :problem, now())
@@ -385,6 +392,82 @@ final class JdbiSettingStore implements SettingStore {
             }
             return new BatchResult(null, PackSaveReceipt.readWithin(handle));
         });
+    }
+
+    @Override
+    public <T> Optional<T> changeAllIf(
+            final List<BatchChange> batch,
+            final Collection<String> extraLockedGroups,
+            final Actor actor,
+            final Function<LockedTransaction, Optional<T>> verify) {
+        Objects.requireNonNull(batch, "batch");
+        Objects.requireNonNull(extraLockedGroups, "extraLockedGroups");
+        Objects.requireNonNull(actor, "actor");
+        Objects.requireNonNull(verify, "verify");
+        return jdbi.inTransaction(handle -> {
+            final List<BatchChange> ordered = batch.stream()
+                    .sorted(java.util.Comparator.comparing(item -> item.service() + "/" + item.name()))
+                    .toList();
+            final Set<String> locks = new TreeSet<>(extraLockedGroups);
+            ordered.forEach(item -> locks.add(item.service() + "/" + item.name()));
+            locks.forEach(groupKey -> lockGroup(handle, groupKey));
+            final Optional<T> rejected = verify.apply(lockedView(handle));
+            if (rejected.isPresent()) {
+                return rejected;
+            }
+            final java.util.Set<String> services = new java.util.LinkedHashSet<>();
+            for (final BatchChange item : ordered) {
+                for (final Map.Entry<String, @Nullable String> value :
+                        item.values().entrySet()) {
+                    if (value.getValue() == null) {
+                        remove(handle, item.service(), item.name(), value.getKey());
+                    } else {
+                        set(handle, item.service(), item.name(), value.getKey(), value.getValue(), actor);
+                    }
+                }
+                services.add(item.service());
+            }
+            for (final String service : services) {
+                signal(handle, service);
+            }
+            return Optional.empty();
+        });
+    }
+
+    private static void lockGroup(final Handle handle, final String groupKey) {
+        handle.execute("SELECT pg_advisory_xact_lock(hashtext('setting_override'), hashtext(?))", groupKey);
+    }
+
+    private static LockedTransaction lockedView(final Handle handle) {
+        return new LockedTransaction() {
+            @Override
+            public Handle handle() {
+                return handle;
+            }
+
+            @Override
+            public Optional<Group> group(final String service, final String name) {
+                return handle.createQuery("SELECT " + GROUP_COLUMNS
+                                + " FROM setting_group WHERE service = :service AND name = :name")
+                        .bind("service", service)
+                        .bind("name", name)
+                        .map((rows, context) -> groupOf(rows))
+                        .findOne()
+                        .map(group -> withConsumers(handle, List.of(group)).getFirst());
+            }
+
+            @Override
+            public List<Value> overrides(final String service, final String name) {
+                return handle.createQuery("""
+                                SELECT service, name, path, setting_override_value(service, name, path)::text AS value
+                                FROM setting_override
+                                WHERE service = :service AND name = :name ORDER BY path""")
+                        .bind("service", service)
+                        .bind("name", name)
+                        .map((rows, context) -> valueOf(rows))
+                        .list();
+            }
+        };
     }
 
     private static void set(

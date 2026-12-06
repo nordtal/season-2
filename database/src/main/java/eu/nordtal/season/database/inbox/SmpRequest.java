@@ -53,19 +53,30 @@ public sealed interface SmpRequest
                     PreviewDocument.class,
                     SendPack.class);
 
-    /** Closes one objective of the active milestone by hand and pays out what was collected. */
-    record CompleteObjective(String key) implements SmpRequest {
+    /** Closes one objective of the named milestone and track generation by hand and pays out what was collected. */
+    record CompleteObjective(
+            String key,
+            @Nullable String milestoneKey,
+            @Nullable Long resetGeneration) implements SmpRequest {
 
         public CompleteObjective {
             Objects.requireNonNull(key, "key");
         }
+
+        public CompleteObjective(final String key) {
+            this(key, null, null);
+        }
     }
 
-    /** Unlocks the active milestone by hand. */
-    record UnlockMilestone(String key) implements SmpRequest {
+    /** Unlocks the named active milestone for the given track generation by hand. */
+    record UnlockMilestone(String key, @Nullable Long resetGeneration) implements SmpRequest {
 
         public UnlockMilestone {
             Objects.requireNonNull(key, "key");
+        }
+
+        public UnlockMilestone(final String key) {
+            this(key, null);
         }
     }
 
@@ -151,11 +162,27 @@ public sealed interface SmpRequest
         }
     }
 
-    /** Tries a change to the settings before Steward saves it. Refused when the server would not start with it. */
-    record CheckSettings(SettingsChange change) implements SmpRequest {
+    /**
+     * Tries a change to one setting group and optional paired companion groups before Steward saves them.
+     * Refused when the server would not start with the merged pair.
+     */
+    record CheckSettings(SettingsChange change, List<SettingsChange> paired) implements SmpRequest {
 
         public CheckSettings {
             Objects.requireNonNull(change, "change");
+            paired = paired == null ? List.of() : List.copyOf(paired);
+        }
+
+        public CheckSettings(final SettingsChange change) {
+            this(change, List.of());
+        }
+
+        /** The server registry identity that validated this settings trial. */
+        public record Answer(String registryIdentity) {
+
+            public Answer {
+                Objects.requireNonNull(registryIdentity, "registryIdentity");
+            }
         }
     }
 

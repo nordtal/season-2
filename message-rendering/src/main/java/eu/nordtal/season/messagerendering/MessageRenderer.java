@@ -155,6 +155,11 @@ public final class MessageRenderer {
         return document(Viewer.of(locale), sent).plainLine();
     }
 
+    /** Renders a boss bar's document in {@code locale} alone, with no fallback to English. */
+    public String plainLineExact(final @Nullable Locale locale, final Sent<?> sent) {
+        return document(Viewer.of(locale), sent).plainLineExact();
+    }
+
     private GameDocument document(final Viewer viewer, final Sent<?> sent) {
         return new GameDocument(this, documents.applied(sent.document()), viewer, sent.values());
     }

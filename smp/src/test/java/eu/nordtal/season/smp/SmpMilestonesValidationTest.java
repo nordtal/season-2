@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
-/** Verifies {@link MilestoneProgressCheck} against stored progress and border polygons. */
+/** Verifies {@link TrackCoordinator#regionsRefusal} and {@link TrackValidation}. */
 class SmpMilestonesValidationTest {
 
     @Test
@@ -29,10 +29,9 @@ class SmpMilestonesValidationTest {
         final StoredProgress stored = new StoredProgress(
                 List.of(new StoredProgress.StoredMilestone("removed-milestone", MilestoneState.ACTIVE)), List.of());
 
-        final SettingRefused refused = MilestoneProgressCheck.check("milestones", track, stored);
+        final var problems = eu.nordtal.season.smp.milestone.TrackValidation.validate(track, stored);
 
-        assertNotNull(refused);
-        assertEquals(SettingRule.TRACK, refused.rule());
+        assertTrue(!problems.isEmpty());
     }
 
     @Test
@@ -40,9 +39,9 @@ class SmpMilestonesValidationTest {
         final MilestoneTrack track = Objects.requireNonNull(
                 Milestones.read(Specs.createDefault(MilestonesSpec.class)).track());
 
-        final SettingRefused refused = MilestoneProgressCheck.check("milestones", track, StoredProgress.none());
+        final var problems = eu.nordtal.season.smp.milestone.TrackValidation.validate(track, StoredProgress.none());
 
-        assertNull(refused);
+        assertTrue(problems.isEmpty());
     }
 
     @Test
@@ -73,12 +72,47 @@ class SmpMilestonesValidationTest {
                                         List.of(Specs.createUnsafe(
                                                 CustomBorderSpec.Polygon.class, Map.of("name", "known-region"))))))));
 
-        final SettingRefused refused = MilestoneProgressCheck.regionsRefusal("milestones", milestones, border);
+        final SettingRefused refused = TrackCoordinator.regionsRefusal("milestones", milestones, border);
 
         assertNotNull(refused);
         assertEquals(SettingRule.TRACK, refused.rule());
         assertEquals("expand-north", refused.value());
         assertTrue(String.valueOf(refused.getMessage()).contains("missing-region"), refused.getMessage());
+    }
+
+    @Test
+    void regionsRefusalRejectsBorderPolygonDefinedOnlyOutsideOverworld() {
+        final MilestonesSpec milestones = Specs.createUnsafe(
+                MilestonesSpec.class,
+                Map.of(
+                        "milestones",
+                        List.of(Specs.createUnsafe(
+                                MilestonesSpec.MilestoneEntry.class,
+                                Map.of(
+                                        "key",
+                                        "expand-north",
+                                        "unlocks",
+                                        "BORDER",
+                                        "border-regions",
+                                        List.of("ring-1"))))));
+        final CustomBorderSpec border = Specs.createUnsafe(
+                CustomBorderSpec.class,
+                Map.of(
+                        "worlds",
+                        List.of(Specs.createUnsafe(
+                                CustomBorderSpec.World.class,
+                                Map.of(
+                                        "world",
+                                        "world_nether",
+                                        "polygons",
+                                        List.of(Specs.createUnsafe(
+                                                CustomBorderSpec.Polygon.class, Map.of("name", "ring-1"))))))));
+
+        final SettingRefused refused = TrackCoordinator.regionsRefusal("milestones", milestones, border);
+
+        assertNotNull(refused, "non-overworld polygon must not satisfy a border milestone");
+        assertEquals(SettingRule.TRACK, refused.rule());
+        assertEquals("expand-north", refused.value());
     }
 
     @Test
@@ -109,7 +143,7 @@ class SmpMilestonesValidationTest {
                                         List.of(Specs.createUnsafe(
                                                 CustomBorderSpec.Polygon.class, Map.of("name", "known-region"))))))));
 
-        final SettingRefused refused = MilestoneProgressCheck.regionsRefusal("milestones", milestones, border);
+        final SettingRefused refused = TrackCoordinator.regionsRefusal("milestones", milestones, border);
 
         assertNull(refused);
     }
@@ -131,7 +165,7 @@ class SmpMilestonesValidationTest {
                                         List.of("missing-region"))))));
         final CustomBorderSpec border = Specs.createUnsafe(CustomBorderSpec.class, Map.of("worlds", List.of()));
 
-        final SettingRefused refused = MilestoneProgressCheck.regionsRefusal("milestones", milestones, border);
+        final SettingRefused refused = TrackCoordinator.regionsRefusal("milestones", milestones, border);
 
         assertNull(refused);
     }

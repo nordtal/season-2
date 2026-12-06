@@ -297,6 +297,15 @@ public interface StewardTexts {
             @Name("Runs cursor stale")
             MessageRef staleRunsCursor();
 
+            @Name("Published resource pack changed")
+            MessageRef packChanged();
+
+            @Name("Resource pack cannot be applied now")
+            MessageRef packIneligible();
+
+            @Name("Resource pack retry unavailable")
+            MessageRef packRetryUnavailable();
+
             @Name("Game mode switch open")
             MessageRef switchOpen();
 

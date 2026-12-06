@@ -6,13 +6,15 @@ import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.ProcessScheduler;
 import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.common.time.Waiting;
-import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.game.GameDataStore;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.InboxTable;
 import eu.nordtal.season.database.inbox.Inboxes;
 import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.database.notify.SignalHub;
+import eu.nordtal.season.database.pack.PackBuildStore;
+import eu.nordtal.season.database.pack.PackOfferStore;
+import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.internalapi.InternalServer;
@@ -263,8 +265,8 @@ public final class StewardAgent {
             // Constructed lazily from this image's pack files so pending migrations run before pack tables are read.
             final Runner.PackBuild deferredPack = lazyPack(() -> {
                 final Optional<PackBuilds> pack =
-                        packBuilds(server, database, SettingStore.using(database.dataSource()), scheduler, clock);
-                return packBefore(pack, DocumentStore.using(database.dataSource()));
+                        packBuilds(server, database, scheduler, clock, PackBuildStore.OwnerKind.ONE_SHOT);
+                return packBefore(pack);
             });
             final Runner runner = runner(
                             server,
@@ -459,9 +461,9 @@ public final class StewardAgent {
         try (api) {
             final SettingStore settingStore = SettingStore.using(database.dataSource());
             // Before the bootstrap, so a fresh stack's proxy starts with a pack to offer.
-            final Optional<PackBuilds> pack = packBuilds(server, database, settingStore, scheduler, clock);
-            final DocumentStore documents = DocumentStore.using(database.dataSource());
-            pack.ifPresent(builds -> builds.start(documents));
+            final Optional<PackBuilds> pack =
+                    packBuilds(server, database, scheduler, clock, PackBuildStore.OwnerKind.RESIDENT);
+            pack.ifPresent(PackBuilds::start);
             final TerrainStore terrain =
                     startTerrainAndMaps(server, paths, project, database, settingStore, scheduler, clock);
             maybeBootstrap(runs.get(), environment, database, api, clock, compose);
@@ -480,12 +482,11 @@ public final class StewardAgent {
                             environment,
                             updates,
                             runRoutes.removal())
-                    .buildingPack(packBefore(pack, documents))
+                    .buildingPack(packBefore(pack))
                     .afterBackup(terrain::triggerAfterBackup);
             // Before the first run, so no run starts from two game servers.
             runner.restInactive();
-            serveLoop(
-                    database, databaseConfig, docker, settings, runs, backup, updates, runner, pack, documents, clock);
+            serveLoop(database, databaseConfig, docker, settings, runs, backup, updates, runner, pack, clock);
         } finally {
             dailyPurge.cancel();
             app.stop();
@@ -503,7 +504,6 @@ public final class StewardAgent {
             final UpdateDirectory updates,
             final Runner runner,
             final Optional<PackBuilds> pack,
-            final DocumentStore documents,
             final Clock clock) {
         try (SignalHub signals = SignalHub.open(
                         databaseConfig.jdbcUrl(),
@@ -517,7 +517,7 @@ public final class StewardAgent {
             loop.listen(signals);
             icons.listen(signals);
             settings.listen(signals, () -> reload(runs, backup));
-            pack.ifPresent(builds -> builds.listen(signals, documents));
+            pack.ifPresent(builds -> builds.listen(signals));
             signals.start();
             pack.ifPresent(PackBuilds::catchUp);
             icons.start();
@@ -528,9 +528,9 @@ public final class StewardAgent {
 
     /** Constructs a one-shot's pack builder only when the build runs, catching failures so stopped servers restart. */
     static Runner.PackBuild lazyPack(final Supplier<Runner.PackBuild> build) {
-        return () -> {
+        return runId -> {
             try {
-                build.get().build();
+                build.get().build(runId);
             } catch (final RuntimeException failure) {
                 log.warn("deferred pack build failed, active pack kept: cause={}", failure.getMessage());
             }
@@ -538,9 +538,8 @@ public final class StewardAgent {
     }
 
     /** The pack build an update runs before its countdown, none without pack builds. */
-    private static Runner.PackBuild packBefore(final Optional<PackBuilds> pack, final DocumentStore documents) {
-        return pack.<Runner.PackBuild>map(builds -> () -> builds.beforeRun(documents))
-                .orElse(Runner.PackBuild.NONE);
+    private static Runner.PackBuild packBefore(final Optional<PackBuilds> pack) {
+        return pack.<Runner.PackBuild>map(builds -> builds::beforeRun).orElse(Runner.PackBuild.NONE);
     }
 
     /**
@@ -551,9 +550,9 @@ public final class StewardAgent {
     private static Optional<PackBuilds> packBuilds(
             final InternalServer server,
             final Database database,
-            final SettingStore settings,
             final Scheduler scheduler,
-            final Clock clock) {
+            final Clock clock,
+            final PackBuildStore.OwnerKind ownerKind) {
         final Path image = Path.of(server.setting("PACK_IMAGE", "/app/pack"));
         final Path shelf = Path.of(server.setting("PACK_DIR", "/pack"));
         if (!Files.isDirectory(image)) {
@@ -563,12 +562,12 @@ public final class StewardAgent {
         try {
             return Optional.of(PackBuilds.fromImage(
                     database.dataSource(),
-                    settings,
                     image,
                     shelf,
                     server.setting("PACK_BASE_URL", "https://pack.nordtal.eu"),
                     scheduler,
-                    clock));
+                    clock,
+                    ownerKind));
         } catch (final IOException failure) {
             log.warn("pack storage unavailable, build skipped: path={} cause={}", shelf, failure.getMessage());
             return Optional.empty();
@@ -643,7 +642,8 @@ public final class StewardAgent {
                     DatabaseSettings.current(settings, AgentSettings.SERVICE, NetworkSettings.LANGUAGE_AND_TIME));
             return Optional.of(MapPacks.fromTerrain(
                     terrain,
-                    eu.nordtal.season.database.pack.PublishedPackStore.using(database.dataSource()),
+                    PublishedPackStore.using(database.dataSource()),
+                    PackOfferStore.using(database.dataSource()),
                     shelf,
                     server.setting("PACK_BASE_URL", "https://pack.nordtal.eu"),
                     scheduler,

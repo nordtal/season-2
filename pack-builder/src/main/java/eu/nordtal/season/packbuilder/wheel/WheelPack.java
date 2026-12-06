@@ -81,7 +81,7 @@ public final class WheelPack {
         }
     }
 
-    public WheelPack(final VanillaFacts facts, final List<Prize> prizes, final Map<String, String> labels) {
+    public WheelPack(final VanillaFacts facts, final List<Prize> prizes) {
         this.vanilla = new WheelVanilla(facts);
         this.amounts = amounts(prizes);
         final Map<String, Group> byDisplay = new LinkedHashMap<>();
@@ -642,46 +642,7 @@ public final class WheelPack {
         return WheelVanilla.shortId(components < 0 ? item : item.substring(0, components));
     }
 
-    /** The {@code spin-button} label per language of the wheel's text document, German first. */
-    public static Map<String, String> labels(final Object document) {
-        final List<Map<?, ?>> parts = ((List<?>) required((Map<?, ?>) document, "parts"))
-                .stream()
-                        .<Map<?, ?>>map(p -> (Map<?, ?>) p)
-                        .filter(p -> "spin-button".equals(p.get("slot")))
-                        .toList();
-        if (parts.size() != 1) {
-            throw new IllegalArgumentException("the wheel's document has " + parts.size() + " spin buttons");
-        }
-        final List<?> lines = (List<?>) required(parts.getFirst(), "lines");
-        if (lines.size() != 1) {
-            throw new IllegalArgumentException("the spin button has " + lines.size() + " lines");
-        }
-        final Map<?, ?> text = (Map<?, ?>) required((Map<?, ?>) lines.getFirst(), "text");
-        final List<Map.Entry<String, String>> entries = new ArrayList<>();
-        text.forEach((lang, label) -> entries.add(Map.entry((String) lang, firstLabel(lang, label))));
-        entries.sort((a, b) -> sortKey(a.getKey()).compareTo(sortKey(b.getKey())));
-        final Map<String, String> out = new LinkedHashMap<>();
-        entries.forEach(entry -> out.put(entry.getKey(), entry.getValue()));
-        return out;
-    }
-
-    private static String firstLabel(final Object lang, final Object label) {
-        if (label instanceof final String single) {
-            return single;
-        }
-        if (label instanceof final List<?> variants
-                && !variants.isEmpty()
-                && variants.getFirst() instanceof final String first) {
-            return first;
-        }
-        throw new IllegalArgumentException("the spin button label in " + lang + " must be text, was " + label);
-    }
-
     private static Object required(final Map<?, ?> map, final String key) {
         return WheelMath.required(map, key, "a wheel entry");
-    }
-
-    private static String sortKey(final String lang) {
-        return lang.equals("de") ? "" : lang;
     }
 }

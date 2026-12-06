@@ -58,9 +58,6 @@ val wheelPrizes = configurations.dependencyScope("wheelPrizes")
 val wheelPrizeFiles = configurations.resolvable("wheelPrizeFiles") { extendsFrom(wheelPrizes.get()) }
 dependencies { "wheelPrizes"(project(":smp", "wheelPrizes")) }
 
-// The off plate draws the plate's label from the wheel's own texts.
-val wheelTexts = rootProject.layout.projectDirectory.file("smp/src/main/resources/documents/smp/wheel.json")
-
 val packSource = layout.projectDirectory.dir("src")
 
 // The .aseprite sources, each at the path of its PNG under src/. assemblePack copies src/ only, so art/ stays out of the pack.
@@ -110,15 +107,13 @@ val generateWheel =
         packBuilderRun()
         val facts = vanillaFacts
         val prizes = wheelPrizeFiles.map { it.incoming.files }
-        val texts = wheelTexts
         val pack = layout.buildDirectory.dir("generated/wheel/pack")
         inputs.file(facts).withPropertyName("facts").withPathSensitivity(PathSensitivity.NONE)
         inputs.files(prizes).withPropertyName("prizes").withPathSensitivity(PathSensitivity.NONE)
-        inputs.file(texts).withPropertyName("texts").withPathSensitivity(PathSensitivity.NONE)
         outputs.dir(pack).withPropertyName("pack")
         argumentProviders.add(
             CommandLineArgumentProvider {
-                listOf("wheel", facts.get().asFile.path, prizes.get().singleFile.path, texts.asFile.path, pack.get().asFile.path)
+                listOf("wheel", facts.get().asFile.path, prizes.get().singleFile.path, pack.get().asFile.path)
             },
         )
     }
@@ -191,7 +186,6 @@ val packZip =
         packBuilderRun()
         val facts = vanillaFacts
         val prizes = wheelPrizeFiles.map { it.incoming.files }
-        val texts = wheelTexts
         val zip = packZipFile
         val roots =
             files(
@@ -203,12 +197,11 @@ val packZip =
             )
         inputs.file(facts).withPropertyName("facts").withPathSensitivity(PathSensitivity.NONE)
         inputs.files(prizes).withPropertyName("prizes").withPathSensitivity(PathSensitivity.NONE)
-        inputs.file(texts).withPropertyName("texts").withPathSensitivity(PathSensitivity.NONE)
         inputs.files(roots).withPropertyName("roots").withPathSensitivity(PathSensitivity.RELATIVE)
         outputs.file(zip).withPropertyName("zip")
         argumentProviders.add(
             CommandLineArgumentProvider {
-                listOf("zip", facts.get().asFile.path, prizes.get().singleFile.path, texts.asFile.path, zip.get().asFile.path) +
+                listOf("zip", facts.get().asFile.path, prizes.get().singleFile.path, zip.get().asFile.path) +
                     roots.files.map { it.path }
             },
         )

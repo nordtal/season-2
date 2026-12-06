@@ -1,6 +1,7 @@
 package eu.nordtal.season.database.npc;
 
 import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.database.PackSaveReceipt;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import java.time.Instant;
@@ -86,6 +87,11 @@ public interface NpcStore {
      */
     boolean publish(Npc npc, Actor actor, int read);
 
+    /** Publishes {@code npc} when {@code read} matches and returns the transaction save receipt. */
+    default Optional<PackSaveReceipt> publishWithReceipt(final Npc npc, final Actor actor, final int read) {
+        return publish(npc, actor, read) ? Optional.of(new PackSaveReceipt("0", null, null)) : Optional.empty();
+    }
+
     /** Returns how many versions an NPC has, its publications and removals; 0 for one never published. */
     int published(UUID id);
 
@@ -99,6 +105,12 @@ public interface NpcStore {
 
     /** Removes this NPC only at the given publication version, when supplied. */
     boolean remove(UUID id, Actor actor, @Nullable Integer version);
+
+    /** Removes this NPC when {@code version} matches and returns the transaction save receipt. */
+    default Optional<PackSaveReceipt> removeWithReceipt(
+            final UUID id, final Actor actor, final @Nullable Integer version) {
+        return remove(id, actor, version) ? Optional.of(new PackSaveReceipt("0", null, null)) : Optional.empty();
+    }
 
     /** Returns every publication and every removal of an NPC, the newest first. */
     List<Version> versions(UUID id);

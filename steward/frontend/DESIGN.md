@@ -173,8 +173,10 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   dots for navigation and target-page problem cues. A run, a run stage, an artefact resolve status or a payment
   status renders as `<Status domain value>`, whose tone comes from `statusOf(domain, value)`. An unknown value is
   neutral and never green. `CountBadge` shows the item count beside a list heading or a filter trigger.
-- **Toasts** (`lib/notify.ts`): `notify.saved(title, note?)` reports a change that took effect and
-  `notify.failed(error, title?)` reports a failure with the error's message below the action's name.
+- **Toasts** (`lib/notify.ts`, `app/pack-save-watcher.tsx`): `notify.saved(title, note?)` reports a change that took effect and
+  `notify.failed(error, title?)` reports a failure with the error's message below the action's name. A resource pack
+  publication triggered by an editor save shows at most one non-focus-stealing action toast with an Apply to SMP button
+  that opens the shared confirmation dialog; it expires after five minutes and withdraws when superseded or ineligible.
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
 - **Lists** (`lib/list-state.ts`, `components/steward/filter-bar.tsx`): a list keeps its search, filters, order
   and page in the URL through `useListState`, whose keys the route keeps with `listSearch`. Its filters sit in one
@@ -214,6 +216,7 @@ the build. _(checked in `shortcuts-are-listed.test.ts`)_
 | Arrow keys, with `Shift` for ten blocks | Move the focused corner in a `PlanView`                                                                             |
 | `Insert`, `Delete`                      | Add or remove a corner in a `PlanView`                                                                              |
 | `Alt` + `Up` or `Down`, `Enter`         | Move a `ListEditor` row, or go down its column                                                                      |
+| `Alt + N`                               | Focus the notification region                                                                                       |
 | `?`                                     | Open the keyboard shortcuts sheet                                                                                   |
 
 ## States

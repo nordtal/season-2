@@ -200,7 +200,14 @@ public final class RosterRoutes {
         } catch (final IllegalArgumentException | DateTimeParseException refused) {
             throw new BadRequestResponse("after is the next cursor of a page of the journal");
         }
-        ctx.json(JournalPage.of(page, terms, actors));
+        final List<Long> swapIds = page.items().stream()
+                .map(eu.nordtal.season.database.journal.JournalItem::run)
+                .filter(run -> run != null && run.kind() == eu.nordtal.season.database.update.UpdateKind.LIVE_SWAP)
+                .map(eu.nordtal.season.database.journal.JournalRun::id)
+                .toList();
+        final Map<Long, eu.nordtal.season.steward.pack.PackOfferView> packOffers =
+                eu.nordtal.season.steward.pack.PackOfferView.forRuns(swapIds, data.updates(), data.packOffers());
+        ctx.json(JournalPage.of(page, terms, actors, packOffers));
     }
 
     private static JournalStream.Filter journalFilter(final Context ctx) {

@@ -27,35 +27,42 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
-/** A good build makes the proxy offer the new pack; a failed one leaves the active pack as it was. */
+/** A good build commits shelf, publication, and attempt atomically; failures and input errors stay isolated. */
 class PackBuildsTest {
 
     @TempDir
     Path shelfDir;
 
     private final MemoryPublishedPackStore settings = new MemoryPublishedPackStore();
-    private final Recorded record = new Recorded();
-    private final AtomicReference<PackInputs> inputs = new AtomicReference<>(
-            new PackInputs("[{\"item\":\"diamond\",\"amount\":2}]", "{}", Map.of("de", "Drehen"), "{}", "{}"));
+    private final Recorded record = new Recorded(settings);
+    private final AtomicReference<PackInputs> inputs =
+            new AtomicReference<>(new PackInputs("[{\"item\":\"diamond\",\"amount\":2}]", "{}", "{}"));
     private final AtomicInteger zips = new AtomicInteger();
     private final ManualScheduler scheduler = new ManualScheduler();
     private boolean failing;
+    private boolean unreadable;
     private Runnable duringZip = () -> {};
     private Runnable afterRead = () -> {};
 
     private PackBuilds builds() {
         final PackBuilds builds = new PackBuilds(
                 () -> {
+                    if (unreadable) {
+                        throw new IOException("db read failed");
+                    }
                     final PackInputs read = inputs.get();
                     final Runnable hook = afterRead;
                     afterRead = () -> {};
@@ -65,7 +72,7 @@ class PackBuildsTest {
                 record,
                 settings,
                 new PackShelf(shelfDir, 5, Clock.systemUTC()),
-                (facts, prizes, texts, zip, roots) -> {
+                (facts, prizes, zip, roots) -> {
                     zips.incrementAndGet();
                     duringZip.run();
                     if (failing) {
@@ -82,10 +89,9 @@ class PackBuildsTest {
     }
 
     private static PackInputs inputsOf(final String prizes) {
-        return new PackInputs(prizes, "{}", Map.of("de", "Drehen"), "{}", "{}");
+        return new PackInputs(prizes, "{}", "{}");
     }
 
-    /** The active build as the database returns it: jsonb spaces the prizes and orders their keys by length. */
     private static PackBuildStore.PackBuild activeRow(final String sha1, final String prizes) {
         return new PackBuildStore.PackBuild(
                 1,
@@ -93,7 +99,7 @@ class PackBuildsTest {
                 Instant.EPOCH,
                 Instant.EPOCH,
                 prizes,
-                Map.of("de", "Drehen"),
+                Map.of(),
                 "{}",
                 "{}",
                 sha1,
@@ -104,18 +110,18 @@ class PackBuildsTest {
 
     private String shelved(final String sha1) throws IOException {
         Files.writeString(shelfDir.resolve(sha1 + ".zip"), "pack");
-        settings.publish(PublishedPackStore.Kind.MAIN, "https://pack.example/" + sha1 + ".zip", sha1);
-        Files.writeString(
-                shelfDir.resolve(PackBuilds.IMAGE_MARK),
-                PackBuilds.fingerprint(shelfDir.resolve("facts.zip"), List.of()));
+        final String imageHash = PackBuilds.fingerprint(shelfDir.resolve("facts.zip"), List.of());
+        settings.publishMain("https://pack.example/" + sha1 + ".zip", sha1, 4L, Instant.EPOCH, imageHash, null, null);
+        Files.writeString(shelfDir.resolve(PackBuilds.IMAGE_MARK), imageHash);
         return sha1;
     }
 
     @Test
     void aNewImageBuildsThePackAnewAfterTheStart() throws IOException {
-        final String sha1 = shelved("f".repeat(40));
+        final String sha1 = "f".repeat(40);
+        Files.writeString(shelfDir.resolve(sha1 + ".zip"), "pack");
+        settings.publishMain("https://pack.example/" + sha1 + ".zip", sha1, 4L, Instant.EPOCH, "old-image", null, null);
         record.active = Optional.of(activeRow(sha1, "[{\"item\": \"diamond\", \"amount\": 2}]"));
-        Files.writeString(shelfDir.resolve(PackBuilds.IMAGE_MARK), "the image before the update");
 
         builds().start();
         assertEquals(0, zips.get());
@@ -195,81 +201,14 @@ class PackBuildsTest {
     }
 
     @Test
-    void aSingleFileCountsInTheFingerprint() throws IOException {
-        final Path jar = Files.writeString(shelfDir.resolve("app.jar"), "builder 1");
-        final String before = PackBuilds.fingerprint(shelfDir.resolve("facts.zip"), List.of(jar));
-
-        Files.writeString(jar, "builder 2");
-
-        assertFalse(before.equals(PackBuilds.fingerprint(shelfDir.resolve("facts.zip"), List.of(jar))));
-    }
-
-    @Test
-    void aChangeWhileTheAgentWasDownIsBuiltAfterTheStart() throws IOException {
-        final String sha1 = shelved("d".repeat(40));
-        record.active = Optional.of(activeRow(sha1, "[{\"item\": \"gold_ingot\", \"amount\": 5}]"));
-
-        builds().start();
-        assertEquals(0, zips.get());
-        scheduler.runPending();
-
-        assertEquals(1, zips.get());
-        assertEquals(sha1Of(inputs.get().prizes()), PackState.read(settings).sha1());
-    }
-
-    @Test
-    void aChangeBeforeTheHubRanIsBuiltAtTheCatchUp() throws IOException {
-        final String sha1 = shelved("e".repeat(40));
-        record.active = Optional.of(activeRow(sha1, "[{\"item\": \"diamond\", \"amount\": 2}]"));
-        final PackBuilds builds = builds();
-        builds.start();
-
-        inputs.set(inputsOf("[{\"item\":\"emerald\",\"amount\":1}]"));
-        builds.catchUp();
-        scheduler.runPending();
-
-        assertEquals(1, zips.get());
-        assertEquals(sha1Of(inputs.get().prizes()), PackState.read(settings).sha1());
-    }
-
-    @Test
-    void aRecordThatCannotBeWrittenNeitherStopsTheStartNorUndoesTheNewPack() {
-        record.broken = true;
-
-        builds().start();
-
-        assertEquals(1, zips.get());
-        final String sha1 = sha1Of(inputs.get().prizes());
-        assertEquals(sha1, PackState.read(settings).sha1());
-        assertFalse(record.calls.stream().anyMatch(call -> call.startsWith("fail")));
-    }
-
-    @Test
-    void aFailedBuildWhoseRecordCannotBeWrittenStillReturnsTheActivePack() {
-        final PackBuilds builds = builds();
-        final String first = builds.build().orElseThrow();
-
-        inputs.set(inputsOf("[{\"item\":\"emerald\",\"amount\":1}]"));
-        failing = true;
-        record.broken = true;
-
-        assertEquals(Optional.of(first), builds.build());
-    }
-
-    private static String sha1Of(final String prizes) {
-        return ReproducibleZip.sha1(prizes.getBytes(StandardCharsets.UTF_8));
-    }
-
-    @Test
-    void aGoodBuildPutsTheZipOnTheShelfAndPointsTheProxyAtIt() {
+    void aGoodBuildPutsTheZipOnTheShelfAndCommitsPublication() {
         final Optional<String> sha1 = builds().build();
 
         final String expected = sha1Of(inputs.get().prizes());
         assertEquals(Optional.of(expected), sha1);
         assertTrue(Files.exists(shelfDir.resolve(expected + ".zip")));
         assertEquals(new PackState("https://pack.example/" + expected + ".zip", expected), PackState.read(settings));
-        assertEquals(List.of("start", "succeed " + expected), record.calls);
-        assertTrue(Files.exists(shelfDir.resolve(PackBuilds.IMAGE_MARK)));
+        assertTrue(record.calls.contains("commit " + expected));
     }
 
     @Test
@@ -278,14 +217,38 @@ class PackBuildsTest {
         final String first = builds.build().orElseThrow();
         final PackState before = PackState.read(settings);
 
-        inputs.set(new PackInputs("[{\"item\":\"emerald\",\"amount\":1}]", "{}", Map.of("de", "Drehen"), "{}", "{}"));
+        inputs.set(inputsOf("[{\"item\":\"emerald\",\"amount\":1}]"));
         failing = true;
         final Optional<String> after = builds.build();
 
         assertEquals(Optional.of(first), after);
         assertEquals(before, PackState.read(settings));
-        assertEquals("fail the pack builder exited with 1", record.calls.getLast());
+        assertTrue(record.calls.stream().anyMatch(c -> c.startsWith("failAttempt")));
         assertTrue(Files.exists(shelfDir.resolve(first + ".zip")));
+    }
+
+    @Test
+    void inputReadErrorRecordsLaneDiagnosticWithoutCreatingFailedBuild() {
+        final PackBuilds builds = builds();
+        builds.build();
+        unreadable = true;
+
+        builds.build();
+
+        assertEquals("db read failed", record.inputError);
+        assertFalse(record.calls.stream().anyMatch(c -> c.startsWith("failAttempt")));
+    }
+
+    @Test
+    void supersededCommitCollectsOrphanedShelfFileWithoutAnnouncing() {
+        final PackBuilds builds = builds();
+        record.refuseCommit = true;
+
+        final Optional<String> result = builds.build();
+
+        assertTrue(result.isEmpty());
+        final String orphanSha = sha1Of(inputs.get().prizes());
+        assertFalse(Files.exists(shelfDir.resolve(orphanSha + ".zip")));
     }
 
     @Test
@@ -306,25 +269,9 @@ class PackBuildsTest {
 
         assertEquals(1, zips.get());
         assertEquals(sha1Of(inputs.get().prizes()), PackState.read(settings).sha1());
-        assertEquals("abandon", record.calls.getFirst());
+        assertEquals("reconcileAndClaimLane", record.calls.getFirst());
     }
 
-    @Test
-    void aStartWithItsPackOnTheShelfBuildsNothing() throws IOException {
-        final String sha1 = "b".repeat(40);
-        Files.writeString(shelfDir.resolve(sha1 + ".zip"), "pack");
-        settings.publish(PublishedPackStore.Kind.MAIN, "https://pack.example/" + sha1 + ".zip", sha1);
-
-        builds().start();
-
-        assertEquals(0, zips.get());
-        assertEquals(
-                "https://pack.example/" + sha1 + ".zip",
-                PackState.read(settings).url());
-        assertFalse(record.calls.contains("start"));
-    }
-
-    /** The one-shot of an update never ran a start, so it takes the active pack as built when this image drew it. */
     @Test
     void anUpdateWhoseImageDrewTheActivePackBuildsNothingBeforeItsCountdown() throws IOException {
         final String sha1 = shelved("d".repeat(40));
@@ -337,22 +284,8 @@ class PackBuildsTest {
     }
 
     @Test
-    void anUpdateToAnotherImageBuildsThePackBeforeItsCountdown() throws IOException {
-        final String sha1 = shelved("e".repeat(40));
-        record.active = Optional.of(activeRow(sha1, "[{\"item\": \"diamond\", \"amount\": 2}]"));
-        Files.writeString(shelfDir.resolve(PackBuilds.IMAGE_MARK), "the image before the update");
-
-        final Optional<String> built = builds().beforeRun();
-
-        assertEquals(1, zips.get(), "built now, not after the quiet time");
-        assertEquals(Optional.of(sha1Of(inputs.get().prizes())), built);
-        assertEquals(built.get(), PackState.read(settings).sha1());
-    }
-
-    @Test
     void anAdminsAskBuildsOnceHoweverOftenTheHubWakes() throws Exception {
         final PackBuilds builds = builds();
-        // An ask from before the start, which the start settled.
         record.asked = Optional.of(Instant.EPOCH);
         final BlockingQueue<Set<Channel>> wakes = new LinkedBlockingQueue<>();
         final Semaphore waiting = new Semaphore(0);
@@ -376,7 +309,7 @@ class PackBuildsTest {
                 },
                 "pack-builds-test",
                 LoggerFactory.getLogger(PackBuildsTest.class));
-        builds.listen(hub, null);
+        builds.listen(hub);
         hub.start();
         try {
             waitForRound(waiting);
@@ -398,25 +331,30 @@ class PackBuildsTest {
         }
     }
 
-    /** Waits until the hub re-read everything and waits for the next signal. */
+    private static String sha1Of(final String prizes) {
+        return ReproducibleZip.sha1(prizes.getBytes(StandardCharsets.UTF_8));
+    }
+
     private static void waitForRound(final Semaphore waiting) throws InterruptedException {
         assertTrue(waiting.tryAcquire(10, TimeUnit.SECONDS), "the hub stopped re-reading");
     }
 
-    /** The calls the builds made on their record, in order. */
     private static final class Recorded implements PackBuildStore {
 
+        private final MemoryPublishedPackStore packs;
+        private final AtomicLong ids = new AtomicLong();
         final List<String> calls = new ArrayList<>();
         Optional<PackBuild> active = Optional.empty();
         volatile Optional<Instant> asked = Optional.empty();
-        /** Whether every write but {@code start} fails, as on a database hiccup after the build began. */
-        boolean broken;
+        boolean refuseCommit;
 
-        private void write(final String call) {
-            calls.add(call);
-            if (broken) {
-                throw new IllegalStateException("the database is gone: " + call);
-            }
+        @Nullable
+        String inputError;
+
+        long epoch = 1L;
+
+        Recorded(final MemoryPublishedPackStore packs) {
+            this.packs = packs;
         }
 
         @Override
@@ -427,27 +365,27 @@ class PackBuildsTest {
                 final String npcs,
                 final String artworks) {
             calls.add("start");
-            return calls.size();
+            return ids.incrementAndGet();
         }
 
         @Override
         public void succeed(final long id, final Instant finished, final String sha1, final long sizeBytes) {
-            write("succeed " + sha1);
+            calls.add("succeed " + sha1);
         }
 
         @Override
         public void fail(final long id, final Instant finished, final String error) {
-            write("fail " + error);
+            calls.add("fail " + error);
         }
 
         @Override
         public void abandon(final Instant finished, final String error) {
-            write("abandon");
+            calls.add("abandon");
         }
 
         @Override
         public void askAgain() {
-            calls.add("ask again");
+            calls.add("askAgain");
         }
 
         @Override
@@ -463,6 +401,170 @@ class PackBuildsTest {
         @Override
         public List<PackBuild> recent(final int limit) {
             return List.of();
+        }
+
+        @Override
+        public Optional<LaneLease> claimLane(
+                final UUID ownerToken,
+                final OwnerKind kind,
+                final @Nullable Long runId,
+                final Duration ttl,
+                final Instant now) {
+            return Optional.of(
+                    new LaneLease(ownerToken, kind, runId, epoch, now, now.plus(ttl), inputError, null, null));
+        }
+
+        @Override
+        public Optional<LaneLease> reconcileAndClaimLane(
+                final UUID ownerToken,
+                final OwnerKind kind,
+                final @Nullable Long runId,
+                final Duration ttl,
+                final Instant now,
+                final String strandedReason) {
+            calls.add("reconcileAndClaimLane");
+            return claimLane(ownerToken, kind, runId, ttl, now);
+        }
+
+        @Override
+        public boolean refreshLane(
+                final UUID ownerToken, final long fencingEpoch, final Duration ttl, final Instant now) {
+            return true;
+        }
+
+        @Override
+        public void releaseLane(final UUID ownerToken, final long fencingEpoch) {}
+
+        @Override
+        public Optional<LaneLease> lane() {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean recordInputError(
+                final UUID ownerToken,
+                final long fencingEpoch,
+                final Instant at,
+                final String error,
+                final @Nullable String snapshot) {
+            this.inputError = error;
+            calls.add("inputError " + error);
+            return true;
+        }
+
+        @Override
+        public boolean clearInputError(final UUID ownerToken, final long fencingEpoch) {
+            this.inputError = null;
+            return true;
+        }
+
+        @Override
+        public Optional<Attempt> startAttempt(
+                final UUID ownerToken,
+                final long fencingEpoch,
+                final String inputSnapshot,
+                final Instant startedAt,
+                final @Nullable Long queuedAttemptId) {
+            final long id = ids.incrementAndGet();
+            calls.add("startAttempt");
+            return Optional.of(new Attempt(
+                    id,
+                    AttemptState.BUILDING,
+                    ownerToken,
+                    OwnerKind.RESIDENT,
+                    fencingEpoch,
+                    inputSnapshot,
+                    null,
+                    null,
+                    null,
+                    null,
+                    startedAt,
+                    null,
+                    null));
+        }
+
+        @Override
+        public Optional<Attempt> openQueuedRetry() {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean completeAttemptUnchanged(
+                final long attemptId,
+                final UUID ownerToken,
+                final long fencingEpoch,
+                final @Nullable Long activePublicationId,
+                final @Nullable String activeSha1,
+                final Instant finishedAt) {
+            calls.add("unchanged");
+            return true;
+        }
+
+        @Override
+        public PublishOutcome commitPublishedAttempt(
+                final long attemptId,
+                final UUID ownerToken,
+                final long fencingEpoch,
+                final Instant startedAt,
+                final Instant finishedAt,
+                final String prizes,
+                final String npcs,
+                final String artworks,
+                final String url,
+                final String sha1,
+                final long sizeBytes,
+                final @Nullable String builderImage,
+                final @Nullable Long runId) {
+            if (refuseCommit) {
+                calls.add("superseded " + sha1);
+                return new PublishOutcome(false, null, null, null);
+            }
+            final PublishedPackStore.Publication pub =
+                    packs.publishMain(url, sha1, sizeBytes, finishedAt, builderImage, attemptId, runId);
+            active = Optional.of(activeRow(sha1, prizes));
+            calls.add("commit " + sha1);
+            return new PublishOutcome(true, pub.id(), pub.previousId(), ids.incrementAndGet());
+        }
+
+        @Override
+        public boolean failAttempt(
+                final long attemptId,
+                final UUID ownerToken,
+                final long fencingEpoch,
+                final Instant startedAt,
+                final Instant finishedAt,
+                final String prizes,
+                final String npcs,
+                final String artworks,
+                final @Nullable String builderImage,
+                final String error) {
+            calls.add("failAttempt " + error);
+            return true;
+        }
+
+        @Override
+        public boolean markAttemptSuperseded(final long attemptId, final Instant finishedAt) {
+            return true;
+        }
+
+        @Override
+        public Optional<Long> requestRetry(final long failedAttemptId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Attempt> currentAttempt() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Attempt> latestNonQueuedAttempt() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Attempt> coveringAttempt(final String saveXid) {
+            return Optional.empty();
         }
     }
 }

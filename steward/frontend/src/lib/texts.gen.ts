@@ -1082,6 +1082,9 @@ export type TextArgs = {
     language: Arg["text"]
     problem: Arg["text"]
   }
+  "steward.answer.pack-changed": Record<string, never>
+  "steward.answer.pack-ineligible": Record<string, never>
+  "steward.answer.pack-retry-unavailable": Record<string, never>
   "steward.answer.playtime-range": {
     most: Arg["duration"]
   }
@@ -1568,17 +1571,47 @@ export type TextArgs = {
   "steward.game.pack-again": Record<string, never>
   "steward.game.pack-again-failed": Record<string, never>
   "steward.game.pack-again-sent": Record<string, never>
+  "steward.game.pack-block-reason": {
+    reason: Arg["choice"]
+  }
   "steward.game.pack-building": {
+    at: Arg["text"]
+  }
+  "steward.game.pack-built-at": {
     at: Arg["text"]
   }
   "steward.game.pack-failed": {
     reason: Arg["text"]
   }
+  "steward.game.pack-input-error": {
+    reason: Arg["text"]
+  }
+  "steward.game.pack-map": Record<string, never>
   "steward.game.pack-none": Record<string, never>
+  "steward.game.pack-offer-audience-unknown": Record<string, never>
+  "steward.game.pack-offer-counts": {
+    loaded: Arg["number"]
+    sent: Arg["number"]
+    failed: Arg["number"]
+    unresolved: Arg["number"]
+  }
+  "steward.game.pack-offer-paused-players": {
+    count: Arg["number"]
+  }
+  "steward.game.pack-offer-unresolved": Record<string, never>
+  "steward.game.pack-offer-zero-proved": Record<string, never>
+  "steward.game.pack-published": Record<string, never>
+  "steward.game.pack-shortcut": Record<string, never>
   "steward.game.pack-swap": Record<string, never>
   "steward.game.pack-swap-ask": Record<string, never>
+  "steward.game.pack-swap-changed": Record<string, never>
+  "steward.game.pack-swap-countdown": {
+    duration: Arg["text"]
+  }
+  "steward.game.pack-swap-hold": Record<string, never>
+  "steward.game.pack-swap-lost": Record<string, never>
+  "steward.game.pack-swap-map": Record<string, never>
   "steward.game.pack-swap-note": Record<string, never>
-  "steward.game.pack-swap-wait": Record<string, never>
   "steward.game.polygon-name": Record<string, never>
   "steward.game.progress": {
     name: Arg["text"]

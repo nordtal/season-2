@@ -189,7 +189,9 @@ export function alertsForNavEntry(
   services?: readonly Pick<Service, "service" | "group">[],
 ): Alert[] {
   if (!alerts || alerts.length === 0) return []
-  return deduplicateAlerts(alerts).filter((alert) => navEntryIdForAlert(alert, groups, services) === entryId)
+  return deduplicateAlerts(alerts).filter(
+    (alert) => navEntryIdForAlert(alert, groups, services) === entryId || (entryId === "smp" && alert.type === "pack"),
+  )
 }
 
 /** Returns all deduplicated open alerts for a specific service row or service page. */
@@ -199,7 +201,7 @@ export function alertsForService(serviceName: string, alerts: readonly Alert[] |
     if (alert.type === "service") {
       return alert.subject === serviceName || alert.measured.some((item) => item.subject === serviceName)
     }
-    if (alert.type === "pack") return serviceName === "proxy"
+    if (alert.type === "pack") return serviceName === "proxy" || serviceName === "smp"
     if (alert.target?.kind === "service" && alert.target.id === serviceName) return true
     return false
   })

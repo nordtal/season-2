@@ -47,6 +47,7 @@ import {
 } from "@/lib/api"
 import { TEMPLATE, templateOf } from "@/lib/announcements"
 import { live } from "@/lib/live"
+import { registerPackWatch } from "@/lib/pack-watch"
 import type { Json } from "@/lib/setting-rules"
 import { SECOND, keys } from "@/lib/query-keys"
 import { useDebounced } from "@/lib/use-debounced"
@@ -90,6 +91,7 @@ export function useSaveConfig(file: string) {
       }),
     onSuccess: (saved) => {
       client.setQueryData(keys.config(file), saved.document)
+      if (saved.packWatch) registerPackWatch(saved.packWatch)
       // The group list carries each group's changed values, which the save just changed.
       void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
@@ -116,6 +118,7 @@ export function useSaveConfigBatch() {
       for (const item of saved.groups) {
         client.setQueryData(keys.config(item.document.path), item.document)
       }
+      if (saved.packWatch) registerPackWatch(saved.packWatch)
       void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
     },

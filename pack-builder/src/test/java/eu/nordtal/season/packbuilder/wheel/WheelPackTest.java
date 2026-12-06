@@ -46,8 +46,7 @@ class WheelPackTest {
                         bytes("{\"display\":{\"gui\":{\"scale\":[0.5,0.5,0.5]}}}"))));
         final WheelPack pack = new WheelPack(
                 VanillaFacts.read(facts),
-                List.of(new WheelPack.Prize("dirt", 2), new WheelPack.Prize("no_such_item", 3)),
-                Map.of("de", "Aus"));
+                List.of(new WheelPack.Prize("dirt", 2), new WheelPack.Prize("no_such_item", 3)));
 
         final String prize =
                 new String(pack.items(List.of(0)).get("assets/nordtal/items/wheel/base.json"), StandardCharsets.UTF_8);
@@ -70,9 +69,7 @@ class WheelPackTest {
                         VanillaFacts.ITEMS + "air.json",
                         bytes("{\"model\":{\"type\":\"minecraft:empty\"}}"))));
         final WheelPack pack = new WheelPack(
-                VanillaFacts.read(facts),
-                List.of(new WheelPack.Prize("dirt", 2), new WheelPack.Prize("air", 3)),
-                Map.of("de", "Aus"));
+                VanillaFacts.read(facts), List.of(new WheelPack.Prize("dirt", 2), new WheelPack.Prize("air", 3)));
 
         final String prize =
                 new String(pack.items(List.of(0)).get("assets/nordtal/items/wheel/base.json"), StandardCharsets.UTF_8);
@@ -91,8 +88,7 @@ class WheelPackTest {
                         bytes("{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/dirt\"}}"),
                         "assets/minecraft/models/item/dirt.json",
                         bytes("{\"display\":{\"gui\":{\"scale\":[0.5,0.5,0.5]}}}"))));
-        final WheelPack pack =
-                new WheelPack(VanillaFacts.read(facts), List.of(new WheelPack.Prize("dirt", 2)), Map.of("de", "Aus"));
+        final WheelPack pack = new WheelPack(VanillaFacts.read(facts), List.of(new WheelPack.Prize("dirt", 2)));
 
         final String base = new String(
                 pack.items(List.of(0, 3)).get("assets/nordtal/items/wheel/base.json"), StandardCharsets.UTF_8);
@@ -106,19 +102,6 @@ class WheelPackTest {
         assertTrue(table.contains("end.0="), table);
         assertTrue(table.contains("end.0.rebound="), table);
         assertTrue(table.contains("lines=12"), table);
-    }
-
-    @Test
-    void labelsReadsBothStringAndVariantListValues() {
-        final Map<String, Object> document = Map.of(
-                "parts",
-                List.of(Map.of(
-                        "slot",
-                        "spin-button",
-                        "lines",
-                        List.of(Map.of("text", Map.of("en", List.of("Spin!", "Go!"), "de", "Drehen"))))));
-        final Map<String, String> labels = WheelPack.labels(document);
-        assertEquals(Map.of("de", "Drehen", "en", "Spin!"), labels);
     }
 
     private static byte[] bytes(final String text) {

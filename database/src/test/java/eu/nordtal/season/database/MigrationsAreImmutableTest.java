@@ -504,6 +504,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V175__announcement_edits_pin_revisions_and_observe_discord.sql",
                 "4c06f9c919982f77c20f669fd04e2b7a9c6cdb183a44e77ff0cd1e275ab2e011");
+        FROZEN.put(
+                "V176__pack_builds_and_exact_pack_offers.sql",
+                "c0e1420ac9288a4a9a01cccebc5103ee343fb7b5f1d700deaa157cde8d4b52f7");
     }
 
     @Test

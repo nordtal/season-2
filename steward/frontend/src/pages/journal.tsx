@@ -21,6 +21,7 @@ import { Actor, Entity } from "@/components/steward/entity"
 import { RemovedStack } from "@/components/steward/stack-details"
 import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
 import { PageHead } from "@/components/steward/page-head"
+import { PackOfferDetails } from "@/components/steward/pack-offer-details"
 import { RunResult } from "@/components/steward/run-result"
 import { ENDINGS } from "@/pages/operations"
 import { Panel } from "@/components/steward/panel"
@@ -501,6 +502,7 @@ function JournalRow({
       </div>
       {run ? <JournalServices services={run.services} /> : null}
       {run ? <RunResult run={run} className="text-sm text-muted-foreground" /> : null}
+      {item.packOffer ? <PackOfferDetails offer={item.packOffer} /> : null}
       {alert && alert.level !== "ok" ? <AlertLines alert={alert} meters={false} /> : null}
       {entry && (concerns || entry.mcUuid || Object.keys(entry.line.args ?? {}).length > 0) ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

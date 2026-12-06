@@ -2,6 +2,7 @@ import { AlertAnnouncer } from "@/app/alert-announcer"
 import { CommandPalette } from "@/app/command-palette"
 import { AppFrame } from "@/app/frames"
 import { HoldKeyPage } from "@/app/hold-key"
+import { PackSaveWatcher } from "@/app/pack-save-watcher"
 import { SecurityKeyPage } from "@/app/security-key"
 import { ShortcutsSheet } from "@/app/shortcuts-sheet"
 import { sidebarDefaultOpen } from "@/app/sidebar-state"
@@ -63,6 +64,7 @@ function SignedIn({ me, isMobile }: { me: Me; isMobile: boolean }) {
       >
         <AppFrame me={me} />
         <AlertAnnouncer />
+        <PackSaveWatcher />
         {/* On a phone the toasts are at the bottom centre, where a corner toast would cover a control. Offset clears the sticky SaveBar. */}
         <Toaster
           position={isMobile ? "bottom-center" : "bottom-right"}

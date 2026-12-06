@@ -17,6 +17,7 @@ import { AskThenAct } from "@/components/steward/ask-then-act"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { Actor } from "@/components/steward/entity"
+import { PackOfferDetails } from "@/components/steward/pack-offer-details"
 import { RestoreDialog } from "@/components/steward/restore-dialog"
 import { RunRail } from "@/components/steward/run-rail"
 import { Hint, RunState, runKind } from "@/components/steward/status"
@@ -310,6 +311,12 @@ function RunDetail({ run, children }: { run?: Run; children?: ReactNode }) {
   return (
     <>
       <RunHeader run={run} finished={finished} />
+
+      {run?.packOffer ? (
+        <Panel title={t("steward.game.pack")}>
+          <PackOfferDetails offer={run.packOffer} />
+        </Panel>
+      ) : null}
 
       {run?.kind === "BACKUP" && finished && run.summary.saved === 0 ? (
         <Alert variant="destructive">

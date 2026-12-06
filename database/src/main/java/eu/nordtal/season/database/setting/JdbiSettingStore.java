@@ -2,6 +2,7 @@ package eu.nordtal.season.database.setting;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.PackSaveReceipt;
 import eu.nordtal.season.database.notify.Channel;
 import java.sql.Array;
 import java.sql.ResultSet;
@@ -302,6 +303,16 @@ final class JdbiSettingStore implements SettingStore {
             final Map<String, @Nullable String> values,
             final Actor actor,
             final Predicate<List<Value>> current) {
+        return changeWithReceipt(service, name, values, actor, current).isPresent();
+    }
+
+    @Override
+    public Optional<PackSaveReceipt> changeWithReceipt(
+            final String service,
+            final String name,
+            final Map<String, @Nullable String> values,
+            final Actor actor,
+            final Predicate<List<Value>> current) {
         return jdbi.inTransaction(handle -> {
             // One lock per group until the transaction ends, also for a group not yet published.
             handle.execute(
@@ -314,7 +325,7 @@ final class JdbiSettingStore implements SettingStore {
                     .map((rows, context) -> valueOf(rows))
                     .list();
             if (!current.test(held)) {
-                return false;
+                return Optional.empty();
             }
             for (final Map.Entry<String, @Nullable String> value : values.entrySet()) {
                 if (value.getValue() == null) {
@@ -324,14 +335,19 @@ final class JdbiSettingStore implements SettingStore {
                 }
             }
             signal(handle, service);
-            return true;
+            return Optional.of(PackSaveReceipt.readWithin(handle));
         });
     }
 
     @Override
     public Optional<String> changeAll(final List<BatchChange> batch, final Actor actor) {
+        return Optional.ofNullable(changeAllWithReceipt(batch, actor).conflict());
+    }
+
+    @Override
+    public BatchResult changeAllWithReceipt(final List<BatchChange> batch, final Actor actor) {
         if (batch.isEmpty()) {
-            return Optional.empty();
+            return new BatchResult(null, null);
         }
         return jdbi.inTransaction(handle -> {
             final List<BatchChange> ordered = batch.stream()
@@ -349,7 +365,7 @@ final class JdbiSettingStore implements SettingStore {
                         .map((rows, context) -> valueOf(rows))
                         .list();
                 if (!item.current().test(held)) {
-                    return Optional.of(item.service() + "/" + item.name());
+                    return new BatchResult(item.service() + "/" + item.name(), null);
                 }
             }
             final java.util.Set<String> services = new java.util.LinkedHashSet<>();
@@ -367,7 +383,7 @@ final class JdbiSettingStore implements SettingStore {
             for (final String service : services) {
                 signal(handle, service);
             }
-            return Optional.empty();
+            return new BatchResult(null, PackSaveReceipt.readWithin(handle));
         });
     }
 

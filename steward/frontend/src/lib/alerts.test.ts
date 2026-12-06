@@ -202,9 +202,10 @@ describe("navigation and entity filters", () => {
     })
     expect(alertsForService("hunger-games", [hg, pack, measured, mapFailed])).toEqual([hg])
     expect(alertsForService("proxy", [hg, pack, measured, mapFailed])).toEqual([pack])
-    expect(alertsForService("smp", [hg, pack, measured, mapFailed])).toEqual([measured])
+    expect(alertsForService("smp", [hg, pack, measured, mapFailed])).toEqual([pack, measured])
     expect(alertsForService("steward-agent", [hg, pack, measured, mapFailed])).toEqual([mapFailed])
     expect(alertsForService("discord-bot", [hg, pack, mapFailed])).toEqual([])
+    expect(alertsForNavEntry("smp", [pack], groups)).toEqual([pack])
   })
 
   it("filters backup alerts by local, offsite and all scopes", () => {

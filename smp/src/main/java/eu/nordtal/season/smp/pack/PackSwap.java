@@ -3,21 +3,28 @@ package eu.nordtal.season.smp.pack;
 import eu.nordtal.season.database.access.PackExemptions;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
+import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.database.inbox.SmpRequest;
-import eu.nordtal.season.database.pack.PackId;
+import eu.nordtal.season.database.pack.PackOfferStore;
+import eu.nordtal.season.database.pack.PackOfferStore.RecipientState;
 import eu.nordtal.season.papercommon.command.Answer;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
-import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import net.kyori.adventure.resource.ResourcePackInfo;
 import net.kyori.adventure.resource.ResourcePackRequest;
@@ -26,138 +33,334 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status;
 import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Sends the current resource pack and map pack to the players here in place of theirs, for a live swap.
- * Each player stands still and takes no damage until their client is done with both or {@link #HOLD} ran out.
- * A declined or failed pack only ends the hold: the proxy sees the same answer and disconnects them as at join.
+ * Delivers exact pack offers to eligible players on the SMP using offer-specific protocol UUIDs.
+ * Binds each offer to the current Paper process generation, per-join player session, and bounded movement hold.
  */
 public final class PackSwap implements Listener {
 
-    /** The longest a player stands still for one pack, so a client that never answers does not hold them. */
+    /** The longest a player stands still for one offer before the hold expires. */
     static final Duration HOLD = Duration.ofSeconds(60);
+
+    private static final Duration LIST = Duration.ofSeconds(10);
 
     private final Plugin plugin;
     private final Inbox<SmpRequest> inbox;
     private final PackExemptions exemptions;
+    private final PackOfferStore offers;
+    private final Clock clock;
     private final Logger log;
+    private final UUID generation = UUID.randomUUID();
+    private final AtomicBoolean permitOpen = new AtomicBoolean(false);
+    private final Map<UUID, UUID> sessions = new ConcurrentHashMap<>();
 
-    /** The longest the hub's thread waits for the main thread's list of the players here. */
-    private static final Duration LIST = Duration.ofSeconds(10);
-
-    // The players still loading the pack of a swap. Main thread only.
+    // Main thread only.
     private final SwapHolds holds = new SwapHolds();
 
-    public PackSwap(final Plugin plugin, final DataSource pool) {
+    public PackSwap(final Plugin plugin, final DataSource pool, final Clock clock) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.inbox = Inbox.over(pool, SmpRequest.TABLE);
         this.exemptions = PackExemptions.using(pool);
+        this.offers = PackOfferStore.using(pool);
+        this.clock = Objects.requireNonNull(clock, "clock");
         this.log = plugin.getLogger();
     }
 
-    /**
-     * Sends the packs of {@code swap} to every player here who is not exempt.
-     * It leaves {@code request} running until each of them is done with them. Runs on the hub's thread.
-     */
-    public Answer send(final long request, final SmpRequest.SendPack swap) {
-        final List<UUID> here = onMainList();
-        final Set<UUID> exempt = exemptions.exemptAmong(here);
-        final List<ResourcePackInfo> packs = new ArrayList<>();
-        packs.add(ResourcePackInfo.resourcePackInfo(PackId.of(swap.sha1()), URI.create(swap.url()), swap.sha1()));
-        final String mapUrl = swap.mapUrl();
-        final String mapSha1 = swap.mapSha1();
-        if (mapUrl != null && mapSha1 != null) {
-            packs.add(ResourcePackInfo.resourcePackInfo(PackId.of(mapSha1), URI.create(mapUrl), mapSha1));
+    /** Registers this Paper process generation and reconciles offers from earlier generations before inbox takeover. */
+    public void start() {
+        for (final Player player : plugin.getServer().getOnlinePlayers()) {
+            sessions.putIfAbsent(player.getUniqueId(), UUID.randomUUID());
         }
-        final Set<UUID> ids = packs.stream().map(ResourcePackInfo::id).collect(Collectors.toSet());
-        // Replacing drops every pack the client holds, so the map pack goes with the language pack.
-        final ResourcePackRequest pack = ResourcePackRequest.resourcePackRequest()
+        offers.registerGeneration(generation, PackOfferStore.CURRENT_EFFECT_VERSION, clock.instant());
+        permitOpen.set(true);
+        log.info("pack swap generation registered: generation=" + generation);
+    }
+
+    /** Revokes local send permits, marks in-flight offers uncertain, and closes this process generation. */
+    public void stop() {
+        permitOpen.set(false);
+        final Instant now = clock.instant();
+        for (final UUID activeOffer : holds.activeOffers()) {
+            try {
+                offers.markOfferUncertain(activeOffer, false, now);
+            } catch (final RuntimeException failure) {
+                log.warning("active pack offer not marked uncertain on stop: offer=" + activeOffer + " cause="
+                        + failure.getMessage());
+            }
+        }
+        try {
+            offers.closeGeneration(generation, now);
+        } catch (final RuntimeException failure) {
+            log.warning("pack swap generation not closed: generation=" + generation + " cause=" + failure.getMessage());
+        }
+    }
+
+    /** Claims and dispatches one exact pack offer on the hub thread; settles asynchronously when done. */
+    public Answer send(final long request, final SmpRequest.SendPack swap) {
+        final @Nullable UUID offerId = swap.offerId();
+        final @Nullable UUID mainProtocolId = swap.mainProtocolId();
+        final @Nullable Instant deadline = swap.deadline();
+        if (!permitOpen.get() || offerId == null || mainProtocolId == null || deadline == null) {
+            return Answer.refused(ServerRefusal.PACK_OFFER_STALE.with());
+        }
+        final Instant now = clock.instant();
+        if (!isFreshForGeneration(swap, offerId, deadline, now)) {
+            offers.refuseOfferZeroProved(offerId, ServerRefusal.PACK_OFFER_STALE.name(), now);
+            return Answer.refused(ServerRefusal.PACK_OFFER_STALE.with());
+        }
+        if (offers.hasUnknownAudienceGuard()) {
+            offers.refuseOfferZeroProved(offerId, ServerRefusal.PACK_OFFER_GUARDED.name(), now);
+            return Answer.refused(ServerRefusal.PACK_OFFER_GUARDED.with());
+        }
+        if (!offers.claimOffer(offerId, generation, now)) {
+            offers.refuseOfferZeroProved(offerId, ServerRefusal.PACK_OFFER_STALE.name(), now);
+            return Answer.refused(ServerRefusal.PACK_OFFER_STALE.with());
+        }
+        return dispatchClaimed(request, swap, offerId, mainProtocolId, deadline);
+    }
+
+    private boolean isFreshForGeneration(
+            final SmpRequest.SendPack swap, final UUID offerId, final Instant deadline, final Instant now) {
+        if (!generation.equals(swap.targetGeneration()) || !now.isBefore(deadline)) {
+            return false;
+        }
+        if (swap.effectVersion() == null || swap.effectVersion() > PackOfferStore.CURRENT_EFFECT_VERSION) {
+            return false;
+        }
+        return offers.hasActiveReservation(offerId, now);
+    }
+
+    private Answer dispatchClaimed(
+            final long request,
+            final SmpRequest.SendPack swap,
+            final UUID offerId,
+            final UUID mainProtocolId,
+            final Instant deadline) {
+        final Map<UUID, UUID> snapshot = onMainSessions();
+        final Set<UUID> exempt = exemptions.exemptAmong(List.copyOf(snapshot.keySet()));
+        final Set<UUID> paused = offers.pausedPlayers();
+        final Map<UUID, UUID> eligible = new LinkedHashMap<>();
+        snapshot.forEach((playerId, sessionId) -> {
+            if (!exempt.contains(playerId) && !paused.contains(playerId)) {
+                eligible.put(playerId, sessionId);
+            }
+        });
+        if (eligible.isEmpty()) {
+            offers.markOfferCompleted(offerId, true, clock.instant());
+            settleDoneSync(request);
+            return Answer.open();
+        }
+        offers.recordPossibleRecipientsAndMarkSending(offerId, eligible, clock.instant());
+        final ResourcePackRequest pack = buildPackRequest(swap, mainProtocolId);
+        PaperScheduler.of(plugin)
+                .onMain(() -> sendOnMain(request, swap, offerId, mainProtocolId, deadline, eligible, pack));
+        return Answer.open();
+    }
+
+    private void sendOnMain(
+            final long request,
+            final SmpRequest.SendPack swap,
+            final UUID offerId,
+            final UUID mainProtocolId,
+            final Instant deadline,
+            final Map<UUID, UUID> eligible,
+            final ResourcePackRequest pack) {
+        if (!permitOpen.get() || !clock.instant().isBefore(deadline)) {
+            PaperScheduler.of(plugin).execute(() -> {
+                offers.refuseOfferZeroProved(offerId, ServerRefusal.PACK_OFFER_STALE.name(), clock.instant());
+                inbox.settle(request, Outcome.refused(ServerRefusal.PACK_OFFER_STALE.with()));
+            });
+            return;
+        }
+        final List<UUID> sentPlayers = new ArrayList<>();
+        final List<UUID> skippedPlayers = new ArrayList<>();
+        for (final Map.Entry<UUID, UUID> entry : eligible.entrySet()) {
+            final UUID uuid = entry.getKey();
+            final UUID expectedSession = entry.getValue();
+            final Player player = plugin.getServer().getPlayer(uuid);
+            if (player == null || !expectedSession.equals(sessions.get(uuid))) {
+                skippedPlayers.add(uuid);
+                continue;
+            }
+            holds.hold(uuid, expectedSession, request, offerId, mainProtocolId, swap.mapProtocolId(), System.nanoTime())
+                    .ifPresent(this::settleDone);
+            player.sendResourcePacks(pack);
+            sentPlayers.add(uuid);
+        }
+        recordDispatchOutcomes(request, offerId, swap, sentPlayers, skippedPlayers);
+        if (!sentPlayers.isEmpty()) {
+            PaperScheduler.of(plugin).onMainAfter(HOLD, () -> release(request, offerId));
+        }
+    }
+
+    private void recordDispatchOutcomes(
+            final long request,
+            final UUID offerId,
+            final SmpRequest.SendPack swap,
+            final List<UUID> sentPlayers,
+            final List<UUID> skippedPlayers) {
+        log.info("pack swap sent: request=" + request + " offer=" + offerId + " players=" + sentPlayers.size()
+                + " skipped=" + skippedPlayers.size() + " sha1=" + swap.sha1() + " map_sha1=" + swap.mapSha1());
+        PaperScheduler.of(plugin).execute(() -> {
+            final Instant now = clock.instant();
+            for (final UUID skipped : skippedPlayers) {
+                offers.markRecipientSkipped(offerId, skipped, now);
+            }
+            for (final UUID sent : sentPlayers) {
+                offers.markRecipientSent(offerId, sent, now);
+            }
+            if (sentPlayers.isEmpty()) {
+                offers.markOfferCompleted(offerId, true, now);
+                settleDoneSync(request);
+            }
+        });
+    }
+
+    private static ResourcePackRequest buildPackRequest(final SmpRequest.SendPack swap, final UUID mainProtocolId) {
+        final List<ResourcePackInfo> packs = new ArrayList<>();
+        packs.add(ResourcePackInfo.resourcePackInfo(mainProtocolId, URI.create(swap.url()), swap.sha1()));
+        if (swap.mapUrl() != null && swap.mapSha1() != null && swap.mapProtocolId() != null) {
+            packs.add(
+                    ResourcePackInfo.resourcePackInfo(swap.mapProtocolId(), URI.create(swap.mapUrl()), swap.mapSha1()));
+        }
+        return ResourcePackRequest.resourcePackRequest()
                 .packs(packs)
                 .replace(true)
                 .required(true)
                 .build();
-        PaperScheduler.of(plugin).onMain(() -> {
-            int sent = 0;
-            for (final UUID uuid : here) {
-                final Player player = plugin.getServer().getPlayer(uuid);
-                if (player == null || exempt.contains(uuid)) {
-                    continue;
-                }
-                holds.hold(uuid, request, ids, System.nanoTime()).ifPresent(this::settle);
-                player.sendResourcePacks(pack);
-                sent++;
-            }
-            log.info("pack swap sent: request=" + request + " players=" + sent + " exempt=" + exempt.size() + " sha1="
-                    + swap.sha1() + " map_sha1=" + swap.mapSha1());
-            if (sent == 0) {
-                settle(request);
-                return;
-            }
-            PaperScheduler.of(plugin).onMainAfter(HOLD, () -> release(request));
-        });
-        return Answer.open();
     }
 
-    private List<UUID> onMainList() {
-        final CompletableFuture<List<UUID>> online = new CompletableFuture<>();
-        PaperScheduler.of(plugin)
-                .onMain(() -> online.complete(plugin.getServer().getOnlinePlayers().stream()
-                        .map(Player::getUniqueId)
-                        .toList()));
+    private Map<UUID, UUID> onMainSessions() {
+        final CompletableFuture<Map<UUID, UUID>> online = new CompletableFuture<>();
+        PaperScheduler.of(plugin).onMain(() -> {
+            final Map<UUID, UUID> snapshot = new LinkedHashMap<>();
+            for (final Player player : plugin.getServer().getOnlinePlayers()) {
+                final UUID id = player.getUniqueId();
+                snapshot.put(id, sessions.computeIfAbsent(id, ignored -> UUID.randomUUID()));
+            }
+            online.complete(snapshot);
+        });
         return online.orTimeout(LIST.toMillis(), TimeUnit.MILLISECONDS).join();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(final PlayerJoinEvent event) {
+        sessions.put(event.getPlayer().getUniqueId(), UUID.randomUUID());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onStatus(final PlayerResourcePackStatusEvent event) {
-        holds.answer(event.getPlayer().getUniqueId(), event.getID(), event.getStatus(), System.nanoTime())
-                .ifPresent(answered -> {
-                    log.info("pack swap answered: request=" + answered.request() + " player="
-                            + event.getPlayer().getName() + " status=" + event.getStatus() + " ms="
-                            + answered.millis());
-                    if (answered.last()) {
-                        settle(answered.request());
+        final UUID playerId = event.getPlayer().getUniqueId();
+        final @Nullable UUID sessionId = sessions.get(playerId);
+        holds.answer(playerId, sessionId, event.getID(), event.getStatus(), System.nanoTime())
+                .ifPresent(answered -> recordReceipt(answered, event.getPlayer().getName(), event.getStatus()));
+    }
+
+    private void recordReceipt(final SwapHolds.Answered answered, final String playerName, final Status status) {
+        final RecipientState state = receiptState(status, answered.allDone());
+        PaperScheduler.of(plugin).execute(() -> {
+            if (answered.offerId() != null) {
+                offers.recordRecipientReceipt(
+                        answered.offerId(),
+                        answered.player(),
+                        state,
+                        answered.mainStatus(),
+                        answered.mapStatus(),
+                        clock.instant());
+            }
+            if (answered.activeHold() && answered.allDone()) {
+                log.info("pack swap answered: request=" + answered.request() + " player=" + playerName + " status="
+                        + status + " ms=" + answered.millis());
+                if (answered.lastOfRequest()) {
+                    if (answered.offerId() != null) {
+                        offers.markOfferCompleted(answered.offerId(), false, clock.instant());
                     }
-                });
+                    settleDoneSync(answered.request());
+                }
+            }
+        });
+    }
+
+    private static RecipientState receiptState(final Status status, final boolean allDone) {
+        return switch (status) {
+            case SUCCESSFULLY_LOADED -> allDone ? RecipientState.LOADED : RecipientState.SENT;
+            case DECLINED -> RecipientState.DECLINED;
+            case FAILED_DOWNLOAD, INVALID_URL, FAILED_RELOAD, DISCARDED -> RecipientState.FAILED;
+            case ACCEPTED, DOWNLOADED -> RecipientState.SENT;
+        };
     }
 
     @EventHandler
     public void onQuit(final PlayerQuitEvent event) {
-        holds.leave(event.getPlayer().getUniqueId()).ifPresent(this::settle);
+        final UUID playerId = event.getPlayer().getUniqueId();
+        sessions.remove(playerId);
+        holds.leave(playerId)
+                .ifPresent(released -> PaperScheduler.of(plugin).execute(() -> {
+                    if (released.offerId() != null) {
+                        offers.recordRecipientReceipt(
+                                released.offerId(),
+                                released.player(),
+                                RecipientState.DISCONNECTED,
+                                null,
+                                null,
+                                clock.instant());
+                        if (released.lastOfRequest()) {
+                            offers.markOfferCompleted(released.offerId(), false, clock.instant());
+                        }
+                    }
+                    if (released.lastOfRequest()) {
+                        settleDoneSync(released.request());
+                    }
+                }));
     }
 
-    /** Keeps a loading player in place, while they may still turn their head. */
     @EventHandler(ignoreCancelled = true)
     public void onMove(final PlayerMoveEvent event) {
-        if (holds.holds(event.getPlayer().getUniqueId()) && event.hasChangedPosition()) {
+        final UUID playerId = event.getPlayer().getUniqueId();
+        if (holds.holds(playerId, sessions.get(playerId)) && event.hasChangedPosition()) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onDamage(final EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player player && holds.holds(player.getUniqueId())) {
+        if (event.getEntity() instanceof final Player player
+                && holds.holds(player.getUniqueId(), sessions.get(player.getUniqueId()))) {
             event.setCancelled(true);
         }
     }
 
-    /** Lets go of every player of {@code request} who is still loading once the hold ran out. */
-    private void release(final long request) {
-        final int released = holds.release(request);
-        if (released > 0) {
-            log.warning("pack swap hold expired: request=" + request + " players=" + released);
-            settle(request);
+    private void release(final long request, final UUID offerId) {
+        final List<SwapHolds.Released> released = holds.release(request);
+        if (released.isEmpty()) {
+            return;
         }
+        log.warning("pack swap hold expired: request=" + request + " offer=" + offerId + " players=" + released.size());
+        PaperScheduler.of(plugin).execute(() -> {
+            final Instant now = clock.instant();
+            for (final SwapHolds.Released entry : released) {
+                offers.recordRecipientReceipt(offerId, entry.player(), RecipientState.TIMED_OUT, null, null, now);
+            }
+            offers.markOfferCompleted(offerId, false, now);
+            settleDoneSync(request);
+        });
     }
 
-    private void settle(final long request) {
-        PaperScheduler.of(plugin).execute(() -> {
-            if (inbox.settle(request, Outcome.done(null)).isEmpty()) {
-                log.info("pack swap settlement skipped, request no longer running: request=" + request);
-            }
-        });
+    private void settleDone(final long request) {
+        PaperScheduler.of(plugin).execute(() -> settleDoneSync(request));
+    }
+
+    private void settleDoneSync(final long request) {
+        if (inbox.settle(request, Outcome.done(null)).isEmpty()) {
+            log.info("pack swap settlement skipped, request no longer running: request=" + request);
+        }
     }
 }

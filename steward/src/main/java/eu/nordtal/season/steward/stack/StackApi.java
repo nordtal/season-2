@@ -285,6 +285,18 @@ public final class StackApi implements AutoCloseable {
         return agent.isReachable();
     }
 
+    /** Returns fresh SMP container running and hold evidence from steward-agent and {@code service_hold}. */
+    public eu.nordtal.season.steward.pack.PackEligibility.SmpRuntime smpRuntime() {
+        try {
+            final Optional<AgentWire.Container> container = agent.container("smp");
+            final boolean held = updates.isHeld("smp");
+            return new eu.nordtal.season.steward.pack.PackEligibility.SmpRuntime(
+                    true, container.map(AgentWire.Container::isRunning).orElse(false), held);
+        } catch (final InternalClient.Failure unreachable) {
+            return new eu.nordtal.season.steward.pack.PackEligibility.SmpRuntime(false, false, false);
+        }
+    }
+
     /** Runs the first image comparison in the background. */
     public void warm() {
         driftRefresh.execute(() -> {

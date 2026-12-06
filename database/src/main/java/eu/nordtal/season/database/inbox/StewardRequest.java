@@ -2,6 +2,7 @@ package eu.nordtal.season.database.inbox;
 
 import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.notify.Channel;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -11,7 +12,8 @@ public sealed interface StewardRequest {
 
     /** The run inbox table. The proxy and the bot's feed follow its rows on the same channel. */
     InboxTable<StewardRequest> TABLE = InboxTable.of("steward_inbox", Channel.UPDATE, StewardRequest.class)
-            .withRows(Update.class, Restore.class, RemovePlugin.class, SwitchMode.class, Rollback.class);
+            .withRows(
+                    Update.class, Restore.class, RemovePlugin.class, SwitchMode.class, LiveSwap.class, Rollback.class);
 
     /**
      * Installs what is new and restarts what needs it.
@@ -100,8 +102,50 @@ public sealed interface StewardRequest {
         }
     }
 
-    /** Sends the current resource pack to every player on the SMP, with no service stopped. */
-    record LiveSwap() implements StewardRequest {}
+    /**
+     * Sends an exact main resource pack publication to eligible players on the SMP, with no service stopped.
+     *
+     * @param source whether an admin, a post-update rollout, or a legacy row asked for the swap
+     * @param targetPublicationId the approved main pack publication id, or null for legacy runs
+     * @param targetSha1 the approved main pack SHA-1, or null for legacy runs
+     * @param sourceRunId the update run that triggered a post-update swap, or null
+     */
+    record LiveSwap(
+            Source source,
+            @Nullable Long targetPublicationId,
+            @Nullable String targetSha1,
+            @Nullable Long sourceRunId) implements StewardRequest {
+
+        /** Who requested a live resource pack swap. */
+        public enum Source {
+            MANUAL,
+            POST_UPDATE,
+            LEGACY
+        }
+
+        public LiveSwap {
+            Objects.requireNonNull(source, "source");
+            if (targetSha1 != null && !targetSha1.matches("[0-9a-f]{40}")) {
+                throw new IllegalArgumentException("a pack's SHA-1 is 40 lower-case hex characters, not " + targetSha1);
+            }
+        }
+
+        /** Creates an unbound legacy live swap request. */
+        public LiveSwap() {
+            this(Source.LEGACY, null, null, null);
+        }
+
+        /** Creates a manual live swap bound to one exact main publication and SHA-1. */
+        public static LiveSwap manual(final long publicationId, final String sha1) {
+            return new LiveSwap(Source.MANUAL, publicationId, Objects.requireNonNull(sha1, "sha1"), null);
+        }
+
+        /** Creates a post-update live swap bound to the triggering update run and optional target publication. */
+        public static LiveSwap postUpdate(
+                final @Nullable Long publicationId, final @Nullable String sha1, final long sourceRunId) {
+            return new LiveSwap(Source.POST_UPDATE, publicationId, sha1, sourceRunId);
+        }
+    }
 
     /** Restores the published jars replaced by a failed update on the named service. */
     record Rollback(long sourceRun) implements StewardRequest {}

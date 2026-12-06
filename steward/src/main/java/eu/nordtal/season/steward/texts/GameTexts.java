@@ -314,6 +314,9 @@ public interface GameTexts {
     @Name("Resource pack")
     MessageRef pack();
 
+    @Name("Map pack")
+    MessageRef packMap();
+
     @Name("Resource pack building")
     MessageRef packBuilding(@Arg("at") @Example("14:30") String at);
 
@@ -321,8 +324,14 @@ public interface GameTexts {
     MessageRef packActive(
             @Arg("size") @Example("12.4 MB") String size, @Arg("at") @Example("23 Oct 2026 14:30") String at);
 
+    @Name("Resource pack built at")
+    MessageRef packBuiltAt(@Arg("at") @Example("23 Oct 2026 14:30") String at);
+
     @Name("Resource pack build failed")
     MessageRef packFailed(@Arg("reason") @Example("missing texture") String reason);
+
+    @Name("Resource pack input error")
+    MessageRef packInputError(@Arg("reason") @Example("connection refused") String reason);
 
     @Name("No resource pack build")
     MessageRef packNone();
@@ -345,8 +354,48 @@ public interface GameTexts {
     @Name("Apply resource pack note")
     MessageRef packSwapNote();
 
-    @Name("Wait for pack build")
-    MessageRef packSwapWait();
+    @Name("Apply resource pack countdown")
+    MessageRef packSwapCountdown(@Arg("duration") @Example("30 s") String duration);
+
+    @Name("Apply resource pack map")
+    MessageRef packSwapMap();
+
+    @Name("Apply resource pack hold")
+    MessageRef packSwapHold();
+
+    @Name("Apply resource pack changed")
+    MessageRef packSwapChanged();
+
+    @Name("Apply resource pack lost")
+    MessageRef packSwapLost();
+
+    @Name("Apply resource pack published")
+    MessageRef packPublished();
+
+    @Name("Apply resource pack shortcut")
+    MessageRef packShortcut();
+
+    @Name("Apply resource pack blocked reason")
+    MessageRef packBlockReason(@Arg("reason") PackBlockReason reason);
+
+    @Name("Pack offer unresolved heading")
+    MessageRef packOfferUnresolved();
+
+    @Name("Pack offer audience unknown")
+    MessageRef packOfferAudienceUnknown();
+
+    @Name("Pack offer paused players")
+    MessageRef packOfferPausedPlayers(@Arg("count") @Example("2") int count);
+
+    @Name("Pack offer counts")
+    MessageRef packOfferCounts(
+            @Arg("loaded") @Example("5") int loaded,
+            @Arg("sent") @Example("6") int sent,
+            @Arg("failed") @Example("1") int failed,
+            @Arg("unresolved") @Example("0") int unresolved);
+
+    @Name("Pack offer zero proved")
+    MessageRef packOfferZeroProved();
 
     @Name("Enchantment")
     MessageRef enchantment(@Arg("name") @Example("Sharpness") String name, @Arg("level") @Example("V") String level);
@@ -471,6 +520,21 @@ public interface GameTexts {
         SPAWN_PROTECTED,
         DUELS_NEGOTIATION,
         DUELS_ARENA
+    }
+
+    /** Typed eligibility block reasons for resource pack apply and retry actions. */
+    enum PackBlockReason {
+        NO_PUBLISHED_PACK,
+        BUILD_RUNNING,
+        RUN_OPEN,
+        AGENT_UNAVAILABLE,
+        SMP_NOT_RUNNING,
+        SMP_HELD,
+        SMP_GENERATION_MISSING,
+        SMP_GENERATION_INCOMPATIBLE,
+        RECOVERY_GUARD,
+        NO_FAILED_BUILD,
+        RETRY_QUEUED
     }
 
     /** The slots an item's attribute applies in, as the game names them. */

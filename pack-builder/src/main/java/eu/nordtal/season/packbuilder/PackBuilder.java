@@ -24,9 +24,8 @@ public final class PackBuilder {
     private PackBuilder() {}
 
     /** The wheel's files for {@code prizes}, each path a path in the pack. */
-    public static Map<String, byte[]> wheel(
-            final VanillaFacts facts, final List<WheelPack.Prize> prizes, final Map<String, String> labels) {
-        final WheelPack pack = new WheelPack(facts, prizes, labels);
+    public static Map<String, byte[]> wheel(final VanillaFacts facts, final List<WheelPack.Prize> prizes) {
+        final WheelPack pack = new WheelPack(facts, prizes);
         final Map<String, byte[]> out = new TreeMap<>(pack.statics());
         out.putAll(pack.items(WheelPack.offsets(VARIANTS)));
         return out;

@@ -29,10 +29,9 @@ final class ChildZipper implements PackZipper, MapZipper {
     }
 
     @Override
-    public void zip(final Path facts, final Path prizes, final Path texts, final Path zip, final List<Path> roots)
-            throws IOException {
+    public void zip(final Path facts, final Path prizes, final Path zip, final List<Path> roots) throws IOException {
         final List<String> arguments =
-                new ArrayList<>(List.of("zip", facts.toString(), prizes.toString(), texts.toString(), zip.toString()));
+                new ArrayList<>(List.of("zip", facts.toString(), prizes.toString(), zip.toString()));
         roots.forEach(root -> arguments.add(root.toString()));
         run(arguments, zip);
     }

@@ -11,6 +11,7 @@ const SOURCE = path.dirname(fileURLToPath(import.meta.url))
  */
 const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["app/authenticator-app.tsx", { count: 2, reason: "TOTP secret and verification code" }],
+  ["app/pack-save-watcher.tsx", { count: 1, reason: "published resource pack SHA-1 prefix" }],
   ["components/steward/building-block-panels.tsx", { count: 1, reason: "building block key reference" }],
   ["components/steward/building-blocks.tsx", { count: 5, reason: "building block key, parameter name and reference" }],
   ["components/steward/code-editor.tsx", { count: 1, reason: "YAML and JSON configuration files" }],
@@ -51,10 +52,19 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/message-text.tsx", { count: 1, reason: "Discord inline code in bundled texts" }],
   ["components/steward/milestone-track.tsx", { count: 1, reason: "milestone and objective identifiers" }],
   ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
+  ["components/steward/pack-apply-dialog.tsx", { count: 2, reason: "resource pack and map pack SHA-1 hashes" }],
+  [
+    "components/steward/pack-offer-details.tsx",
+    { count: 2, reason: "offered resource pack and map pack SHA-1 prefixes" },
+  ],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
   [
     "components/steward/reference-picker-options.tsx",
     { count: 3, reason: "Minecraft tag selectors and non-game option identifiers" },
+  ],
+  [
+    "components/steward/resource-pack-section.tsx",
+    { count: 4, reason: "published and unresolved pack SHA-1 prefixes" },
   ],
   [
     "components/steward/settings-kit/area-plan-editor.tsx",

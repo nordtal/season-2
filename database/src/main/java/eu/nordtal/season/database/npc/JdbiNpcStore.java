@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.Jdbis;
+import eu.nordtal.season.database.PackSaveReceipt;
 import eu.nordtal.season.database.npc.Dialogue.Words;
 import eu.nordtal.season.database.npc.Npc.Equipment;
 import eu.nordtal.season.database.npc.Npc.Place;
@@ -117,13 +118,18 @@ final class JdbiNpcStore implements NpcStore {
 
     @Override
     public boolean publish(final Npc npc, final Actor actor, final int read) {
+        return publishWithReceipt(npc, actor, read).isPresent();
+    }
+
+    @Override
+    public Optional<PackSaveReceipt> publishWithReceipt(final Npc npc, final Actor actor, final int read) {
         return jdbi.inTransaction(handle -> {
             lock(handle, npc.id());
             if (count(handle, npc.id()) != read) {
-                return false;
+                return Optional.empty();
             }
             write(handle, npc, actor);
-            return true;
+            return Optional.of(PackSaveReceipt.readWithin(handle));
         });
     }
 
@@ -237,10 +243,16 @@ final class JdbiNpcStore implements NpcStore {
 
     @Override
     public boolean remove(final UUID id, final Actor actor, final @Nullable Integer version) {
+        return removeWithReceipt(id, actor, version).isPresent();
+    }
+
+    @Override
+    public Optional<PackSaveReceipt> removeWithReceipt(
+            final UUID id, final Actor actor, final @Nullable Integer version) {
         return jdbi.inTransaction(handle -> {
             lock(handle, id);
             if (version != null && count(handle, id) != version) {
-                return false;
+                return Optional.empty();
             }
             final int removed = handle.createUpdate("DELETE FROM npc WHERE id = :id")
                     .bind("id", id)
@@ -255,7 +267,7 @@ final class JdbiNpcStore implements NpcStore {
                         .execute();
             }
             signal(handle, id);
-            return removed > 0;
+            return removed > 0 ? Optional.of(PackSaveReceipt.readWithin(handle)) : Optional.empty();
         });
     }
 

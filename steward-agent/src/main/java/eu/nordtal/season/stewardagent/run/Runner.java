@@ -66,17 +66,15 @@ public final class Runner implements RequestRunner {
     /** Invoked after a verified backup finishes restarting servers, outside the stop window. */
     final Runnable afterBackup;
 
-    /**
-     * Builds the pack from this agent's image now, unless the active pack is already drawn from it.
-     */
+    /** Builds the pack from this agent's image now, unless the active pack is already drawn from it. */
     @FunctionalInterface
     public interface PackBuild {
 
         /** For an agent without pack builds: there is nothing to build. */
-        PackBuild NONE = () -> {};
+        PackBuild NONE = runId -> {};
 
-        /** Builds the pack; it never throws, and a failed build keeps the active pack. */
-        void build();
+        /** Builds the pack for {@code runId}; it never throws, and a failed build keeps the active pack. */
+        void build(long runId);
     }
 
     /** Built on first use, because a run that stops nothing never asks. */
@@ -328,23 +326,32 @@ public final class Runner implements RequestRunner {
             // The row is the lock: the inbox holds one open run at a time.
             final Kinds.Planned planned = plan(request, progress, record);
             if (planned.outcome() != null) {
-                return planned.swapsPack() ? planned.outcome().swappingPack() : planned.outcome();
+                return withSwapTarget(planned.outcome(), planned);
             }
             if (first != RunStage.PLANNED) {
                 progress.accept(RunStage.PLANNED);
             }
             final Outcome carried =
                     new Run(this, steps, runtime, progress).carryOut(request, Objects.requireNonNull(planned.plan()));
-            if (oneShot && carried.stage() == RunStage.CANCELLED && planned.packBefore() != null) {
-                // Nothing of the release went in, so its pack does not either. An agent's own pack stays.
-                UpdatePack.restore(this, request, planned.packBefore());
+            if (oneShot && carried.stage() == RunStage.CANCELLED && planned.packChange() != null) {
+                // Nothing of the release went in, so its pack does not either. Intervening publications survive.
+                UpdatePack.restore(this, request, planned.packChange());
             }
-            return planned.swapsPack() ? carried.swappingPack() : carried;
+            return withSwapTarget(carried, planned);
         } catch (final RuntimeException failure) {
             log.error("request failed: request={} kind={}", request.id(), request.kind(), failure);
             record.endOpen(RunStep.Outcome.FAILED, RunStep.Reason.UNEXPECTED);
             return Outcome.failed();
         }
+    }
+
+    private static Outcome withSwapTarget(final Outcome outcome, final Kinds.Planned planned) {
+        if (!planned.swapsPack()) {
+            return outcome;
+        }
+        final UpdatePack.@Nullable Change change = planned.packChange();
+        return outcome.swappingPack(
+                change == null ? null : change.newPublicationId(), change == null ? null : change.newSha1());
     }
 
     private Kinds.Planned plan(final UpdateRequest request, final Consumer<RunStage> progress, final Steps record) {

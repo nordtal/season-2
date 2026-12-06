@@ -5,12 +5,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import eu.nordtal.season.common.Sha256;
 import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.database.PackSaveReceipt;
 import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.steward.PackagedCatalog;
+import eu.nordtal.season.steward.pack.PackWatch;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
@@ -155,8 +157,16 @@ public final class SettingsApi {
         return value != null && value.isJsonPrimitive() ? value.getAsString().trim() : "";
     }
 
-    /** The answer of a save: the group as stored now, and whether the change applies at once. */
-    public record Saved(SettingsDocument.Document document, Reloading reload) {}
+    /** The answer of a save: the group as stored now, whether it applies at once, and optional pack watch receipt. */
+    public record Saved(
+            SettingsDocument.Document document,
+            Reloading reload,
+            @Nullable PackWatch packWatch) {
+
+        public Saved(final SettingsDocument.Document document, final Reloading reload) {
+            this(document, reload, null);
+        }
+    }
 
     /** One group inside a batch save request. */
     public record GroupSaveRequest(String service, String name, String revision, JsonObject changes) {}
@@ -164,8 +174,13 @@ public final class SettingsApi {
     /** Atomic batch save request for several setting groups at once. */
     public record BatchSaveRequest(List<GroupSaveRequest> groups) {}
 
-    /** Answer of an atomic batch save: every saved group in request order. */
-    public record BatchSaved(List<Saved> groups) {}
+    /** Answer of an atomic batch save: every saved group in request order and optional pack watch receipt. */
+    public record BatchSaved(List<Saved> groups, @Nullable PackWatch packWatch) {
+
+        public BatchSaved(final List<Saved> groups) {
+            this(groups, null);
+        }
+    }
 
     /** Writes the changed values as rows when the revision matches, and answers {@link Saved}. */
     public void save(final Context ctx, final Actor actor) {
@@ -189,19 +204,37 @@ public final class SettingsApi {
                     ? new RequestRefused(422, ANSWER.settingsRefused(""))
                     : SettingsRefusal.ofServer(verdict.refusal());
         }
-        final boolean written = store.change(
-                group.service(),
-                group.name(),
-                rows,
-                actor,
-                held -> SettingsDocument.revisionOf(held).equals(revision.getAsString()));
-        if (!written) {
-            throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+        final boolean packAffecting = "smp".equals(group.service()) && "wheel".equals(group.name());
+        final @Nullable PackWatch packWatch;
+        if (packAffecting) {
+            final java.util.Optional<PackSaveReceipt> receipt = store.changeWithReceipt(
+                    group.service(),
+                    group.name(),
+                    rows,
+                    actor,
+                    held -> SettingsDocument.revisionOf(held).equals(revision.getAsString()));
+            if (receipt.isEmpty()) {
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+            }
+            packWatch = PackWatch.of(receipt.get());
+        } else {
+            final boolean written = store.change(
+                    group.service(),
+                    group.name(),
+                    rows,
+                    actor,
+                    held -> SettingsDocument.revisionOf(held).equals(revision.getAsString()));
+            if (!written) {
+                throw new RequestRefused(409, ANSWER.settingsChanged(group.service(), group.name()));
+            }
+            packWatch = null;
         }
         final SettingStore.Group now =
                 store.group(group.service(), group.name()).orElse(group);
         ctx.json(new Saved(
-                documentOf(now).document(), outcomeOf(now, verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED)));
+                documentOf(now).document(),
+                outcomeOf(now, verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED),
+                packWatch));
     }
 
     /** Parses the groups of an atomic batch save request. */
@@ -286,18 +319,35 @@ public final class SettingsApi {
                         entry.rows(),
                         held -> SettingsDocument.revisionOf(held).equals(entry.revision())))
                 .toList();
-        store.changeAll(batch, actor).ifPresent(conflict -> {
-            throw changedGroup(conflict);
-        });
+        final boolean packAffecting = prepared.stream()
+                .anyMatch(entry -> "smp".equals(entry.group().service())
+                        && "wheel".equals(entry.group().name()));
+        final @Nullable PackWatch packWatch = commitBatch(batch, actor, packAffecting);
         final List<Saved> saved = new ArrayList<>(prepared.size());
         for (int index = 0; index < prepared.size(); index++) {
             final SettingStore.Group group = prepared.get(index).group();
             final SettingStore.Group now =
                     store.group(group.service(), group.name()).orElse(group);
             final boolean unchecked = verdicts.get(index).kind() == ServerTrial.Verdict.Kind.UNANSWERED;
-            saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked)));
+            final boolean isWheel = "smp".equals(group.service()) && "wheel".equals(group.name());
+            saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked), isWheel ? packWatch : null));
         }
-        return new BatchSaved(saved);
+        return new BatchSaved(saved, packWatch);
+    }
+
+    private @Nullable PackWatch commitBatch(
+            final List<SettingStore.BatchChange> batch, final Actor actor, final boolean packAffecting) {
+        if (!packAffecting) {
+            store.changeAll(batch, actor).ifPresent(conflict -> {
+                throw changedGroup(conflict);
+            });
+            return null;
+        }
+        final SettingStore.BatchResult outcome = store.changeAllWithReceipt(batch, actor);
+        if (outcome.conflict() != null) {
+            throw changedGroup(outcome.conflict());
+        }
+        return outcome.receipt() == null ? null : PackWatch.of(outcome.receipt());
     }
 
     private void checkBatchGroup(

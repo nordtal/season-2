@@ -4,6 +4,7 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.StewardRequest;
+import eu.nordtal.season.database.pack.PublishedPackStore.PublishedPack;
 import eu.nordtal.season.database.update.RecordedServices;
 import eu.nordtal.season.database.update.RunLines;
 import eu.nordtal.season.database.update.RunQuery;
@@ -23,6 +24,8 @@ import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.data.Data;
 import eu.nordtal.season.steward.journal.Journaled;
 import eu.nordtal.season.steward.journal.Journaling;
+import eu.nordtal.season.steward.pack.PackEligibility;
+import eu.nordtal.season.steward.pack.PackOfferView;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
@@ -38,6 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -58,6 +62,7 @@ public final class Updates {
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Consumer<Context> stepUp;
     private final Clock clock;
+    private final PackEligibility packEligibility;
 
     /** @param stepUp refuses a request whose session's step-up has ended, for the kinds that need one */
     public Updates(
@@ -65,12 +70,14 @@ public final class Updates {
             final Function<Context, DiscordAuth.Account> accounts,
             final Consumer<Context> stepUp,
             final ActorRef.Resolver actors,
-            final Clock clock) {
+            final Clock clock,
+            final PackEligibility packEligibility) {
         this.data = data;
         this.actors = actors;
         this.accounts = accounts;
         this.stepUp = stepUp;
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.packEligibility = Objects.requireNonNull(packEligibility, "packEligibility");
     }
 
     public void list(final Context ctx) {
@@ -122,6 +129,11 @@ public final class Updates {
         final Map<Long, List<String>> scopes = data.updates().scopesOf(ids);
         final Map<Long, List<String>> recorded = data.updates().recordedServicesOf(ids);
         final Map<Long, List<RunStep.Row>> steps = data.updates().stepSummariesOf(ids);
+        final List<Long> swapIds = page.stream()
+                .filter(run -> run.kind() == UpdateKind.LIVE_SWAP)
+                .map(UpdateRequest::id)
+                .toList();
+        final Map<Long, PackOfferView> packOffers = PackOfferView.forRuns(swapIds, data.updates(), data.packOffers());
         final Function<Actor, ActorRef> resolveActor = actors.forPage();
         ctx.json(page.stream()
                 .map(run -> describeSummary(
@@ -129,7 +141,8 @@ public final class Updates {
                         resolveActor.apply(run.actor()),
                         scopes.getOrDefault(run.id(), List.of()),
                         recorded.getOrDefault(run.id(), List.of()),
-                        steps.getOrDefault(run.id(), List.of())))
+                        steps.getOrDefault(run.id(), List.of()),
+                        packOffers.get(run.id())))
                 .toList());
     }
 
@@ -170,6 +183,11 @@ public final class Updates {
                     "X-Next-Cursor",
                     RunCursor.encode(sort, ascending, q, kind, status, service, asOf, limit, page.nextBoundary()));
         }
+        final List<Long> swapIds = page.items().stream()
+                .filter(run -> run.kind() == UpdateKind.LIVE_SWAP)
+                .map(UpdateRequest::id)
+                .toList();
+        final Map<Long, PackOfferView> packOffers = PackOfferView.forRuns(swapIds, data.updates(), data.packOffers());
         final Function<Actor, ActorRef> resolveActor = actors.forPage();
         ctx.json(page.items().stream()
                 .map(run -> describeSummary(
@@ -177,7 +195,8 @@ public final class Updates {
                         resolveActor.apply(run.actor()),
                         page.scopes().getOrDefault(run.id(), List.of()),
                         page.recordedServices().getOrDefault(run.id(), List.of()),
-                        page.steps().getOrDefault(run.id(), List.of())))
+                        page.steps().getOrDefault(run.id(), List.of()),
+                        packOffers.get(run.id())))
                 .toList());
     }
 
@@ -294,13 +313,16 @@ public final class Updates {
                         && updates.requestOf(run.id()).orElse(null) instanceof StewardRequest.Restore restore
                 ? restore.archive()
                 : null;
+        final @Nullable PackOfferView packOffer =
+                run.kind() == UpdateKind.LIVE_SWAP ? PackOfferView.forRun(run.id(), updates, data.packOffers()) : null;
         ctx.json(describe(
                 run,
                 updates.scopeOf(run.id()),
                 updates.recordedServicesOf(run.id()),
                 updates.recordOf(run.id()),
                 restoreArchive,
-                actors.resolve(run.actor())));
+                actors.resolve(run.actor()),
+                packOffer));
     }
 
     private UpdateRequest requestedRun(final Context ctx) {
@@ -323,6 +345,7 @@ public final class Updates {
         if (source.status() != UpdateStatus.FAILED
                 || source.kind() == UpdateKind.INSTALL
                 || source.kind() == UpdateKind.RESTORE
+                || source.kind() == UpdateKind.LIVE_SWAP
                 || supersededSwitch) {
             throw new RequestRefused(409, ANSWER.cannotRunAgain());
         }
@@ -335,7 +358,7 @@ public final class Updates {
         final UpdateRequest written =
                 updates.submit(request, scope, accounts.apply(ctx).actor(), Duration.ZERO);
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
+        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), null));
     }
 
     /** The last failure and the published versions it can roll back to, if any. */
@@ -373,7 +396,7 @@ public final class Updates {
         final UpdateRequest written =
                 updates.submit(new StewardRequest.Rollback(source.id()), scope, actor, Duration.ZERO);
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(actor)));
+        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(actor), null));
     }
 
     /** Writes a request row for a run. Kinds that need a step-up require one. It touches no container. */
@@ -407,12 +430,16 @@ public final class Updates {
             throw new BadRequestResponse("replaceLocal is for an UPDATE only, the one run that replaces a build");
         }
         final UpdateRequest written;
-        try {
-            written = replaceLocal
-                    ? data.updates().submit(new StewardRequest.Update(true), ask.services(), who.actor(), delay)
-                    : data.updates().submit(kind, who.actor(), delay, ask.services());
-        } catch (final IllegalArgumentException named) {
-            throw new BadRequestResponse(named.getMessage());
+        if (kind == UpdateKind.LIVE_SWAP) {
+            written = submitLiveSwap(ask, who.actor(), delay);
+        } else {
+            try {
+                written = replaceLocal
+                        ? data.updates().submit(new StewardRequest.Update(true), ask.services(), who.actor(), delay)
+                        : data.updates().submit(kind, who.actor(), delay, ask.services());
+            } catch (final IllegalArgumentException named) {
+                throw new BadRequestResponse(named.getMessage());
+            }
         }
         log.info(
                 "run submitted: actor=\"{}\" kind={} request={} services=\"{}\"",
@@ -422,7 +449,37 @@ public final class Updates {
                 ask.services() == null ? "" : String.join(", ", ask.services()));
         final List<String> scope = data.updates().scopeOf(written.id());
         Journaling.line(ctx, new JournalDetail.RunAsked(written.id(), written.kind(), scope));
-        ctx.status(202).json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor())));
+        final @Nullable PackOfferView packOffer = kind == UpdateKind.LIVE_SWAP
+                ? PackOfferView.forRun(written.id(), data.updates(), data.packOffers())
+                : null;
+        ctx.status(202)
+                .json(describe(written, scope, scope, RunRecord.EMPTY, null, actors.resolve(written.actor()), packOffer));
+    }
+
+    private UpdateRequest submitLiveSwap(final Ask ask, final Actor actor, final Duration delay) {
+        if (ask.packPublicationId() == null
+                || ask.packSha1() == null
+                || ask.packSha1().isBlank()) {
+            throw new BadRequestResponse("LIVE_SWAP requires packPublicationId and packSha1");
+        }
+        final Optional<PublishedPack> current = packEligibility.mainPublication();
+        if (current.isPresent()
+                && current.get().publicationId() != null
+                && (!ask.packPublicationId().equals(current.get().publicationId())
+                        || !ask.packSha1().equalsIgnoreCase(current.get().sha1()))) {
+            throw new RequestRefused(409, ANSWER.packChanged(), "PACK_CHANGED", false);
+        }
+        final PackEligibility.ActionEligibility check = packEligibility.apply();
+        if (!check.eligible() || current.isEmpty() || current.get().publicationId() == null) {
+            throw new RequestRefused(409, ANSWER.packIneligible(), "PACK_INELIGIBLE", false);
+        }
+        final PublishedPack target = current.get();
+        return data.updates()
+                .submit(
+                        StewardRequest.LiveSwap.manual(Objects.requireNonNull(target.publicationId()), target.sha1()),
+                        List.of("smp"),
+                        actor,
+                        delay);
     }
 
     /** Returns whether a run replaces, stops or destroys something without undo, or restarts the whole network. */
@@ -483,7 +540,8 @@ public final class Updates {
             List<Step> steps,
             RunSummary summary,
             @Nullable String restoreArchive,
-            @Nullable ActorRef actor) {}
+            @Nullable ActorRef actor,
+            @Nullable PackOfferView packOffer) {}
 
     /**
      * A step of a run, with its facts in words and as the typed values the run page's pills count.
@@ -544,7 +602,8 @@ public final class Updates {
             final ActorRef actor,
             final List<String> scope,
             final List<String> recordedServices,
-            final List<RunStep.Row> steps) {
+            final List<RunStep.Row> steps,
+            final @Nullable PackOfferView packOffer) {
         return describeRun(
                 request,
                 scope,
@@ -553,18 +612,23 @@ public final class Updates {
                 steps.stream().map(Step::summaryOf).toList(),
                 RunSummary.of(request.status(), steps),
                 null,
-                actor);
+                actor,
+                packOffer);
     }
 
     Run describe(final UpdateRequest request) {
         final UpdateDirectory updates = data.updates();
+        final @Nullable PackOfferView packOffer = request.kind() == UpdateKind.LIVE_SWAP
+                ? PackOfferView.forRun(request.id(), updates, data.packOffers())
+                : null;
         return describe(
                 request,
                 updates.scopeOf(request.id()),
                 updates.recordedServicesOf(request.id()),
                 updates.recordOf(request.id()),
                 null,
-                actors.resolve(request.actor()));
+                actors.resolve(request.actor()),
+                packOffer);
     }
 
     /** Returns the run with its scope and its steps as {@code updates} holds them. */
@@ -575,7 +639,8 @@ public final class Updates {
                 updates.recordedServicesOf(request.id()),
                 updates.recordOf(request.id()),
                 null,
-                ActorRef.unnamed(request.actor()));
+                ActorRef.unnamed(request.actor()),
+                null);
     }
 
     /** Returns the run for {@code scope}, and an empty scope means the whole network. */
@@ -588,7 +653,8 @@ public final class Updates {
                 RecordedServices.of(request.kind(), runServices, record.steps()),
                 record,
                 null,
-                ActorRef.unnamed(request.actor()));
+                ActorRef.unnamed(request.actor()),
+                null);
     }
 
     private static Run describe(
@@ -597,7 +663,8 @@ public final class Updates {
             final List<String> recordedServices,
             final RunRecord record,
             final @Nullable String restoreArchive,
-            final ActorRef actor) {
+            final ActorRef actor,
+            final @Nullable PackOfferView packOffer) {
         return describeRun(
                 request,
                 scope,
@@ -606,7 +673,8 @@ public final class Updates {
                 record.steps().stream().map(Step::of).toList(),
                 RunSummary.of(request.status(), record.steps()),
                 restoreArchive,
-                actor);
+                actor,
+                packOffer);
     }
 
     private static Run describeRun(
@@ -617,7 +685,8 @@ public final class Updates {
             final List<Step> steps,
             final RunSummary summary,
             final @Nullable String restoreArchive,
-            final ActorRef actor) {
+            final ActorRef actor,
+            final @Nullable PackOfferView packOffer) {
         return new Run(
                 request.id(),
                 request.kind(),
@@ -636,19 +705,33 @@ public final class Updates {
                 steps,
                 summary,
                 restoreArchive,
-                actor);
+                actor,
+                packOffer);
     }
 
     /**
      * The body of {@code POST /api/updates}.
      *
      * @param replaceLocal for an update, true confirms that the update replaces builds made on the host
+     * @param packPublicationId for a live swap, exact published main pack publication id approved by the admin
+     * @param packSha1 for a live swap, exact published main pack SHA-1 approved by the admin
      */
     public record Ask(
             @Nullable String kind,
             @Nullable Long delaySeconds,
             @Nullable List<String> services,
-            @Nullable Boolean replaceLocal) {}
+            @Nullable Boolean replaceLocal,
+            @Nullable Long packPublicationId,
+            @Nullable String packSha1) {
+
+        public Ask(
+                final @Nullable String kind,
+                final @Nullable Long delaySeconds,
+                final @Nullable List<String> services,
+                final @Nullable Boolean replaceLocal) {
+            this(kind, delaySeconds, services, replaceLocal, null, null);
+        }
+    }
 
     record Cancel(@Nullable Long runId) {}
 

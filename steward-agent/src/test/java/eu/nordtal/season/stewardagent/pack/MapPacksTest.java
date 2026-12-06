@@ -6,13 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.common.map.TerrainManifest;
 import eu.nordtal.season.common.time.ManualScheduler;
 import eu.nordtal.season.database.pack.MemoryPublishedPackStore;
 import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.packbuilder.map.MapPack;
 import eu.nordtal.season.settings.PackState;
+import eu.nordtal.season.stewardagent.map.TerrainStore;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -21,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -181,6 +185,73 @@ class MapPacksTest {
         assertEquals(Duration.ofDays(1), MapPacks.untilNext(Instant.parse("2026-11-23T04:15:00Z"), BERLIN, at));
         // The night clocks go back is 25 hours long.
         assertEquals(Duration.ofHours(25), MapPacks.untilNext(Instant.parse("2026-10-24T03:15:00Z"), BERLIN, at));
+    }
+
+    @Test
+    void terrainStoreActiveGenerationFeedsMapPacksAndFallsBackWhenUnset() throws IOException {
+        final Clock fixed = Clock.fixed(Instant.parse("2026-11-23T03:00:00Z"), BERLIN);
+        final TerrainStore store = new TerrainStore(
+                tiles,
+                shelfDir.resolve("backups"),
+                "nordtal-s2",
+                () -> "nordtal",
+                (world, out, timeout) -> {},
+                scheduler,
+                fixed);
+        final MapPacks maps = new MapPacks(
+                store,
+                packs,
+                new PackShelf(shelfDir, 5, fixed),
+                (from, zip) -> Files.write(zip, MapPack.build(from)),
+                "https://pack.example",
+                scheduler,
+                BERLIN,
+                fixed);
+
+        // Falls back to legacy root tiles while manifest has no active generation.
+        tile(0xFF336699);
+        assertTrue(maps.build());
+        final String legacySha1 = offered().sha1();
+
+        // Once a generation is active in manifest, MapPacks reads its tiles instead of the legacy root.
+        publishGeneration("20261123T030000Z-aaaa", "2026-11-23T02:45:00Z", "2026-11-23T03:00:00Z", 0xFF22AA44);
+        assertTrue(maps.build());
+        final String genSha1 = offered().sha1();
+        assertNotEquals(legacySha1, genSha1);
+
+        // New generation with identical tile bytes keeps the offered pack unchanged.
+        publishGeneration("20261124T030000Z-bbbb", "2026-11-24T02:45:00Z", "2026-11-24T03:00:00Z", 0xFF22AA44);
+        assertFalse(maps.build());
+        assertEquals(genSha1, offered().sha1());
+    }
+
+    private void publishGeneration(final String genId, final String sourceAt, final String renderedAt, final int colour)
+            throws IOException {
+        writeTile(tiles.resolve("generations").resolve(genId).resolve("nordtal/tiles/1/x0/z0.png"), colour);
+        final TerrainManifest.Manifest manifest = new TerrainManifest.Manifest(
+                TerrainManifest.VERSION,
+                genId,
+                Map.of(
+                        genId,
+                        new TerrainManifest.Generation(
+                                Instant.parse(sourceAt),
+                                Instant.parse(renderedAt),
+                                Map.of("nordtal", new TerrainManifest.World(TerrainManifest.PLAY_BOUNDS, 1)))),
+                24);
+        Files.writeString(
+                tiles.resolve(TerrainManifest.MANIFEST_FILE), TerrainManifest.encode(manifest), StandardCharsets.UTF_8);
+    }
+
+    private static void writeTile(final Path file, final int colour) throws IOException {
+        final BufferedImage image = new BufferedImage(501, 1002, BufferedImage.TYPE_INT_ARGB);
+        for (int z = 0; z < 500; z++) {
+            for (int x = 0; x < 500; x++) {
+                image.setRGB(x, z, colour);
+                image.setRGB(x, 501 + z, 0xFF0F0040);
+            }
+        }
+        Files.createDirectories(file.getParent());
+        ImageIO.write(image, "png", file.toFile());
     }
 
     private List<Duration> delays() {

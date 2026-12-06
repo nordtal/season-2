@@ -108,6 +108,7 @@ export function SettingsWorkspace({
   hideHeader = false,
   headerActions,
   beforeSave,
+  beforeDiscard,
   children,
 }: {
   title: string
@@ -124,6 +125,8 @@ export function SettingsWorkspace({
   headerActions?: ReactNode
   /** Intercepts Save when a confirmation is needed; returns false to hold off until `proceed` is called. */
   beforeSave?: (proceed: () => void) => boolean
+  /** Intercepts Discard when a confirmation is needed; returns false to hold off until `proceed` is called. */
+  beforeDiscard?: (proceed: () => void) => boolean
   children: ReactNode
 }) {
   const headingId = useId()
@@ -461,7 +464,10 @@ export function SettingsWorkspace({
         saveErrorTopic={saveAllError?.topic}
         onJumpToError={onJumpToError}
         onJumpToSaveErrorTopic={onJumpToSaveErrorTopic}
-        onDiscard={discardAll}
+        onDiscard={() => {
+          if (beforeDiscard && !beforeDiscard(discardAll)) return
+          discardAll()
+        }}
         onSave={() => {
           if (beforeSave && !beforeSave(() => void saveAll())) return
           void saveAll()

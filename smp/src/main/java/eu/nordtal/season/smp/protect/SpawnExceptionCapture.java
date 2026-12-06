@@ -10,9 +10,11 @@ import eu.nordtal.season.messages.document.Sent;
 import eu.nordtal.season.messages.feedback.Feedback;
 import eu.nordtal.season.papercommon.command.Answer;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
+import eu.nordtal.season.settings.ProtectedAreasFingerprint;
 import eu.nordtal.season.smp.capture.CaptureFeedback;
 import eu.nordtal.season.smp.capture.CaptureMode;
 import eu.nordtal.season.smp.capture.CaptureSessions;
+import eu.nordtal.season.smp.region.PolygonArea;
 import eu.nordtal.season.smp.region.PolygonAreas;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -48,6 +50,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
 
 /**
  * In-game capture session for selecting spawn exception doors and trapdoors.
@@ -77,16 +80,48 @@ public final class SpawnExceptionCapture implements Listener {
 
     private static final long WAIT_SECONDS = 5;
 
+    private static final int MAX_REMEMBERED = 64;
+
     private final Plugin plugin;
     private final Inbox<SmpRequest> inbox;
     private final Supplier<PolygonAreas> regions;
     private final CaptureSessions captureSessions;
     private final CaptureFeedback feedback;
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private final Map<String, SmpRequest.SpawnExceptionDraft.Answer> openOutcomes = boundedMap();
+    private final Map<String, SmpRequest.SpawnExceptionDraft.Answer> opOutcomes = boundedMap();
+    private final Map<String, Boolean> closedIds = boundedMap();
 
     private static final class Session {
+        private final String draftId;
+        private final String startFingerprint;
+        private long revision = 1L;
         private final Map<SpawnExceptions.BlockPos, SpawnExceptionBlock> draft = new LinkedHashMap<>();
         private final Map<SpawnExceptions.BlockPos, BlockDisplay> highlights = new HashMap<>();
+
+        private Session(final String draftId, final String startFingerprint) {
+            this.draftId = draftId;
+            this.startFingerprint = startFingerprint;
+        }
+    }
+
+    /** Computes the canonical protected-areas fingerprint of {@code areas}. */
+    public static String fingerprintOf(final PolygonAreas areas) {
+        final List<ProtectedAreasFingerprint.Area> normalized = areas.all().stream()
+                .map(SpawnExceptionCapture::toFingerprintArea)
+                .toList();
+        return ProtectedAreasFingerprint.of(normalized);
+    }
+
+    private static ProtectedAreasFingerprint.Area toFingerprintArea(final PolygonArea area) {
+        return new ProtectedAreasFingerprint.Area(
+                area.name(),
+                area.world(),
+                area.minY(),
+                area.maxY(),
+                area.corners().stream()
+                        .map(c -> new ProtectedAreasFingerprint.Corner(c.x(), c.z()))
+                        .toList());
     }
 
     public SpawnExceptionCapture(
@@ -112,7 +147,7 @@ public final class SpawnExceptionCapture implements Listener {
             if (!captureSessions.tryBegin(admin.getUniqueId(), CaptureMode.SPAWN_EXCEPTIONS)) {
                 return Answer.refused(ServerRefusal.CAPTURE_ACTIVE.with());
             }
-            final Session session = new Session();
+            final Session session = new Session(UUID.randomUUID().toString(), fingerprintOf(regions.get()));
             for (final SpawnExceptionBlock entry : edit.entries()) {
                 final SpawnExceptions.BlockPos pos =
                         new SpawnExceptions.BlockPos(entry.world(), entry.x(), entry.y(), entry.z());
@@ -125,32 +160,150 @@ public final class SpawnExceptionCapture implements Listener {
         });
     }
 
-    /** Reads or closes the admin's spawn exception draft and settles {@code request} with its entries. */
+    /** Opens, reads or closes the admin's spawn exception draft and settles {@code request} with its outcome. */
     public Answer step(final long request, final SmpRequest.SpawnExceptionDraft step) {
-        final Object found = onMain(() -> {
-            final Player admin = plugin.getServer().getPlayer(step.player().value());
-            if (admin == null) {
-                return ServerRefusal.NOT_HERE;
-            }
-            final Session session = sessions.get(admin.getUniqueId());
-            if (session == null) {
-                return ServerRefusal.NO_SPAWN_EXCEPTION_DRAFT;
-            }
-            final SmpRequest.SpawnExceptionDraft.Answer answer =
-                    new SmpRequest.SpawnExceptionDraft.Answer(List.copyOf(session.draft.values()));
-            if (step.step() == SmpRequest.SpawnExceptionDraft.Step.CLOSE) {
-                close(admin);
-            }
-            return answer;
-        });
-        if (found instanceof final ServerRefusal refusal) {
-            return Answer.refused(refusal.with());
-        }
-        if (inbox.settle(request, Outcome.done(found)).isEmpty()) {
+        final SmpRequest.SpawnExceptionDraft.Answer outcome = onMain(() -> executeStep(step));
+        if (inbox.settle(request, Outcome.done(outcome)).isEmpty()) {
             plugin.getLogger()
                     .info("spawn exception draft request no longer running, draft not recorded: request=" + request);
         }
         return Answer.open();
+    }
+
+    private SmpRequest.SpawnExceptionDraft.Answer executeStep(final SmpRequest.SpawnExceptionDraft step) {
+        final Player admin = plugin.getServer().getPlayer(step.player().value());
+        if (admin == null) {
+            return SmpRequest.SpawnExceptionDraft.Answer.statusOnly("not-here", step.draftId(), null);
+        }
+        return switch (step.step()) {
+            case OPEN -> openStep(admin, step);
+            case READ -> readStep(admin, step);
+            case CLOSE -> closeStep(admin, step);
+        };
+    }
+
+    private SmpRequest.SpawnExceptionDraft.Answer openStep(
+            final Player admin, final SmpRequest.SpawnExceptionDraft step) {
+        final UUID id = admin.getUniqueId();
+        final @Nullable String reqKey =
+                step.requestId() == null || step.requestId().isBlank() ? null : id + ":" + step.requestId();
+        if (reqKey != null && openOutcomes.containsKey(reqKey)) {
+            final SmpRequest.SpawnExceptionDraft.Answer cached = openOutcomes.get(reqKey);
+            final @Nullable Session current = sessions.get(id);
+            if (current != null && cached.draftId() != null && cached.draftId().equals(current.draftId)) {
+                return ok(current);
+            }
+            final String status =
+                    cached.draftId() != null && closedIds.containsKey(cached.draftId()) ? "closed" : "gone";
+            return SmpRequest.SpawnExceptionDraft.Answer.statusOnly(status, cached.draftId(), null);
+        }
+        final String applied = fingerprintOf(regions.get());
+        if (step.areasFingerprint() != null
+                && !step.areasFingerprint().isBlank()
+                && !step.areasFingerprint().equals(applied)) {
+            return SmpRequest.SpawnExceptionDraft.Answer.statusOnly("not-applied", null, null);
+        }
+        if (!captureSessions.tryBegin(id, CaptureMode.SPAWN_EXCEPTIONS)) {
+            return SmpRequest.SpawnExceptionDraft.Answer.statusOnly(
+                    "capture-active",
+                    null,
+                    captureSessions.activeMode(id).map(Enum::name).orElse(null));
+        }
+        final Session session = new Session(UUID.randomUUID().toString(), applied);
+        final List<SpawnExceptionBlock> initial = step.entries() == null ? List.of() : step.entries();
+        for (final SpawnExceptionBlock entry : initial) {
+            final SpawnExceptions.BlockPos pos =
+                    new SpawnExceptions.BlockPos(entry.world(), entry.x(), entry.y(), entry.z());
+            session.draft.put(pos, entry);
+            spawnHighlight(admin, session, pos);
+        }
+        sessions.put(id, session);
+        feedback.tell(admin, HOW, Feedback.SMALL_SUCCESS);
+        final SmpRequest.SpawnExceptionDraft.Answer answer = ok(session);
+        if (reqKey != null) {
+            openOutcomes.put(reqKey, answer);
+        }
+        return answer;
+    }
+
+    private SmpRequest.SpawnExceptionDraft.Answer readStep(
+            final Player admin, final SmpRequest.SpawnExceptionDraft step) {
+        final UUID id = admin.getUniqueId();
+        final @Nullable Session session = sessions.get(id);
+        final @Nullable String draftId = step.draftId();
+        if (draftId == null || draftId.isBlank()) {
+            if (session == null) {
+                return SmpRequest.SpawnExceptionDraft.Answer.statusOnly(
+                        "none",
+                        null,
+                        captureSessions.activeMode(id).map(Enum::name).orElse(null));
+            }
+            if (!session.startFingerprint.equals(fingerprintOf(regions.get()))) {
+                return new SmpRequest.SpawnExceptionDraft.Answer(
+                        "areas-changed", session.draftId, session.revision, List.copyOf(session.draft.values()), null);
+            }
+            return ok(session);
+        }
+        if (session != null && draftId.equals(session.draftId)) {
+            if (!session.startFingerprint.equals(fingerprintOf(regions.get()))) {
+                return new SmpRequest.SpawnExceptionDraft.Answer(
+                        "areas-changed", session.draftId, session.revision, List.copyOf(session.draft.values()), null);
+            }
+            return ok(session);
+        }
+        final String status = closedIds.containsKey(draftId) ? "closed" : "gone";
+        return SmpRequest.SpawnExceptionDraft.Answer.statusOnly(status, draftId, null);
+    }
+
+    private SmpRequest.SpawnExceptionDraft.Answer closeStep(
+            final Player admin, final SmpRequest.SpawnExceptionDraft step) {
+        final UUID id = admin.getUniqueId();
+        final @Nullable String draftId = step.draftId();
+        final @Nullable String opKey = step.opId() == null || step.opId().isBlank()
+                ? null
+                : id + ":" + (draftId == null ? "" : draftId) + ":" + step.opId();
+        if (opKey != null && opOutcomes.containsKey(opKey)) {
+            return opOutcomes.get(opKey);
+        }
+        final @Nullable Session session = sessions.get(id);
+        if (draftId == null || draftId.isBlank()) {
+            if (session == null) {
+                return SmpRequest.SpawnExceptionDraft.Answer.statusOnly("closed", null, null);
+            }
+            final SmpRequest.SpawnExceptionDraft.Answer answer = ok(session);
+            closedIds.put(session.draftId, Boolean.TRUE);
+            close(admin);
+            return answer;
+        }
+        if (session == null || !draftId.equals(session.draftId)) {
+            final String status = closedIds.containsKey(draftId) ? "closed" : "gone";
+            return SmpRequest.SpawnExceptionDraft.Answer.statusOnly(status, draftId, null);
+        }
+        if (step.expectedRevision() != null && step.expectedRevision() != session.revision) {
+            return new SmpRequest.SpawnExceptionDraft.Answer(
+                    "changed", session.draftId, session.revision, List.copyOf(session.draft.values()), null);
+        }
+        final SmpRequest.SpawnExceptionDraft.Answer answer = ok(session);
+        closedIds.put(draftId, Boolean.TRUE);
+        close(admin);
+        if (opKey != null) {
+            opOutcomes.put(opKey, answer);
+        }
+        return answer;
+    }
+
+    private static SmpRequest.SpawnExceptionDraft.Answer ok(final Session session) {
+        return new SmpRequest.SpawnExceptionDraft.Answer(
+                "ok", session.draftId, session.revision, List.copyOf(session.draft.values()), null);
+    }
+
+    private static <V> Map<String, V> boundedMap() {
+        return new LinkedHashMap<>(MAX_REMEMBERED, 0.75f, false) {
+            @Override
+            protected boolean removeEldestEntry(final Map.Entry<String, V> eldest) {
+                return size() > MAX_REMEMBERED;
+            }
+        };
     }
 
     /** Cleans up all active capture sessions on plugin disable. Main thread only. */
@@ -196,6 +349,7 @@ public final class SpawnExceptionCapture implements Listener {
         }
         final SpawnExceptions.BlockPos pos = SpawnExceptions.positionOf(anchor);
         if (session.draft.remove(pos) != null) {
+            session.revision++;
             final BlockDisplay removed = session.highlights.remove(pos);
             if (removed != null) {
                 removed.remove();
@@ -205,6 +359,7 @@ public final class SpawnExceptionCapture implements Listener {
         }
         final SpawnExceptionBlock captured = capture(anchor);
         session.draft.put(pos, captured);
+        session.revision++;
         spawnHighlight(admin, session, pos);
         feedback.tell(admin, ADDED, Feedback.SMALL_SUCCESS);
     }

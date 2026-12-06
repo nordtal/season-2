@@ -684,5 +684,12 @@ public interface AdminTexts {
         @Shown({Display.STEWARD, Display.DISCORD_TEXT})
         MessageRef refused(
                 @Arg("reference") @Example("NT-A1B2C3") String reference, @Arg("refusal") TabRefusal refusal);
+
+        @Name("Map render failed")
+        MessageRef mapRenderFailed();
+
+        @Name("Map render failure reason")
+        @Shown({Display.STEWARD, Display.DISCORD_TEXT})
+        MessageRef mapRenderFailedDetail(@Arg("reason") @Example("timeout") String reason);
     }
 }

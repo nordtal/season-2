@@ -5,6 +5,7 @@ import eu.nordtal.season.database.inbox.AreaShape.Corner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * The private draft of one admin's area editor: the shapes of one world as the admin changes them.
@@ -20,11 +21,28 @@ final class AreaDraft {
 
     static final int NEW_ABOVE = 12;
 
+    private final String draftId;
+    private final String purpose;
+    private final String mode;
     private final String world;
     private final boolean heights;
     private final List<Shape> shapes = new ArrayList<>();
+    private long revision = 1L;
 
     AreaDraft(final String world, final boolean heights, final List<AreaShape> shapes) {
+        this(UUID.randomUUID().toString(), "border", "edit", world, heights, shapes);
+    }
+
+    AreaDraft(
+            final String draftId,
+            final String purpose,
+            final String mode,
+            final String world,
+            final boolean heights,
+            final List<AreaShape> shapes) {
+        this.draftId = Objects.requireNonNull(draftId, "draftId");
+        this.purpose = Objects.requireNonNull(purpose, "purpose");
+        this.mode = Objects.requireNonNull(mode, "mode");
         this.world = Objects.requireNonNull(world, "world");
         this.heights = heights;
         for (final AreaShape shape : shapes) {
@@ -46,12 +64,28 @@ final class AreaDraft {
         }
     }
 
+    String draftId() {
+        return draftId;
+    }
+
+    String purpose() {
+        return purpose;
+    }
+
+    String mode() {
+        return mode;
+    }
+
     String world() {
         return world;
     }
 
     boolean heights() {
         return heights;
+    }
+
+    long revision() {
+        return revision;
     }
 
     int size() {
@@ -71,12 +105,18 @@ final class AreaDraft {
 
     /** Moves corner {@code corner} of shape {@code shape} to {@code x}, {@code z}. */
     void move(final int shape, final int corner, final int x, final int z) {
-        shapes.get(shape).corners.set(corner, new Corner(x, z));
+        final List<Corner> corners = shapes.get(shape).corners;
+        final Corner next = new Corner(x, z);
+        if (!corners.get(corner).equals(next)) {
+            corners.set(corner, next);
+            revision++;
+        }
     }
 
     /** Puts a new corner at {@code x}, {@code z} on the edge that starts at corner {@code edge}; returns its index. */
     int insert(final int shape, final int edge, final int x, final int z) {
         shapes.get(shape).corners.add(edge + 1, new Corner(x, z));
+        revision++;
         return edge + 1;
     }
 
@@ -87,15 +127,23 @@ final class AreaDraft {
             return false;
         }
         corners.remove(corner);
+        revision++;
         return true;
     }
 
     /** Sets the bottom, or with {@code top} the top, of shape {@code shape} to {@code y}. */
     void height(final int shape, final boolean top, final int y) {
+        final Shape target = shapes.get(shape);
         if (top) {
-            shapes.get(shape).top = y;
+            if (target.top != y) {
+                target.top = y;
+                revision++;
+            }
         } else {
-            shapes.get(shape).bottom = y;
+            if (target.bottom != y) {
+                target.bottom = y;
+                revision++;
+            }
         }
     }
 
@@ -103,5 +151,6 @@ final class AreaDraft {
     void add(final String name, final int x, final int y, final int z) {
         shapes.add(new Shape(
                 name, Polygons.square(x, z, NEW_HALF), heights ? y - NEW_BELOW : 0, heights ? y + NEW_ABOVE : 0));
+        revision++;
     }
 }

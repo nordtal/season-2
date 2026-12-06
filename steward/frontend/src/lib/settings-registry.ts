@@ -59,6 +59,8 @@ export type SettingsTopic = {
   title: PlainTextKey
   /** The file under `src/` that draws the topic, in which the guard looks for each field's control. */
   source: string
+  /** Optional sibling files under `src/` that draw part of the same topic. */
+  extraSources?: readonly string[]
   /**
    * Each group the topic edits with the fields it has a control for, a list's record fields under `list.*`. Topics may
    * share a group, and each field belongs to one topic.
@@ -244,6 +246,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     section: "world",
     title: "steward.settings-kit.topic-spawn",
     source: "components/steward/settings-topics/spawn.tsx",
+    extraSources: ["components/steward/settings-topics/spawn-exceptions.tsx"],
     fields: {
       "smp/spawn": [
         "protected-areas.*.name",

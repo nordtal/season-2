@@ -105,6 +105,7 @@ public final class AreaEditor implements Listener {
     private final Predicate<String> overworld;
     private final CaptureSessions captureSessions;
     private final NamespacedKey toolKey;
+    private final AreaDraftSessions drafts = new AreaDraftSessions();
     private final Map<UUID, Session> sessions = new HashMap<>();
 
     /**
@@ -179,7 +180,9 @@ public final class AreaEditor implements Listener {
             }
             admin.getInventory().setItem(slot, tool(admin));
             admin.getInventory().setHeldItemSlot(slot);
-            final Session session = new Session(new AreaDraft(edit.world(), edit.heights(), edit.shapes()));
+            final AreaDraft draft =
+                    drafts.registerLegacy(admin.getUniqueId(), edit.world(), edit.heights(), edit.shapes());
+            final Session session = new Session(draft);
             sessions.put(admin.getUniqueId(), session);
             sync(admin, session);
             admin.sendActionBar(text.apply(admin, HOW));
@@ -188,45 +191,98 @@ public final class AreaEditor implements Listener {
     }
 
     /**
-     * Carries out a step of {@code step}'s player's draft and settles {@code request} with the draft after it.
-     * Refused while the player is not here or holds no draft.
+     * Carries out a step of {@code step}'s player's draft and settles {@code request} with the typed outcome.
+     * Supports ID-bound {@code OPEN}, {@code READ}, {@code ADD} and {@code CLOSE} with revision checks.
      */
     public Answer step(final long request, final SmpRequest.AreaDraft step) {
-        final Object found = onMain(() -> {
-            final Player admin = plugin.getServer().getPlayer(step.player().value());
-            if (admin == null) {
-                return ServerRefusal.NOT_HERE;
-            }
-            final Session session = sessions.get(admin.getUniqueId());
-            if (session == null) {
-                return ServerRefusal.NO_AREA_DRAFT;
-            }
-            return switch (step.step()) {
-                case ADD -> {
-                    final Location at = Objects.requireNonNull(admin.getLocation());
-                    if (!at.getWorld().getName().equals(session.draft.world())) {
-                        yield ServerRefusal.WRONG_WORLD;
-                    }
-                    session.draft.add(step.name(), at.getBlockX(), at.getBlockY(), at.getBlockZ());
-                    sync(admin, session);
-                    yield new SmpRequest.AreaDraft.Answer(session.draft.world(), session.draft.shapes());
-                }
-                case READ -> new SmpRequest.AreaDraft.Answer(session.draft.world(), session.draft.shapes());
-                case CLOSE -> {
-                    final SmpRequest.AreaDraft.Answer answer =
-                            new SmpRequest.AreaDraft.Answer(session.draft.world(), session.draft.shapes());
-                    close(admin);
-                    yield answer;
-                }
-            };
-        });
-        if (found instanceof final ServerRefusal refusal) {
-            return Answer.refused(refusal.with());
-        }
-        if (inbox.settle(request, Outcome.done(found)).isEmpty()) {
+        final SmpRequest.AreaDraft.Answer outcome = onMain(() -> executeStep(step));
+        if (inbox.settle(request, Outcome.done(outcome)).isEmpty()) {
             plugin.getLogger().info("area draft request no longer running, draft not recorded: request=" + request);
         }
         return Answer.open();
+    }
+
+    private SmpRequest.AreaDraft.Answer executeStep(final SmpRequest.AreaDraft step) {
+        final Player admin = plugin.getServer().getPlayer(step.player().value());
+        if (admin == null) {
+            return SmpRequest.AreaDraft.Answer.statusOnly("not-here", step.draftId(), null, null);
+        }
+        final UUID id = admin.getUniqueId();
+        final String playerWorld = admin.getWorld().getName();
+        return switch (step.step()) {
+            case OPEN -> openStep(admin, step, playerWorld);
+            case READ -> drafts.read(id, step.draftId(), () -> captureSessions.activeMode(id), playerWorld);
+            case ADD -> addStep(admin, step, playerWorld);
+            case CLOSE ->
+                drafts.close(
+                        id,
+                        step.draftId(),
+                        step.opId(),
+                        step.expectedRevision(),
+                        playerWorld,
+                        () -> closeVisuals(admin));
+        };
+    }
+
+    private SmpRequest.AreaDraft.Answer openStep(
+            final Player admin, final SmpRequest.AreaDraft step, final String playerWorld) {
+        final UUID id = admin.getUniqueId();
+        final String world = step.world() == null ? "" : step.world();
+        final SmpRequest.AreaDraft.Answer answer = drafts.open(
+                id,
+                step.requestId(),
+                step.purpose() == null ? "smp/custom-border/areas" : step.purpose(),
+                step.mode() == null ? "edit" : step.mode(),
+                world,
+                Boolean.TRUE.equals(step.heights()),
+                step.shapes() == null ? List.of() : step.shapes(),
+                plugin.getServer().getWorld(world) != null,
+                playerWorld,
+                () -> captureSessions.tryBegin(id, CaptureMode.AREA_EDITOR),
+                () -> captureSessions.activeMode(id),
+                () -> giveTool(admin),
+                () -> captureSessions.end(id, CaptureMode.AREA_EDITOR));
+        if ("ok".equals(answer.status())) {
+            final @Nullable AreaDraft active = drafts.get(id);
+            if (active != null && Objects.equals(active.draftId(), answer.draftId())) {
+                final boolean created = !sessions.containsKey(id);
+                final Session session = sessions.computeIfAbsent(id, ignored -> new Session(active));
+                sync(admin, session);
+                if (created) {
+                    admin.sendActionBar(text.apply(admin, HOW));
+                }
+            }
+        }
+        return answer;
+    }
+
+    private SmpRequest.AreaDraft.Answer addStep(
+            final Player admin, final SmpRequest.AreaDraft step, final String playerWorld) {
+        final Location at = Objects.requireNonNull(admin.getLocation());
+        final SmpRequest.AreaDraft.Answer answer = drafts.add(
+                admin.getUniqueId(),
+                step.draftId(),
+                step.opId(),
+                step.name(),
+                playerWorld,
+                at.getBlockX(),
+                at.getBlockY(),
+                at.getBlockZ());
+        if ("ok".equals(answer.status())) {
+            final @Nullable Session s = sessions.get(admin.getUniqueId());
+            if (s != null) {
+                sync(admin, s);
+            }
+        }
+        return answer;
+    }
+
+    private boolean giveTool(final Player admin) {
+        final int slot = freeHotbarSlot(admin.getInventory());
+        if (slot < 0) return false;
+        admin.getInventory().setItem(slot, tool(admin));
+        admin.getInventory().setHeldItemSlot(slot);
+        return true;
     }
 
     /** Takes every handle and tool away, as the plugin stops. Main thread only. */
@@ -266,6 +322,11 @@ public final class AreaEditor implements Listener {
     }
 
     private void close(final Player admin) {
+        drafts.onQuit(admin.getUniqueId());
+        closeVisuals(admin);
+    }
+
+    private void closeVisuals(final Player admin) {
         final Session session = sessions.remove(admin.getUniqueId());
         if (session != null) {
             session.handles.values().forEach(Handle::remove);
@@ -642,13 +703,26 @@ public final class AreaEditor implements Listener {
                     final double fromY =
                             Double.isNaN(ring[0]) ? ground(admin.getWorld(), from.x(), from.z(), at) : ring[0];
                     final double toY = Double.isNaN(ring[0]) ? ground(admin.getWorld(), to.x(), to.z(), at) : ring[0];
-                    line(admin, valid, at, from.x() + 0.5, fromY, from.z() + 0.5, to.x() + 0.5, toY, to.z() + 0.5);
-                }
-                if (session.draft.heights()) {
-                    line(
+                    AreaEdgePainter.trace(
+                            effects,
                             admin,
                             valid,
                             at,
+                            SIGHT,
+                            from.x() + 0.5,
+                            fromY,
+                            from.z() + 0.5,
+                            to.x() + 0.5,
+                            toY,
+                            to.z() + 0.5);
+                }
+                if (session.draft.heights()) {
+                    AreaEdgePainter.trace(
+                            effects,
+                            admin,
+                            valid,
+                            at,
+                            SIGHT,
                             from.x() + 0.5,
                             area.bottom(),
                             from.z() + 0.5,
@@ -657,42 +731,6 @@ public final class AreaEditor implements Listener {
                             from.z() + 0.5);
                 }
             }
-        }
-    }
-
-    /** Draws the part of a line within sight of the admin, a dust every half block. */
-    private void line(
-            final Player admin,
-            final boolean valid,
-            final Location at,
-            final double x1,
-            final double y1,
-            final double z1,
-            final double x2,
-            final double y2,
-            final double z2) {
-        final double length = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1) + (z2 - z1) * (z2 - z1));
-        if (length == 0) {
-            return;
-        }
-        final double nearest = Math.clamp(
-                ((at.getX() - x1) * (x2 - x1) + (at.getY() - y1) * (y2 - y1) + (at.getZ() - z1) * (z2 - z1)) / length,
-                0,
-                length);
-        final double gap = Math.sqrt(Math.pow(x1 + (x2 - x1) * nearest / length - at.getX(), 2)
-                + Math.pow(y1 + (y2 - y1) * nearest / length - at.getY(), 2)
-                + Math.pow(z1 + (z2 - z1) * nearest / length - at.getZ(), 2));
-        if (gap > SIGHT) {
-            return;
-        }
-        final double half = Math.sqrt(SIGHT * SIGHT - gap * gap);
-        for (double s = Math.max(0, nearest - half); s <= Math.min(length, nearest + half); s += 0.5) {
-            effects.areaEdgePoint(
-                    admin,
-                    x1 + (x2 - x1) * s / length,
-                    y1 + (y2 - y1) * s / length,
-                    z1 + (z2 - z1) * s / length,
-                    valid);
         }
     }
 

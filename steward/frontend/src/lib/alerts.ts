@@ -200,6 +200,7 @@ export function alertsForService(serviceName: string, alerts: readonly Alert[] |
       return alert.subject === serviceName || alert.measured.some((item) => item.subject === serviceName)
     }
     if (alert.type === "pack") return serviceName === "proxy"
+    if (alert.target?.kind === "service" && alert.target.id === serviceName) return true
     return false
   })
 }

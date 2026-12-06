@@ -19,6 +19,10 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/document-editor.tsx", { count: 1, reason: "document slot identifier" }],
   ["components/steward/document-fields.tsx", { count: 7, reason: "command, glyph, condition and item identifiers" }],
   ["components/steward/document-versions.tsx", { count: 1, reason: "document slot identifier in release adaptations" }],
+  [
+    "components/steward/game-groups/border-editor.tsx",
+    { count: 2, reason: "world identifiers in open game draft status" },
+  ],
   ["components/steward/game-icon.tsx", { count: 1, reason: "fallback item identifier monogram" }],
   ["components/steward/identity.tsx", { count: 1, reason: "UUID and Discord snowflake copy field" }],
   ["components/steward/kbd.tsx", { count: 1, reason: "keyboard shortcut keycap" }],
@@ -45,12 +49,18 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
   [
+    "components/steward/settings-kit/area-plan-editor.tsx",
+    { count: 1, reason: "world identifiers in map world switcher" },
+  ],
+  [
     "components/steward/settings-kit/chip-combobox.tsx",
     { count: 2, reason: "world and entry identifiers in chips and options" },
   ],
   ["components/steward/settings-kit/fields.tsx", { count: 1, reason: "technical text settings" }],
   ["components/steward/settings-kit/location.tsx", { count: 2, reason: "world identifiers and coordinate tokens" }],
+  ["components/steward/settings-kit/plan-view-parts.tsx", { count: 1, reason: "map coordinate readout tokens" }],
   ["components/steward/settings-topics/awards.tsx", { count: 1, reason: "canonical advancement identifier" }],
+  ["components/steward/settings-topics/border.tsx", { count: 1, reason: "world identifier in Border wall heading" }],
   [
     "components/steward/settings-topics/milestones.tsx",
     { count: 2, reason: "milestone and objective key identifiers" },

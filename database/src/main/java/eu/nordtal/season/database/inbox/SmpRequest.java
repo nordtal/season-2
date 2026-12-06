@@ -283,34 +283,114 @@ public sealed interface SmpRequest
 
     /**
      * Acts on the draft of the admin's player's area editor and answers with the draft as it is after the step.
-     * Refused while the player is not on the server or holds no draft.
-     *
-     * @param name the name of the shape that {@link Step#ADD} adds, blank for every other step
+     * Supports ID-bound {@link Step#OPEN}, {@link Step#ADD}, {@link Step#READ}, and {@link Step#CLOSE}.
      */
-    record AreaDraft(PlayerId player, AreaDraft.Step step, String name) implements SmpRequest {
+    record AreaDraft(
+            PlayerId player,
+            AreaDraft.Step step,
+            String name,
+            @Nullable String draftId,
+            @Nullable String opId,
+            @Nullable Long expectedRevision,
+            @Nullable String requestId,
+            @Nullable String purpose,
+            @Nullable String mode,
+            @Nullable String world,
+            @Nullable Boolean heights,
+            @Nullable List<AreaShape> shapes)
+            implements SmpRequest {
 
         public AreaDraft {
             Objects.requireNonNull(player, "player");
             Objects.requireNonNull(step, "step");
             Objects.requireNonNull(name, "name");
+            shapes = shapes == null ? null : List.copyOf(shapes);
+        }
+
+        /** Legacy 3-argument constructor for simple ADD/READ/CLOSE without a draft ID. */
+        public AreaDraft(final PlayerId player, final AreaDraft.Step step, final String name) {
+            this(player, step, name, null, null, null, null, null, null, null, null, null);
+        }
+
+        /** Opens an ID-bound area editor session with explicit purpose, mode and initial shapes. */
+        public static AreaDraft open(
+                final PlayerId player,
+                final @Nullable String requestId,
+                final String purpose,
+                final String mode,
+                final String world,
+                final boolean heights,
+                final List<AreaShape> shapes) {
+            return new AreaDraft(
+                    player,
+                    AreaDraft.Step.OPEN,
+                    "",
+                    null,
+                    null,
+                    null,
+                    requestId,
+                    Objects.requireNonNull(purpose, "purpose"),
+                    Objects.requireNonNull(mode, "mode"),
+                    Objects.requireNonNull(world, "world"),
+                    heights,
+                    List.copyOf(shapes));
+        }
+
+        /** Creates a step against an existing or probed area draft. */
+        public static AreaDraft step(
+                final PlayerId player,
+                final AreaDraft.Step step,
+                final String name,
+                final @Nullable String draftId,
+                final @Nullable String opId,
+                final @Nullable Long expectedRevision) {
+            return new AreaDraft(
+                    player, step, name, draftId, opId, expectedRevision, null, null, null, null, null, null);
         }
 
         /** What a draft step does. */
         public enum Step {
+            /** Starts an ID-bound area editor session and returns its metadata. */
+            OPEN,
             /** Adds a shape around the player. */
             ADD,
-            /** Changes nothing. */
+            /** Reads the current draft or probes for an active one. */
             READ,
-            /** Takes the editor away and drops the draft. */
+            /** Takes the editor away and drops the draft when the revision matches. */
             CLOSE
         }
 
-        /** The draft's world and shapes. */
-        public record Answer(String world, List<AreaShape> shapes) {
+        /** The draft outcome, metadata, revision and shapes returned in {@code smp_inbox.outcome}. */
+        public record Answer(
+                String status,
+                @Nullable String draftId,
+                @Nullable String purpose,
+                @Nullable String mode,
+                String world,
+                boolean heights,
+                long revision,
+                List<AreaShape> shapes,
+                @Nullable String activeMode,
+                @Nullable String playerWorld) {
 
             public Answer {
-                Objects.requireNonNull(world, "world");
-                shapes = List.copyOf(shapes);
+                status = status == null ? "ok" : status;
+                world = world == null ? "" : world;
+                shapes = shapes == null ? List.of() : List.copyOf(shapes);
+            }
+
+            /** Legacy 2-argument constructor returning an active {@code ok} draft snapshot. */
+            public Answer(final String world, final List<AreaShape> shapes) {
+                this("ok", null, null, null, Objects.requireNonNull(world, "world"), false, 1L, shapes, null, null);
+            }
+
+            /** Returns a non-ok area draft protocol outcome without shapes. */
+            public static Answer statusOnly(
+                    final String status,
+                    final @Nullable String draftId,
+                    final @Nullable String activeMode,
+                    final @Nullable String playerWorld) {
+                return new Answer(status, draftId, null, null, "", false, 0L, List.of(), activeMode, playerWorld);
             }
         }
     }
@@ -328,29 +408,89 @@ public sealed interface SmpRequest
     }
 
     /**
-     * Reads or closes the admin's spawn exception capture draft and answers with its entries.
-     * Refused while the player is not on the server or holds no spawn exception draft.
+     * Opens, reads or closes the admin's spawn exception capture draft and answers with its entries and status.
      */
-    record SpawnExceptionDraft(PlayerId player, SpawnExceptionDraft.Step step) implements SmpRequest {
+    record SpawnExceptionDraft(
+            PlayerId player,
+            SpawnExceptionDraft.Step step,
+            @Nullable String draftId,
+            @Nullable String opId,
+            @Nullable Long expectedRevision,
+            @Nullable String requestId,
+            @Nullable String areasFingerprint,
+            @Nullable List<SpawnExceptionBlock> entries)
+            implements SmpRequest {
 
         public SpawnExceptionDraft {
             Objects.requireNonNull(player, "player");
             Objects.requireNonNull(step, "step");
+            entries = entries == null ? null : List.copyOf(entries);
+        }
+
+        /** Legacy 2-argument constructor for simple READ/CLOSE without a draft ID. */
+        public SpawnExceptionDraft(final PlayerId player, final SpawnExceptionDraft.Step step) {
+            this(player, step, null, null, null, null, null, null);
+        }
+
+        /** Opens an ID-bound spawn exception capture session gated by {@code areasFingerprint}. */
+        public static SpawnExceptionDraft open(
+                final PlayerId player,
+                final @Nullable String requestId,
+                final @Nullable String areasFingerprint,
+                final List<SpawnExceptionBlock> entries) {
+            return new SpawnExceptionDraft(
+                    player,
+                    SpawnExceptionDraft.Step.OPEN,
+                    null,
+                    null,
+                    null,
+                    requestId,
+                    areasFingerprint,
+                    List.copyOf(entries));
+        }
+
+        /** Reads or closes an existing or probed spawn exception capture session. */
+        public static SpawnExceptionDraft step(
+                final PlayerId player,
+                final SpawnExceptionDraft.Step step,
+                final @Nullable String draftId,
+                final @Nullable String opId,
+                final @Nullable Long expectedRevision) {
+            return new SpawnExceptionDraft(player, step, draftId, opId, expectedRevision, null, null, null);
         }
 
         /** What a spawn exception draft step does. */
         public enum Step {
-            /** Reads the current draft without ending the session. */
+            /** Starts an ID-bound capture session gated by applied protected areas. */
+            OPEN,
+            /** Reads the current draft or probes for an active session. */
             READ,
-            /** Ends the session and returns the draft. */
+            /** Ends the session when the revision matches and returns the draft. */
             CLOSE
         }
 
-        /** The blocks currently selected in the draft. */
-        public record Answer(List<SpawnExceptionBlock> entries) {
+        /** The outcome, metadata, revision and blocks currently selected in the draft. */
+        public record Answer(
+                String status,
+                @Nullable String draftId,
+                long revision,
+                List<SpawnExceptionBlock> entries,
+                @Nullable String activeMode) {
 
             public Answer {
-                entries = List.copyOf(entries);
+                status = status == null ? "ok" : status;
+                entries = entries == null ? List.of() : List.copyOf(entries);
+            }
+
+            /** Legacy 1-argument constructor returning an {@code ok} snapshot. */
+            public Answer(final List<SpawnExceptionBlock> entries) {
+                this("ok", null, 1L, entries, null);
+            }
+
+            /** Returns a non-ok spawn exception protocol outcome without entries. */
+            public static Answer statusOnly(
+                    final String status, final @Nullable String draftId, final @Nullable String activeMode) {
+                return new Answer(status, draftId, 0L, List.of(), activeMode);
             }
         }
     }

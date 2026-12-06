@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { areaSeedFingerprint, writeSeedRecord } from "@/components/steward/game-groups/border-editor"
 import { DuelsSettings } from "@/components/steward/settings-topics/duels"
 import {
   backend,
@@ -33,9 +34,25 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
 
   it("shows one world's areas and takes the game's draft into the chosen kind of area only", async () => {
     const hall = { name: "Hall", corners, bottom: 62, top: 75 }
+    writeSeedRecord({
+      draftId: "draft-duels-neg-1",
+      purpose: "smp/duels/negotiation-areas",
+      mode: "edit",
+      world: "nordtal",
+      seedFingerprint: areaSeedFingerprint([{ name: "Lobby", corners, bottom: 60, top: 80 }]),
+      slots: [0],
+    })
     const puts = backend({
       held: { "smp/duels": { "negotiation-area": [lobby], arena: [pit, deep], "duel-kits": [kit("Knight")] } },
-      draft: { world: "nordtal", shapes: [hall] },
+      draft: {
+        status: "ok",
+        draftId: "draft-duels-neg-1",
+        purpose: "smp/duels/negotiation-areas",
+        mode: "edit",
+        world: "nordtal",
+        revision: 2,
+        shapes: [hall],
+      },
     })
     draw(<DuelsSettings title="Duels" />)
 
@@ -43,8 +60,15 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     expect(screen.queryByRole("button", { name: /^Deep/ })).toBeNull()
 
     await screen.findByText(OPEN)
+    // Seeded negotiation area inspector fields are locked while its edit draft is open.
+    expect(document.getElementById("smp/duels:negotiation-area.0.name")).toHaveProperty("disabled", true)
+    expect(document.getElementById("smp/duels:negotiation-area.0.min-y")).toHaveProperty("disabled", true)
+    expect(document.getElementById("smp/duels:negotiation-area.0.max-y")).toHaveProperty("disabled", true)
+
     fireEvent.click(
-      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", { name: "Save" }),
+      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", {
+        name: "Apply to draft",
+      }),
     )
     await waitFor(() => expect(screen.queryByText(OPEN)).toBeNull())
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
@@ -120,7 +144,7 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     })
   })
 
-  it("orders world tabs canonically as nordtal, nordtal_nether, nordtal_the_end", async () => {
+  it("orders world tabs canonically as nordtal, nordtal_nether, nordtal_the_end with WorldIcon", async () => {
     backend({
       held: {
         "smp/worlds": {
@@ -134,8 +158,16 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     draw(<DuelsSettings title="Duels" />)
 
     await screen.findByRole("radio", { name: "nordtal" })
-    const tabs = screen.getAllByRole("radio").map((radio) => radio.textContent)
-    expect(tabs.slice(0, 3)).toEqual(["nordtal", "nordtal_nether", "nordtal_the_end"])
+    const radios = screen.getAllByRole("radio").slice(0, 3)
+    expect(radios.map((radio) => radio.querySelector("span.font-mono:not([aria-hidden])")?.textContent)).toEqual([
+      "nordtal",
+      "nordtal_nether",
+      "nordtal_the_end",
+    ])
+    expect(
+      radios.map((radio) => radio.querySelector("[data-icon-fallback]")?.getAttribute("data-icon-fallback")),
+    ).toEqual(["minecraft:grass_block", "minecraft:netherrack", "minecraft:end_stone"])
+    expect(screen.getAllByRole("button", { name: /Edit .* in the game/i })).toHaveLength(2)
   })
 
   it("locks negotiation-area independently when only negotiation-area is env-overridden", async () => {

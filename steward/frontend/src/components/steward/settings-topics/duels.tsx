@@ -1,48 +1,94 @@
 import { PlusIcon, TrashIcon } from "@/components/ui/icons"
-import { useState } from "react"
+import { useCallback, useRef, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
 import { EnchantmentBadges, ItemIcon, itemTip, useItemDetails } from "@/components/steward/game-item"
-import { AreaEditorPanel, type LiveDraft } from "@/components/steward/game-groups/border-editor"
+import { AreaEditorPanel, mergeInGameShapes, type LiveDraft } from "@/components/steward/game-groups/border-editor"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
-import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
+import { availableWorlds3d, shapesFrom3d } from "@/components/steward/game-groups/model"
 import { AddPicker } from "@/components/steward/game-groups/parts"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
-import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
-import { LocationSummaryRow, SPOT_FACING, settingLocation } from "@/components/steward/settings-kit/location"
+import { savedCornersAt } from "@/components/steward/settings-kit/corner-keys"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
+import { LocationSummaryRow, SPOT_FACING, settingLocation } from "@/components/steward/settings-kit/location"
 import {
   extentOf,
   type PlanMarker,
   type PlanPolygon,
   type PlanSelection,
 } from "@/components/steward/settings-kit/plan-view"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { Hint, Tip } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  ResponsiveAlertDialog,
+  ResponsiveAlertDialogCancel,
+  ResponsiveAlertDialogContent,
+  ResponsiveAlertDialogDescription,
+  ResponsiveAlertDialogFooter,
+  ResponsiveAlertDialogHeader,
+  ResponsiveAlertDialogTitle,
+} from "@/components/ui/responsive-dialog"
+import { useWorldMap, worldTerrainOf } from "@/lib/queries-world-map"
 import { nameOfId } from "@/lib/references"
-import { fieldId } from "@/lib/setting-groups"
+import { fieldId, sameJson } from "@/lib/setting-groups"
 import { mostEntries } from "@/lib/setting-rules"
-import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 
 type AreaKey = "negotiation-area" | "arena"
 type SpotKey = "fighter-start-first" | "fighter-start-second" | "exit"
 type KitRow = SettingGroupState<"smp/duels">["values"]["duel-kits"][number]
 type LoadoutRow = KitRow["loadout"][number]
 
-/** Duels arenas on a 2D plan view, fighter start and exit spots, and duel kits. */
+/** Duels arenas on a stacked terrain map, fighter start and exit spots, and duel kits. */
 export function DuelsSettings({ title, focus }: TopicViewProps) {
   const duels = useSettingGroup("smp/duels")
   const worlds = useSettingGroup("smp/worlds")
+  const [lockedNegWorld, setLockedNegWorld] = useState<string | null>(null)
+  const [lockedArenaWorld, setLockedArenaWorld] = useState<string | null>(null)
+  const [discardPrompt, setDiscardPrompt] = useState<{ world: string; proceed: () => void } | null>(null)
+
+  const beforeDiscard = useCallback(
+    (proceed: () => void) => {
+      const hasWorldEdits = (key: AreaKey, world: string) => {
+        const current = duels.get(key).filter((entry) => entry.world === world)
+        const rawSaved = duels.savedValue(key)
+        const saved = Array.isArray(rawSaved)
+          ? rawSaved.filter(
+              (entry) => typeof entry === "object" && entry !== null && "world" in entry && entry.world === world,
+            )
+          : []
+        return !sameJson(current, saved)
+      }
+      if (lockedNegWorld !== null && hasWorldEdits("negotiation-area", lockedNegWorld)) {
+        setDiscardPrompt({ world: lockedNegWorld, proceed })
+        return false
+      }
+      if (lockedArenaWorld !== null && hasWorldEdits("arena", lockedArenaWorld)) {
+        setDiscardPrompt({ world: lockedArenaWorld, proceed })
+        return false
+      }
+      return true
+    },
+    [lockedNegWorld, lockedArenaWorld, duels],
+  )
+
   return (
-    <SettingsWorkspace title={title} groups={[duels]} focus={focus}>
+    <SettingsWorkspace title={title} groups={[duels]} focus={focus} beforeDiscard={beforeDiscard}>
       <CaptureNoticeScope>
-        <DuelsPlan duels={duels} configuredWorlds={worlds.values} />
+        <DuelsPlan
+          duels={duels}
+          configuredWorlds={worlds.values}
+          lockedNegWorld={lockedNegWorld}
+          lockedArenaWorld={lockedArenaWorld}
+          onLockedNegWorld={setLockedNegWorld}
+          onLockedArenaWorld={setLockedArenaWorld}
+        />
         <FormSection title={t("steward.settings-kit.duels-spots")} columns={1}>
           <div className="flex flex-col gap-2">
             <SpotBlock
@@ -62,6 +108,30 @@ export function DuelsSettings({ title, focus }: TopicViewProps) {
           <DuelKits duels={duels} />
         </FormSection>
       </CaptureNoticeScope>
+      <ResponsiveAlertDialog open={discardPrompt !== null} onOpenChange={(open) => !open && setDiscardPrompt(null)}>
+        <ResponsiveAlertDialogContent>
+          <ResponsiveAlertDialogHeader>
+            <ResponsiveAlertDialogTitle>{t("steward.game.game-draft-discard-page-title")}</ResponsiveAlertDialogTitle>
+            <ResponsiveAlertDialogDescription>
+              {t("steward.game.game-draft-discard-page-body")}
+            </ResponsiveAlertDialogDescription>
+          </ResponsiveAlertDialogHeader>
+          <ResponsiveAlertDialogFooter>
+            <ResponsiveAlertDialogCancel>{t("steward.form.cancel")}</ResponsiveAlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                const run = discardPrompt?.proceed
+                setDiscardPrompt(null)
+                run?.()
+              }}
+            >
+              {t("steward.game.game-draft-discard-page-confirm")}
+            </Button>
+          </ResponsiveAlertDialogFooter>
+        </ResponsiveAlertDialogContent>
+      </ResponsiveAlertDialog>
     </SettingsWorkspace>
   )
 }
@@ -76,18 +146,31 @@ function parseAreaId(id: string): { kind: AreaKey; index: number } | null {
 function DuelsPlan({
   duels,
   configuredWorlds,
+  lockedNegWorld,
+  lockedArenaWorld,
+  onLockedNegWorld,
+  onLockedArenaWorld,
 }: {
   duels: SettingGroupState<"smp/duels">
   configuredWorlds: SettingGroupState<"smp/worlds">["values"]
+  lockedNegWorld: string | null
+  lockedArenaWorld: string | null
+  onLockedNegWorld: (world: string | null) => void
+  onLockedArenaWorld: (world: string | null) => void
 }) {
+  const worldMap = useWorldMap()
   const negotiation = duels.get("negotiation-area")
   const arenas = duels.get("arena")
+  const rawSavedNeg = duels.savedValue("negotiation-area")
+  const rawSavedArena = duels.savedValue("arena")
+
   const refSpot = duels.values["fighter-start-first"]
   const worlds = availableWorlds3d([...negotiation, ...arenas], configuredWorlds, refSpot.world)
   const [chosenWorld, setChosenWorld] = useState<string | null>(null)
   const activeWorld = chosenWorld && worlds.includes(chosenWorld) ? chosenWorld : (worlds[0] ?? "nordtal")
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null)
-  const [activeKind, setActiveKind] = useState<AreaKey>("negotiation-area")
+  const [importTokens, setImportTokens] = useState<Record<string, number>>({})
+  const importSeq = useRef(0)
 
   const worldNegotiation = negotiation
     .map((area, index) => ({ area, index }))
@@ -101,8 +184,10 @@ function DuelsPlan({
         ? { polygon: `arena:${worldArenas[0].index}` }
         : null,
   )
-  const negotiationDisabled = !duels.writable || duels.environmentOverridden("negotiation-area")
-  const arenaDisabled = !duels.writable || duels.environmentOverridden("arena")
+  const negotiationBaseDisabled = !duels.writable || duels.environmentOverridden("negotiation-area")
+  const arenaBaseDisabled = !duels.writable || duels.environmentOverridden("arena")
+  const negotiationDisabled = negotiationBaseDisabled || lockedNegWorld === activeWorld
+  const arenaDisabled = arenaBaseDisabled || lockedArenaWorld === activeWorld
   const disabledFor = (kind: AreaKey) => (kind === "negotiation-area" ? negotiationDisabled : arenaDisabled)
 
   const polygons: PlanPolygon[] = [
@@ -129,6 +214,7 @@ function DuelsPlan({
 
   const picked = selection ? parseAreaId(selection.polygon) : null
   const listFor = (kind: AreaKey) => (kind === "negotiation-area" ? negotiation : arenas)
+  const savedListFor = (kind: AreaKey) => (kind === "negotiation-area" ? rawSavedNeg : rawSavedArena)
   const worldListFor = (kind: AreaKey) => (kind === "negotiation-area" ? worldNegotiation : worldArenas)
   const current =
     picked && listFor(picked.kind)[picked.index]?.world === activeWorld ? listFor(picked.kind)[picked.index] : undefined
@@ -149,14 +235,56 @@ function DuelsPlan({
     select({ polygon: `${kind}:${existing.length}` })
   }
 
+  const applyKindShapes = (
+    kind: AreaKey,
+    world: string,
+    shapes: Parameters<typeof mergeInGameShapes>[4],
+    mode: "edit" | "create",
+    slots: number[] | undefined,
+  ) => {
+    const previous = structuredClone(listFor(kind))
+    const { next, firstAffectedIndex } = mergeInGameShapes(
+      previous,
+      slots,
+      world,
+      mode,
+      shapes,
+      (item) => item.world,
+      (shape) => ({
+        name: shape.name,
+        world,
+        "min-y": shape.bottom,
+        "max-y": shape.top,
+        corners: shape.corners,
+      }),
+    )
+    duels.write(kind, next)
+    const token = ++importSeq.current
+    setImportTokens((prev) => {
+      const updated = { ...prev }
+      for (let i = 0; i < next.length; i++) {
+        if (next[i].world === world) updated[`${kind}:${i}`] = token
+      }
+      return updated
+    })
+    if (next[firstAffectedIndex] !== undefined) {
+      select({ polygon: `${kind}:${firstAffectedIndex}` })
+    }
+    return () => duels.write(kind, previous)
+  }
+
   const pickedDisabled = picked ? disabledFor(picked.kind) : true
   const cornersPath = picked ? `${picked.kind}.${picked.index}.corners` : ""
+  const terrain = worldTerrainOf(worldMap.data, activeWorld)
 
   return (
     <FormSection title={t("steward.settings-kit.duels-areas")} columns={1}>
       <AreaPlanEditor
+        layout="section"
         worlds={worlds}
         activeWorld={activeWorld}
+        draftWorld={liveDraft?.world ?? null}
+        hasUnsavedChanges={duels.changes > 0}
         onWorldChange={(next) => {
           setChosenWorld(next)
           const firstNeg = negotiation.findIndex((area) => area.world === next)
@@ -172,6 +300,10 @@ function DuelsPlan({
         planLabel={t("steward.settings-kit.duels-plan")}
         polygons={polygons}
         markers={markers}
+        terrain={terrain}
+        terrainLoading={worldMap.isLoading}
+        terrainError={worldMap.isError}
+        onRetryTerrain={() => void worldMap.refetch()}
         selection={selection}
         planDisabled={negotiationDisabled && arenaDisabled}
         onSelect={select}
@@ -199,17 +331,37 @@ function DuelsPlan({
           duels.write(`${target.kind}.${target.index}.corners`, corners.toSpliced(corner, 1))
           select({ polygon })
         }}
-        areaGroups={(["negotiation-area", "arena"] as const).map((kind) => ({
-          id: kind,
-          title: duels.node(kind).label,
-          disabled: disabledFor(kind),
-          areas: worldListFor(kind).map(({ area, index }) => ({
-            id: `${kind}:${index}`,
-            label: area.name || t("steward.game.area-numbered", { index: index + 1 }),
-            cornerCount: area.corners.length,
-          })),
-          onAdd: () => addArea(kind),
-        }))}
+        areaGroups={(["negotiation-area", "arena"] as const).map((kind) => {
+          const isNeg = kind === "negotiation-area"
+          const label = duels.node(kind).label
+          return {
+            id: kind,
+            title: label,
+            disabled: disabledFor(kind),
+            areas: worldListFor(kind).map(({ area, index }) => ({
+              id: `${kind}:${index}`,
+              label: area.name || t("steward.game.area-numbered", { index: index + 1 }),
+              cornerCount: area.corners.length,
+            })),
+            onAdd: () => addArea(kind),
+            footer: (
+              <AreaEditorPanel
+                purpose={isNeg ? "smp/duels/negotiation-areas" : "smp/duels/arenas"}
+                world={activeWorld}
+                collectionLabel={label}
+                shapesForWorld={(world) => shapesFrom3d(listFor(kind), world)}
+                slotsForWorld={(world) => listFor(kind).flatMap((entry, idx) => (entry.world === world ? [idx] : []))}
+                heights
+                disabled={isNeg ? negotiationBaseDisabled : arenaBaseDisabled}
+                hasUnsavedChanges={duels.changes > 0}
+                liveDraft={liveDraft}
+                onDraftChange={setLiveDraft}
+                onLockChange={isNeg ? onLockedNegWorld : onLockedArenaWorld}
+                onApply={(world, shapes, mode, slots) => applyKindShapes(kind, world, shapes, mode, slots)}
+              />
+            ),
+          }
+        })}
         selectedArea={
           picked && current
             ? {
@@ -226,16 +378,40 @@ function DuelsPlan({
                 },
                 fields: (
                   <>
-                    <TextSetting group={duels} path={`${picked.kind}.${picked.index}.name`} width="full" />
-                    <ReferenceSetting group={duels} path={`${picked.kind}.${picked.index}.world`} width="full" />
+                    <TextSetting
+                      group={duels}
+                      path={`${picked.kind}.${picked.index}.name`}
+                      disabled={pickedDisabled}
+                      width="full"
+                    />
+                    <ReferenceSetting
+                      group={duels}
+                      path={`${picked.kind}.${picked.index}.world`}
+                      disabled={pickedDisabled}
+                      width="full"
+                    />
                     <div className="grid grid-cols-2 gap-2">
-                      <NumberSetting group={duels} path={`${picked.kind}.${picked.index}.min-y`} width="full" />
-                      <NumberSetting group={duels} path={`${picked.kind}.${picked.index}.max-y`} width="full" />
+                      <NumberSetting
+                        group={duels}
+                        path={`${picked.kind}.${picked.index}.min-y`}
+                        disabled={pickedDisabled}
+                        width="full"
+                      />
+                      <NumberSetting
+                        group={duels}
+                        path={`${picked.kind}.${picked.index}.max-y`}
+                        disabled={pickedDisabled}
+                        width="full"
+                      />
                     </div>
                   </>
                 ),
                 corners: {
                   id: fieldId(duels.id, cornersPath),
+                  scopeKey: `duels:${picked.kind}:${picked.index}`,
+                  revision: duels.document?.revision ?? null,
+                  savedRows: savedCornersAt(savedListFor(picked.kind), picked.index),
+                  importToken: importTokens[`${picked.kind}:${picked.index}`] ?? 0,
                   label: duels.node(`${picked.kind}.corners`).label,
                   rows: current.corners,
                   disabled: pickedDisabled,
@@ -252,37 +428,6 @@ function DuelsPlan({
                 },
               }
             : null
-        }
-        inGameEditor={
-          <AreaEditorPanel
-            worlds={[activeWorld]}
-            shapesForWorld={(world) => shapesFrom3d(listFor(activeKind), world)}
-            heights
-            beforeWorld={
-              <Select
-                value={activeKind}
-                onValueChange={(value) => {
-                  if (value === "negotiation-area" || value === "arena") setActiveKind(value)
-                }}
-                disabled={(negotiationDisabled && arenaDisabled) || liveDraft !== null}
-              >
-                <SelectTrigger aria-label={t("steward.game.area")} className="max-sm:w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="negotiation-area">{duels.node("negotiation-area").label}</SelectItem>
-                  <SelectItem value="arena">{duels.node("arena").label}</SelectItem>
-                </SelectContent>
-              </Select>
-            }
-            disabled={disabledFor(activeKind)}
-            liveDraft={liveDraft}
-            onDraftChange={setLiveDraft}
-            onSave={(world, shapes, done) => {
-              duels.write(activeKind, withShapes3d(listFor(activeKind), world, shapes))
-              done()
-            }}
-          />
         }
       />
     </FormSection>

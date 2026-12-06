@@ -40,6 +40,7 @@ export const keys = {
   settings: ["settings"] as const,
   commandRun: (id: string) => ["command-run", id] as const,
   captureReadiness: ["capture-readiness"] as const,
+  worldMap: ["world-map"] as const,
   smpTrack: ["smp-track"] as const,
   hungerGamesRound: ["hunger-games-round"] as const,
   configs: ["configs"] as const,

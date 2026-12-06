@@ -397,10 +397,20 @@ final class Kinds {
         // pg_dump takes an MVCC snapshot, so nothing stops for it.
         dump(runner, record);
         final Run.Payload save = (steps, stopped) -> {
-            steps.save(volumes);
+            final List<SnapshotResult> saved = steps.save(volumes);
+            final boolean verifiedSmpArchive = steps.unverifiedStops().isEmpty()
+                    && saved.stream()
+                            .anyMatch(result -> result.ok()
+                                    && (result.name().equals("mc-smp")
+                                            || result.name().endsWith("_mc-smp")));
             // It frees disk before the next run.
             prune(runner, volumes, record);
-            return new Run.Done(false, () -> offsite(runner, record));
+            return new Run.Done(false, () -> {
+                offsite(runner, record);
+                if (verifiedSmpArchive) {
+                    runner.afterBackup.run();
+                }
+            });
         };
         // A server that is down already holds a whole world, and one held down stays down.
         return Planned.plan(

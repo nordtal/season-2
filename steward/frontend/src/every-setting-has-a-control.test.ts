@@ -105,7 +105,8 @@ describe("every setting has a control", () => {
 
   it("finds a control for every registered field in its topic's source", () => {
     for (const topic of TOPICS) {
-      const source = readFileSync(join(SRC, topic.source), "utf8")
+      const files = [topic.source, ...(topic.extraSources ?? [])]
+      const source = files.map((file) => readFileSync(join(SRC, file), "utf8")).join("\n")
       const missing = Object.values(topic.fields)
         .flatMap((fields) => fields ?? [])
         .filter((field) => !names(source, field))

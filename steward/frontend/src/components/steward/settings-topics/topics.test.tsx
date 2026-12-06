@@ -11,6 +11,7 @@ import { SeasonSettings } from "@/components/steward/settings-topics/season"
 import { PrestigeSettings } from "@/components/steward/settings-topics/prestige"
 import { PaymentSettings } from "@/components/steward/settings-topics/payments"
 import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
+import { areaSeedFingerprint, writeSeedRecord } from "@/components/steward/game-groups/border-editor"
 import { backend, draw, json, OPEN, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
 import { TextSetting } from "@/components/steward/settings-kit/fields"
 import { setDraftValue } from "@/lib/drafts"
@@ -295,23 +296,46 @@ describe("the Border topic", { timeout: 15_000 }, () => {
       bottom: 0,
       top: 0,
     }
+    writeSeedRecord({
+      draftId: "draft-border-1",
+      purpose: "smp/custom-border/areas",
+      mode: "edit",
+      world: "nordtal",
+      seedFingerprint: areaSeedFingerprint([{ ...spawn, bottom: 0, top: 0 }]),
+      slots: [0],
+    })
     const puts = backend({
       held: { "smp/custom-border": walls },
-      draft: { world: "nordtal", shapes: [harbor] },
+      draft: {
+        status: "ok",
+        draftId: "draft-border-1",
+        purpose: "smp/custom-border/areas",
+        mode: "edit",
+        world: "nordtal",
+        revision: 2,
+        shapes: [harbor],
+      },
     })
     draw(<BorderSettings title="Border" />)
 
     await screen.findByText(OPEN)
     expect(screen.getByText("Harbor is 90 blocks from the edge of the map. Keep at least 160 blocks.")).toBeTruthy()
+    expect(document.querySelector('[data-square-border="start-border-diameter"] rect')).not.toBeNull()
+
+    // Seeded area's name field is locked while the edit draft is open.
+    fireEvent.click(screen.getByRole("button", { name: /^Spawn/ }))
+    expect(screen.getByLabelText("Area name")).toHaveProperty("disabled", true)
 
     fireEvent.click(
-      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", { name: "Save" }),
+      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", {
+        name: "Apply to draft",
+      }),
     )
 
     await waitFor(() => expect(screen.queryByText(OPEN)).toBeNull())
     expect(puts).toHaveLength(0)
     expect(screen.getByText("1 changed")).toBeTruthy()
-    expect(screen.getByRole("button", { name: /Harbor/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /^Harbor/ })).toBeTruthy()
   })
 
   it("leads to the field a refused save names", async () => {

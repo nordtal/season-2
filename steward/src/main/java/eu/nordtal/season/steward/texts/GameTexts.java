@@ -171,14 +171,130 @@ public interface GameTexts {
     @Name("New area")
     MessageRef newPolygon();
 
-    @Name("Save the area draft")
-    MessageRef saveAreas();
-
-    @Name("Discard the area draft")
-    MessageRef discardAreas();
-
     @Name("Area draft failed")
     MessageRef areaDraftFailed();
+
+    @Name("New area in the game")
+    MessageRef newAreaInGame();
+
+    @Name("No areas in this world yet")
+    MessageRef noAreasInWorld();
+
+    @Name("Apply to draft")
+    MessageRef applyToDraft();
+
+    @Name("Discard game draft")
+    MessageRef discardGameDraft();
+
+    @Name("Close game draft")
+    MessageRef closeGameDraft();
+
+    @Name("Discard capture")
+    MessageRef discardCapture();
+
+    @Name("Create area action")
+    MessageRef createAreaAction();
+
+    @Name("Game draft applied")
+    MessageRef gameDraftApplied();
+
+    @Name("Game draft still open")
+    MessageRef gameDraftStillOpen();
+
+    @Name("Game draft read failed")
+    MessageRef gameDraftReadFailed();
+
+    @Name("Game draft close failed")
+    MessageRef gameDraftCloseFailed();
+
+    @Name("Game draft locked")
+    MessageRef gameDraftLocked();
+
+    @Name("Game draft wrong world")
+    MessageRef gameDraftWrongWorld(
+            @Arg("playerWorld") @Example("nordtal_nether") String playerWorld,
+            @Arg("world") @Example("nordtal") String world);
+
+    @Name("Game draft wrong world existing")
+    MessageRef gameDraftWrongWorldExisting(
+            @Arg("playerWorld") @Example("nordtal_nether") String playerWorld,
+            @Arg("world") @Example("nordtal") String world);
+
+    @Name("Game draft retry")
+    MessageRef gameDraftRetry();
+
+    @Name("Game draft changed")
+    MessageRef gameDraftChanged();
+
+    @Name("Game draft seed changed")
+    MessageRef gameDraftSeedChanged();
+
+    @Name("Game draft other tab")
+    MessageRef gameDraftOtherTab(@Arg("world") @Example("nordtal") String world);
+
+    @Name("Game draft other purpose")
+    MessageRef gameDraftOtherPurpose(
+            @Arg("purpose") @Example("Border") String purpose, @Arg("world") @Example("nordtal") String world);
+
+    @Name("Game draft unidentified")
+    MessageRef gameDraftUnidentified(@Arg("world") @Example("nordtal") String world);
+
+    @Name("Game draft open topic")
+    MessageRef gameDraftOpenTopic(@Arg("topic") @Example("Border") String topic);
+
+    @Name("Game draft ended")
+    MessageRef gameDraftEnded();
+
+    @Name("Game draft hotbar full")
+    MessageRef gameDraftHotbarFull();
+
+    @Name("Game draft unloaded world")
+    MessageRef gameDraftUnloadedWorld(@Arg("world") @Example("nordtal") String world);
+
+    @Name("Game draft busy")
+    MessageRef gameDraftBusy(@Arg("mode") @Example("spawn exception selection") String mode);
+
+    @Name("Game draft close confirm title")
+    MessageRef gameDraftCloseConfirmTitle();
+
+    @Name("Game draft close confirm body")
+    MessageRef gameDraftCloseConfirmBody(@Arg("world") @Example("nordtal") String world);
+
+    @Name("Game draft discard page title")
+    MessageRef gameDraftDiscardPageTitle();
+
+    @Name("Game draft discard page body")
+    MessageRef gameDraftDiscardPageBody();
+
+    @Name("Game draft discard page confirm")
+    MessageRef gameDraftDiscardPageConfirm();
+
+    @Name("Capture mode label")
+    MessageRef captureMode(@Arg("mode") CaptureKind mode);
+
+    @Name("Area purpose label")
+    MessageRef areaPurpose(@Arg("purpose") AreaPurpose purpose);
+
+    @Name("Edit collection in the game")
+    MessageRef editCollectionInGame(@Arg("collection") @Example("Arenas") String collection);
+
+    @Name("New collection area in the game")
+    MessageRef newCollectionAreaInGame(@Arg("collection") @Example("Arenas") String collection);
+
+    @Name("Spawn exceptions save areas first")
+    MessageRef spawnExceptionsSaveAreasFirst();
+
+    @Name("Spawn exceptions not applied")
+    MessageRef spawnExceptionsNotApplied();
+
+    @Name("Spawn exceptions reload failed")
+    MessageRef spawnExceptionsReloadFailed();
+
+    @Name("Spawn exceptions areas changed")
+    MessageRef spawnExceptionsAreasChanged();
+
+    @Name("Spawn exceptions locked")
+    MessageRef spawnExceptionsLocked();
 
     @Name("Area near the map edge")
     MessageRef areaNearEdge(
@@ -287,9 +403,6 @@ public interface GameTexts {
     @Name("Loadout line")
     MessageRef loadoutLine(@Arg("amount") @Example("16") int amount, @Arg("name") @Example("Golden Apple") String name);
 
-    @Name("Area")
-    MessageRef area();
-
     @Name("Select spawn exceptions")
     MessageRef selectSpawnExceptions();
 
@@ -340,6 +453,22 @@ public interface GameTexts {
 
     @Name("Side bottom")
     MessageRef sideBottom();
+
+    /** Active in-game capture mode named when another capture is already open. */
+    enum CaptureKind {
+        AREA_EDITOR,
+        SPAWN_EXCEPTIONS,
+        ITEM_TAKE_IN,
+        POSITION_TAKE
+    }
+
+    /** Area collection purpose named when a draft belongs to another topic or collection. */
+    enum AreaPurpose {
+        BORDER,
+        SPAWN_PROTECTED,
+        DUELS_NEGOTIATION,
+        DUELS_ARENA
+    }
 
     /** The slots an item's attribute applies in, as the game names them. */
     enum ItemSlot {

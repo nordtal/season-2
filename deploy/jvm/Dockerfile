@@ -47,6 +47,8 @@ COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose \
      /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY steward-agent/build/image/compose.yml /app/compose.yml
+COPY steward-agent/build/image/bluemap-cli.jar /app/bluemap-cli.jar
+COPY steward-agent/build/image/bluemap/render.conf /app/bluemap/render.conf
 # What the agent builds the resource pack from: the pack without the wheel, the vanilla facts and smp's wheel inputs.
 COPY steward-agent/build/image/pack /app/pack
 ENV NORDTAL_STEWARD_AGENT_COMPOSE_FILE=/app/compose.yml \

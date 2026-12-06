@@ -9,6 +9,7 @@ import eu.nordtal.season.database.DatabaseJson;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.alert.AlertChannel;
 import eu.nordtal.season.database.alert.AlertType;
+import eu.nordtal.season.steward.map.WorldMapApi;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
@@ -19,8 +20,12 @@ import java.util.Locale;
 public final class WireJson {
 
     /** The enums that the codec writes and reads in lowercase. */
-    public static final List<Class<? extends Enum<?>>> LOWERCASE =
-            List.of(AlertType.class, AlertChannel.class, Alert.Level.class, Alert.Target.Kind.class);
+    public static final List<Class<? extends Enum<?>>> LOWERCASE = List.of(
+            AlertType.class,
+            AlertChannel.class,
+            Alert.Level.class,
+            Alert.Target.Kind.class,
+            WorldMapApi.TerrainState.class);
 
     private static final Gson GSON = build();
 

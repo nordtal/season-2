@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { areaSeedFingerprint, writeSeedRecord } from "@/components/steward/game-groups/border-editor"
 import { iconSideLabels, mergeCapturedExceptions, SpawnSettings } from "@/components/steward/settings-topics/spawn"
 import {
   backend,
@@ -46,11 +47,27 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     "icon-side": "BOTH",
   } as const
 
-  it("shows one world's protected areas and takes the game's draft for it, keeping the other world's", async () => {
+  it("shows one world's protected areas and takes the game's draft for it, keeping the other world's in slot order", async () => {
     const harbor = { name: "Harbor", corners, bottom: 50, top: 80 }
+    writeSeedRecord({
+      draftId: "draft-spawn-1",
+      purpose: "smp/spawn/protected-areas",
+      mode: "edit",
+      world: "nordtal",
+      seedFingerprint: areaSeedFingerprint([{ name: "Gate", corners, bottom: 60, top: 90 }]),
+      slots: [0],
+    })
     const puts = backend({
       held: { "smp/spawn": { "protected-areas": [gate, fort], "nordtal-spawn": spot } },
-      draft: { world: "nordtal", shapes: [harbor] },
+      draft: {
+        status: "ok",
+        draftId: "draft-spawn-1",
+        purpose: "smp/spawn/protected-areas",
+        mode: "edit",
+        world: "nordtal",
+        revision: 2,
+        shapes: [harbor],
+      },
     })
     draw(<SpawnSettings title="Spawn" />)
 
@@ -58,15 +75,22 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     expect(screen.queryByRole("button", { name: /^Fort/ })).toBeNull()
 
     await screen.findByText(OPEN)
+    // Seeded area inspector fields (name, world, min-y, max-y) are locked while edit draft is open.
+    expect(document.getElementById("smp/spawn:protected-areas.0.name")).toHaveProperty("disabled", true)
+    expect(document.getElementById("smp/spawn:protected-areas.0.min-y")).toHaveProperty("disabled", true)
+    expect(document.getElementById("smp/spawn:protected-areas.0.max-y")).toHaveProperty("disabled", true)
+
     fireEvent.click(
-      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", { name: "Save" }),
+      within(screen.getByText(OPEN).closest("section") ?? document.body).getByRole("button", {
+        name: "Apply to draft",
+      }),
     )
     await waitFor(() => expect(screen.queryByText(OPEN)).toBeNull())
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 
     await waitFor(() => expect(puts).toHaveLength(1))
     expect(changesOf(puts, "smp/spawn")).toEqual({
-      "protected-areas": [fort, { name: "Harbor", world: "nordtal", "min-y": 50, "max-y": 80, corners }],
+      "protected-areas": [{ name: "Harbor", world: "nordtal", "min-y": 50, "max-y": 80, corners }, fort],
     })
   })
 
@@ -89,7 +113,7 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Both", "Top", "Bottom", "None"])
   })
 
-  it("merges an open capture in the game into the draft and keeps labels, timers and icon sides", async () => {
+  it("keeps probe highlights out of the draft until Apply to draft merges captured exceptions", async () => {
     backend({
       held: { "smp/spawn-exceptions": { entries: [door, hatch] } },
       exceptionDraft: [
@@ -100,9 +124,35 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     draw(<SpawnSettings title="Spawn" />)
 
     expect(await screen.findByText("Right-click wood or copper doors and trapdoors inside spawn.")).toBeTruthy()
-    await waitFor(() => expect(screen.getByText("9, 64, 9")).toBeTruthy())
+    // Probe must not overwrite the page draft before Apply to draft.
+    expect(screen.queryByRole("option", { name: /9, 64, 9/ })).toBeNull()
+    expect(screen.getByRole("option", { name: /Hatch/ })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply to draft" }))
+    await waitFor(() => expect(screen.getByRole("option", { name: /9, 64, 9/ })).toBeTruthy())
     expect(screen.getByRole("option", { name: /Gate door/ })).toBeTruthy()
     expect(screen.queryByRole("option", { name: /Hatch/ })).toBeNull()
+  })
+
+  it("blocks starting spawn exception capture while protected areas have unsaved changes", async () => {
+    backend({
+      held: {
+        "smp/spawn": { "protected-areas": [gate], "nordtal-spawn": spot },
+        "smp/spawn-exceptions": { entries: [door] },
+      },
+    })
+    draw(<SpawnSettings title="Spawn" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Gate(?! door)/ }))
+    const nameInput = await waitFor(() => {
+      const input = document.getElementById("smp/spawn:protected-areas.0.name")
+      if (!input) throw new Error("missing protected area name input")
+      return input
+    })
+    fireEvent.change(nameInput, { target: { value: "Gate edited" } })
+
+    expect(screen.getByRole("button", { name: "Select in the game" })).toHaveProperty("disabled", true)
+    expect(screen.getByText("Save the protected areas first.")).toBeTruthy()
   })
 
   it("merges a capture by position, taking kind and facing from the game", () => {
@@ -130,6 +180,104 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
         "icon-side": "BOTH",
       },
     ])
+  })
+
+  it("distinguishes pending reload vs failed reload on not-applied and reuses opId on pending CLOSE retry", async () => {
+    const closeOpIds: string[] = []
+    let closeFailures = 1
+    let openStatus = "not-applied"
+    let seq = 1
+    const runs = new Map<string, Record<string, unknown>>()
+    const askRun = (payload: Record<string, unknown>) => {
+      const id = `smp:${seq++}`
+      runs.set(id, { id, ...payload })
+      return new Response(JSON.stringify({ id, status: "PENDING" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    }
+
+    backend({ held: { "smp/spawn-exceptions": { entries: [door] } } })
+    const origFetch = globalThis.fetch
+    globalThis.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined
+      if (url === "/api/setting-groups/smp/spawn") {
+        const res = await origFetch(input, init)
+        const doc = await res.json()
+        return new Response(JSON.stringify({ ...doc, problem: "reload failed" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      }
+      if (url === "/api/smp/spawn-exceptions-editor") {
+        return askRun({
+          status: "DONE",
+          answer:
+            openStatus === "not-applied"
+              ? { status: "not-applied" }
+              : { status: "ok", draftId: "exc-1", revision: 1, entries: [door] },
+        })
+      }
+      if (url === "/api/smp/spawn-exceptions-draft") {
+        if (body?.step === "READ") {
+          return askRun({
+            status: "DONE",
+            answer:
+              openStatus === "not-applied"
+                ? { status: "none" }
+                : {
+                    status: "ok",
+                    draftId: "exc-1",
+                    revision: 2,
+                    entries: [
+                      { world: "nordtal", x: 1, y: 64, z: 1, kind: "DOOR", facing: "NORTH", defaultOpen: false },
+                      { world: "nordtal", x: 9, y: 64, z: 9, kind: "TRAPDOOR", facing: "NORTH", defaultOpen: true },
+                    ],
+                  },
+          })
+        }
+        if (body?.step === "CLOSE") {
+          if (typeof body.opId === "string") closeOpIds.push(body.opId)
+          if (closeFailures > 0) {
+            closeFailures--
+            return askRun({ status: "EXPIRED" })
+          }
+          return askRun({ status: "DONE", answer: { status: "closed", draftId: "exc-1" } })
+        }
+      }
+      if (url.startsWith("/api/commands/")) {
+        const stored = runs.get(url.slice("/api/commands/".length))
+        if (stored) {
+          return new Response(JSON.stringify(stored), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        }
+      }
+      return origFetch(input, init)
+    }
+
+    draw(<SpawnSettings title="Spawn" />)
+    fireEvent.click(await screen.findByRole("button", { name: "Select in the game" }))
+    expect(
+      await screen.findByText("SMP did not apply the saved protected areas. Check the Spawn save message."),
+    ).toBeTruthy()
+
+    // Start capture now succeeds; Apply merges once, CLOSE expires -> pendingClose retries with exact same opId.
+    openStatus = "ok"
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await screen.findByText("Right-click wood or copper doors and trapdoors inside spawn.")).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply to draft" }))
+    expect(await screen.findByText("Game draft still open. Changes were copied to Steward’s draft.")).toBeTruthy()
+    expect(screen.getByRole("option", { name: /9, 64, 9/ })).toBeTruthy()
+    expect(closeOpIds).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole("button", { name: "Close game draft" }))
+    await waitFor(() => expect(closeOpIds).toHaveLength(2))
+    expect(closeOpIds[1]).toBe(closeOpIds[0])
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Close game draft" })).toBeNull())
   })
 
   it("names icon sides by the direction they face in the block's default state", () => {

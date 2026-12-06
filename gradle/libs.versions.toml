@@ -66,6 +66,8 @@ qrcodegen = "1.8.0"
 jorbis = "0.0.17"
 # The tools that check CONVENTIONS.md.
 spotless = "8.11.0"
+# Pinned BlueMap CLI version packaged into steward-agent for shared terrain renders.
+bluemap-cli = "5.7"
 palantir-java-format = "2.99.0"
 ktlint = "1.8.0"
 checkstyle = "14.1.0"

@@ -5,3 +5,8 @@ vulnerabilities:
       - usr/local/libexec/docker/cli-plugins/docker-compose
     expired_at: 2027-01-20
     statement: Docker Compose releases do not yet include the golang.org/x/net fix.
+  - id: CVE-2026-106451
+    paths:
+      - app/bluemap-cli.jar
+    expired_at: 2027-01-20
+    statement: BlueMap CLI 5.30 is the newest release and does not yet include the lz4-java fix.

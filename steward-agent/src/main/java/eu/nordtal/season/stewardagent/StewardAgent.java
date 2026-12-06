@@ -300,7 +300,8 @@ public final class StewardAgent {
                 new ComposeTopology(compose::definitions, paths.backupSources().toString(), clock);
         final LocalStack stack = new LocalStack(
                 docker,
-                new Containers(docker, compose.projectName(), compose::hashes, new LocalJars(paths.volumesRoot())::of),
+                new Containers(
+                        docker, compose.projectName(), compose::hashes, new LocalJars(paths.volumesRoot())::of, clock),
                 topology,
                 compose,
                 Boolean.parseBoolean(server.setting("SHARED_DOCKER", "false")));

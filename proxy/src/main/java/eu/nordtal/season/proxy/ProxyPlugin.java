@@ -241,12 +241,35 @@ public final class ProxyPlugin {
         final Shared shared = shared(loaded);
         final PackStation packs = wirePackStation(shared);
         final PlayerRouter router = wireRouting(shared, packs);
-        final ExpiryWatch expiry = wireLoginGate(shared);
+        final LoginGate loginGate = new LoginGate(
+                logger,
+                proxy,
+                shared.access(),
+                shared.fallback(),
+                shared.roster(),
+                shared.gateMessages(),
+                shared.loaded().gate(),
+                shared.loaded().players().get(),
+                clock);
+        final ExpiryWatch expiry = wireLoginGate(shared, loginGate);
         final SnapshotStore snapshots = wireServerList(shared);
         final OnlineWriter onlineWriter = wireOnlineCounts(shared);
         wirePlaytime(shared);
         final Updates updates = wireUpdates(shared, packs, router, onlineWriter);
         final ProxySwap swap = wireProxySwap(shared, updates);
+        final ProxyStatusWriter statusWriter = new ProxyStatusWriter(
+                proxy,
+                shared.servers(),
+                shared.role(),
+                shared.seasonWatch(),
+                updates.evacuation(),
+                shared.backendHealth(),
+                loginGate::observation,
+                swap::isStopping,
+                dataDirectory,
+                clock,
+                logger);
+        final var _ = scheduler.every(Duration.ZERO, ProxyStatusWriter.INTERVAL, statusWriter::write);
         wireCommands(shared);
         final SignalHub hub = wireSignals(shared, packs, router, updates, new Reads(swap, expiry));
         final SignalHub numbers = wireNumbers(shared, snapshots);
@@ -405,19 +428,9 @@ public final class ProxyPlugin {
         return router;
     }
 
-    /** Creates the login gate and the expiry check. */
-    private ExpiryWatch wireLoginGate(final Shared shared) {
+    /** Registers the login gate and creates the expiry check. */
+    private ExpiryWatch wireLoginGate(final Shared shared, final LoginGate loginGate) {
         final GateSpec gate = shared.loaded().gate();
-        final LoginGate loginGate = new LoginGate(
-                logger,
-                proxy,
-                shared.access(),
-                shared.fallback(),
-                shared.roster(),
-                shared.gateMessages(),
-                gate,
-                shared.loaded().players().get(),
-                clock);
         final ExpiryWatch expiryWatch = new ExpiryWatch(
                 scheduler,
                 proxy,

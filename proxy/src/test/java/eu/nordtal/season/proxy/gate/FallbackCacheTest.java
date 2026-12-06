@@ -118,6 +118,28 @@ class FallbackCacheTest {
     }
 
     @Test
+    void scopePrunesExpiredEntriesAndReportsActiveWindowBounds() {
+        final Instant firstAt = clock.instant();
+        cache.remember(PLAYER, activeState());
+        clock.advance(Duration.ofMinutes(10));
+        final Instant secondAt = clock.instant();
+        cache.remember(STRANGER, activeState());
+
+        final FallbackCache.Scope both = cache.scope();
+        assertEquals(2, both.activeEntries());
+        assertEquals(900L, both.windowSeconds());
+        assertEquals(firstAt, both.oldestEntryAt());
+        assertEquals(secondAt, both.newestEntryAt());
+
+        // Advance 6 minutes: PLAYER (16m old) expires while STRANGER (6m old) stays active.
+        clock.advance(Duration.ofMinutes(6));
+        final FallbackCache.Scope pruned = cache.scope();
+        assertEquals(1, pruned.activeEntries());
+        assertEquals(secondAt, pruned.oldestEntryAt());
+        assertEquals(secondAt, pruned.newestEntryAt());
+    }
+
+    @Test
     void aNonPositiveWindowIsRejectedAtConstruction() {
         assertThrows(IllegalArgumentException.class, () -> new FallbackCache(Duration.ZERO, Clock.systemUTC()));
         assertThrows(

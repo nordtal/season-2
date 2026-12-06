@@ -26,6 +26,7 @@ export const keys = {
   available: ["available"] as const,
   metrics: (subject: string, metric: string, minutes: number) => ["metrics", subject, metric, minutes] as const,
   season: ["season"] as const,
+  gate: ["season", "gate"] as const,
   people: ["people"] as const,
   peoplePage: (params: Record<string, unknown>) => ["people", "page", params] as const,
   person: (discordId: string) => ["person", discordId] as const,

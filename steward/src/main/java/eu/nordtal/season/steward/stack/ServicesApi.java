@@ -46,18 +46,16 @@ public final class ServicesApi {
      */
     public Online read() {
         final Instant now = clock.instant();
-        return new Online(freshCounts(now), freshRoster(now));
-    }
-
-    private Map<String, Integer> freshCounts(final Instant now) {
-        final Map<String, Integer> fresh = new LinkedHashMap<>();
+        final Map<String, Integer> counts = new LinkedHashMap<>();
+        final Map<String, Instant> observedAt = new LinkedHashMap<>();
         for (final Map.Entry<String, OnlineCount> entry : online.current().entrySet()) {
             final OnlineCount count = entry.getValue();
             if (isFresh(count.updated(), now)) {
-                fresh.put(entry.getKey(), count.players());
+                counts.put(entry.getKey(), count.players());
+                observedAt.put(entry.getKey(), count.updated());
             }
         }
-        return fresh;
+        return new Online(counts, freshRoster(now), observedAt);
     }
 
     /** Returns the fresh players under {@value #PROXY} and under their backend, sorted by name. */
@@ -90,16 +88,23 @@ public final class ServicesApi {
      *
      * @param counts the player count by subject, and a missing key is unknown
      * @param roster the players by subject, and a missing key has no list
+     * @param observedAt per-subject observation timestamps for fresh counts
      */
-    public record Online(Map<String, Integer> counts, Map<String, List<OnlinePlayer>> roster) {
+    public record Online(
+            Map<String, Integer> counts, Map<String, List<OnlinePlayer>> roster, Map<String, Instant> observedAt) {
 
-        public static final Online NONE = new Online(Map.of(), Map.of());
+        public static final Online NONE = new Online(Map.of(), Map.of(), Map.of());
 
         public Online {
             counts = Map.copyOf(counts);
             final Map<String, List<OnlinePlayer>> frozen = new LinkedHashMap<>();
             roster.forEach((subject, players) -> frozen.put(subject, List.copyOf(players)));
             roster = Map.copyOf(frozen);
+            observedAt = observedAt == null ? Map.of() : Map.copyOf(observedAt);
+        }
+
+        public Online(final Map<String, Integer> counts, final Map<String, List<OnlinePlayer>> roster) {
+            this(counts, roster, Map.of());
         }
     }
 }

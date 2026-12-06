@@ -140,8 +140,25 @@ public final class Docker {
         final JsonObject json = Json.decode(socket.send("GET", "/containers/" + id + "/json", null), JsonObject.class);
         final JsonObject state = json.getAsJsonObject("State");
         final JsonObject config = json.getAsJsonObject("Config");
-        final String health =
-                state != null && state.has("Health") ? string(state.getAsJsonObject("Health"), "Status") : null;
+        final JsonObject healthObj =
+                state != null && state.has("Health") && state.get("Health").isJsonObject()
+                        ? state.getAsJsonObject("Health")
+                        : null;
+        final String health = healthObj == null ? null : string(healthObj, "Status");
+        final JsonObject healthConfig = config != null
+                        && config.has("Healthcheck")
+                        && config.get("Healthcheck").isJsonObject()
+                ? config.getAsJsonObject("Healthcheck")
+                : null;
+        final boolean hasHealthcheck = hasHealthcheck(healthConfig, health);
+        final int failingStreak = healthObj != null
+                        && healthObj.has("FailingStreak")
+                        && !healthObj.get("FailingStreak").isJsonNull()
+                ? healthObj.get("FailingStreak").getAsInt()
+                : 0;
+        final @Nullable ProbeResult lastProbe = lastProbe(healthObj);
+        final @Nullable Long intervalMillis = nanosToMillis(healthConfig, "Interval");
+        final @Nullable Long timeoutMillis = nanosToMillis(healthConfig, "Timeout");
         final String name = string(json, "Name");
         return new Inspection(
                 id(json),
@@ -164,7 +181,65 @@ public final class Docker {
                 repoDigests(string(json, "Image")),
                 json.has("RestartCount") && !json.get("RestartCount").isJsonNull()
                         ? json.get("RestartCount").getAsInt()
-                        : 0);
+                        : 0,
+                hasHealthcheck,
+                failingStreak,
+                lastProbe,
+                intervalMillis,
+                timeoutMillis);
+    }
+
+    private static boolean hasHealthcheck(
+            final @Nullable JsonObject healthConfig, final @Nullable String healthStatus) {
+        if (healthConfig != null
+                && healthConfig.has("Test")
+                && healthConfig.get("Test").isJsonArray()) {
+            final JsonArray test = healthConfig.getAsJsonArray("Test");
+            if (!test.isEmpty() && !"NONE".equalsIgnoreCase(test.get(0).getAsString())) {
+                return true;
+            }
+        }
+        return healthStatus != null && !healthStatus.isBlank() && !"none".equalsIgnoreCase(healthStatus);
+    }
+
+    private static @Nullable ProbeResult lastProbe(final @Nullable JsonObject healthObj) {
+        if (healthObj == null || !healthObj.has("Log") || !healthObj.get("Log").isJsonArray()) {
+            return null;
+        }
+        final JsonArray entries = healthObj.getAsJsonArray("Log");
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            final JsonElement element = entries.get(i);
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            final JsonObject entry = element.getAsJsonObject();
+            final java.time.@Nullable Instant endedAt = parseInstant(ended(string(entry, "End")));
+            if (endedAt == null) {
+                continue;
+            }
+            final java.time.@Nullable Instant startedAt = parseInstant(ended(string(entry, "Start")));
+            final int exitCode = entry.has("ExitCode") && !entry.get("ExitCode").isJsonNull()
+                    ? entry.get("ExitCode").getAsInt()
+                    : -1;
+            return new ProbeResult(startedAt, endedAt, exitCode);
+        }
+        return null;
+    }
+
+    private static @Nullable Long nanosToMillis(final @Nullable JsonObject json, final String key) {
+        final long nanos = number(json, key);
+        return nanos > 0 ? nanos / 1_000_000L : null;
+    }
+
+    private static java.time.@Nullable Instant parseInstant(final @Nullable String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.Instant.parse(value.trim());
+        } catch (final java.time.format.DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     /**
@@ -528,6 +603,10 @@ public final class Docker {
         }
     }
 
+    /** One completed health probe from Docker's {@code State.Health.Log}. */
+    public record ProbeResult(
+            java.time.@Nullable Instant startedAt, java.time.@Nullable Instant endedAt, int exitCode) {}
+
     /**
      * One container in full. The drift check compares {@code repoDigests}.
      *
@@ -549,7 +628,48 @@ public final class Docker {
             int stopTimeout,
             int exitCode,
             List<String> repoDigests,
-            int restartCount) {
+            int restartCount,
+            boolean hasHealthcheck,
+            int failingStreak,
+            @Nullable ProbeResult lastProbe,
+            @Nullable Long healthIntervalMillis,
+            @Nullable Long healthTimeoutMillis) {
+
+        /** Creates an inspection without detailed health probe fields. */
+        public Inspection(
+                final String id,
+                final @Nullable String name,
+                final @Nullable String image,
+                final @Nullable String imageId,
+                final @Nullable String state,
+                final @Nullable String health,
+                final @Nullable String startedAt,
+                final @Nullable String finishedAt,
+                final boolean tty,
+                final int stopTimeout,
+                final int exitCode,
+                final List<String> repoDigests,
+                final int restartCount) {
+            this(
+                    id,
+                    name,
+                    image,
+                    imageId,
+                    state,
+                    health,
+                    startedAt,
+                    finishedAt,
+                    tty,
+                    stopTimeout,
+                    exitCode,
+                    repoDigests,
+                    restartCount,
+                    health != null && !health.isBlank() && !"none".equalsIgnoreCase(health),
+                    0,
+                    null,
+                    null,
+                    null);
+        }
 
         /** Returns whether SIGKILL ended the process, as a stop that ran out of time does. */
         public boolean wasKilled() {

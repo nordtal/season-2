@@ -37,9 +37,9 @@ export class FakeEventSource {
     this.closeCalls++
   }
 
-  emit(type: string, data?: string): void {
+  emit(type: string, data?: string, lastEventId?: string): void {
     if (type === "open") this.readyState = FakeEventSource.OPEN
-    const event = data === undefined ? new Event(type) : new MessageEvent(type, { data })
+    const event = data === undefined ? new Event(type) : new MessageEvent(type, { data, lastEventId })
     for (const listener of this.listeners.get(type) ?? []) listener(event)
   }
 

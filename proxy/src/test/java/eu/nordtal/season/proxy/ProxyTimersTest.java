@@ -22,6 +22,7 @@ class ProxyTimersTest {
             "packs::sweep",
             "packs::sweepBusy",
             "standbyReturn::check",
+            "statusWriter::write",
             "readiness::refresh");
 
     private static final Pattern EVERY = Pattern.compile("scheduler\\s*\\.every\\([^;]*?(\\w+::\\w+)\\)\\s*;");

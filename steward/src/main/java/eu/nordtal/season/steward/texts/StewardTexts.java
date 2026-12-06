@@ -147,6 +147,15 @@ public interface StewardTexts {
             @Name("Healthy tip")
             MessageRef healthyTip();
 
+            @Name("Healthcheck retrying")
+            MessageRef healthRetrying();
+
+            @Name("Healthcheck reading expired")
+            MessageRef healthExpired();
+
+            @Name("Healthcheck unreadable")
+            MessageRef healthUnreadable();
+
             @Name("Not read yet")
             MessageRef notRead();
 

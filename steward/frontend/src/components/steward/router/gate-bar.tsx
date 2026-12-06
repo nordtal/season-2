@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode, type Ref } from "react"
 import { CalendarPlusIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
-import type { Router } from "@/lib/api"
+import type { GateStatus, PathProof, PathState, Router } from "@/lib/api"
 import { dateTime, relative } from "@/lib/format"
+import { parseDeadline, useDeadlineClock } from "@/lib/use-expiry"
 import { cn } from "@/lib/utils"
 import { choice, t } from "@/lib/texts"
 import { Actor } from "@/components/steward/entity"
@@ -10,13 +11,17 @@ import { ServiceIcon } from "@/components/steward/service-name"
 import { StatusBadge, Tip, type Tone } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { CloseDialog, DateDialog, LaunchNowDialog, MaintenanceDialog } from "@/components/steward/router/router-dialogs"
 import { KeyedButton, Parts } from "@/components/steward/router/router-parts"
 import {
   LIMBO,
   gateOf,
+  isGateFresh,
+  isPathFresh,
   lengthOf,
   maintenanceState,
+  observedHoldText,
   secondsBetween,
   type MaintenanceState,
 } from "@/components/steward/router/router-state"
@@ -37,10 +42,39 @@ type LaunchDialog = "date" | "launch-now" | "close"
  * The Gate: where members land now and why, then Season launch and Maintenance as two sibling panels.
  * `waiting` counts everyone in the waiting room, for any reason.
  */
-export function GateBar({ router, waiting, now }: { router: Router; waiting?: number; now: number }) {
-  const gate = gateOf(router, now)
+export function GateBar({
+  router,
+  gateStatus,
+  waiting,
+  waitingUnavailable = false,
+  now,
+}: {
+  router: Router
+  gateStatus?: GateStatus
+  waiting?: number
+  waitingUnavailable?: boolean
+  now: number
+}) {
+  const clockNow = useDeadlineClock([
+    gateStatus?.expiresAt,
+    gateStatus?.waitingRoom.expiresAt,
+    gateStatus?.paths?.serverList.expiresAt,
+    gateStatus?.paths?.knownLogin.expiresAt,
+    gateStatus?.paths?.unknownLogin.expiresAt,
+    gateStatus?.paths?.release.expiresAt,
+  ])
+  const effectiveNow = Math.max(now, clockNow)
+  const gate = gateOf(router, effectiveNow, gateStatus)
   const word = t("steward.router.now", { now: choice(gate.now) })
   const held = gate.now === "waiting"
+  const waitingFresh =
+    gateStatus === undefined
+      ? waiting !== undefined
+      : gateStatus.waitingRoom.state === "EXACT" &&
+        parseDeadline(gateStatus.waitingRoom.expiresAt) !== null &&
+        effectiveNow < (parseDeadline(gateStatus.waitingRoom.expiresAt) ?? 0)
+  const shownWaiting = gateStatus !== undefined ? (waitingFresh ? gateStatus.waitingRoom.players : undefined) : waiting
+  const showWaitingUnavailable = gateStatus !== undefined ? !waitingFresh : waitingUnavailable
 
   return (
     <section aria-label={t("steward.router.tab")} data-gate-bar="" className="flex flex-col gap-4">
@@ -55,7 +89,7 @@ export function GateBar({ router, waiting, now }: { router: Router; waiting?: nu
           <NowIcon now={gate.now} className={cn("size-6 shrink-0", !held && "text-muted-foreground")} />
           {word}
         </p>
-        <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-sm font-medium">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-medium">
           {gate.state ? (
             <span className={STATE_COLOUR[gate.tone]}>{t("steward.router.gate", { gate: gate.state })}</span>
           ) : null}
@@ -65,12 +99,19 @@ export function GateBar({ router, waiting, now }: { router: Router; waiting?: nu
               {line}
             </span>
           ))}
-        </p>
+          {gateStatus?.paths ? <GateDetailsPopover gateStatus={gateStatus} now={effectiveNow} /> : null}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
-        <LaunchPanel router={router} now={now} />
-        <MaintenancePanel router={router} waiting={waiting} now={now} />
+        <LaunchPanel router={router} now={effectiveNow} />
+        <MaintenancePanel
+          router={router}
+          gateStatus={gateStatus}
+          waiting={shownWaiting}
+          waitingUnavailable={showWaitingUnavailable}
+          now={effectiveNow}
+        />
       </div>
     </section>
   )
@@ -219,9 +260,26 @@ function LaunchPanel({ router, now }: { router: Router; now: number }) {
   )
 }
 
-function MaintenancePanel({ router, waiting, now }: { router: Router; waiting?: number; now: number }) {
+function MaintenancePanel({
+  router,
+  gateStatus,
+  waiting,
+  waitingUnavailable,
+  now,
+}: {
+  router: Router
+  gateStatus?: GateStatus
+  waiting?: number
+  waitingUnavailable: boolean
+  now: number
+}) {
   const dialog = useDialog<"maintenance">()
   const state = maintenanceState(router)
+  const confirmedApplied =
+    gateStatus === undefined
+      ? state === "on"
+      : gateStatus.maintenanceApplied && (isGateFresh(gateStatus, now) || isPathFresh(gateStatus.paths?.release, now))
+  const badgeTone: Tone = state === "on" ? (confirmedApplied ? "warn" : "idle") : MAINTENANCE_TONE[state]
   const last = router.lastMaintenance
   const title = t("steward.router.maintenance")
   return (
@@ -231,20 +289,20 @@ function MaintenancePanel({ router, waiting, now }: { router: Router; waiting?: 
         onBlur={dialog.leave}
         icon={<TERM_ICON.maintenance className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
         heading={title}
-        state={
-          <StatusBadge tone={MAINTENANCE_TONE[state]}>{t("steward.router.maintenance-state", { state })}</StatusBadge>
-        }
+        state={<StatusBadge tone={badgeTone}>{t("steward.router.maintenance-state", { state })}</StatusBadge>}
         facts={
           state === "armed" ? (
             t("steward.router.at-launch")
           ) : state === "on" ? (
             <Parts>
               <span>{t("steward.router.since-at", { at: last?.on ?? "" })}</span>
-              {waiting === undefined ? null : (
+              {waiting !== undefined ? (
                 <Tip content={t("steward.router.waiting-room-tip")}>
                   <span>{t("steward.router.in-waiting-room", { count: waiting })}</span>
                 </Tip>
-              )}
+              ) : waitingUnavailable ? (
+                <span>{t("steward.router.waiting-room-unavailable")}</span>
+              ) : null}
             </Parts>
           ) : last ? (
             <Parts>
@@ -282,5 +340,81 @@ function NowIcon({ now, className }: { now: string; className: string }) {
   if (now === "closed") return <TERM_ICON.closed aria-hidden className={className} />
   if (now === "countdown") return <TERM_ICON.countdown aria-hidden className={className} />
   if (now === "waiting") return <ServiceIcon service={LIMBO} className={className} />
+  if (now === "updating" || now === "unavailable") return <TERM_ICON.warning aria-hidden className={className} />
   return <ServiceIcon service={choice(now)} className={className} />
+}
+
+const PATH_TONE: Record<PathState, Tone> = {
+  CONFIRMED: "ok",
+  FALLBACK_ONLY: "warn",
+  UPDATING: "warn",
+  BLOCKED: "down",
+  UNAVAILABLE: "idle",
+}
+
+function effectivePathState(path: PathProof, now: number): PathState {
+  const exp = parseDeadline(path.expiresAt)
+  if (exp !== null && now >= exp && (path.state === "CONFIRMED" || path.state === "FALLBACK_ONLY")) {
+    return "UNAVAILABLE"
+  }
+  return path.state
+}
+
+/** Separately operable breakdown of server-list, known/new login and waiting-room release proof. */
+function GateDetailsPopover({ gateStatus, now }: { gateStatus: GateStatus; now: number }) {
+  const { paths } = gateStatus
+  if (!paths) return null
+  const hold = observedHoldText(gateStatus, now)
+  const fallbackMinutes = Math.max(1, Math.round(paths.fallbackCache.windowSeconds / 60))
+  const rows: Array<{ key: string; label: string; path: PathProof; note?: string }> = [
+    { key: "server-list", label: t("steward.router.path-server-list"), path: paths.serverList },
+    {
+      key: "known-login",
+      label: t("steward.router.path-known-login"),
+      path: paths.knownLogin,
+      note:
+        paths.fallbackCache.windowSeconds > 0
+          ? t("steward.router.fallback-scope", {
+              count: paths.fallbackCache.activeEntries,
+              minutes: fallbackMinutes,
+            })
+          : undefined,
+    },
+    { key: "unknown-login", label: t("steward.router.path-unknown-login"), path: paths.unknownLogin },
+    { key: "release", label: t("steward.router.path-release"), path: paths.release, note: hold },
+  ]
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" data-gate-details="" className="h-7 px-2 text-caption">
+          {t("steward.router.gate-details")}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex w-80 flex-col gap-2.5 p-3">
+        <ul className="flex flex-col gap-2 text-caption">
+          {rows.map(({ key, label, path, note }) => {
+            const state = effectivePathState(path, now)
+            return (
+              <li key={key} data-gate-path={key} className="flex flex-col gap-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">{label}</span>
+                  <StatusBadge tone={PATH_TONE[state]}>
+                    {t("steward.router.path-state", { state: choice(state) })}
+                  </StatusBadge>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2 text-badge text-muted-foreground tnum">
+                  {path.scopeProxies > 0 ? (
+                    <span>{t("steward.router.proxy-scope", { count: path.scopeProxies })}</span>
+                  ) : null}
+                  {path.observedAt ? <span>{dateTime(path.observedAt)}</span> : null}
+                  {note ? <span>{note}</span> : null}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
 }

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react"
 
-import { useAvatarBaseUrl, useService, useServices } from "@/lib/queries"
-import { count, NO_VALUE } from "@/lib/format"
+import type { ProxyPresence } from "@/lib/api"
+import { useAvatarBaseUrl, useGateStatus, useService, useServices } from "@/lib/queries"
+import { parseDeadline, useDeadlineClock } from "@/lib/use-expiry"
+import { count, dateTime, NO_VALUE } from "@/lib/format"
 import { MinecraftHead } from "@/components/steward/identity"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -15,28 +17,78 @@ import { serviceTitle } from "@/lib/words"
 
 export type OnlinePlayer = { uuid?: string; name?: string }
 
-const SERVERS = ["limbo", "hunger-games", "smp"] as const
+const SERVERS = ["limbo", "limbo-standby", "hunger-games", "smp"] as const
 
 export type Online = {
-  /** `undefined` means that nobody has reported a total. */
+  /** `undefined` means that nobody has reported a single authoritative total. */
   total?: number
+  mode?: "exact" | "transfer" | "unavailable"
+  proxies?: readonly ProxyPresence[]
   servers: Array<{ service: string; players: number }>
   roster: OnlinePlayer[]
   pending: boolean
 }
 
-/** The total is the `proxy` row's own value and not the sum of the servers. */
+/** Uses scoped proxy presence with 30s client expiry, falling back to the `proxy` service row when gate is absent. */
 export function useOnline(roster?: OnlinePlayer[]): Online {
   const services = useServices()
+  const gate = useGateStatus()
   const rows = services.data?.services ?? []
   const proxy = rows.find((row) => row.service === "proxy")
+  const presence = gate.data?.presence
+  const serverDeadlines = SERVERS.map((name) => rows.find((row) => row.service === name)?.playersExpiresAt)
+  const now = useDeadlineClock([presence?.expiresAt, proxy?.playersExpiresAt, ...serverDeadlines])
+
+  if (presence) {
+    const exp = parseDeadline(presence.expiresAt)
+    const fresh = exp !== null && now < exp
+    if (presence.state === "TRANSFER" && fresh) {
+      return {
+        total: undefined,
+        mode: "transfer",
+        proxies: presence.proxies,
+        servers: [],
+        roster: [],
+        pending: services.isPending && gate.isPending,
+      }
+    }
+    if (presence.state === "EXACT" && fresh) {
+      return {
+        total: presence.total,
+        mode: "exact",
+        proxies: presence.proxies,
+        servers: SERVERS.flatMap((name) => {
+          const countFor = presence.serverCounts[name]
+          return countFor === undefined ? [] : [{ service: name, players: countFor }]
+        }),
+        roster: roster ?? presence.roster,
+        pending: services.isPending && gate.isPending,
+      }
+    }
+    return {
+      total: undefined,
+      mode: "unavailable",
+      proxies: presence.proxies,
+      servers: [],
+      roster: [],
+      pending: services.isPending && gate.isPending,
+    }
+  }
+
+  const proxyExp = parseDeadline(proxy?.playersExpiresAt)
+  const proxyFresh = proxyExp === null || now < proxyExp
   return {
-    total: proxy?.players,
-    servers: SERVERS.flatMap((name) => {
-      const row = rows.find((service) => service.service === name)
-      return row?.players === undefined ? [] : [{ service: name, players: row.players }]
-    }),
-    roster: roster ?? proxy?.roster ?? [],
+    total: proxyFresh ? proxy?.players : undefined,
+    mode: proxyFresh && proxy?.players !== undefined ? "exact" : "unavailable",
+    servers: proxyFresh
+      ? SERVERS.flatMap((name) => {
+          const row = rows.find((service) => service.service === name)
+          const rowExp = parseDeadline(row?.playersExpiresAt)
+          if (rowExp !== null && now >= rowExp) return []
+          return row?.players === undefined ? [] : [{ service: name, players: row.players }]
+        })
+      : [],
+    roster: proxyFresh ? (roster ?? proxy?.roster ?? []) : [],
     pending: services.isPending,
   }
 }
@@ -212,19 +264,93 @@ function Heading({ children }: { children: ReactNode }) {
   return <header className="flex flex-col gap-1.5">{children}</header>
 }
 
+/** Touch- and keyboard-operable popover showing dated per-proxy counts during a proxy transfer. */
+export function TransferPlayersPopover({
+  proxies,
+  icon = false,
+}: {
+  proxies: readonly ProxyPresence[]
+  icon?: boolean
+}) {
+  if (proxies.length === 0) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
+        {icon ? <TERM_ICON.people aria-hidden className="size-3.5" /> : null}
+        {t("steward.overview.players-transferring")}
+      </span>
+    )
+  }
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-service-players=""
+          data-transfer-players=""
+          className="text-caption font-normal text-muted-foreground"
+        >
+          {icon ? <TERM_ICON.people aria-hidden className="text-muted-foreground" /> : null}
+          <span>{t("steward.overview.players-transferring")}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-72 flex-col gap-2 p-3">
+        <ul className="flex flex-col gap-1.5 text-caption">
+          {proxies.map((entry) => (
+            <li key={entry.service} className="flex flex-col gap-0.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-muted-foreground">{serviceTitle(entry.service)}</span>
+                <span className="font-medium text-foreground tnum">
+                  {count(entry.players)} ({dateTime(entry.observedAt)})
+                </span>
+              </div>
+              {entry.pendingHandshakes > 0 ? (
+                <span className="text-badge text-muted-foreground">
+                  {t("steward.router.pending-handshakes", { count: entry.pendingHandshakes })}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /**
  * The service's player count beside its title. It opens the players and, for the proxy, the count per server.
- * A service that reports no players shows nothing, and the proxy shows that its count is unavailable.
+ * A service that reports no players shows nothing, and Network or expired player-carrying services show unavailable.
  */
 export function ServicePlayers({ name }: { name: string }) {
   const service = useService(name)
   const network = useOnline()
   const base = useAvatarBaseUrl().data
   const proxy = name === "proxy"
+  const now = useDeadlineClock([service.data?.playersExpiresAt])
+
+  if (proxy) {
+    if (network.pending && service.isPending) return <SkeletonText className="w-16 text-caption" />
+    if (network.mode === "transfer") {
+      return <TransferPlayersPopover proxies={network.proxies ?? []} icon />
+    }
+    if (network.total === undefined) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
+          <TERM_ICON.people aria-hidden className="size-3.5" />
+          {t("steward.overview.players-unreported")}
+        </span>
+      )
+    }
+    return <ServicePlayersPopover total={network.total} servers={network.servers} roster={network.roster} base={base} />
+  }
+
   if (service.isPending) return <SkeletonText className="w-16 text-caption" />
-  const total = service.data?.players
-  if (total === undefined) {
-    if (!proxy) return null
+  const rawTotal = service.data?.players
+  const exp = parseDeadline(service.data?.playersExpiresAt)
+  const expired = exp !== null && now >= exp
+  if (rawTotal === undefined) return null
+  if (expired) {
     return (
       <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
         <TERM_ICON.people aria-hidden className="size-3.5" />
@@ -232,8 +358,20 @@ export function ServicePlayers({ name }: { name: string }) {
       </span>
     )
   }
-  const roster = service.data?.roster ?? []
-  const servers = proxy ? network.servers : []
+  return <ServicePlayersPopover total={rawTotal} servers={[]} roster={service.data?.roster ?? []} base={base} />
+}
+
+function ServicePlayersPopover({
+  total,
+  servers,
+  roster,
+  base,
+}: {
+  total: number
+  servers: Array<{ service: string; players: number }>
+  roster: OnlinePlayer[]
+  base: string | undefined
+}) {
   const word = t("steward.network.players-online", { count: total })
   return (
     <Popover>

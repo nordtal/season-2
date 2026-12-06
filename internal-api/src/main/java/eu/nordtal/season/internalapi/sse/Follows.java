@@ -12,6 +12,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,8 +56,20 @@ public final class Follows implements AutoCloseable {
     /** What a follow writes into: one event at a time. It refuses once nobody wants the follow. */
     @FunctionalInterface
     public interface Sink {
-        void send(String event, String data);
+        void send(String event, String data, @Nullable String id);
+
+        default void send(final String event, final String data) {
+            send(event, data, null);
+        }
     }
+
+    private enum WantCheck {
+        OK,
+        ENDED,
+        TRANSIENT_FAILURE
+    }
+
+    private static final String RECHECK_FAILED = "Session check failed temporarily. Reconnecting.";
 
     /** The work of a follow on its own thread. It ends when the source closes or {@link Sink#send} refuses. */
     @FunctionalInterface
@@ -124,19 +137,24 @@ public final class Follows implements AutoCloseable {
             final SseClient client, final String name, final Closeable source, final Wanted wanted, final Pump pump) {
         final long[] checked = {System.nanoTime()};
         try {
-            pump.run((event, data) -> {
+            pump.run((event, data, id) -> {
                 if (client.terminated()) {
                     throw new Gone();
                 }
                 final long now = System.nanoTime();
                 if (now - checked[0] >= RECHECK_NANOS) {
-                    if (!stillWanted(wanted, name)) {
-                        client.sendEvent("gone", wanted.goneSentence());
+                    final WantCheck status = stillWanted(wanted, name);
+                    if (status != WantCheck.OK) {
+                        sendEndEvent(client, wanted, status);
                         throw new Gone();
                     }
                     checked[0] = now;
                 }
-                client.sendEvent(event, data);
+                if (id != null && !id.isEmpty()) {
+                    client.sendEvent(event, data, id);
+                } else {
+                    client.sendEvent(event, data);
+                }
             });
         } catch (final Gone gone) {
             log.debug("event stream ended: follow=\"{}\"", name);
@@ -149,13 +167,21 @@ public final class Follows implements AutoCloseable {
         }
     }
 
-    /** Returns whether the follow is still wanted. A failure to ask answers no. */
-    private static boolean stillWanted(final Wanted wanted, final String name) {
+    /** Returns whether the follow is still wanted, separating confirmed session end from transient check errors. */
+    private static WantCheck stillWanted(final Wanted wanted, final String name) {
         try {
-            return wanted.check().getAsBoolean();
+            return wanted.check().getAsBoolean() ? WantCheck.OK : WantCheck.ENDED;
         } catch (final RuntimeException gone) {
             log.warn("event stream recheck failed: follow=\"{}\" cause={}", name, gone.getMessage());
-            return false;
+            return WantCheck.TRANSIENT_FAILURE;
+        }
+    }
+
+    private static void sendEndEvent(final SseClient client, final Wanted wanted, final WantCheck status) {
+        if (status == WantCheck.ENDED) {
+            client.sendEvent("session-ended", wanted.goneSentence());
+        } else {
+            client.sendEvent("gone", RECHECK_FAILED);
         }
     }
 
@@ -163,8 +189,9 @@ public final class Follows implements AutoCloseable {
     private void beat(final SseClient client, final String name, final Wanted wanted) {
         try {
             // A quiet source has nothing to re-check on, so the heartbeat asks too.
-            if (!stillWanted(wanted, name)) {
-                client.sendEvent("gone", wanted.goneSentence());
+            final WantCheck status = stillWanted(wanted, name);
+            if (status != WantCheck.OK) {
+                sendEndEvent(client, wanted, status);
                 client.close();
                 return;
             }

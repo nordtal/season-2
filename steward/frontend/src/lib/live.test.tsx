@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { FakeEventSource } from "@/lib/fake-event-source"
 import { announce, live, useLiveStream } from "@/lib/live"
+import { keys } from "@/lib/query-keys"
 
 function wrap(client: QueryClient) {
   return ({ children }: { children: ReactNode }) => (
@@ -80,5 +81,32 @@ describe("useLiveStream", () => {
     vi.stubGlobal("EventSource", FakeEventSource)
     renderHook(() => useLiveStream(false), { wrapper: wrap(new QueryClient()) })
     expect(FakeEventSource.opened).toHaveLength(0)
+  })
+
+  it("revalidates the shared session on session-ended and on opaque handshake failure once per disconnect group", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource)
+    const fetched = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ signedIn: false, verified: false }), { status: 200 }),
+    )
+    vi.stubGlobal("fetch", fetched)
+    const client = new QueryClient()
+    client.setQueryData(keys.me, { signedIn: true, verified: true, id: "admin" })
+    renderHook(() => useLiveStream(true), { wrapper: wrap(client) })
+
+    const stream = FakeEventSource.opened.at(-1)!
+    act(() => stream.emit("session-ended", "Session ended."))
+    await waitFor(() => expect(fetched).toHaveBeenCalledWith("/api/me", expect.anything()))
+    expect(client.getQueryData(keys.me)).toEqual({ signedIn: false, verified: false })
+
+    // Second instance: opaque error before any event checks /api/me once and stops retrying when 401/signed-out.
+    cleanup()
+    FakeEventSource.opened = []
+    fetched.mockClear()
+    const client2 = new QueryClient()
+    renderHook(() => useLiveStream(true), { wrapper: wrap(client2) })
+    const second = FakeEventSource.opened.at(-1)!
+    act(() => second.fail(FakeEventSource.CLOSED))
+    await waitFor(() => expect(fetched).toHaveBeenCalledTimes(1))
+    expect(FakeEventSource.opened).toHaveLength(1)
   })
 })

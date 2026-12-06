@@ -218,6 +218,25 @@ class StackApiIntegrationTest {
     }
 
     @Test
+    void duplicateConsoleCommandIdReturnsReceiptWithoutExecutingTwice() throws Exception {
+        final int before = agent.daemon.execs.size();
+        final HttpResponse<String> first =
+                post("/api/services/smp/console", "{\"command\":\"list\",\"commandId\":\"dup-check-1\"}");
+        assertEquals(202, first.statusCode());
+        final JsonObject firstJson = GSON.fromJson(first.body(), JsonObject.class);
+        assertEquals("HANDED_OFF", firstJson.get("status").getAsString());
+        assertEquals(false, firstJson.get("duplicate").getAsBoolean());
+        assertEquals(before + 1, agent.daemon.execs.size());
+
+        final HttpResponse<String> replay =
+                post("/api/services/smp/console", "{\"command\":\"list\",\"commandId\":\"dup-check-1\"}");
+        assertEquals(202, replay.statusCode());
+        final JsonObject replayJson = GSON.fromJson(replay.body(), JsonObject.class);
+        assertEquals(true, replayJson.get("duplicate").getAsBoolean());
+        assertEquals(before + 1, agent.daemon.execs.size());
+    }
+
+    @Test
     void theHostsNumbersComeBack() throws Exception {
         // The agent reads the host from /proc, which only Linux has.
         assumeTrue(Files.isReadable(Path.of("/proc/meminfo")), "this host has no /proc, so the agent reads no numbers");

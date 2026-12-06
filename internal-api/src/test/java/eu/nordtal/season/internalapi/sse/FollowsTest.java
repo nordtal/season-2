@@ -52,7 +52,7 @@ class FollowsTest {
                 }
             }
         }
-        assertTrue(lines.contains("event: gone"), "expected a gone event: " + lines);
+        assertTrue(lines.contains("event: session-ended"), "expected a session-ended event: " + lines);
         assertTrue(lines.contains("data: signed out"), "expected the sentence: " + lines);
         assertTrue(sourceClosed.get(), "the source was left open");
     }

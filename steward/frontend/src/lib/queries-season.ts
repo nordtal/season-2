@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { api, type Players, type Router, type SeasonChange, type SeasonMode, type Switch } from "@/lib/api"
+import {
+  api,
+  type GateStatus,
+  type Players,
+  type Router,
+  type SeasonChange,
+  type SeasonMode,
+  type Switch,
+} from "@/lib/api"
 import { live } from "@/lib/live"
 import { keys } from "@/lib/query-keys"
 
@@ -10,6 +18,16 @@ export function useSeasonRouter(enabled = true) {
     queryKey: keys.season,
     queryFn: () => api<Router>("/api/season"),
     ...live("SEASON", "RUNS"),
+    enabled,
+  })
+}
+
+/** Proxy-applied gate confirmation, switch-hold release and scoped presence counts with 30s expiry. */
+export function useGateStatus(enabled = true) {
+  return useQuery({
+    queryKey: keys.gate,
+    queryFn: () => api<GateStatus>("/api/season/gate"),
+    ...live("GATE", "SEASON", "RUNS"),
     enabled,
   })
 }

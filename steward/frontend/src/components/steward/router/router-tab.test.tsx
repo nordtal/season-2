@@ -91,6 +91,7 @@ function backend(router: Router, services: unknown[] = SERVERS) {
         return json(200, { previous: {}, current: {}, grants: 0, accounts: 0 })
       }
       if (url === "/api/season") return json(200, router)
+      if (url === "/api/season/gate") return json(404, { error: "not mocked" })
       if (url === "/api/season/players") return json(200, { members: 21, admins: 2, withoutAccess: 7 })
       if (url === "/api/services") return json(200, { services, drift: { reached: true, unverifiable: [] } })
       if (url === "/api/updates/active") return json(200, {})

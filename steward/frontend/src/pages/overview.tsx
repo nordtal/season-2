@@ -20,12 +20,14 @@ import {
   useSeasonRouter,
   useServices,
 } from "@/lib/queries"
+import { useGateStatus } from "@/lib/queries-season"
+import { useDeadlineClock } from "@/lib/use-expiry"
 import { isInfrastructureService, isOverviewService, servicePlace } from "@/lib/services"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { MinecraftHead } from "@/components/steward/identity"
 import { MetricChart, type MetricReading } from "@/components/steward/metric-chart"
-import { useOnline, type Online } from "@/components/steward/online"
+import { TransferPlayersPopover, useOnline, type Online } from "@/components/steward/online"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
@@ -43,7 +45,13 @@ import {
 } from "@/components/steward/status"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { SERVICE_ICON, TERM_ICON, type Glyph } from "@/components/steward/term-icons"
-import { LIMBO, gateWord, switchState, type GateWord } from "@/components/steward/router/router-state"
+import {
+  LIMBO,
+  gateUnavailableText,
+  gateWord,
+  observedHoldText,
+  type GateWord,
+} from "@/components/steward/router/router-state"
 
 /**
  * The landing page: network state, gate badge and online players in the head, four uniform stat cards, and a full-width clickable services table with problem rows marked.
@@ -52,6 +60,7 @@ export function OverviewPage() {
   const online = useOnline()
   const alerts = useAlerts()
   const season = useSeasonRouter()
+  const gate = useGateStatus()
   const openAlerts = currentAlerts(alerts)
 
   return (
@@ -61,7 +70,7 @@ export function OverviewPage() {
         state={
           <>
             <NetworkStateBadge alerts={alerts} />
-            <SeasonGateBadge season={season} />
+            <SeasonGateBadge season={season} gateStatus={gate.data} />
           </>
         }
         actions={<OnlineSummary online={online} />}
@@ -130,31 +139,53 @@ const GATE_TONE: Record<GateWord, Tone> = {
   maintenance: "warn",
   waiting: "warn",
   live: "idle",
+  updating: "warn",
+  unavailable: "idle",
 }
 
 /**
  * The effective gate as a badge that opens the Gate on Network. Its tooltip says what members meet now, on hover
  * and on keyboard focus, and a touch opens the Gate itself.
  */
-function SeasonGateBadge({ season }: { season: ReturnType<typeof useSeasonRouter> }) {
+function SeasonGateBadge({
+  season,
+  gateStatus,
+}: {
+  season: ReturnType<typeof useSeasonRouter>
+  gateStatus: ReturnType<typeof useGateStatus>["data"]
+}) {
+  const now = useDeadlineClock([
+    gateStatus?.expiresAt,
+    gateStatus?.paths?.serverList.expiresAt,
+    gateStatus?.paths?.release.expiresAt,
+  ])
   const router = season.data
   if (!router) return null
-  const gate = gateWord(router)
+  const gate = gateWord(router, gateStatus, now)
   const label =
     gate === "maintenance"
       ? t("steward.router.maintenance")
       : gate === "live"
         ? t("steward.overview.season-live")
-        : t("steward.router.now", { now: gate })
+        : gate === "updating"
+          ? t("steward.overview.gate-updating")
+          : gate === "unavailable"
+            ? t("steward.overview.gate-unavailable")
+            : t("steward.router.now", { now: gate })
   const Icon = gate === "live" ? null : GATE_ICON[gate]
+  const holdText = gate === "unavailable" ? observedHoldText(gateStatus, now) : undefined
+  const tip =
+    gate === "unavailable" && gateStatus
+      ? [gateUnavailableText(gateStatus, now), holdText].filter(Boolean).join(" ")
+      : t("steward.overview.gate-tip", { gate, at: router.launch ?? "" })
   return (
-    <Hint tip={t("steward.overview.gate-tip", { gate, at: router.launch ?? "" })}>
+    <Hint tip={tip}>
       <Link
         to="/network"
         data-season-gate={gate}
         className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <StatusBadge tone={gate === "waiting" && switchState(router) === "failed" ? "down" : GATE_TONE[gate]}>
+        <StatusBadge tone={GATE_TONE[gate]}>
           {Icon ? <Icon aria-hidden /> : null}
           <span className="min-w-0 overflow-hidden text-ellipsis">{label}</span>
         </StatusBadge>
@@ -168,6 +199,8 @@ const GATE_ICON: Record<Exclude<GateWord, "live">, Glyph> = {
   countdown: TERM_ICON.countdown,
   maintenance: TERM_ICON.maintenance,
   waiting: SERVICE_ICON[LIMBO],
+  updating: TERM_ICON.warning,
+  unavailable: TERM_ICON.warning,
 }
 
 /** Shows online players as a figure in PageHead, without a leading dash when no count was reported. */
@@ -181,6 +214,10 @@ function OnlineSummary({ online }: { online: Online }) {
         <SkeletonText className="w-24 text-caption" />
       </div>
     )
+  }
+
+  if (online.mode === "transfer") {
+    return <TransferPlayersPopover proxies={online.proxies ?? []} />
   }
 
   if (online.total === undefined) {

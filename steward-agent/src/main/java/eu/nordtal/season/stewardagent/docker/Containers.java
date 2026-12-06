@@ -1,17 +1,25 @@
 package eu.nordtal.season.stewardagent.docker;
 
+import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.internalapi.agent.RedeployResult;
 import eu.nordtal.season.internalapi.agent.RuntimeResult;
 import eu.nordtal.season.internalapi.agent.ServiceRuntime;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +41,12 @@ public final class Containers {
     private final String project;
     private final Definitions definitions;
     private final Jars jars;
+    private final Clock clock;
+    private final String producerGeneration = UUID.randomUUID().toString();
+    private final AtomicLong readSequence = new AtomicLong();
+    private final Map<String, ProbeCursor> probeCursors = new ConcurrentHashMap<>();
+
+    private record ProbeCursor(@Nullable Instant endedAt, int exitCode, long sequence) {}
 
     /**
      * Compose's hash of every service definition as compose.yml and the environment make it now.
@@ -61,14 +75,24 @@ public final class Containers {
     }
 
     public Containers(final Docker docker, final String project) {
-        this(docker, project, Definitions.NONE, Jars.NONE);
+        this(docker, project, Definitions.NONE, Jars.NONE, NetworkTime.clock());
     }
 
     public Containers(final Docker docker, final String project, final Definitions definitions, final Jars jars) {
+        this(docker, project, definitions, jars, NetworkTime.clock());
+    }
+
+    public Containers(
+            final Docker docker,
+            final String project,
+            final Definitions definitions,
+            final Jars jars,
+            final Clock clock) {
         this.docker = docker;
         this.project = project;
         this.definitions = definitions;
         this.jars = jars;
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
@@ -79,10 +103,12 @@ public final class Containers {
     public AgentWire.Containers list(final Map<String, AgentWire.Reading> samples) {
         final List<AgentWire.Container> all = new ArrayList<>();
         try {
-            for (final Docker.Container container : docker.containers(project)) {
-                if (container.service() != null) {
-                    all.add(describe(container, samples.get(container.service()), null));
-                }
+            final Map<String, Docker.Container> selected = selectByService(docker.containers(project));
+            final Instant listReadAt = clock.instant();
+            final long sequence = readSequence.incrementAndGet();
+            for (final Docker.Container container : selected.values()) {
+                final String service = Objects.requireNonNull(container.service());
+                all.add(describe(container, samples.get(service), null, listReadAt, sequence));
             }
         } catch (DockerException e) {
             log.warn("containers not listed", e);
@@ -94,11 +120,28 @@ public final class Containers {
 
     /** One service's container with the registry digests of its image, preferring the running one. */
     public Optional<AgentWire.Container> one(final String service, final AgentWire.@Nullable Reading sample) {
-        return docker.containers(project).stream()
-                .filter(container -> service.equals(container.service()))
-                .sorted(java.util.Comparator.comparing(container -> !container.isRunning()))
-                .findFirst()
-                .map(container -> describe(container, sample, docker.repoDigests(container.imageId())));
+        final Map<String, Docker.Container> selected = selectByService(docker.containers(project));
+        final Instant listReadAt = clock.instant();
+        final long sequence = readSequence.incrementAndGet();
+        return Optional.ofNullable(selected.get(service))
+                .map(container ->
+                        describe(container, sample, docker.repoDigests(container.imageId()), listReadAt, sequence));
+    }
+
+    /** Selects one container per compose service using one shared rule, preferring a running container. */
+    private static Map<String, Docker.Container> selectByService(final List<Docker.Container> listed) {
+        final Map<String, Docker.Container> selected = new LinkedHashMap<>();
+        for (final Docker.Container container : listed) {
+            final String service = container.service();
+            if (service == null) {
+                continue;
+            }
+            final Docker.Container existing = selected.get(service);
+            if (existing == null || (!existing.isRunning() && container.isRunning())) {
+                selected.put(service, container);
+            }
+        }
+        return selected;
     }
 
     /**
@@ -107,26 +150,44 @@ public final class Containers {
     private AgentWire.Container describe(
             final Docker.Container container,
             final AgentWire.@Nullable Reading sample,
-            final @Nullable List<String> digests) {
+            final @Nullable List<String> digests,
+            final Instant listReadAt,
+            final long sequence) {
         String state = String.valueOf(container.state());
         String health = null;
         String startedAt = null;
         String finishedAt = null;
         Integer exitCode = null;
         int restarts = 0;
+        AgentWire.HealthObservation observation;
         try {
             final Docker.Inspection inspection = docker.inspect(container.id());
+            final Instant inspectedAt = clock.instant();
             state = String.valueOf(inspection.state());
             health = inspection.health();
             startedAt = inspection.startedAt();
             finishedAt = inspection.finishedAt();
             exitCode = finishedAt == null || inspection.exitCode() < 0 ? null : inspection.exitCode();
             restarts = inspection.restartCount();
+            observation = buildObservation(container.id(), inspection, listReadAt, inspectedAt, sequence);
         } catch (DockerException e) {
             log.debug("container not inspected: container={}", container.id(), e);
+            observation = new AgentWire.HealthObservation(
+                    AgentWire.HealthCheckKind.UNREADABLE,
+                    null,
+                    listReadAt,
+                    null,
+                    null,
+                    null,
+                    0,
+                    null,
+                    null,
+                    null,
+                    producerGeneration,
+                    sequence);
         }
         return new AgentWire.Container(
-                java.util.Objects.requireNonNull(container.service(), "only compose services are described"),
+                Objects.requireNonNull(container.service(), "only compose services are described"),
                 container.id(),
                 container.image(),
                 container.imageId(),
@@ -138,7 +199,73 @@ public final class Containers {
                 digests,
                 "running".equalsIgnoreCase(state) ? null : finishedAt,
                 "running".equalsIgnoreCase(state) ? null : exitCode,
-                restarts);
+                restarts,
+                observation);
+    }
+
+    private AgentWire.HealthObservation buildObservation(
+            final String containerId,
+            final Docker.Inspection inspection,
+            final Instant listReadAt,
+            final Instant inspectedAt,
+            final long sequence) {
+        if (!inspection.hasHealthcheck()) {
+            return new AgentWire.HealthObservation(
+                    AgentWire.HealthCheckKind.ABSENT,
+                    null,
+                    listReadAt,
+                    inspectedAt,
+                    null,
+                    null,
+                    0,
+                    null,
+                    null,
+                    null,
+                    producerGeneration,
+                    sequence);
+        }
+        final Docker.@Nullable ProbeResult probe = inspection.lastProbe();
+        final @Nullable Long probeSeq = probe == null || probe.endedAt() == null
+                ? null
+                : nextProbeSequence(containerId, inspection.startedAt(), probe.endedAt(), probe.exitCode());
+        return new AgentWire.HealthObservation(
+                AgentWire.HealthCheckKind.CHECKED,
+                inspection.health(),
+                listReadAt,
+                inspectedAt,
+                probe == null ? null : probe.endedAt(),
+                probe == null ? null : probe.exitCode(),
+                inspection.failingStreak(),
+                probeSeq,
+                inspection.healthIntervalMillis(),
+                inspection.healthTimeoutMillis(),
+                producerGeneration,
+                sequence);
+    }
+
+    private @Nullable Long nextProbeSequence(
+            final String containerId, final @Nullable String startedAt, final Instant endedAt, final int exitCode) {
+        final String key = containerId + "|" + Objects.requireNonNullElse(startedAt, "");
+        final long[] assigned = {-1L};
+        probeCursors.compute(key, (ignored, prev) -> {
+            if (prev == null) {
+                assigned[0] = 1L;
+                return new ProbeCursor(endedAt, exitCode, 1L);
+            }
+            if (endedAt.equals(prev.endedAt()) && exitCode == prev.exitCode()) {
+                assigned[0] = prev.sequence();
+                return prev;
+            }
+            if (prev.endedAt() != null && endedAt.isBefore(prev.endedAt())) {
+                // Older probe than the cursor must not inherit the newer probe's sequence.
+                assigned[0] = -1L;
+                return prev;
+            }
+            final long next = prev.sequence() + 1L;
+            assigned[0] = next;
+            return new ProbeCursor(endedAt, exitCode, next);
+        });
+        return assigned[0] < 0 ? null : assigned[0];
     }
 
     public RuntimeResult runtime() {

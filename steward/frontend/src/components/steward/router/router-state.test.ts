@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import type { Router, Run, RunStep, Service, StepKind } from "@/lib/api"
+import type { GateStatus, Router, Run, RunStep, Service, StepKind } from "@/lib/api"
 import {
   gateOf,
   gateWord,
@@ -104,29 +104,31 @@ describe("gateOf", () => {
     expect(gate.why).toMatch(/^maintenance for /)
   })
 
-  it("holds admins too while a switch has not reached its last stage", () => {
+  it("holds admins too while a switch has not verified its target", () => {
     const gate = gateOf(switching({ steps: [step("STOP", { service: "smp" })] }), NOW)
     expect(gate).toMatchObject({ now: "waiting", why: "Switching game mode; waiting for Hunger Games" })
     expect(gate.except).toEqual(["Admins must wait too", "Admins can use /server"])
   })
 
-  it("is open again once the switch lets players out", () => {
-    const gate = gateOf(switching({ steps: [step("PLAYERS_BACK", { finished: undefined, outcome: undefined })] }), NOW)
-    expect(gate).toMatchObject({ now: "SMP", state: "open" })
+  it("is open again once target VERIFY resolves with DONE, WARNING or SKIPPED", () => {
+    for (const outcome of ["DONE", "WARNING", "SKIPPED"] as const) {
+      const gate = gateOf(switching({ steps: [step("VERIFY", { service: "hunger-games", outcome })] }), NOW)
+      expect(gate).toMatchObject({ now: "SMP", state: "open" })
+    }
   })
 
-  it("sends admins to the target during maintenance once the switch lets players out", () => {
+  it("sends admins to the target during maintenance once target VERIFY resolves", () => {
     const router = {
-      ...switching({ steps: [step("PLAYERS_BACK", { finished: undefined, outcome: undefined })] }),
+      ...switching({ steps: [step("VERIFY", { service: "hunger-games", outcome: "DONE" })] }),
       maintenance: true,
     }
     expect(gateOf(router, NOW).except).toEqual(["admins go to Hunger Games"])
   })
 
-  it("says the switch failed and keeps members waiting", () => {
+  it("reports a failed switch without falsely holding members in the waiting room", () => {
     expect(gateOf(switching({ status: "FAILED" }), NOW)).toMatchObject({
-      now: "waiting",
-      tone: "down",
+      now: "SMP",
+      state: "open",
       why: "Switch failed: Hunger Games did not start",
     })
   })
@@ -136,6 +138,121 @@ describe("gateOf", () => {
       now: "SMP",
       why: "Switch to Hunger Games queued",
     })
+  })
+
+  it("does not claim admins wait during maintenance when a switch is only queued", () => {
+    const router = { ...switching({ status: "PENDING" }), maintenance: true }
+    expect(gateOf(router, NOW).except).toEqual([])
+  })
+
+  it("reads confirmed gateStatus.effectiveGate so gateOf agrees with gateWord when router is stale", () => {
+    const confirmedMaintenance: GateStatus = {
+      proof: "CONFIRMED",
+      effectiveGate: "MAINTENANCE",
+      observedHold: "MAINTENANCE",
+      configuredGate: "MAINTENANCE",
+      maintenanceApplied: true,
+      switchHoldActive: false,
+      switchFailed: false,
+      cachedPolicy: false,
+      evaluatedAt: at(0),
+      expiresAt: at(25_000),
+      paths: {
+        serverList: { state: "CONFIRMED", scopeProxies: 1 },
+        knownLogin: { state: "CONFIRMED", scopeProxies: 1 },
+        unknownLogin: { state: "CONFIRMED", scopeProxies: 1 },
+        release: { state: "CONFIRMED", scopeProxies: 1 },
+        fallbackCache: { activeEntries: 0, windowSeconds: 900 },
+      },
+      presence: { state: "EXACT", total: 0, proxies: [], serverCounts: {}, roster: [] },
+      waitingRoom: { state: "EXACT", players: 0, coveredRooms: ["limbo"], missingRooms: [] },
+    }
+    const staleRouter = season({ maintenance: false })
+    expect(gateWord(staleRouter, confirmedMaintenance, NOW)).toBe("maintenance")
+    expect(gateOf(staleRouter, NOW, confirmedMaintenance)).toMatchObject({ now: "waiting", state: "wait" })
+  })
+
+  it("names the concrete unavailable cause and preserves observedHold when unknown logins are blocked", () => {
+    const blocked: GateStatus = {
+      proof: "UNAVAILABLE",
+      effectiveGate: "MAINTENANCE",
+      observedHold: "MAINTENANCE",
+      configuredGate: "MAINTENANCE",
+      maintenanceApplied: true,
+      switchHoldActive: false,
+      switchFailed: false,
+      cachedPolicy: true,
+      detail: "login_db_unreachable",
+      evaluatedAt: at(0),
+      paths: {
+        serverList: { state: "CONFIRMED", scopeProxies: 1 },
+        knownLogin: { state: "FALLBACK_ONLY", scopeProxies: 1 },
+        unknownLogin: { state: "BLOCKED", scopeProxies: 1 },
+        release: { state: "CONFIRMED", scopeProxies: 1 },
+        fallbackCache: { activeEntries: 5, windowSeconds: 900 },
+      },
+      presence: { state: "EXACT", total: 2, proxies: [], serverCounts: {}, roster: [] },
+      waitingRoom: { state: "EXACT", players: 2, coveredRooms: ["limbo"], missingRooms: [] },
+    }
+    expect(gateOf(season({ maintenance: true }), NOW, blocked)).toMatchObject({
+      now: "unavailable",
+      tone: "warn",
+      why: "New logins cannot reach the database.",
+      except: ["Maintenance hold active"],
+    })
+  })
+
+  it("drops observedHold and warn tone once paths.release expires while proof is UNAVAILABLE", () => {
+    const expiredRelease: GateStatus = {
+      proof: "UNAVAILABLE",
+      effectiveGate: "MAINTENANCE",
+      observedHold: "MAINTENANCE",
+      configuredGate: "MAINTENANCE",
+      maintenanceApplied: true,
+      switchHoldActive: false,
+      switchFailed: false,
+      cachedPolicy: true,
+      detail: "login_db_unreachable",
+      evaluatedAt: at(-40_000),
+      paths: {
+        serverList: { state: "CONFIRMED", expiresAt: at(-10_000), scopeProxies: 1 },
+        knownLogin: { state: "FALLBACK_ONLY", expiresAt: at(-10_000), scopeProxies: 1 },
+        unknownLogin: { state: "BLOCKED", scopeProxies: 1 },
+        release: { state: "CONFIRMED", expiresAt: at(-10_000), scopeProxies: 1 },
+        fallbackCache: { activeEntries: 5, windowSeconds: 900 },
+      },
+      presence: { state: "UNAVAILABLE", proxies: [], serverCounts: {}, roster: [] },
+      waitingRoom: { state: "UNAVAILABLE", coveredRooms: [], missingRooms: ["limbo"] },
+    }
+    expect(gateOf(season({ maintenance: true }), NOW, expiredRelease)).toMatchObject({
+      now: "unavailable",
+      tone: "idle",
+      why: "New logins cannot reach the database.",
+      except: [],
+    })
+  })
+
+  it("names duplicate_proxy_container concretely instead of falling back to generic text", () => {
+    const duplicate: GateStatus = {
+      proof: "UNAVAILABLE",
+      configuredGate: "LIVE",
+      maintenanceApplied: false,
+      switchHoldActive: false,
+      switchFailed: false,
+      cachedPolicy: false,
+      detail: "duplicate_proxy_container",
+      evaluatedAt: at(0),
+      paths: {
+        serverList: { state: "UNAVAILABLE", scopeProxies: 0 },
+        knownLogin: { state: "UNAVAILABLE", scopeProxies: 0 },
+        unknownLogin: { state: "UNAVAILABLE", scopeProxies: 0 },
+        release: { state: "UNAVAILABLE", scopeProxies: 0 },
+        fallbackCache: { activeEntries: 0, windowSeconds: 0 },
+      },
+      presence: { state: "UNAVAILABLE", proxies: [], serverCounts: {}, roster: [] },
+      waitingRoom: { state: "UNAVAILABLE", coveredRooms: [], missingRooms: [] },
+    }
+    expect(gateOf(season(), NOW, duplicate).why).toBe("More than one container matched a proxy service.")
   })
 })
 
@@ -219,10 +336,12 @@ describe("gateWord and maintenanceState", () => {
     expect(gateWord(season())).toBe("live")
   })
 
-  it("names a running or failed switch hold the waiting room, as the Gate does", () => {
+  it("names a running switch hold the waiting room and releases on target VERIFY or failed run", () => {
     expect(gateWord(switching({}))).toBe("waiting")
-    expect(gateWord(switching({ status: "FAILED" }))).toBe("waiting")
-    expect(gateWord(switching({ steps: [step("PLAYERS_BACK")] }))).toBe("live")
+    expect(gateWord(switching({ status: "FAILED" }))).toBe("live")
+    expect(gateWord(switching({ steps: [step("VERIFY", { service: "hunger-games", outcome: "SKIPPED" })] }))).toBe(
+      "live",
+    )
     expect(gateWord(switching({ status: "PENDING" }))).toBe("live")
     expect(gateWord({ ...switching({}), maintenance: true })).toBe("maintenance")
   })

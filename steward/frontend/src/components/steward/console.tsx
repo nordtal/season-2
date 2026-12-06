@@ -55,13 +55,11 @@ export function ServiceConsole({
     },
   })
 
-  const shown = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) return stream.entries
-    return stream.entries.filter((entry) => entry.kind === "line" && entry.text.toLowerCase().includes(needle))
-  }, [stream.entries, query])
-
+  const allRows = useMemo(() => buildRows(stream.entries), [stream.entries])
+  const allSeqs = useMemo(() => new Set(allRows.map((row) => row.entry.seq)), [allRows])
   const filtering = query.trim() !== ""
+  const shownRows = useMemo(() => filterRows(allRows, query), [allRows, query])
+  const shown = useMemo(() => shownRows.map((row) => row.entry), [shownRows])
 
   return (
     <section
@@ -97,6 +95,10 @@ export function ServiceConsole({
         {stream.stopped ? (
           <span className="truncate font-sans text-caption text-muted-foreground max-sm:hidden">
             {t("steward.service-page.stopped-log")}
+          </span>
+        ) : stream.gap ? (
+          <span role="status" data-slot="console-gap" className="truncate font-sans text-caption text-muted-foreground">
+            {t("steward.service-page.log-gap")}
           </span>
         ) : null}
         <div className="flex-1 max-sm:hidden" />
@@ -155,12 +157,12 @@ export function ServiceConsole({
           <p className="text-sm text-foreground">{t("steward.service-page.offline")}</p>
         </div>
       ) : (
-        <LogLines entries={shown} liveFrom={stream.liveFrom} filtering={filtering} />
+        <LogLines rows={shownRows} allSeqs={allSeqs} liveFrom={stream.liveFrom} filtering={filtering} query={query} />
       )}
 
       {hasConsole ? (
         <div data-slot="console-input" className="shrink-0 border-t border-border">
-          <ConsoleLine name={name} offline={offline} />
+          <ConsoleLine name={name} offline={offline} sessionEnded={stream.sessionEnded !== null} />
         </div>
       ) : null}
     </section>
@@ -215,8 +217,71 @@ function parse(entry: LogEntry): ParsedLine {
 
 type Row = { entry: LogEntry; line: ParsedLine | null; level: Level | null }
 
+/** Parses every entry once in unfiltered order so stack-trace continuations keep their parent severity. */
+function buildRows(entries: LogEntry[]): Row[] {
+  const out: Row[] = []
+  let carried: Level | null = null
+  for (const entry of entries) {
+    if (entry.kind !== "line") {
+      out.push({ entry, line: null, level: null })
+      carried = null
+      continue
+    }
+    const line = parse(entry)
+    if (line.kind === "parsed") {
+      carried = line.level
+      out.push({ entry, line, level: line.level })
+    } else {
+      out.push({ entry, line, level: continuesPrevious(line.text) ? carried : null })
+    }
+  }
+  return out
+}
+
+/** Filters against rendered visible fields only and hides empty archive run headings. */
+function filterRows(rows: Row[], query: string): Row[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return rows
+  const out: Row[] = []
+  let pendingRun: Row | null = null
+  for (const row of rows) {
+    if (row.entry.kind === "run") {
+      pendingRun = row
+      continue
+    }
+    if (row.entry.kind !== "line") continue
+    const visible =
+      row.line?.kind === "parsed"
+        ? `${row.line.time} ${row.line.source} ${row.line.text}`
+        : (row.line?.text ?? row.entry.text)
+    if (!visible.toLowerCase().includes(needle)) continue
+    if (pendingRun) {
+      out.push(pendingRun)
+      pendingRun = null
+    }
+    out.push(row)
+  }
+  return out
+}
+
 const FOLLOWING = 8
 const AWAY = 48
+
+type ReadingAnchor = { seq: number; offsetTop: number }
+
+function firstVisibleAnchor(pane: HTMLDivElement, rows: Row[]): ReadingAnchor | null {
+  const items = pane.querySelectorAll<HTMLElement>("[data-seq]")
+  for (const item of items) {
+    const top = item.offsetTop
+    const bottom = top + item.offsetHeight
+    if (bottom > pane.scrollTop) {
+      const seq = Number(item.dataset.seq)
+      if (Number.isFinite(seq)) return { seq, offsetTop: top - pane.scrollTop }
+    }
+  }
+  const first = rows[0]
+  return first ? { seq: first.entry.seq, offsetTop: 0 } : null
+}
 
 /** Lines in one frame from which the log counts as a burst. */
 const BURST_FRAME = 4
@@ -237,14 +302,18 @@ function useLineMotion(
   liveFrom: number,
   still: () => boolean,
 ) {
-  const newest = useRef(-1)
+  const newest = useRef(entries.at(-1)?.seq ?? -1)
   const arrivals = useRef<number[]>([])
   const quietUntil = useRef(0)
   useLayoutEffect(() => {
+    if (!Number.isFinite(liveFrom)) {
+      newest.current = -1
+      return
+    }
     const last = entries.at(-1)?.seq ?? -1
     const previous = newest.current
-    newest.current = last
-    if (last <= previous || previous < 0) return
+    if (last > previous) newest.current = last
+    if (last <= previous) return
     const fresh = entries.filter((entry) => entry.seq > previous && entry.seq >= liveFrom)
     if (fresh.length === 0) return
     const now = performance.now()
@@ -265,67 +334,143 @@ function useLineMotion(
   }, [box, entries, liveFrom, still])
 }
 
-function LogLines({ entries, liveFrom, filtering }: { entries: LogEntry[]; liveFrom: number; filtering: boolean }) {
+function LogLines({
+  rows,
+  allSeqs,
+  liveFrom,
+  filtering,
+  query,
+}: {
+  rows: Row[]
+  allSeqs: ReadonlySet<number>
+  liveFrom: number
+  filtering: boolean
+  query: string
+}) {
   const box = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
+  const anchor = useRef<ReadingAnchor | null>(null)
+  const pausedBeforeFilter = useRef<ReadingAnchor | null>(null)
+  const wasFiltering = useRef(false)
+  const prevQuery = useRef(query)
   const [away, setAway] = useState(false)
+  const [anchorEvicted, setAnchorEvicted] = useState(false)
+  const entries = useMemo(() => rows.map((row) => row.entry), [rows])
   const still = useCallback(() => filtering || !pinned.current, [filtering])
   useLineMotion(box, entries, liveFrom, still)
 
-  /** Chronological order: oldest at the top, newest at the bottom, with stack traces inheriting their error's colour. */
-  const rows = useMemo(() => {
-    const out: Row[] = []
-    let carried: Level | null = null
-    for (const entry of entries) {
-      if (entry.kind !== "line") {
-        out.push({ entry, line: null, level: null })
-        carried = null
-        continue
-      }
-      const line = parse(entry)
-      if (line.kind === "parsed") {
-        carried = line.level
-        out.push({ entry, line, level: line.level })
+  useLayoutEffect(() => {
+    const queryChanged = query !== prevQuery.current
+    prevQuery.current = query
+    const enteringFilter = filtering && !wasFiltering.current
+    const leavingFilter = !filtering && wasFiltering.current
+    wasFiltering.current = filtering
+
+    if (enteringFilter && !pinned.current && anchor.current) {
+      pausedBeforeFilter.current = anchor.current
+    }
+
+    const pane = box.current
+    if (!pane || rows.length === 0) return
+
+    const scrollToSeq = (seq: number, offsetTop = 0) => {
+      const el = pane.querySelector<HTMLElement>(`[data-seq="${seq}"]`)
+      pane.scrollTop = el ? Math.max(0, el.offsetTop - offsetTop) : 0
+    }
+
+    if (enteringFilter || (filtering && queryChanged)) {
+      if (!pinned.current) {
+        const refAnchor = pausedBeforeFilter.current ?? anchor.current
+        const target = refAnchor ? (rows.find((row) => row.entry.seq >= refAnchor.seq) ?? rows.at(-1)) : rows[0]
+        if (target) {
+          anchor.current = { seq: target.entry.seq, offsetTop: 0 }
+          scrollToSeq(target.entry.seq)
+        }
       } else {
-        out.push({ entry, line, level: continuesPrevious(line.text) ? carried : null })
+        pane.scrollTop = pane.scrollHeight
+      }
+      return
+    }
+
+    if (leavingFilter) {
+      const saved = pausedBeforeFilter.current
+      pausedBeforeFilter.current = null
+      if (!pinned.current && saved) {
+        if (rows.some((row) => row.entry.seq === saved.seq)) {
+          anchor.current = saved
+          scrollToSeq(saved.seq, saved.offsetTop)
+        } else {
+          const fallback = rows.find((row) => row.entry.seq > saved.seq) ?? rows[0]
+          anchor.current = { seq: fallback.entry.seq, offsetTop: 0 }
+          scrollToSeq(fallback.entry.seq)
+          setAnchorEvicted(true)
+          setAway(true)
+        }
+        return
       }
     }
-    return out
-  }, [entries])
 
-  /**
-   * Keep the viewport pinned to the newest line at the bottom unless the reader has scrolled up. It follows the
-   * newest line's identity, because a full window keeps its length while its lines move on.
-   */
-  const newest = entries.at(-1)?.seq
-  useLayoutEffect(() => {
-    const pane = box.current
-    if (newest === undefined || !pane || !pinned.current) return
-    pane.scrollTop = pane.scrollHeight
-  }, [newest])
+    if (pinned.current) {
+      pane.scrollTop = pane.scrollHeight
+      return
+    }
+
+    const currentAnchor = anchor.current
+    if (!currentAnchor) return
+    if (rows.some((row) => row.entry.seq === currentAnchor.seq)) {
+      scrollToSeq(currentAnchor.seq, currentAnchor.offsetTop)
+    } else {
+      const fallback = rows.find((row) => row.entry.seq > currentAnchor.seq) ?? rows[0]
+      anchor.current = { seq: fallback.entry.seq, offsetTop: 0 }
+      scrollToSeq(fallback.entry.seq)
+      if (!allSeqs.has(currentAnchor.seq)) {
+        setAnchorEvicted(true)
+      }
+      setAway(true)
+    }
+  }, [rows, allSeqs, filtering, query])
 
   if (rows.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center font-sans text-xs text-muted-foreground">
-        {t("steward.service-page.waiting-for-log")}
+      <div
+        data-slot={filtering ? "console-no-matches" : "console-waiting"}
+        className="flex flex-1 items-center justify-center font-sans text-xs text-muted-foreground"
+      >
+        {filtering ? t("steward.service-page.no-log-matches") : t("steward.service-page.waiting-for-log")}
       </div>
     )
   }
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {anchorEvicted ? (
+        <div
+          role="status"
+          data-slot="console-anchor-evicted"
+          className="shrink-0 border-b border-border bg-muted/40 px-3 py-1 font-sans text-caption text-muted-foreground"
+        >
+          {t("steward.service-page.anchor-evicted")}
+        </div>
+      ) : null}
       <div
         ref={box}
         onScroll={(event) => {
           const el = event.currentTarget
           const distance = el.scrollHeight - el.scrollTop - el.clientHeight
-          pinned.current = distance <= FOLLOWING
+          const isFollowing = distance <= FOLLOWING
+          pinned.current = isFollowing
           setAway(distance > AWAY)
+          if (isFollowing) {
+            anchor.current = null
+            setAnchorEvicted(false)
+          } else {
+            anchor.current = firstVisibleAnchor(el, rows)
+          }
         }}
         role="region"
         aria-label={t("steward.service-page.log")}
         tabIndex={0}
-        className="h-full overflow-auto rounded-sm px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3"
+        className="min-h-0 flex-1 overflow-auto rounded-sm px-2 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3"
       >
         <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-[auto_auto_1fr]">
           {rows.map(({ entry, line, level }) =>
@@ -379,6 +524,8 @@ function LogLines({ entries, liveFrom, filtering }: { entries: LogEntry[]; liveF
               const pane = box.current
               if (!pane) return
               pinned.current = true
+              anchor.current = null
+              setAnchorEvicted(false)
               setAway(false)
               pane.scrollTo({ top: pane.scrollHeight, behavior: "smooth" })
             }}
@@ -396,16 +543,25 @@ function LogLines({ entries, liveFrom, filtering }: { entries: LogEntry[]; liveF
 /**
  * The up arrow walks a history that is not persisted, so the next person at this browser cannot read it.
  */
-function ConsoleLine({ name, offline }: { name: string; offline?: "going" | "gone" }) {
+function ConsoleLine({
+  name,
+  offline,
+  sessionEnded = false,
+}: {
+  name: string
+  offline?: "going" | "gone"
+  sessionEnded?: boolean
+}) {
   const send = useConsole(name)
   const tree = useCommandTree(name)
   const field = useRef<HTMLInputElement>(null)
+  const submitting = useRef(false)
   const [command, setCommand] = useState("")
   const [history, setHistory] = useState<string[]>([])
   const [cursor, setCursor] = useState(-1)
   const [suggesting, setSuggesting] = useState(false)
   const [highlight, setHighlight] = useState(0)
-  const disabled = offline !== undefined
+  const disabled = offline !== undefined || sessionEnded
 
   const offered = useMemo(
     () => (!disabled && suggesting && command ? suggest(tree.data?.nodes ?? [], command) : null),
@@ -414,8 +570,9 @@ function ConsoleLine({ name, offline }: { name: string; offline?: "going" | "gon
   const words = offered?.words ?? []
   const open = !disabled && offered !== null && (words.length > 0 || offered.arguments.length > 0)
   const chosen = Math.min(highlight, words.length - 1)
-  const placeholder =
-    offline === "going"
+  const placeholder = sessionEnded
+    ? t("steward.service-page.session-ended")
+    : offline === "going"
       ? t("steward.service-page.going-offline")
       : offline === "gone"
         ? t("steward.service-page.offline")
@@ -434,20 +591,33 @@ function ConsoleLine({ name, offline }: { name: string; offline?: "going" | "gon
       className="relative flex min-w-0 shrink-0 items-center gap-2 py-1 pr-1 pl-3"
       onSubmit={(event) => {
         event.preventDefault()
-        if (disabled) return
+        if (disabled || submitting.current || send.isPending) return
         const line = command.trim()
         if (!line) return
+        submitting.current = true
         setSuggesting(false)
-        send.mutate(line, {
-          onSuccess: () => {
-            setHistory((previous) => [line, ...previous].slice(0, 20))
-            setCursor(-1)
-            setCommand("")
+        const commandId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+        send.mutate(
+          { command: line, commandId },
+          {
+            onSuccess: () => {
+              setHistory((previous) => [line, ...previous].slice(0, 20))
+              setCursor(-1)
+              setCommand("")
+              field.current?.focus()
+            },
+            onError: (error) => {
+              notify.failed(error, t("steward.service-page.not-sent"))
+              field.current?.focus()
+            },
+            onSettled: () => {
+              submitting.current = false
+            },
           },
-          onError: (error) => {
-            notify.failed(error, t("steward.service-page.not-sent"))
-          },
-        })
+        )
       }}
     >
       <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />

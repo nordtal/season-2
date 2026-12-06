@@ -6,6 +6,7 @@ import eu.nordtal.season.stewardagent.docker.Console;
 import eu.nordtal.season.stewardagent.docker.Containers;
 import eu.nordtal.season.stewardagent.docker.Docker;
 import eu.nordtal.season.stewardagent.docker.DockerException;
+import eu.nordtal.season.stewardagent.docker.ProxyStatusReader;
 import eu.nordtal.season.stewardagent.measure.Sampler;
 import eu.nordtal.season.stewardagent.topology.ComposeTopology;
 import io.javalin.config.JavalinConfig;
@@ -33,6 +34,7 @@ final class AgentRoutes {
     private final Docker docker;
     private final Containers containers;
     private final Console console;
+    private final ProxyStatusReader proxyStatuses;
     private final Sampler sampler;
     private final ComposeTopology topology;
     private final Clock clock;
@@ -45,12 +47,14 @@ final class AgentRoutes {
             final Docker docker,
             final Containers containers,
             final Console console,
+            final ProxyStatusReader proxyStatuses,
             final Sampler sampler,
             final ComposeTopology topology,
             final Clock clock) {
         this.docker = docker;
         this.containers = containers;
         this.console = console;
+        this.proxyStatuses = proxyStatuses;
         this.sampler = sampler;
         this.topology = topology;
         this.clock = clock;
@@ -60,6 +64,7 @@ final class AgentRoutes {
         config.routes.get(AgentWire.TOPOLOGY, ctx -> ctx.json(topology.read()));
         config.routes.get(AgentWire.CONTAINERS, ctx -> ctx.json(containers.list(sampler.latestByService())));
         config.routes.get(AgentWire.CONTAINER, this::one);
+        config.routes.get(AgentWire.PROXY_STATUS, ctx -> ctx.json(proxyStatuses.read()));
         config.routes.get(AgentWire.IMAGES, ctx -> ctx.json(containers.images()));
         config.routes.post(AgentWire.CONSOLE, this::console);
         config.routes.get(AgentWire.HOST, ctx -> ctx.json(host()));
@@ -80,8 +85,9 @@ final class AgentRoutes {
         if (line == null || line.command() == null || line.actor() == null) {
             throw new BadRequestResponse("a console line carries the command and who typed it");
         }
-        console.send(ctx.pathParam("service"), line.command().strip(), line.actor());
-        ctx.status(202).json(line);
+        final AgentWire.ConsoleReceipt receipt =
+                console.send(ctx.pathParam("service"), line.command().strip(), line.actor(), line.commandId());
+        ctx.status(202).json(receipt);
     }
 
     private AgentWire.Host host() {

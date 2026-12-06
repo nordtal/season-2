@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -26,6 +27,15 @@ public final class SeasonWatch {
         void seasonChanged(@Nullable SeasonState previous, SeasonState current);
     }
 
+    /** Snapshot of the last read season state together with its read timestamp and failure flag. */
+    public record Observation(
+            SeasonState state,
+            SeasonOpening opening,
+            @Nullable Instant observedAt,
+            long revision,
+            boolean readFailed,
+            boolean everRead) {}
+
     /** The last read state and its opening at that read. */
     private record Known(SeasonState state, SeasonOpening opening) {}
 
@@ -37,6 +47,10 @@ public final class SeasonWatch {
 
     /** The last read value, {@code null} before the first read. */
     private final AtomicReference<@Nullable Known> known = new AtomicReference<>();
+
+    private final AtomicLong revision = new AtomicLong();
+    private volatile @Nullable Instant lastReadAt;
+    private volatile boolean lastReadFailed;
 
     /** The launch date that {@link #armed} re-reads at, {@code null} without a timer. */
     private @Nullable Instant armedFor;
@@ -66,10 +80,14 @@ public final class SeasonWatch {
         try {
             current = seasons.state();
         } catch (final RuntimeException exception) {
+            lastReadFailed = true;
             logger.warn("season state unreadable, last state kept: season=\"{}\"", state(), exception);
             return false;
         }
         final Instant now = clock.instant();
+        lastReadAt = now;
+        lastReadFailed = false;
+        revision.incrementAndGet();
         final Known next = new Known(current, current.opening(now));
         final Known before = known.getAndSet(next);
         arm(current.launch(), now);
@@ -95,6 +113,14 @@ public final class SeasonWatch {
     public SeasonState state() {
         final Known current = known.get();
         return current == null ? SeasonState.UNREAD : current.state();
+    }
+
+    /** Returns the latest season observation, retaining {@code observedAt} when a subsequent read failed. */
+    public Observation observation() {
+        final Known current = known.get();
+        final SeasonState state = current == null ? SeasonState.UNREAD : current.state();
+        return new Observation(
+                state, state.opening(clock.instant()), lastReadAt, revision.get(), lastReadFailed, current != null);
     }
 
     /** Returns whether the state was read once. */

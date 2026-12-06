@@ -198,4 +198,55 @@ describe("useLogStream", () => {
     expect(live().url).toBe("/api/services/proxy/logs?tail=10")
     expect(texts(result)).toEqual(["beta"])
   })
+
+  it("commits history on explicit meta + boundary without quiet timer and reconnects with generation and cursor", () => {
+    const { result } = mount(10)
+    act(() => {
+      live().emit("meta", JSON.stringify({ generation: "smp:c1:t0", mode: "history", gap: false }))
+      live().emit("line", "2026-12-06T12:00:00Z first", "2026-12-06T12:00:00Z#0")
+    })
+    // Even after waiting longer than legacy HISTORY_QUIET, batch stays held until explicit boundary arrives.
+    pause()
+    expect(texts(result)).toEqual([])
+    expect(result.current.ready).toBe(false)
+
+    act(() => {
+      live().emit("line", "2026-12-06T12:00:00Z second", "2026-12-06T12:00:00Z#1")
+      live().emit("boundary", JSON.stringify({ kind: "history_complete", verified: true, gap: false, empty: false }))
+    })
+    expect(result.current.ready).toBe(true)
+    expect(texts(result)).toEqual(["2026-12-06T12:00:00Z first", "2026-12-06T12:00:00Z second"])
+    expect(result.current.liveFrom).toBe(2)
+
+    // Reconnect sends exact generation and cursor.
+    act(() => live().fail(FakeEventSource.CLOSED))
+    act(() => {
+      vi.advanceTimersByTime(backoff(1))
+    })
+    expect(live().url).toBe(
+      "/api/services/smp/logs?tail=10&generation=smp%3Ac1%3At0&cursor=2026-12-06T12%3A00%3A00Z%231",
+    )
+  })
+
+  it("stops reconnecting cleanly on confirmed session-ended", () => {
+    const { result } = mount(10)
+    act(() => live().emit("session-ended", "Session ended. Sign in again."))
+    expect(result.current.sessionEnded).toBe("Session ended. Sign in again.")
+    const count = FakeEventSource.opened.length
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(FakeEventSource.opened).toHaveLength(count)
+  })
+
+  it("suppresses live-line boundary when boundary.verified is false", () => {
+    const { result } = mount(10)
+    act(() => {
+      live().emit("meta", JSON.stringify({ generation: "smp:c1:t0", mode: "history", gap: false }))
+      live().emit("line", "plain line without timestamp")
+      live().emit("boundary", JSON.stringify({ kind: "history_complete", verified: false, gap: false, empty: false }))
+    })
+    expect(result.current.ready).toBe(true)
+    expect(result.current.liveFrom).toBe(Number.POSITIVE_INFINITY)
+  })
 })

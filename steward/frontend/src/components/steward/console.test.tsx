@@ -221,6 +221,23 @@ describe("ServiceConsole", () => {
     Reflect.deleteProperty(Element.prototype, "animate")
   })
 
+  it("does not re-animate previously seen live lines after a filter hides them and is cleared", () => {
+    const animate = vi.fn<Element["animate"]>()
+    Element.prototype.animate = animate
+    mount()
+    feed(["line", "[10:00:00] [Server thread/INFO]: history"])
+    expect(animate).not.toHaveBeenCalled()
+
+    feed(["line", "[10:00:01] [Server thread/INFO]: first-live"])
+    expect(animate).toHaveBeenCalledTimes(1)
+
+    const find = screen.getByRole("searchbox", { name: "Find in the console" })
+    fireEvent.change(find, { target: { value: "history" } })
+    fireEvent.change(find, { target: { value: "" } })
+    expect(animate).toHaveBeenCalledTimes(1)
+    Reflect.deleteProperty(Element.prototype, "animate")
+  })
+
   it("draws the failure where the lines would be, not above the window", () => {
     mount()
     feed(["line", "[10:00:00] [Server thread/INFO]: alpha"])
@@ -328,5 +345,169 @@ describe("ServiceConsole", () => {
     expect(send.disabled).toBe(true)
     fireEvent.submit(input.closest("form")!)
     expect(fetched.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([])
+  })
+
+  it("filters against visible fields while preserving error continuation colour and hiding empty archive headings", () => {
+    mount()
+    feed(
+      ["run", "Earlier run, 22 Sep 19:44"],
+      ["line", "2026-09-22T19:44:30Z [19:44:30] [Server thread/INFO]: [smp] unrelated"],
+      ["run", "Earlier run, 22 Sep 20:00"],
+      ["line", "2026-09-22T20:00:00Z [20:00:00] [Server thread/ERROR]: [smp] crash happened"],
+      ["line", "2026-09-22T20:00:00Z \tat eu.nordtal.season.smp.Boom(Boom.java:9)"],
+    )
+    const find = screen.getByRole("searchbox", { name: "Find in the console" })
+    fireEvent.change(find, { target: { value: "Boom" } })
+
+    expect(screen.queryByText("Earlier run, 22 Sep 19:44")).toBeNull()
+    expect(screen.getByText("Earlier run, 22 Sep 20:00")).toBeTruthy()
+    expect(screen.getByText(/Boom\.java:9/).className).toContain("text-destructive")
+
+    // Hidden thread name ("Server thread") is not a visible field and must not match.
+    fireEvent.change(find, { target: { value: "Server thread" } })
+    expect(screen.queryByText(/crash happened/)).toBeNull()
+  })
+
+  it("shows anchor eviction cue and keeps follow OFF when paused anchor is trimmed by window limit", () => {
+    mount()
+    const initial: Array<[string, string]> = Array.from({ length: 1000 }, (_, i) => [
+      "line",
+      `[10:00:00] [Server thread/INFO]: [smp] line-${i}`,
+    ])
+    feed(...initial)
+
+    const logRegion = screen.getByRole("region", { name: "Log" })
+    Object.defineProperty(logRegion, "scrollHeight", { configurable: true, value: 10_000 })
+    Object.defineProperty(logRegion, "clientHeight", { configurable: true, value: 400 })
+    Object.defineProperty(logRegion, "scrollTop", { configurable: true, writable: true, value: 0 })
+    fireEvent.scroll(logRegion)
+
+    // Now paused at seq 0; emit 50 more lines so seq 0 is evicted past the 1000-line limit.
+    const more: Array<[string, string]> = Array.from({ length: 50 }, (_, i) => [
+      "line",
+      `[10:01:00] [Server thread/INFO]: [smp] newer-${i}`,
+    ])
+    feed(...more)
+
+    expect(screen.getByText("Older lines left the log window. Showing the oldest kept line.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Jump to latest" })).toBeTruthy()
+  })
+
+  it("blocks duplicate submissions while a console send is pending and keeps draft on failure", async () => {
+    vi.useRealTimers()
+    let resolveFirst: ((response: Response) => void) | undefined
+    const posts: Array<{ command: string; commandId?: string }> = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          posts.push(JSON.parse(typeof init.body === "string" ? init.body : "{}"))
+          return await new Promise<Response>((resolve) => {
+            resolveFirst = resolve
+          })
+        }
+        return new Response(JSON.stringify({ nodes: TREE }), { status: 200 })
+      }),
+    )
+
+    const input = mountLine(TREE)
+    fireEvent.change(input, { target: { value: "save-all" } })
+    const form = input.closest("form")!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0].command).toBe("save-all")
+    expect(typeof posts[0].commandId).toBe("string")
+    expect(posts[0].commandId?.length).toBeGreaterThan(0)
+
+    // Failing reply keeps draft intact instead of clearing it.
+    await act(async () => {
+      resolveFirst?.(new Response(JSON.stringify({ error: "timed out" }), { status: 502 }))
+    })
+    await waitFor(() => expect(input.value).toBe("save-all"))
+    expect(posts).toHaveLength(1)
+  })
+
+  it("disables command submission and triggers shell session revalidation on session-ended", async () => {
+    vi.useRealTimers()
+    const fetched = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async (url) => {
+      if (url === "/api/me") return new Response(JSON.stringify({ signedIn: false, verified: false }), { status: 200 })
+      return new Response(JSON.stringify({ nodes: TREE }), { status: 200 })
+    })
+    vi.stubGlobal("fetch", fetched)
+    const client = new QueryClient()
+    client.setQueryData(keys.me, { signedIn: true, verified: true, id: "admin" })
+    client.setQueryData(keys.commandTree("smp"), { nodes: TREE })
+    render(
+      <QueryClientProvider client={client}>
+        <ServiceConsole name="smp" hasConsole capacity={1000} />
+      </QueryClientProvider>,
+    )
+    act(() => live().emit("open"))
+    const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Send a command to the server console" })
+    expect(input.disabled).toBe(false)
+
+    act(() => live().emit("session-ended", "Session ended. Sign in again."))
+    expect(input.disabled).toBe(true)
+    expect(input.placeholder).toBe("Session ended. Sign in again.")
+    await waitFor(() => expect(fetched).toHaveBeenCalledWith("/api/me", expect.anything()))
+    expect(client.getQueryData(keys.me)).toEqual({ signedIn: false, verified: false })
+  })
+
+  it("shows no-match state while filtering without firing false anchor eviction on filter refinement", () => {
+    mount()
+    feed(
+      ["line", "[10:00:00] [Server thread/INFO]: [smp] alpha"],
+      ["line", "[10:00:01] [Server thread/INFO]: [smp] beta"],
+      ["line", "[10:00:02] [Server thread/INFO]: [smp] gamma"],
+    )
+    const logRegion = screen.getByRole("region", { name: "Log" })
+    Object.defineProperty(logRegion, "scrollHeight", { configurable: true, value: 1000 })
+    Object.defineProperty(logRegion, "clientHeight", { configurable: true, value: 200 })
+    Object.defineProperty(logRegion, "scrollTop", { configurable: true, writable: true, value: 0 })
+    fireEvent.scroll(logRegion)
+
+    const find = screen.getByRole("searchbox", { name: "Find in the console" })
+    fireEvent.change(find, { target: { value: "alp" } })
+    expect(screen.getByText("alpha")).toBeTruthy()
+    expect(document.querySelector('[data-slot="console-anchor-evicted"]')).toBeNull()
+
+    // Refining filter so previous filtered anchor ("alpha") no longer matches must NOT claim lines left the window.
+    fireEvent.change(find, { target: { value: "gam" } })
+    expect(screen.getByText("gamma")).toBeTruthy()
+    expect(document.querySelector('[data-slot="console-anchor-evicted"]')).toBeNull()
+
+    // Zero matches shows explicit no-match state, not "Waiting for the log …".
+    fireEvent.change(find, { target: { value: "no-such-line" } })
+    expect(screen.getByText("No matching lines.")).toBeTruthy()
+    expect(screen.queryByText(/Waiting for the log/)).toBeNull()
+
+    // Clearing filter restores the unfiltered lines without false eviction.
+    fireEvent.change(find, { target: { value: "" } })
+    expect(screen.getByText("alpha")).toBeTruthy()
+    expect(document.querySelector('[data-slot="console-anchor-evicted"]')).toBeNull()
+  })
+
+  it("keeps console-gap visible on phones and animates the first live line after an empty initial log", () => {
+    const animate = vi.fn<Element["animate"]>()
+    Element.prototype.animate = animate
+    mount()
+    act(() => {
+      live().emit("meta", JSON.stringify({ generation: "smp:c2:t1", mode: "refill", gap: true, reason: "rotated" }))
+      live().emit("boundary", JSON.stringify({ kind: "history_complete", verified: true, gap: true, empty: true }))
+    })
+    const gap = document.querySelector<HTMLElement>('[data-slot="console-gap"]')
+    expect(gap).not.toBeNull()
+    expect(gap?.className).not.toContain("max-sm:hidden")
+
+    act(() => {
+      live().emit("line", "[10:00:05] [Server thread/INFO]: [smp] first-live")
+    })
+    act(() => {
+      vi.advanceTimersByTime(20)
+    })
+    expect(animate).toHaveBeenCalledTimes(1)
+    Reflect.deleteProperty(Element.prototype, "animate")
   })
 })

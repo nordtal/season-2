@@ -10,11 +10,18 @@ export function backoff(failures: number): number {
 const LONG_LIVED = 30_000
 
 export type StreamHandlers = {
-  events: Record<string, (data: string) => void>
+  events: Record<string, (data: string, id?: string) => void>
   opened?: () => void
   broke?: () => void
   /** Called when the server signals a clean end of stream (such as a stopped container), stopping reconnects. */
   eof?: (data: string) => void
+  /** Called when the server confirms the operator's session ended, stopping reconnects cleanly. */
+  sessionEnded?: (data: string) => void
+  /**
+   * Called once per disconnect group when an opaque EventSource error happens before any event arrives.
+   * Return true when revalidation confirmed the session ended so reconnects stop immediately.
+   */
+  opaqueError?: () => boolean | Promise<boolean>
   /**
    * Called with the server's last message, or null, once {@link QUIET_FAILURES} attempts in a row failed.
    */
@@ -36,8 +43,11 @@ export function followStream(url: string | (() => string), handlers: StreamHandl
   let failures = 0
   let said: string | null = null
   let since = 0
+  let receivedEvent = false
+  let checkedHandshakeInGroup = false
 
   const delivered = () => {
+    checkedHandshakeInGroup = false
     if (failures === 0) return
     const wasFailing = failures >= QUIET_FAILURES
     failures = 0
@@ -45,7 +55,16 @@ export function followStream(url: string | (() => string), handlers: StreamHandl
     if (wasFailing) handlers.recovered?.()
   }
 
-  const fail = (message: string | null) => {
+  const endForSession = (message: string) => {
+    if (stopped) return
+    stopped = true
+    clearTimeout(retry)
+    source?.close()
+    source = null
+    handlers.sessionEnded?.(message)
+  }
+
+  const fail = (message: string | null, opaque = false) => {
     source?.close()
     source = null
     handlers.broke?.()
@@ -55,11 +74,22 @@ export function followStream(url: string | (() => string), handlers: StreamHandl
     failures++
     said = message ?? said
     if (failures >= QUIET_FAILURES) handlers.failing?.(said)
+    if (opaque && !receivedEvent && !checkedHandshakeInGroup && handlers.opaqueError) {
+      checkedHandshakeInGroup = true
+      void Promise.resolve(handlers.opaqueError())
+        .then((ended) => {
+          if (ended) endForSession("")
+        })
+        .catch(() => {
+          // Unverifiable session check stays on the transient recovery path.
+        })
+    }
     retry = setTimeout(connect, backoff(failures))
   }
 
   const connect = () => {
     if (stopped) return
+    receivedEvent = false
     const target = typeof url === "function" ? url() : url
     const opened = new EventSource(target, { withCredentials: true })
     source = opened
@@ -70,11 +100,13 @@ export function followStream(url: string | (() => string), handlers: StreamHandl
     for (const [name, handle] of Object.entries(handlers.events)) {
       opened.addEventListener(name, (event) => {
         if (!isMessageEvent(event)) return
+        receivedEvent = true
         delivered()
-        handle(event.data)
+        handle(event.data, event.lastEventId || undefined)
       })
     }
     opened.addEventListener("eof", (event) => {
+      receivedEvent = true
       stopped = true
       clearTimeout(retry)
       source?.close()
@@ -82,8 +114,11 @@ export function followStream(url: string | (() => string), handlers: StreamHandl
       delivered()
       handlers.eof?.(isMessageEvent(event) ? event.data : "")
     })
-    opened.addEventListener("gone", (event) => fail(isMessageEvent(event) ? event.data : null))
-    opened.addEventListener("error", () => fail(null))
+    opened.addEventListener("session-ended", (event) => {
+      endForSession(isMessageEvent(event) ? event.data : "")
+    })
+    opened.addEventListener("gone", (event) => fail(isMessageEvent(event) ? event.data : null, false))
+    opened.addEventListener("error", () => fail(null, true))
   }
 
   connect()

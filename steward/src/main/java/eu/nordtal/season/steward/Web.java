@@ -327,8 +327,7 @@ public final class Web {
                 config, webEnvironment.discord().clientSecret(), discord, data, this.sessions, admins, clock);
         this.updates = new Updates(data, ctx -> account(ctx).orElseThrow(), secondFactor::requireStepUp, actors);
         this.pack = new PackApi(PackBuildStore.using(data.dataSource()));
-        this.season = new SeasonRoutes(
-                data, ctx -> account(ctx).orElseThrow(), stack::online, secondFactor::requireStepUp, clock);
+        this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
         this.backupDestinations = backupDestinationsOf(config, webEnvironment, agentToken, data, clock);
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
@@ -352,6 +351,21 @@ public final class Web {
                 mapTilesDir,
                 () -> WorldMapApi.readConfiguredWorlds(settingStore),
                 () -> gameData.read().worlds().getOrDefault("smp", List.of()),
+                clock);
+    }
+
+    private SeasonRoutes seasonRoutesOf(
+            final Data data,
+            final StackApi stack,
+            final AgentClient agent,
+            final SecondFactor secondFactor,
+            final Clock clock) {
+        return new SeasonRoutes(
+                data,
+                ctx -> account(ctx).orElseThrow(),
+                stack::online,
+                agent::proxyStatuses,
+                secondFactor::requireStepUp,
                 clock);
     }
 
@@ -486,12 +500,13 @@ public final class Web {
             accessBoundary.arm(next);
             return Arrays.asList(versions.people(), next);
         });
-        final LaunchBell launch = new LaunchBell(scheduler, clock, () -> live.ring(Topic.SEASON));
+        final LaunchBell launch = new LaunchBell(scheduler, clock, () -> live.ring(Topic.SEASON, Topic.GATE));
         live.watch(Topic.SEASON, () -> {
             final SeasonRoutes.Router router = season.read();
             launch.arm(router.launch());
             return router;
         });
+        live.watch(Topic.GATE, season::readGate);
         live.watch(Topic.GAMES, () -> List.of(games.readTrack(), games.readRound()));
         live.watch(
                 Topic.METRICS,
@@ -665,10 +680,6 @@ public final class Web {
                 "/api/live",
                 client -> {
                     final Caller caller = caller();
-                    if (!caller.stillSignedIn(client.ctx())) {
-                        client.close();
-                        return;
-                    }
                     live.serve(client, () -> caller.stillSignedIn(client.ctx()));
                 },
                 Gate.KEY_HELD);

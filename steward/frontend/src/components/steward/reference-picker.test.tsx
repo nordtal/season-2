@@ -13,6 +13,7 @@ const GAME: GameData = {
       { id: "minecraft:oak_log", text: "Oak Log" },
       { id: "minecraft:spruce_log", text: "Spruce Log" },
       { id: "minecraft:stone", text: "Stone" },
+      { id: "nordtal:relic_blade", text: "Relic Blade" },
     ],
   },
   tags: {
@@ -63,9 +64,11 @@ vi.mock("@/lib/queries", () => ({
 
 const ITEM: ConfigReference = { to: "ITEM", optional: false }
 
-const itemOptions = () => within(screen.getByRole("listbox", { name: "Items" })).getAllByRole("option")
+const itemButtons = () => [
+  ...screen.getByRole("list", { name: "Items" }).querySelectorAll<HTMLButtonElement>("button[data-picker-select]"),
+]
 
-function draw(reference: ConfigReference, values: string[], multi: boolean, service = "smp") {
+function draw(reference: ConfigReference, values: string[], multi: boolean, service = "smp", face?: React.ReactNode) {
   const onChange = vi.fn<(values: string[]) => void>()
   render(
     <SettingsService value={service}>
@@ -76,6 +79,7 @@ function draw(reference: ConfigReference, values: string[], multi: boolean, serv
         values={values}
         multi={multi}
         disabled={false}
+        face={face}
         typed={<p>typed</p>}
         onChange={onChange}
       />
@@ -93,49 +97,75 @@ afterEach(() => {
 })
 
 describe("ReferencePicker", () => {
-  it("draws each value as a named chip and one nobody lists as a warning, kept", () => {
+  it("draws each value as a chip with sibling Details and Remove controls and marks unknown entries", async () => {
     draw(ITEM, ["OAK_LOG", "minecraft:gone"], true)
 
+    const detailsOak = screen.getByRole("button", { name: "Details for Oak Log" })
+    const removeOak = screen.getByRole("button", { name: "Remove Oak Log" })
+    expect(detailsOak.parentElement).toBe(removeOak.parentElement)
     expect(screen.getByText("Oak Log")).toBeTruthy()
     expect(screen.getByText("minecraft:gone")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Remove minecraft:gone" })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole("button", { name: "Details for minecraft:gone" }))
+    const popover = await screen.findByRole("dialog", { name: "Details for minecraft:gone" })
+    expect(within(popover).getByText("minecraft:gone is not in this server’s item catalogue.")).toBeTruthy()
   })
 
-  it("finds an item by its name or its id and adds it", async () => {
+  it("finds an item by its name or its id and adds it from the ordered game picker list", async () => {
     const onChange = draw(ITEM, ["minecraft:oak_log"], true)
 
     fireEvent.click(screen.getByRole("button", { name: "Add to Items" }))
-    const search = await screen.findByRole("searchbox", {
-      name: "Search Items",
-    })
+    const search = await screen.findByRole("searchbox", { name: "Search Items" })
     fireEvent.change(search, { target: { value: "minecraft:sto" } })
-    const list = screen.getByRole("listbox", { name: "Items" })
-    expect(
-      within(list)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toEqual(["Stone"])
-    fireEvent.click(within(list).getByRole("option"))
+    const list = screen.getByRole("list", { name: "Items" })
+    const selects = [...list.querySelectorAll<HTMLButtonElement>("button[data-picker-select]")]
+    expect(selects.map((button) => button.textContent)).toEqual(["Stone"])
+    fireEvent.click(selects[0])
 
     expect(onChange).toHaveBeenLastCalledWith(["minecraft:oak_log", "minecraft:stone"])
   })
 
-  it("moves through the options with the arrow keys, back to the search, and picks the first match with Enter", async () => {
+  it("browses game rows with roving tab order, opens Details without choosing, and returns focus on Escape", async () => {
     const onChange = draw(ITEM, [], false)
 
-    fireEvent.click(document.getElementById("field")!)
+    const trigger = document.getElementById("field")!
+    fireEvent.click(trigger)
     const search = await screen.findByRole("searchbox", { name: "Search Items" })
     fireEvent.keyDown(search, { key: "ArrowDown" })
-    expect(document.activeElement).toBe(itemOptions()[0])
-    fireEvent.keyDown(itemOptions()[0], { key: "ArrowDown" })
-    expect(document.activeElement).toBe(itemOptions()[1])
-    fireEvent.keyDown(itemOptions()[1], { key: "ArrowUp" })
-    fireEvent.keyDown(itemOptions()[0], { key: "ArrowUp" })
+    expect(document.activeElement).toBe(itemButtons()[0])
+    expect(itemButtons()[0]?.tabIndex).toBe(0)
+    expect(itemButtons()[1]?.tabIndex).toBe(-1)
+
+    fireEvent.keyDown(itemButtons()[0], { key: "ArrowDown" })
+    expect(document.activeElement).toBe(itemButtons()[1])
+    expect(itemButtons()[0]?.tabIndex).toBe(-1)
+    expect(itemButtons()[1]?.tabIndex).toBe(0)
+    const secondDetails = screen.getByRole("button", { name: "Details for Relic Blade" })
+    expect(secondDetails.tabIndex).toBe(0)
+
+    // Opening Details keeps the row and query; Enter inside Details never selects the item.
+    fireEvent.click(secondDetails)
+    const detailsDialog = await screen.findByRole("dialog", { name: "Details for Relic Blade" })
+    expect(within(detailsDialog).getByText("nordtal:relic_blade")).toBeTruthy()
+    fireEvent.keyDown(detailsDialog, { key: "Enter" })
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Escape closes Details only and returns focus to the same Details button.
+    fireEvent.keyDown(detailsDialog, { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details for Relic Blade" })).toBeNull())
+    expect(screen.getByRole("searchbox", { name: "Search Items" })).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(secondDetails))
+
+    // ArrowUp back to search and Enter selects the first match, returning focus to trigger.
+    fireEvent.keyDown(itemButtons()[1], { key: "ArrowUp" })
+    fireEvent.keyDown(itemButtons()[0], { key: "ArrowUp" })
     expect(document.activeElement).toBe(search)
 
     fireEvent.change(search, { target: { value: "sto" } })
     fireEvent.keyDown(search, { key: "Enter" })
     expect(onChange).toHaveBeenLastCalledWith(["minecraft:stone"])
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
 
   it("adds a tag's members, never the tag", async () => {
@@ -149,20 +179,37 @@ describe("ReferencePicker", () => {
     expect(onChange).toHaveBeenLastCalledWith(["minecraft:oak_log", "minecraft:spruce_log"])
   })
 
-  it("lists a game value by its name alone, and leaves the tag filter out where it picks one value", async () => {
+  it("lists a game value by its name with non-vanilla badge and hides tag filter for single values", async () => {
     draw(ITEM, [], false)
 
-    fireEvent.click(screen.getByRole("button", { name: "none" }))
-    const list = await screen.findByRole("listbox", { name: "Items" })
+    fireEvent.click(screen.getByRole("button", { name: "Choose Items" }))
+    const list = await screen.findByRole("list", { name: "Items" })
     expect(within(list).queryByText("minecraft:oak_log")).toBeNull()
     expect(within(list).getByText("Oak Log")).toBeTruthy()
+    expect(within(list).getByText("nordtal")).toBeTruthy()
     expect(screen.queryByRole("combobox", { name: "Tag" })).toBeNull()
   })
 
-  it("picks one value, and clears an optional one with none", async () => {
+  it("keeps the single-value caret outside custom faces and returns focus on clear and Escape", async () => {
+    const onChange = draw({ to: "ITEM", optional: true }, ["minecraft:oak_log"], false)
+    const trigger = document.getElementById("field")!
+    expect(trigger.querySelectorAll("svg").length).toBeGreaterThanOrEqual(1)
+
+    fireEvent.click(trigger)
+    fireEvent.click(await screen.findByRole("button", { name: "Clear selection" }))
+    expect(onChange).toHaveBeenLastCalledWith([])
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+
+    cleanup()
+    draw(ITEM, [], false, "smp", <span>Custom face</span>)
+    const customTrigger = document.getElementById("field")!
+    expect(customTrigger.querySelector("svg")).toBeNull()
+  })
+
+  it("picks one non-game value, and clears an optional one with none", async () => {
     const onChange = draw({ to: "DISCORD_CHANNEL", optional: true }, [], false)
 
-    fireEvent.click(screen.getByRole("button", { name: "none" }))
+    fireEvent.click(screen.getByRole("button", { name: "Choose Items" }))
     fireEvent.click(await screen.findByRole("option", { name: /^admin-log/ }))
     expect(onChange).toHaveBeenLastCalledWith(["11"])
 
@@ -212,7 +259,7 @@ describe("ReferencePicker", () => {
     draw({ ...ITEM, except: ["minecraft:stone"] }, [], true)
 
     fireEvent.click(screen.getByRole("button", { name: "Add to Items" }))
-    const list = await screen.findByRole("listbox", { name: "Items" })
+    const list = await screen.findByRole("list", { name: "Items" })
     expect(within(list).queryByText("Stone")).toBeNull()
     expect(within(list).getByText("Oak Log")).toBeTruthy()
   })
@@ -229,17 +276,17 @@ describe("ReferencePicker", () => {
     }
     draw({ to: "STATISTIC", optional: false }, [], false)
 
-    fireEvent.click(screen.getByRole("button", { name: "none" }))
-    const option = within(await screen.findByRole("listbox", { name: "Items" })).getByRole("option", { name: /Jump/ })
-    expect(option.querySelector("svg")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Choose Items" }))
+    const button = within(await screen.findByRole("list", { name: "Items" })).getByRole("button", { name: /^Jump$/ })
+    expect(button.querySelector("svg")).toBeTruthy()
   })
 
   it("draws the generic item icon for an item while the game gives no icons", async () => {
     draw(ITEM, [], false)
 
-    fireEvent.click(screen.getByRole("button", { name: "none" }))
-    const option = within(await screen.findByRole("listbox", { name: "Items" })).getByRole("option", { name: /Stone/ })
-    expect(option.firstElementChild?.querySelector("svg")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Choose Items" }))
+    const button = within(await screen.findByRole("list", { name: "Items" })).getByRole("button", { name: /^Stone$/ })
+    expect(button.firstElementChild?.querySelector("svg")).toBeTruthy()
   })
 
   it("falls back to typing, with the reason, where nothing can be listed", () => {

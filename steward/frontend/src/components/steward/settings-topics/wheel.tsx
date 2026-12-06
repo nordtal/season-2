@@ -2,7 +2,13 @@ import { CopyIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useRef, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
-import { EnchantmentBadges, ItemIcon, ItemLines, itemTip, useItemDetails } from "@/components/steward/game-item"
+import { EnchantmentBadges, ItemLines, useItemDetails } from "@/components/steward/game-item"
+import {
+  InspectFocusScope,
+  NamespaceBadge,
+  ReferenceInspectTrigger,
+  ReferenceMark,
+} from "@/components/steward/game-reference"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { chance } from "@/components/steward/game-groups/model"
 import { PackState } from "@/components/steward/game-groups/pack-state"
@@ -20,14 +26,37 @@ import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
-import { Hint, Tip } from "@/components/steward/status"
+import { Hint } from "@/components/steward/status"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
+import type { ConfigReference, GameData } from "@/lib/api"
+import { useGameData } from "@/lib/queries"
+import { resolveGameReference, resolveObservedItem } from "@/lib/references"
 import { fieldId } from "@/lib/setting-groups"
-import { nameOfId } from "@/lib/references"
-import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
+import { cn } from "@/lib/utils"
 
 type PrizeRow = SettingGroupState<"smp/wheel">["values"]["wheel-prizes"][number]
+
+function resolvePrize(
+  prize: PrizeRow,
+  customName: string | undefined,
+  itemRef: ConfigReference,
+  game: GameData | undefined,
+) {
+  if (prize.data.trim() !== "") {
+    return resolveObservedItem(prize.item, game, { service: "smp", customName })
+  }
+  return resolveGameReference({
+    reference: itemRef,
+    value: prize.item,
+    game,
+    service: "smp",
+    mode: "typed",
+    customName,
+  })
+}
 
 /** Where the prize wheel stands and the weighted prizes it rolls. */
 export function WheelSettings({ title, focus }: TopicViewProps) {
@@ -116,37 +145,88 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
   )
 }
 
-function PrizeRowLabel({ prize }: { prize: PrizeRow }) {
+function PrizeRowLeading({
+  prize,
+  itemRef,
+  game,
+}: {
+  prize: PrizeRow
+  itemRef: ConfigReference
+  game: GameData | undefined
+}) {
+  if (!prize.item.trim()) {
+    return (
+      <span aria-hidden className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+        <TERM_ICON.item className="size-4" />
+      </span>
+    )
+  }
+  const resolved = resolvePrize(prize, undefined, itemRef, game)
+  return (
+    <span className="flex size-5 shrink-0 items-center justify-center">
+      <ReferenceMark resolved={resolved} icons={game?.icons} size={20} />
+    </span>
+  )
+}
+
+function PrizeRowLabel({
+  prize,
+  itemRef,
+  game,
+}: {
+  prize: PrizeRow
+  itemRef: ConfigReference
+  game: GameData | undefined
+}) {
   const details = useItemDetails(prize.data)
-  const label = details.name || (prize.item ? nameOfId(prize.item) : t("steward.settings-kit.wheel-new-prize"))
-  const tip = itemTip(details, 1)
-  const content = (
-    <span className="flex min-w-0 items-center gap-2">
-      {prize.item ? <ItemIcon item={prize.item} size={16} className="shrink-0" /> : null}
-      <span className="truncate">{label}</span>
+  const resolved = resolvePrize(prize, details.name, itemRef, game)
+  const label = prize.item.trim() || details.name ? resolved.label : t("steward.settings-kit.wheel-new-prize")
+  const unknown = resolved.status === "unknown"
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className={cn("truncate", unknown && "font-mono text-caption text-warning")}>{label}</span>
+      <NamespaceBadge namespace={resolved.namespace} />
       {details.enchantments.length > 0 ? <EnchantmentBadges enchantments={details.enchantments} most={1} /> : null}
     </span>
   )
-  return tip ? <Tip content={tip}>{content}</Tip> : content
 }
 
-function PrizeItemPreview({ prize }: { prize: PrizeRow }) {
+function PrizeItemPreview({
+  prize,
+  itemRef,
+  game,
+}: {
+  prize: PrizeRow
+  itemRef: ConfigReference
+  game: GameData | undefined
+}) {
   const details = useItemDetails(prize.data)
   if (!prize.item && !prize.data) return null
-  const label = details.name || (prize.item ? nameOfId(prize.item) : "")
+  const resolved = resolvePrize(prize, details.name, itemRef, game)
+  const unknown = resolved.status === "unknown"
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-2.5">
-      <div className="flex items-center gap-2">
-        {prize.item ? <ItemIcon item={prize.item} size={24} className="shrink-0" /> : null}
-        <span className="text-label font-medium">{label}</span>
+    <InspectFocusScope>
+      <div className="flex flex-col gap-1.5 border-b border-border pb-3">
+        <div className="flex items-center gap-2">
+          <ReferenceMark resolved={resolved} icons={game?.icons} size={24} />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <span className={cn("truncate text-label font-medium", unknown && "font-mono text-caption text-warning")}>
+              {resolved.label}
+            </span>
+            <NamespaceBadge namespace={resolved.namespace} />
+            {unknown && resolved.warning ? <span className="sr-only">{resolved.warning}</span> : null}
+          </div>
+          <ReferenceInspectTrigger resolved={resolved} icons={game?.icons} itemDetails={details} />
+        </div>
+        <EnchantmentBadges enchantments={details.enchantments} className="justify-start" />
+        <ItemLines lines={details.lines} />
       </div>
-      <EnchantmentBadges enchantments={details.enchantments} className="justify-start" />
-      <ItemLines lines={details.lines} />
-    </div>
+    </InspectFocusScope>
   )
 }
 
 function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
+  const game = useGameData()
   const rows = wheel.get("wheel-prizes")
   const [chosen, choose] = useState<number | null>(null)
   useSelectedRecordAtFocus(wheel.id, "wheel-prizes", choose)
@@ -156,7 +236,13 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
   const at = (key: string): `${string}.${number}.${string}` => `wheel-prizes.${selected ?? 0}.${key}`
   const totalWeight = rows.reduce((sum, prize) => sum + Math.max(0, prize.weight), 0)
   const current = selected === null ? undefined : rows[selected]
+  const itemRef = wheel.node("wheel-prizes.item").refers ?? { to: "ITEM", optional: false }
   const currentDetails = useItemDetails(current?.data ?? "")
+  const currentResolved = current ? resolvePrize(current, currentDetails.name, itemRef, game.data) : undefined
+  const currentLabel =
+    current && (current.item.trim() || currentDetails.name)
+      ? (currentResolved?.label ?? t("steward.settings-kit.wheel-prize-fallback"))
+      : t("steward.settings-kit.wheel-prize-fallback")
   const add = (prize?: PrizeRow) => {
     wheel.write("wheel-prizes", [
       ...rows,
@@ -177,7 +263,8 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
       label={wheel.node("wheel-prizes").label}
       rows={rows}
       rowKey={(_, index) => String(index)}
-      renderLabel={(prize) => <PrizeRowLabel prize={prize} />}
+      renderLeading={(prize) => <PrizeRowLeading prize={prize} itemRef={itemRef} game={game.data} />}
+      renderLabel={(prize) => <PrizeRowLabel prize={prize} itemRef={itemRef} game={game.data} />}
       renderDetail={(prize) => (
         <span className="flex items-center gap-2 tnum">
           <span>{prize.amount}x</span>
@@ -193,33 +280,28 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
           {t("steward.settings.add")}
         </Button>
       }
-      inspectorTitle={
-        selected === null
-          ? ""
-          : currentDetails.name ||
-            (current?.item ? nameOfId(current.item) : t("steward.settings-kit.wheel-prize-fallback"))
-      }
+      inspectorTitle={selected === null ? "" : currentLabel}
       inspectorActions={
         selected === null ? null : (
           <>
-            <Hint tip={t("steward.settings-kit.duplicate", { name: current?.item ?? "" })}>
+            <Hint tip={t("steward.settings-kit.duplicate", { name: currentLabel })}>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={t("steward.settings-kit.duplicate", { name: current?.item ?? "" })}
+                aria-label={t("steward.settings-kit.duplicate", { name: currentLabel })}
                 disabled={disabled}
                 onClick={() => add(current)}
               >
                 <CopyIcon aria-hidden />
               </Button>
             </Hint>
-            <Hint tip={t("steward.form.remove-named", { name: current?.item ?? "" })}>
+            <Hint tip={t("steward.form.remove-named", { name: currentLabel })}>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={t("steward.form.remove-named", { name: current?.item ?? "" })}
+                aria-label={t("steward.form.remove-named", { name: currentLabel })}
                 disabled={disabled}
                 onClick={() =>
                   wheel.write(
@@ -235,13 +317,13 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         )
       }
     >
-      {current ? <PrizeItemPreview prize={current} /> : null}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+      {current ? <PrizeItemPreview prize={current} itemRef={itemRef} game={game.data} /> : null}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
         <ReferenceSetting
           group={wheel}
           path={at("item")}
           width="full"
-          className="col-span-2"
+          className="@inspector-fields/inspector-fields:col-span-2"
           action={
             <TakeInButton
               purpose="WHEEL_PRIZE"
@@ -260,8 +342,20 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         />
         <NumberSetting group={wheel} path={at("amount")} width="full" />
         <NumberSetting group={wheel} path={at("weight")} width="full" />
-        <TextSetting group={wheel} path={at("structure")} mono width="full" className="col-span-2" />
-        <TextSetting group={wheel} path={at("data")} mono width="full" className="col-span-2" />
+        <TextSetting
+          group={wheel}
+          path={at("structure")}
+          mono
+          width="full"
+          className="@inspector-fields/inspector-fields:col-span-2"
+        />
+        <TextSetting
+          group={wheel}
+          path={at("data")}
+          mono
+          width="full"
+          className="@inspector-fields/inspector-fields:col-span-2"
+        />
       </div>
     </ListInspector>
   )

@@ -341,6 +341,7 @@ export const TOPICS: readonly SettingsTopic[] = [
     section: "play",
     title: "steward.settings-kit.topic-duels",
     source: "components/steward/settings-topics/duels.tsx",
+    extraSources: ["components/steward/settings-topics/duel-kits.tsx"],
     fields: {
       "smp/duels": [
         "negotiation-area.*.name",

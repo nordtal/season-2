@@ -30,12 +30,13 @@ public final class GameDataRoutes {
     }
 
     /**
-     * The game data of the newest export's version.
+     * The game data of the newest export's version, plus per-server unfiltered catalogues for scoped existence checks.
      *
      * @param version {@code null} before any server exported, and then every registry is empty
      * @param icons {@code null} until steward-agent has drawn them
      * @param worlds the worlds each server reported at its last export, by server, kept while it is down
      * @param smp the datapacks SMP enabled at its last export, or {@code null} before SMP ever exported
+     * @param servers each server's own unfiltered catalogue and complete registry list, keyed by server name
      */
     public record GameData(
             @Nullable String version,
@@ -44,7 +45,26 @@ public final class GameDataRoutes {
             Map<String, List<GameCatalogue.Tag>> tags,
             @Nullable Icons icons,
             Map<String, List<String>> worlds,
-            @Nullable SmpExport smp) {}
+            @Nullable SmpExport smp,
+            @Nullable Map<String, ServerCatalogue> servers) {}
+
+    /**
+     * One server's unfiltered catalogue on its own version, separate from picker filters.
+     *
+     * @param version the Minecraft version this server exported
+     * @param exportedAt when this server last exported its catalogue
+     * @param datapacks the datapacks enabled at export
+     * @param registries the unfiltered entries this server exported, by registry
+     * @param tags the tags this server exported, by registry
+     * @param completeRegistries registries whose exported list is complete for existence checks
+     */
+    public record ServerCatalogue(
+            String version,
+            @Nullable Instant exportedAt,
+            List<String> datapacks,
+            Map<String, List<GameCatalogue.Entry>> registries,
+            Map<String, List<GameCatalogue.Tag>> tags,
+            List<String> completeRegistries) {}
 
     /**
      * What SMP enabled and loaded at its last export, for datapack checks and advisory build heights.
@@ -76,7 +96,8 @@ public final class GameDataRoutes {
         final Merged current = merged(store);
         final GameCatalogue catalogue = current.catalogue();
         if (catalogue == null) {
-            return new GameData(null, List.of(), Map.of(), Map.of(), null, current.worlds(), current.smp());
+            return new GameData(
+                    null, List.of(), Map.of(), Map.of(), null, current.worlds(), current.smp(), current.servers());
         }
         final String version = catalogue.minecraftVersion();
         final Icons icons = store.iconIndex(version)
@@ -89,7 +110,8 @@ public final class GameDataRoutes {
                 catalogue.tags(),
                 icons,
                 current.worlds(),
-                current.smp());
+                current.smp(),
+                current.servers());
     }
 
     /** Returns the SMP's item IDs once it has exported its item registry. */
@@ -128,13 +150,27 @@ public final class GameDataRoutes {
         final GameCatalogue union =
                 latest == null ? null : GameCatalogue.union(latest.minecraftVersion(), catalogues.values());
         final Map<String, List<String>> worlds = new TreeMap<>();
-        catalogues.forEach((server, catalogue) -> worlds.put(server, catalogue.worlds()));
+        final Map<String, ServerCatalogue> servers = new TreeMap<>();
+        catalogues.forEach((server, catalogue) -> {
+            worlds.put(server, catalogue.worlds());
+            final List<String> complete =
+                    catalogue.registries().keySet().stream().sorted().toList();
+            servers.put(
+                    server,
+                    new ServerCatalogue(
+                            catalogue.minecraftVersion(),
+                            exports.get(server),
+                            catalogue.datapacks(),
+                            catalogue.registries(),
+                            catalogue.tags(),
+                            complete));
+        });
         final GameCatalogue smpCatalogue = catalogues.get("smp");
         final Instant smpExportedAt = exports.get("smp");
         final SmpExport smp = smpCatalogue == null || smpExportedAt == null
                 ? null
                 : new SmpExport(smpCatalogue.datapacks(), smpExportedAt, smpCatalogue.worldHeights());
-        merged = new Merged(exports, union, worlds, smp);
+        merged = new Merged(exports, union, worlds, smp, Map.copyOf(servers));
         return merged;
     }
 
@@ -142,5 +178,6 @@ public final class GameDataRoutes {
             Map<String, Instant> exports,
             @Nullable GameCatalogue catalogue,
             Map<String, List<String>> worlds,
-            @Nullable SmpExport smp) {}
+            @Nullable SmpExport smp,
+            Map<String, ServerCatalogue> servers) {}
 }

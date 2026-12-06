@@ -178,4 +178,34 @@ public interface SettingsEditor {
 
     @Name("Choose an option")
     MessageRef chooseOne();
+
+    @Name("Choose a reference")
+    MessageRef chooseWhat(@Arg("what") @Example("Item") String what);
+
+    @Name("Details for a reference")
+    MessageRef detailsFor(@Arg("name") @Example("Oak Log") String name);
+
+    @Name("Clear selection")
+    MessageRef clearChoice();
+
+    @Name("Unknown game reference")
+    MessageRef unknownReference(
+            @Arg("id") @Example("minecraft:gone") String id, @Arg("registry") @Example("item") String registry);
+
+    @Name("Game registry label")
+    MessageRef referenceRegistry(@Arg("registry") GameRegistry registry);
+
+    /** Minecraft registries whose entries Steward resolves and explains. */
+    enum GameRegistry {
+        ITEM,
+        BLOCK,
+        ENTITY_TYPE,
+        ADVANCEMENT,
+        STATISTIC,
+        ENCHANTMENT,
+        BIOME,
+        MOB_EFFECT,
+        SOUND_EVENT,
+        DAMAGE_TYPE
+    }
 }

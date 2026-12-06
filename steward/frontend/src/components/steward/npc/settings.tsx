@@ -2,16 +2,30 @@ import { CopyIcon, TrashIcon, UploadSimpleIcon, XIcon } from "@/components/ui/ic
 import { useId, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import { type Npc, type NpcPlace, type NpcSkinUploaded, type PlateColour, type Pose, type Slot } from "@/lib/api"
+import {
+  type GameData,
+  type Npc,
+  type NpcPlace,
+  type NpcSkinUploaded,
+  type PlateColour,
+  type Pose,
+  type Slot,
+} from "@/lib/api"
 import { notify } from "@/lib/notify"
 import { type Language, LONGEST_NAME } from "@/lib/npc"
 import { ARTWORK, SKIN_SIDE, readPicture, readSkin } from "@/lib/npc-skin"
 import { artworkAddress, measureKey, useCopySkin, useUploadArtwork, useUploadSkin } from "@/lib/queries-npcs"
 import { useGameData } from "@/lib/queries-settings"
-import { gameKey, nameOfId } from "@/lib/references"
+import { gameKey, resolveObservedItem } from "@/lib/references"
 import { choice, t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { GameIcon } from "@/components/steward/game-icon"
+import { EnchantmentBadges, useItemDetails } from "@/components/steward/game-item"
+import {
+  InspectFocusScope,
+  NamespaceBadge,
+  ReferenceInspectTrigger,
+  ReferenceMark,
+} from "@/components/steward/game-reference"
 import {
   CaptureBlockedNote,
   captureBlockedBy,
@@ -118,122 +132,139 @@ function Place({ npc, published, edit }: { npc: Npc; published: Npc | undefined;
   )
 }
 
+function EquipmentSlotCard({
+  slot,
+  held,
+  game,
+  edit,
+}: {
+  slot: Slot
+  held: Npc["equipment"][Slot]
+  game: GameData | undefined
+  edit: Edit
+}) {
+  const details = useItemDetails(held?.data ?? "")
+  const resolved =
+    held === undefined ? undefined : resolveObservedItem(held.item, game, { service: "smp", customName: details.name })
+  const key = held === undefined ? undefined : gameKey(held.item)
+  const slotLabel = t("steward.npcs.slot", { slot: choice(slot) })
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+      <div className="flex min-w-0 items-center gap-2">
+        {resolved === undefined ? null : <ReferenceMark resolved={resolved} icons={game?.icons} size={32} />}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-xs text-muted-foreground">{slotLabel}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-sm">
+            <span className="truncate">{resolved === undefined ? t("steward.npcs.empty-slot") : resolved.label}</span>
+            {resolved ? <NamespaceBadge namespace={resolved.namespace} /> : null}
+          </span>
+          <EnchantmentBadges enchantments={details.enchantments} most={2} className="justify-start" />
+        </div>
+        {resolved === undefined ? null : (
+          <div className="flex shrink-0 items-center gap-0.5">
+            <ReferenceInspectTrigger resolved={resolved} icons={game?.icons} itemDetails={details} />
+            <Hint tip={t("steward.npcs.remove-item", { slot: choice(slot) })}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="tap-target shrink-0"
+                aria-label={t("steward.npcs.remove-item", { slot: choice(slot) })}
+                onClick={() =>
+                  edit((draft) => {
+                    const { [slot]: _removed, ...equipment } = draft.equipment
+                    return { ...draft, equipment }
+                  })
+                }
+              >
+                <XIcon aria-hidden />
+              </Button>
+            </Hint>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="min-w-0 flex-1">
+          <ReferencePicker
+            id={`npc-equipment-${slot}`}
+            label={slotLabel}
+            reference={{ to: "ITEM", optional: true }}
+            service="smp"
+            values={key ? [key] : []}
+            multi={false}
+            disabled={false}
+            compact
+            className="h-8 min-h-8 text-xs"
+            face={
+              <span className="truncate text-xs">
+                {resolved === undefined ? t("steward.npcs.pick-item") : resolved.label}
+              </span>
+            }
+            typed={
+              <Input
+                id={`npc-equipment-${slot}`}
+                aria-label={slotLabel}
+                value={held?.item ?? ""}
+                placeholder={t("steward.npcs.pick-item")}
+                className="h-8 font-mono text-xs"
+                onChange={(event) => {
+                  const nextItem = event.target.value.trim()
+                  edit((draft) => {
+                    if (draft.equipment[slot]?.item === nextItem) return draft
+                    if (nextItem === "") {
+                      const { [slot]: _removed, ...equipment } = draft.equipment
+                      return { ...draft, equipment }
+                    }
+                    return {
+                      ...draft,
+                      equipment: { ...draft.equipment, [slot]: { item: nextItem, data: "" } },
+                    }
+                  })
+                }}
+              />
+            }
+            onChange={(values) => {
+              const picked = values[0]
+              edit((draft) => {
+                if (draft.equipment[slot]?.item === picked) return draft
+                if (!picked) {
+                  const { [slot]: _removed, ...equipment } = draft.equipment
+                  return { ...draft, equipment }
+                }
+                return {
+                  ...draft,
+                  equipment: { ...draft.equipment, [slot]: { item: picked, data: "" } },
+                }
+              })
+            }}
+          />
+        </div>
+        <TakeInButton
+          purpose="NPC_ITEM"
+          disabled={false}
+          note={false}
+          onTaken={(taken) => edit((draft) => ({ ...draft, equipment: { ...draft.equipment, [slot]: taken } }))}
+        />
+      </div>
+    </li>
+  )
+}
+
 function Items({ npc, edit }: { npc: Npc; edit: Edit }) {
   const game = useGameData()
-  const names = game.data?.registries.item ?? []
   const blocked = captureBlockedBy(useCaptureReadiness().data)
   return (
     <section className="flex flex-col gap-3">
       <Heading>{t("steward.npcs.items")}</Heading>
       <CaptureBlockedNote blocked={blocked} disabled={false} />
       <SettingsService value="smp">
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {SLOTS.map((slot) => {
-            const held = npc.equipment[slot]
-            const key = held === undefined ? undefined : gameKey(held.item)
-            const slotLabel = t("steward.npcs.slot", { slot: choice(slot) })
-            return (
-              <li key={slot} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  {key === undefined ? null : <GameIcon icons={game.data?.icons} item={key} size={32} />}
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-xs text-muted-foreground">{slotLabel}</span>
-                    <span className="truncate text-sm">
-                      {key === undefined
-                        ? t("steward.npcs.empty-slot")
-                        : (names.find((entry) => entry.id === key)?.text ?? nameOfId(key))}
-                    </span>
-                  </div>
-                  {held === undefined ? null : (
-                    <Hint tip={t("steward.npcs.remove-item", { slot: choice(slot) })}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="tap-target shrink-0"
-                        aria-label={t("steward.npcs.remove-item", { slot: choice(slot) })}
-                        onClick={() =>
-                          edit((draft) => {
-                            const { [slot]: _removed, ...equipment } = draft.equipment
-                            return { ...draft, equipment }
-                          })
-                        }
-                      >
-                        <XIcon aria-hidden />
-                      </Button>
-                    </Hint>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <div className="min-w-0 flex-1">
-                    <ReferencePicker
-                      id={`npc-equipment-${slot}`}
-                      label={slotLabel}
-                      reference={{ to: "ITEM", optional: true }}
-                      values={key ? [key] : []}
-                      multi={false}
-                      disabled={false}
-                      compact
-                      className="h-8 min-h-8 text-xs"
-                      face={
-                        <span className="truncate text-xs">
-                          {key === undefined
-                            ? t("steward.npcs.pick-item")
-                            : (names.find((entry) => entry.id === key)?.text ?? nameOfId(key))}
-                        </span>
-                      }
-                      typed={
-                        <Input
-                          id={`npc-equipment-${slot}`}
-                          aria-label={slotLabel}
-                          value={held?.item ?? ""}
-                          placeholder={t("steward.npcs.pick-item")}
-                          className="h-8 font-mono text-xs"
-                          onChange={(event) => {
-                            const nextItem = event.target.value.trim()
-                            edit((draft) => {
-                              if (draft.equipment[slot]?.item === nextItem) return draft
-                              if (nextItem === "") {
-                                const { [slot]: _removed, ...equipment } = draft.equipment
-                                return { ...draft, equipment }
-                              }
-                              return {
-                                ...draft,
-                                equipment: { ...draft.equipment, [slot]: { item: nextItem, data: "" } },
-                              }
-                            })
-                          }}
-                        />
-                      }
-                      onChange={(values) => {
-                        const picked = values[0]
-                        edit((draft) => {
-                          if (draft.equipment[slot]?.item === picked) return draft
-                          if (!picked) {
-                            const { [slot]: _removed, ...equipment } = draft.equipment
-                            return { ...draft, equipment }
-                          }
-                          return {
-                            ...draft,
-                            equipment: { ...draft.equipment, [slot]: { item: picked, data: "" } },
-                          }
-                        })
-                      }}
-                    />
-                  </div>
-                  <TakeInButton
-                    purpose="NPC_ITEM"
-                    disabled={false}
-                    note={false}
-                    onTaken={(taken) =>
-                      edit((draft) => ({ ...draft, equipment: { ...draft.equipment, [slot]: taken } }))
-                    }
-                  />
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <InspectFocusScope>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {SLOTS.map((slot) => (
+              <EquipmentSlotCard key={slot} slot={slot} held={npc.equipment[slot]} game={game.data} edit={edit} />
+            ))}
+          </ul>
+        </InspectFocusScope>
       </SettingsService>
     </section>
   )

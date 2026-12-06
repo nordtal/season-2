@@ -32,6 +32,7 @@ import {
   put,
   settingEditValue,
   settingGroup,
+  unreadFile,
   valuesOf,
 } from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
@@ -213,6 +214,30 @@ export function SettingsWorkspace({
             }
           }
         }
+        if (firstError === null) {
+          const unreadEntries = allDrafts.get(unreadFile(groupId))
+          if (unreadEntries !== undefined) {
+            for (const value of Object.values(unreadEntries)) {
+              if (
+                typeof value === "object" &&
+                value !== null &&
+                "path" in value &&
+                typeof value.path === "string" &&
+                "problem" in value &&
+                typeof value.problem === "string" &&
+                topicOfField(groupId, value.path)?.id === topic.id
+              ) {
+                firstError = {
+                  message: value.problem,
+                  topicId: topic.id,
+                  topicTitle: t(topic.title),
+                  controlId: fieldId(groupId, value.path),
+                }
+                break
+              }
+            }
+          }
+        }
         const held = ownedDraft(topic, groupId, allDrafts.get(groupId))
         const count = Object.keys(held).length
         if (count === 0) continue
@@ -278,6 +303,20 @@ export function SettingsWorkspace({
         if (currentGroupIds.has(groupId)) continue
         const typed = ownedDraft(topic, groupId, allDrafts.get(entryFile(groupId)))
         clearDraft(entryFile(groupId), new Set(Object.keys(typed)))
+        const unreadEntries = allDrafts.get(unreadFile(groupId))
+        if (unreadEntries !== undefined) {
+          const drop = Object.entries(unreadEntries)
+            .filter(
+              ([, value]) =>
+                typeof value === "object" &&
+                value !== null &&
+                "path" in value &&
+                typeof value.path === "string" &&
+                topicOfField(groupId, value.path)?.id === topic.id,
+            )
+            .map(([key]) => key)
+          if (drop.length > 0) clearDraft(unreadFile(groupId), new Set(drop))
+        }
       }
     }
   }

@@ -2,13 +2,14 @@ import type {
   ConfigReference,
   GameData,
   GameEntry,
+  GameIcons,
   GameTag,
   GuildList,
   GuildRoleList,
   Person,
   ReferenceKind,
 } from "@/lib/api"
-import { message, t } from "@/lib/texts"
+import { choice, message, t } from "@/lib/texts"
 import { sentenceOf } from "@/lib/words"
 import { type WorldRoles, worldIconFor } from "@/lib/world-roles"
 
@@ -40,6 +41,40 @@ export type Choices = {
   tree: boolean
   /** Set when nothing can be listed. The value is then typed. */
   unavailable?: string
+}
+
+/** One server's unfiltered catalogue scope used to verify existence separately from selectable picker choices. */
+export type ScopedCatalogue = {
+  version?: string
+  registries: Record<string, GameEntry[]>
+  tags: Record<string, GameTag[]>
+  completeRegistries: ReadonlySet<string>
+  /** True only when the target service's own catalogue is present and matches expectedVersion when supplied. */
+  authoritative: boolean
+}
+
+export type ReferenceMode = "typed" | "observed"
+export type ReferenceStatus = "known" | "unknown" | "unresolved"
+
+export type ResolvedGameReference = {
+  /** Exact stored or observed raw identifier, never normalized or rewritten. */
+  raw: string
+  /** Normalized catalogue lookup key (`minecraft:` default namespace, lower case). */
+  key: string
+  registry: string | null
+  status: ReferenceStatus
+  /** Primary display label: custom name, else catalogue name or friendly fallback, or preserved raw ID when confirmed unknown. */
+  label: string
+  /** Underlying catalogue or friendly name, kept separate when a custom name overrides `label`. */
+  baseName: string
+  /** Non-vanilla namespace when present (omitted for `minecraft`). */
+  namespace?: string
+  /** Unfiltered catalogue entry when found. */
+  entry?: GameEntry
+  /** Atlas icon slot key when present in the icon sheet. */
+  icon?: string
+  /** Plain-language explanation when `status === "unknown"`. */
+  warning?: string
 }
 
 const MINECRAFT = "minecraft:"
@@ -84,42 +119,248 @@ export function gameKey(value: string): string {
   return trimmed === "" || trimmed.includes(":") ? trimmed : MINECRAFT + trimmed
 }
 
+/** Returns the non-vanilla namespace of a reference key, or undefined for vanilla or blank values. */
+export function namespaceOf(value: string): string | undefined {
+  const key = gameKey(value)
+  const colon = key.indexOf(":")
+  if (colon <= 0) return undefined
+  const namespace = key.slice(0, colon)
+  return namespace === "minecraft" ? undefined : namespace
+}
+
 /** `minecraft:oak_log` reads "Oak log" where the game names it nowhere. */
 export function nameOfId(id: string): string {
   const path = id.slice(id.indexOf(":") + 1)
   return sentenceOf(path.slice(path.lastIndexOf("/") + 1).split(/[_.]+/)) || id
 }
 
+/** Returns the target server's catalogue scope when available, and whether it can authoritatively confirm unknown IDs. */
+export function scopedCatalogue(
+  game: GameData | undefined,
+  service?: string,
+  expectedVersion?: string,
+): ScopedCatalogue {
+  if (!game) {
+    return { registries: {}, tags: {}, completeRegistries: new Set(), authoritative: false }
+  }
+  if (game.servers !== undefined && service !== undefined) {
+    const server = game.servers[service]
+    if (server !== undefined) {
+      const versionMatches = expectedVersion === undefined || server.version === expectedVersion
+      return {
+        version: server.version,
+        registries: server.registries,
+        tags: server.tags,
+        completeRegistries: new Set(server.completeRegistries),
+        authoritative: versionMatches,
+      }
+    }
+    if (service === "network") {
+      return {
+        version: game.version,
+        registries: game.registries,
+        tags: game.tags,
+        completeRegistries: new Set(),
+        authoritative: false,
+      }
+    }
+    return { registries: {}, tags: {}, completeRegistries: new Set(), authoritative: false }
+  }
+  const versionMatches = expectedVersion === undefined || game.version === expectedVersion
+  return {
+    version: game.version,
+    registries: game.registries,
+    tags: game.tags,
+    completeRegistries: new Set(Object.keys(game.registries)),
+    authoritative: game.version !== undefined && versionMatches,
+  }
+}
+
 /**
  * Returns the registry that a reference reads, or none. A statistic's subject is the registry that the statistic counts, read from its sibling's value.
  */
-export function registryOf(reference: ConfigReference, game: GameData | undefined, sibling?: string): string | null {
+export function registryOf(
+  reference: ConfigReference,
+  game: GameData | undefined,
+  sibling?: string,
+  service?: string,
+  expectedVersion?: string,
+): string | null {
   if (reference.to !== "SUBJECT") return REGISTRY[reference.to] ?? null
   if (!game || !sibling) return null
-  const statistic = (game.registries.statistic ?? []).find((entry) => entry.id === gameKey(sibling))
+  const scoped = scopedCatalogue(game, service, expectedVersion)
+  const statistic = (scoped.registries.statistic ?? []).find((entry) => entry.id === gameKey(sibling))
   return statistic?.subject ?? null
 }
 
 /**
  * Returns whether a reference has nothing to name for its sibling's value, such as the subject of a statistic kept per nothing. Before the catalogue arrives this is not known, so the field stays.
  */
-export function namesNothing(reference: ConfigReference, game: GameData | undefined, sibling?: string): boolean {
-  return reference.to === "SUBJECT" && game?.version !== undefined && registryOf(reference, game, sibling) === null
+export function namesNothing(
+  reference: ConfigReference,
+  game: GameData | undefined,
+  sibling?: string,
+  service?: string,
+  expectedVersion?: string,
+): boolean {
+  if (reference.to !== "SUBJECT") return false
+  const scoped = scopedCatalogue(game, service, expectedVersion)
+  return scoped.version !== undefined && registryOf(reference, game, sibling, service, expectedVersion) === null
 }
 
 /**
- * Returns the slot that stands for an entry: its own id for an item, a block or a patterned advancement, else its icon item or egg.
+ * Returns the slot that stands for an entry: registry-qualified block slot before item slot for blocks, its own id for an item or patterned advancement, else its icon item or egg.
  */
 function iconOf(registry: string, entry: GameEntry, items: ReadonlySet<string>): string | undefined {
   const candidates =
-    registry === "advancement"
-      ? [entry.id, entry.icon]
+    registry === "block"
+      ? [`block:${entry.id}`, entry.id]
+      : registry === "advancement"
+        ? [entry.id, entry.icon]
+        : registry === "entity_type"
+          ? [`${entry.id}_spawn_egg`]
+          : registry === "enchantment"
+            ? [`${MINECRAFT}enchanted_book`]
+            : [entry.id]
+  return candidates.find((id): id is string => id !== undefined && items.has(id))
+}
+
+/** Returns the atlas slot key for a registry entry or raw identifier when the icon sheet carries one. */
+export function iconSlotFor(
+  registry: string | null,
+  id: string,
+  entry: GameEntry | undefined,
+  icons: GameIcons | undefined,
+): string | undefined {
+  if (!icons) return undefined
+  const slots = new Set(Object.keys(icons.slots))
+  if (registry !== null && entry !== undefined) return iconOf(registry, entry, slots)
+  const key = gameKey(id)
+  if (!key) return undefined
+  const candidates =
+    registry === "block"
+      ? [`block:${key}`, key]
       : registry === "entity_type"
-        ? [`${entry.id}_spawn_egg`]
+        ? [`${key}_spawn_egg`]
         : registry === "enchantment"
           ? [`${MINECRAFT}enchanted_book`]
-          : [entry.id]
-  return candidates.find((id): id is string => id !== undefined && items.has(id))
+          : [key]
+  return candidates.find((candidate) => slots.has(candidate))
+}
+
+/**
+ * Resolves a Minecraft reference against the scoped unfiltered catalogue.
+ * Only typed configuration references backed by a complete, version-matched server registry can produce `unknown`.
+ */
+export function resolveGameReference({
+  reference,
+  value,
+  game,
+  service,
+  expectedVersion,
+  sibling,
+  mode = "typed",
+  customName,
+}: {
+  reference: ConfigReference
+  value: string
+  game: GameData | undefined
+  service?: string
+  expectedVersion?: string
+  sibling?: string
+  mode?: ReferenceMode
+  customName?: string
+}): ResolvedGameReference {
+  const raw = value
+  const key = gameKey(raw)
+  const namespace = namespaceOf(key)
+  const scoped = scopedCatalogue(game, service, expectedVersion)
+  const registry = registryOf(reference, game, sibling, service, expectedVersion)
+  const entry =
+    registry !== null && key !== ""
+      ? (scoped.registries[registry] ?? []).find((candidate) => candidate.id === key)
+      : undefined
+  const baseName = entry ? nameOf(entry) : key ? nameOfId(key) : raw
+  const trimmedCustom = customName?.trim() || undefined
+  const icon = iconSlotFor(registry, key, entry, game?.icons)
+
+  if (entry !== undefined) {
+    return {
+      raw,
+      key,
+      registry,
+      status: "known",
+      label: trimmedCustom ?? baseName,
+      baseName,
+      namespace,
+      entry,
+      icon,
+    }
+  }
+
+  const confirmedUnknown =
+    mode === "typed" &&
+    raw.trim() !== "" &&
+    scoped.authoritative &&
+    registry !== null &&
+    scoped.completeRegistries.has(registry)
+
+  if (confirmedUnknown) {
+    const registryName = t("steward.settings.reference-registry", { registry: choice(registry) })
+    return {
+      raw,
+      key,
+      registry,
+      status: "unknown",
+      label: trimmedCustom ?? raw,
+      baseName,
+      namespace,
+      icon,
+      warning: t("steward.settings.unknown-reference", { id: raw, registry: registryName }),
+    }
+  }
+
+  return {
+    raw,
+    key,
+    registry,
+    status: "unresolved",
+    label: trimmedCustom ?? baseName,
+    baseName,
+    namespace,
+    icon,
+  }
+}
+
+/** Resolves an observed item stack (inventory, Duel/Wheel capture, NPC equipment) without emitting unknown warnings. */
+export function resolveObservedItem(
+  item: string,
+  game: GameData | undefined,
+  options?: { service?: string; customName?: string },
+): ResolvedGameReference {
+  return resolveGameReference({
+    reference: { to: "ITEM", optional: true },
+    value: item,
+    game,
+    service: options?.service,
+    mode: "observed",
+    customName: options?.customName,
+  })
+}
+
+/** Resolves an observed enchantment ID to its catalogue display name or friendly fallback without emitting a warning. */
+export function resolveObservedEnchantment(
+  id: string,
+  game: GameData | undefined,
+  service?: string,
+): ResolvedGameReference {
+  return resolveGameReference({
+    reference: { to: "ENCHANTMENT", optional: true },
+    value: id,
+    game,
+    service,
+    mode: "observed",
+  })
 }
 
 /**
@@ -163,8 +404,15 @@ function nameOf(entry: GameEntry): string {
   return entry.text?.trim() || nameOfId(entry.id)
 }
 
-export function gameChoices(game: GameData | undefined, registry: string | null, except: string[] = []): Choices {
-  if (!game?.version)
+export function gameChoices(
+  game: GameData | undefined,
+  registry: string | null,
+  except: string[] = [],
+  service?: string,
+  expectedVersion?: string,
+): Choices {
+  const scoped = scopedCatalogue(game, service, expectedVersion)
+  if (!scoped.version)
     return {
       choices: [],
       tags: [],
@@ -173,9 +421,9 @@ export function gameChoices(game: GameData | undefined, registry: string | null,
     }
   if (registry === null) return { choices: [], tags: [], tree: false }
   const left = new Set(except.map(gameKey))
-  const entries = (game.registries[registry] ?? []).filter((entry) => !left.has(entry.id))
-  const items = new Set(Object.keys(game.icons?.slots ?? {}))
-  const tags = game.tags[registry] ?? []
+  const entries = (scoped.registries[registry] ?? []).filter((entry) => !left.has(entry.id))
+  const items = new Set(Object.keys(game?.icons?.slots ?? {}))
+  const tags = scoped.tags[registry] ?? []
   if (registry === "advancement")
     return {
       choices: advancementTree(entries, items),
@@ -296,22 +544,20 @@ export function peopleChoices(people: Person[] | undefined): Choices {
 }
 
 export function choiceFor(choices: Choice[], value: string): Choice | undefined {
-  const exact = choices.find((choice) => choice.id === value)
+  const exact = choices.find((entry) => entry.id === value)
   if (exact) return exact
   const key = gameKey(value)
-  return choices.find((choice) => choice.id === key)
+  return choices.find((entry) => entry.id === key)
 }
 
 export function matching(choices: Choice[], query: string): Choice[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return choices
-  return choices.filter(
-    (choice) => choice.name.toLowerCase().includes(needle) || choice.id.toLowerCase().includes(needle),
-  )
+  return choices.filter((entry) => entry.name.toLowerCase().includes(needle) || entry.id.toLowerCase().includes(needle))
 }
 
 export function namespacesOf(choices: Choice[]): string[] {
   const found = new Set<string>()
-  for (const choice of choices) if (choice.id.includes(":")) found.add(choice.id.slice(0, choice.id.indexOf(":")))
+  for (const entry of choices) if (entry.id.includes(":")) found.add(entry.id.slice(0, entry.id.indexOf(":")))
   return [...found].toSorted((a, b) => (a === "minecraft" ? -1 : b === "minecraft" ? 1 : a.localeCompare(b)))
 }

@@ -1,9 +1,14 @@
 import { useMemo, useState } from "react"
 
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
-import { AddPicker } from "@/components/steward/game-groups/parts"
-import { Pill } from "@/components/steward/game-groups/parts"
-import { Mark, useChoices } from "@/components/steward/reference-picker"
+import { AddPicker, Pill } from "@/components/steward/game-groups/parts"
+import {
+  InspectFocusScope,
+  NamespaceBadge,
+  ReferenceInspectTrigger,
+  ReferenceMark,
+} from "@/components/steward/game-reference"
+import { useChoices } from "@/components/steward/reference-picker"
 import { NumberBox } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
@@ -11,10 +16,11 @@ import type { TopicViewProps } from "@/components/steward/settings-topics/topic-
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import type { ConfigReference, GameIcons } from "@/lib/api"
-import { type Choice, choiceFor, matching, nameOfId } from "@/lib/references"
+import { type ResolvedGameReference, matching, resolveGameReference } from "@/lib/references"
 import { fieldId } from "@/lib/setting-groups"
-import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
+import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
+import { cn } from "@/lib/utils"
 
 const LIST = "advancement-awards"
 
@@ -38,7 +44,7 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
     () => group.group.schema.children?.[LIST]?.children?.advancement?.refers ?? NO_REFERENCE,
     [group.group],
   )
-  const { choices, icons, pending } = useChoices(reference, undefined)
+  const { choices, icons, game, service, pending } = useChoices(reference, undefined, group.group.service)
   const listed = choices.choices.length > 0
   const unavailable = !pending && choices.unavailable !== undefined && !listed
   const unawarded: ConfigReference = useMemo(
@@ -48,10 +54,16 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
   const rows = useMemo(
     () =>
       awards.map((award, index) => {
-        const choice = choiceFor(choices.choices, award.advancement)
-        return { award, index, choice, name: choice?.name ?? nameOfId(award.advancement) }
+        const resolved = resolveGameReference({
+          reference,
+          value: award.advancement,
+          game,
+          service,
+          mode: "typed",
+        })
+        return { award, index, resolved, name: resolved.label }
       }),
-    [awards, choices.choices],
+    [awards, reference, game, service],
   )
   const shown = useMemo(() => {
     if (query.trim() === "") return rows
@@ -106,6 +118,7 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
           id={`${fieldId(group.id, LIST)}-add`}
           label={t("steward.game.advancement")}
           reference={unawarded}
+          service={group.group.service}
           disabled={!group.writable}
           onPick={(advancement) => {
             setQuery("")
@@ -115,74 +128,71 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
         />
       </FilterBar>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-3 px-4 py-3">
-          {unavailable ? (
-            <p role="status" className="text-caption text-muted-foreground">
-              {choices.unavailable}
-            </p>
-          ) : null}
-          <ListEditor
-            id={fieldId(group.id, LIST)}
-            label={list.label}
-            rows={shown}
-            rowKey={(row) => `${row.award.advancement}-${row.index}`}
-            rowName={(row) => row.name}
-            disabled={!group.writable}
-            stickyHeader
-            empty={awards.length === 0 ? t("steward.game.no-awards") : t("steward.settings.no-match")}
-            columns={[
-              {
-                key: "advancement",
-                header: group.node(`${LIST}.advancement`).label,
-                track: "minmax(0,1fr)",
-                mobileFull: true,
-                render: (row) => <Advancement row={row} icons={icons} registry={choices.registry} listed={listed} />,
-              },
-              amount("aura"),
-              amount("spins"),
-            ]}
-            onRemove={(shownIndex) => {
-              const removed = shown[shownIndex]?.index
-              group.write(
-                LIST,
-                awards.filter((_, index) => index !== removed),
-              )
-            }}
-          />
-        </div>
+        <InspectFocusScope>
+          <div className="flex flex-col gap-3 px-4 py-3">
+            {unavailable ? (
+              <p role="status" className="text-caption text-muted-foreground">
+                {choices.unavailable}
+              </p>
+            ) : null}
+            <ListEditor
+              id={fieldId(group.id, LIST)}
+              label={list.label}
+              rows={shown}
+              rowKey={(row) => `${row.award.advancement}-${row.index}`}
+              rowName={(row) => row.name}
+              disabled={!group.writable}
+              stickyHeader
+              empty={awards.length === 0 ? t("steward.game.no-awards") : t("steward.settings.no-match")}
+              columns={[
+                {
+                  key: "advancement",
+                  header: group.node(`${LIST}.advancement`).label,
+                  track: "minmax(0,1fr)",
+                  mobileFull: true,
+                  render: (row) => <Advancement row={row} icons={icons} />,
+                },
+                amount("aura"),
+                amount("spins"),
+              ]}
+              onRemove={(shownIndex) => {
+                const removed = shown[shownIndex]?.index
+                group.write(
+                  LIST,
+                  awards.filter((_, index) => index !== removed),
+                )
+              }}
+            />
+          </div>
+        </InspectFocusScope>
       </ScrollArea>
     </>
   )
 }
 
-type Row = { award: { advancement: string; aura: number; spins: number }; index: number; choice?: Choice; name: string }
+type Row = {
+  award: { advancement: string; aura: number; spins: number }
+  index: number
+  resolved: ResolvedGameReference
+  name: string
+}
 
-function Advancement({
-  row,
-  icons,
-  registry,
-  listed,
-}: {
-  row: Row
-  icons: GameIcons | undefined
-  registry: string | undefined
-  listed: boolean
-}) {
+function Advancement({ row, icons }: { row: Row; icons: GameIcons | undefined }) {
+  const { resolved } = row
+  const unknown = resolved.status === "unknown"
   return (
     <span className="flex min-w-0 items-center gap-2">
-      {listed ? (
-        <span className="flex size-6 shrink-0 items-center justify-center">
-          {row.choice ? (
-            <Mark choice={row.choice} icons={icons} registry={registry} size={24} />
-          ) : (
-            <TERM_ICON.warning aria-hidden className="size-6 shrink-0 text-warning" />
-          )}
-        </span>
-      ) : null}
-      <span className="flex min-w-0 flex-col">
-        <span className="line-clamp-2 min-w-0 sm:line-clamp-1">{row.name}</span>
-        <span className="truncate font-mono text-caption text-muted-foreground">{row.award.advancement}</span>
+      <span className="flex size-6 shrink-0 items-center justify-center">
+        <ReferenceMark resolved={resolved} icons={icons} size={24} />
       </span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className={cn("line-clamp-2 min-w-0 sm:line-clamp-1", unknown && "font-mono text-caption text-warning")}>
+          {resolved.label}
+        </span>
+        <NamespaceBadge namespace={resolved.namespace} />
+        {unknown && resolved.warning ? <span className="sr-only">{resolved.warning}</span> : null}
+      </span>
+      <ReferenceInspectTrigger resolved={resolved} icons={icons} />
     </span>
   )
 }

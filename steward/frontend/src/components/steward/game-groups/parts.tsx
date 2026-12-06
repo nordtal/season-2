@@ -28,15 +28,19 @@ export function AddPicker({
   id,
   label,
   reference,
+  service,
   disabled,
   action,
+  triggerRef,
   onPick,
 }: {
   id: string
   label: string
   reference: ConfigReference
+  service?: string
   disabled: boolean
   action?: ReactNode
+  triggerRef?: React.RefObject<HTMLButtonElement | null>
   onPick: (value: string) => void
 }) {
   const [draft, setDraft] = useState("")
@@ -53,10 +57,12 @@ export function AddPicker({
       id={id}
       label={label}
       reference={reference}
+      service={service}
       values={[]}
       multi={false}
       disabled={disabled}
       compact
+      triggerRef={triggerRef}
       className="h-8 min-h-8 w-auto shrink-0"
       action={action}
       face={

@@ -12,6 +12,7 @@ import {
   savebar,
 } from "@/components/steward/settings-topics/topic-fixtures"
 import { compound, itemData, stack, text } from "@/lib/item-data-fixtures"
+import { asInput } from "@/lib/test-elements"
 
 afterEach(resetTopics)
 
@@ -208,5 +209,84 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
     expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true")
     expect(screen.queryByText("1 changed")).toBeNull()
+  })
+
+  it("shows leading size-5 artwork, empty-kit glyph, German placeholder, and reserved loadout reset slot", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [kit("Knight"), { name: "Empty", "name-de": "", icon: "", loadout: [] }],
+        },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    const emptyOption = await screen.findByRole("option", { name: /Empty/ })
+    expect(emptyOption.querySelector("span.size-5 svg")).not.toBeNull()
+
+    const deInput = asInput(document.getElementById("smp/duels:duel-kits.0.name-de"))
+    expect(deInput.placeholder).toBe("Knight")
+    expect(deInput.getAttribute("aria-describedby")).toBeTruthy()
+
+    expect(document.querySelector('[data-slot="loadout-reset-slot"]')).not.toBeNull()
+  })
+
+  it("preserves unfinished numeric amount across kit switches and remounts, and clears it on discard or delete", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "duel-kits": [
+            {
+              name: "Knight",
+              "name-de": "Ritter",
+              icon: "minecraft:iron_sword",
+              loadout: [
+                { item: "minecraft:bread", amount: 4, data: "" },
+                { item: "minecraft:arrow", amount: 16, data: "" },
+              ],
+            },
+            kit("Archer"),
+          ],
+        },
+      },
+    })
+    const rendered = draw(<DuelsSettings title="Duels" />)
+
+    const amount0 = await waitFor(() => asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")))
+    fireEvent.change(amount0, { target: { value: "12.5" } })
+    expect(amount0.value).toBe("12.5")
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    // Switch to another kit and return: unfinished numeric value stays blocked and intact.
+    fireEvent.click(screen.getByRole("option", { name: /Archer/ }))
+    await waitFor(() => expect(document.getElementById("smp/duels:duel-kits.1.name")).not.toBeNull())
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+
+    fireEvent.click(screen.getByRole("option", { name: /Knight/ }))
+    const returnedAmount = await waitFor(() =>
+      asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")),
+    )
+    expect(returnedAmount.value).toBe("12.5")
+
+    // Remount the topic completely: draft-persisted unfinished value still survives.
+    rendered.unmount()
+    draw(<DuelsSettings title="Duels" />)
+    const remountedAmount = await waitFor(() =>
+      asInput(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")),
+    )
+    expect(remountedAmount.value).toBe("12.5")
+
+    // Reorder keeps the unfinished text attached to Bread as it moves to index 1.
+    fireEvent.click(screen.getByRole("button", { name: "Move Bread down" }))
+    await waitFor(() => {
+      const movedInput = asInput(document.getElementById("smp/duels:duel-kits.0.loadout.1.amount"))
+      expect(movedInput.value).toBe("12.5")
+    })
+
+    // Deleting the row clears its unfinished draft error and restores Save availability.
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bread" }))
+    await waitFor(() =>
+      expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false),
+    )
   })
 })

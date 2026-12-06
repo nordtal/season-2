@@ -218,6 +218,7 @@ public final class StewardWire {
     public static final Map<Class<?>, String> NAMES = Map.ofEntries(
             Map.entry(Metrics.Curve.class, "Metrics"),
             Map.entry(GameDataRoutes.Icons.class, "GameIcons"),
+            Map.entry(GameDataRoutes.ServerCatalogue.class, "GameServerCatalogue"),
             Map.entry(eu.nordtal.season.database.mode.ModeStateStore.Mode.class, "StateMode"),
             Map.entry(eu.nordtal.season.database.mode.ModeStateStore.Container.class, "StateContainer"),
             Map.entry(eu.nordtal.season.steward.pack.PackApi.Build.class, "PackBuild"),

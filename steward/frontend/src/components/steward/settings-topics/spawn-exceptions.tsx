@@ -582,17 +582,17 @@ export function SpawnExceptions({
           )
         }
       >
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
           <TextSetting
             group={exceptions}
             path={at("label")}
             disabled={rowDisabled}
             placeholder={t("steward.game.label-placeholder")}
             width="full"
-            className="col-span-2"
+            className="@inspector-fields/inspector-fields:col-span-2"
           />
           {selected === null ? null : (
-            <div className="col-span-2">
+            <div className="@inspector-fields/inspector-fields:col-span-2">
               <LocationSummaryRow
                 key={rowKeys.keyAt(selected)}
                 flat

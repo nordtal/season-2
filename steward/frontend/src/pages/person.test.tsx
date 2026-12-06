@@ -234,7 +234,7 @@ describe("PersonPage - one person on an address of their own", () => {
     const popover = await screen.findByRole("dialog")
     expect(within(popover).getByText("Frostbite")).toBeTruthy()
     expect(within(popover).getByText("minecraft:netherite_sword")).toBeTruthy()
-    expect(within(popover).getByText("minecraft:sharpness V")).toBeTruthy()
+    expect(within(popover).getByText("Sharpness V")).toBeTruthy()
     expect(within(popover).getByText("Arena Champion")).toBeTruthy()
     expect(within(popover).getByText("Durability 1,611 / 2,031")).toBeTruthy()
 
@@ -337,17 +337,82 @@ describe("PersonPage - one person on an address of their own", () => {
 
     expect(screen.getByText("Language")).toBeTruthy()
 
-    const item = screen.getByRole("button", { name: /minecraft:netherite_sword/i })
+    const item = screen.getByRole("button", { name: /Netherite sword/i })
     const filter = screen.getByRole("searchbox", { name: "Filter items" })
     fireEvent.change(filter, { target: { value: "DIAMOND" } })
     expect(item.className).toContain("opacity-60")
     fireEvent.change(filter, { target: { value: "netherite sword" } })
     expect(item.className).toContain("border-primary")
 
-    fireEvent.click(screen.getByRole("button", { name: /minecraft:netherite_sword/i }))
+    fireEvent.click(screen.getByRole("button", { name: /Netherite sword/i }))
     const matches = await screen.findAllByText("minecraft:netherite_sword")
     const itemId = matches.find((element) => element.className.includes("font-mono"))
     expect(itemId?.className).toContain("break-all")
     expect(itemId?.className).not.toContain("truncate")
+  })
+
+  it("shows observed custom-namespace and nested container stacks without warning and protects keyboard focus from pointer hover", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        inventories: () => ({
+          linked: true,
+          states: [
+            {
+              server: "smp",
+              mode: "SURVIVAL",
+              status: "HELD",
+              level: 10,
+              progress: 0.2,
+              saved: "2026-10-20T09:00:00Z",
+              editable: false,
+              stacks: [
+                {
+                  container: "INVENTORY",
+                  slot: 0,
+                  item: "nordtal:relic_box",
+                  amount: 1,
+                  enchantments: [],
+                  lore: [],
+                  contentsCount: 1,
+                  contents: [
+                    {
+                      item: "nordtal:star_shard",
+                      amount: 3,
+                      displayName: "Starlight",
+                    },
+                  ],
+                },
+                {
+                  container: "INVENTORY",
+                  slot: 1,
+                  item: "minecraft:stone",
+                  amount: 64,
+                  enchantments: [],
+                  lore: [],
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    )
+    draw(<PersonPage />, `/users/${ALLY}?tab=inventories`)
+
+    const firstSlot = await screen.findByRole("button", { name: /Relic box/i })
+    const secondSlot = screen.getByRole("button", { name: /Stone/i })
+
+    firstSlot.focus()
+    expect(document.activeElement).toBe(firstSlot)
+    fireEvent.pointerEnter(secondSlot)
+    fireEvent.pointerMove(secondSlot)
+    expect(document.activeElement).toBe(firstSlot)
+
+    fireEvent.click(firstSlot)
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByText("nordtal:relic_box")).toBeTruthy()
+    expect(within(dialog).getByText("Starlight", { exact: false })).toBeTruthy()
+    expect(within(dialog).getByText("nordtal:star_shard")).toBeTruthy()
+    expect(dialog.querySelector(".text-warning")).toBeNull()
   })
 })

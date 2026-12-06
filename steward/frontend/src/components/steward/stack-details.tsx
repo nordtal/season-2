@@ -1,8 +1,10 @@
 import { GameIcon } from "@/components/steward/game-icon"
+import { NamespaceBadge } from "@/components/steward/game-reference"
 import { ServiceName } from "@/components/steward/service-name"
 import type { ContainedStack, GameIcons, InventoryStack, RemovalReceipt } from "@/lib/api"
 import { dateTime } from "@/lib/format"
 import { useGameData } from "@/lib/queries"
+import { gameKey, nameOfId, namespaceOf, resolveObservedEnchantment, resolveObservedItem } from "@/lib/references"
 import { choice, t } from "@/lib/texts"
 
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
@@ -21,8 +23,9 @@ const SINGLE_LEVEL_ENCHANTMENTS = new Set([
 ])
 
 function formatEnchantment(id: string, level: number, names: ReadonlyMap<string, string>): string {
-  const label = names.get(id) ?? id
-  if (level === 1 && SINGLE_LEVEL_ENCHANTMENTS.has(id)) return label
+  const key = gameKey(id)
+  const label = names.get(id) ?? names.get(key) ?? nameOfId(key || id)
+  if (level === 1 && SINGLE_LEVEL_ENCHANTMENTS.has(key)) return label
   const numeral = level >= 1 && level < ROMAN.length ? ROMAN[level] : String(level)
   return `${label} ${numeral}`
 }
@@ -37,7 +40,8 @@ export type StackDetailsProps = {
 /** The same item facts appear in slot preview, inspection and the Journal receipt. */
 export function StackDetails({ stack, icons, nameOf, enchantmentNames }: StackDetailsProps) {
   const baseName = nameOf(stack.item)
-  const title = stack.displayName ?? baseName
+  const title = stack.displayName?.trim() || baseName
+  const namespace = namespaceOf(stack.item)
   const hasEnchants = stack.enchantments.length > 0
   const remaining =
     stack.damage !== undefined && stack.maxDamage !== undefined
@@ -48,11 +52,14 @@ export function StackDetails({ stack, icons, nameOf, enchantmentNames }: StackDe
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2.5">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-control">
-            <GameIcon icons={icons} item={stack.item} size={24} />
+            <GameIcon icons={icons} item={gameKey(stack.item)} size={24} />
           </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="wrap-anywhere text-body font-medium text-foreground">{title}</span>
-            {stack.displayName && stack.displayName !== baseName && baseName !== stack.item ? (
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="wrap-anywhere text-body font-medium text-foreground">{title}</span>
+              <NamespaceBadge namespace={namespace} />
+            </div>
+            {stack.displayName && stack.displayName.trim() !== baseName && baseName !== stack.item ? (
               <span className="wrap-anywhere text-caption text-muted-foreground">{baseName}</span>
             ) : null}
           </div>
@@ -67,11 +74,15 @@ export function StackDetails({ stack, icons, nameOf, enchantmentNames }: StackDe
 
       {hasEnchants ? (
         <ul className="flex flex-col gap-0.5">
-          {stack.enchantments.map((ench) => (
-            <li key={ench.id} className="text-caption text-enchantment">
-              {formatEnchantment(ench.id, ench.level, enchantmentNames)}
-            </li>
-          ))}
+          {stack.enchantments.map((ench) => {
+            const enchNamespace = namespaceOf(ench.id)
+            return (
+              <li key={ench.id} className="flex flex-wrap items-center gap-1.5 text-caption text-enchantment">
+                <span>{formatEnchantment(ench.id, ench.level, enchantmentNames)}</span>
+                <NamespaceBadge namespace={enchNamespace} />
+              </li>
+            )
+          })}
         </ul>
       ) : null}
 
@@ -110,8 +121,10 @@ export function StackDetails({ stack, icons, nameOf, enchantmentNames }: StackDe
 
 export function RemovedStack({ receipt }: { receipt: RemovalReceipt }) {
   const { data } = useGameData()
-  const items = new Map((data?.registries.item ?? []).map((entry) => [entry.id, entry.text ?? entry.id]))
-  const enchantments = new Map((data?.registries.enchantment ?? []).map((entry) => [entry.id, entry.text ?? entry.id]))
+  const enchantmentNames = new Map<string, string>()
+  for (const ench of receipt.stack.enchantments) {
+    enchantmentNames.set(ench.id, resolveObservedEnchantment(ench.id, data, receipt.server).label)
+  }
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2 text-caption text-muted-foreground">
@@ -122,8 +135,8 @@ export function RemovedStack({ receipt }: { receipt: RemovalReceipt }) {
       <StackDetails
         stack={receipt.stack}
         icons={data?.icons}
-        nameOf={(item) => items.get(item) ?? item}
-        enchantmentNames={enchantments}
+        nameOf={(item) => resolveObservedItem(item, data, { service: receipt.server }).baseName}
+        enchantmentNames={enchantmentNames}
       />
     </div>
   )
@@ -139,18 +152,32 @@ function ContainedItems({
   nameOf: (item: string) => string
 }) {
   return (
-    <ul className="flex flex-col gap-1 border-s border-border ps-2">
-      {items.map((item, index) => (
-        <li key={index}>
-          <div className="flex items-center gap-2 text-caption">
-            <GameIcon icons={icons} item={item.item} size={16} />
-            <span>
-              {t("steward.people.stack", { item: item.displayName ?? nameOf(item.item), amount: item.amount })}
-            </span>
-          </div>
-          {item.contents?.length ? <ContainedItems items={item.contents} icons={icons} nameOf={nameOf} /> : null}
-        </li>
-      ))}
+    <ul className="flex flex-col gap-1.5 border-s border-border ps-2">
+      {items.map((item, index) => {
+        const baseName = nameOf(item.item)
+        const title = item.displayName?.trim() || baseName
+        const namespace = namespaceOf(item.item)
+        return (
+          <li key={index} className="flex flex-col gap-0.5">
+            <div className="flex items-start gap-2 text-caption">
+              <GameIcon icons={icons} item={gameKey(item.item)} size={16} className="mt-0.5 shrink-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="wrap-anywhere">
+                    {t("steward.people.stack", { item: title, amount: item.amount })}
+                  </span>
+                  <NamespaceBadge namespace={namespace} />
+                </div>
+                {item.displayName && item.displayName.trim() !== baseName ? (
+                  <span className="wrap-anywhere text-muted-foreground">{baseName}</span>
+                ) : null}
+                <span className="break-all font-mono text-muted-foreground">{item.item}</span>
+              </div>
+            </div>
+            {item.contents?.length ? <ContainedItems items={item.contents} icons={icons} nameOf={nameOf} /> : null}
+          </li>
+        )
+      })}
     </ul>
   )
 }

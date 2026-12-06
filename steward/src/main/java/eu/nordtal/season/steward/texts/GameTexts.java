@@ -403,6 +403,9 @@ public interface GameTexts {
     @Name("Loadout line")
     MessageRef loadoutLine(@Arg("amount") @Example("16") int amount, @Arg("name") @Example("Golden Apple") String name);
 
+    @Name("Item data updated")
+    MessageRef itemDataChanged(@Arg("name") @Example("Diamond Sword") String name);
+
     @Name("Select spawn exceptions")
     MessageRef selectSpawnExceptions();
 

@@ -47,6 +47,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
 - `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
 - `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
+- `list-inspector` is the container width from which `ListInspector` places its list beside the inspector and enables sticky scrolling; above it, the list track clamps `--list-inspector-share` between `list-inspector-min` and `list-inspector-max` (`grid-cols-list-inspector`) while the inspector fills the rest. `inspector-fields` is the inspector inner width from which paired fields and `grid-cols-loadout` use wide columns.
 - `map-split` is the container width from which Border and Spawn place the form beside the map (`inspector`,
   `gap-6` and `min-map`). `map-dialog-w` and `map-dialog-h` size the expanded map dialog above a phone.
   `grid-cols-corners` aligns corner rows (index and drag handle, X, Z and actions).

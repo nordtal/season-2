@@ -104,7 +104,7 @@ function DiscordAccessLanguages({
   return (
     <FormSection group={access} title={access.node("languages").label} columns={1}>
       {current === undefined ? null : (
-        <div className="flex flex-col gap-3">
+        <div className="@container/inspector-fields flex flex-col gap-3">
           {/* The switcher picks the tag, so a search or error jump to a binding's tag lands here. */}
           <div id={index === -1 ? undefined : fieldId(access.id, at("tag"))} tabIndex={-1} className="outline-none">
             <Segmented
@@ -119,7 +119,7 @@ function DiscordAccessLanguages({
               <span className="text-muted-foreground">
                 {t("steward.settings-kit.discord-extra-language", { language: languageName(current) })}
               </span>
-              <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+              <dl className="grid grid-cols-1 gap-x-4 gap-y-2 @inspector-fields/inspector-fields:grid-cols-2">
                 {Object.entries(rows[index] ?? {})
                   .filter(([key, value]) => key !== "tag" && value !== "")
                   .map(([key, value]) => (
@@ -157,7 +157,7 @@ function DiscordAccessLanguages({
               </Button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
               <ReferenceSetting group={access} path={at("role-name")} width="full" />
               <TextSetting group={access} path={at("emoji")} width="full" />
               <ReferenceSetting group={access} path={at("category")} width="full" />
@@ -169,7 +169,7 @@ function DiscordAccessLanguages({
                 group={access}
                 path={at("hunger-games-channel")}
                 width="full"
-                className="sm:col-span-2"
+                className="@inspector-fields/inspector-fields:col-span-2"
               />
             </div>
           )}

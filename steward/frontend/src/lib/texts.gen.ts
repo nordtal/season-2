@@ -1476,6 +1476,9 @@ export type TextArgs = {
     world: Arg["text"]
   }
   "steward.game.item": Record<string, never>
+  "steward.game.item-data-changed": {
+    name: Arg["text"]
+  }
   "steward.game.item-model": {
     model: Arg["text"]
   }
@@ -3613,7 +3616,14 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.settings.choose-one": Record<string, never>
+  "steward.settings.choose-what": {
+    what: Arg["text"]
+  }
+  "steward.settings.clear-choice": Record<string, never>
   "steward.settings.clear-search": Record<string, never>
+  "steward.settings.details-for": {
+    name: Arg["text"]
+  }
   "steward.settings.env-override": Record<string, never>
   "steward.settings.env-override-saved": {
     variable: Arg["text"]
@@ -3667,6 +3677,9 @@ export type TextArgs = {
   }
   "steward.settings.preview-on": Record<string, never>
   "steward.settings.read-only": Record<string, never>
+  "steward.settings.reference-registry": {
+    registry: Arg["choice"]
+  }
   "steward.settings.refused": {
     problem: Arg["text"]
   }
@@ -3687,6 +3700,10 @@ export type TextArgs = {
     count: Arg["number"]
   }
   "steward.settings.undo": Record<string, never>
+  "steward.settings.unknown-reference": {
+    id: Arg["text"]
+    registry: Arg["text"]
+  }
   "steward.shell.account": Record<string, never>
   "steward.shell.account-of": {
     name: Arg["text"]

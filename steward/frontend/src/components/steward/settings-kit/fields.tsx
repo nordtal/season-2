@@ -625,6 +625,7 @@ export function ReferenceSetting<G extends GroupId>({
         values={values}
         multi={multi}
         sibling={resolvedSibling}
+        service={group.group.service}
         action={action}
         disabled={effectiveDisabled}
         typed={typed}

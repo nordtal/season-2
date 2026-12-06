@@ -147,7 +147,7 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
     draw(<MilestonesSettings title="Milestones" />)
 
     fireEvent.click(await screen.findByRole("button", { name: "Add to Subjects" }))
-    const list = await screen.findByRole("listbox", { name: "Subjects" })
+    const list = await screen.findByRole("list", { name: "Subjects" })
     expect(within(list).getByText("Dirt")).toBeTruthy()
   })
 
@@ -157,7 +157,8 @@ describe("the Milestones topic", { timeout: 15_000 }, () => {
 
     await screen.findByRole("button", { name: "Add to Subjects" })
     fireEvent.click(screen.getByText("Blocks mined").closest("button") ?? document.body)
-    fireEvent.click(await screen.findByRole("option", { name: /Jumps/ }))
+    const list = await screen.findByRole("list", { name: "Statistic" })
+    fireEvent.click(within(list).getByRole("button", { name: /^Jumps$/ }))
     await waitFor(() => expect(screen.queryByRole("button", { name: "Add to Subjects" })).toBeNull())
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
 

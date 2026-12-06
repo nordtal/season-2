@@ -11,7 +11,7 @@ import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { ActionDialog } from "@/components/steward/game-actions"
 import type { Ask } from "@/components/steward/game-actions"
-import { ReferenceMarks } from "@/components/steward/reference-picker"
+import { ReferenceMarks, SettingsService } from "@/components/steward/reference-picker"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -126,6 +126,8 @@ function tasks(
 
 function DetailsList({ details }: { details: TrackDetail[] }) {
   if (details.length === 0) return null
+  const siblingOf = (dependsOn?: string) =>
+    dependsOn ? details.find((candidate) => candidate.key === dependsOn)?.value : undefined
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
       {details.map((item) => (
@@ -134,7 +136,13 @@ function DetailsList({ details }: { details: TrackDetail[] }) {
           <dd className="min-w-0 text-foreground">
             {item.items ? (
               item.refers ? (
-                <ReferenceMarks reference={item.refers} values={item.items} named />
+                <ReferenceMarks
+                  reference={item.refers}
+                  values={item.items}
+                  sibling={siblingOf(item.refers.dependsOn)}
+                  service="smp"
+                  named
+                />
               ) : (
                 <span className="flex flex-wrap gap-1">
                   {item.items.map((entry, idx) => (
@@ -145,7 +153,13 @@ function DetailsList({ details }: { details: TrackDetail[] }) {
                 </span>
               )
             ) : item.refers && item.value ? (
-              <ReferenceMarks reference={item.refers} values={[item.value]} named />
+              <ReferenceMarks
+                reference={item.refers}
+                values={[item.value]}
+                sibling={siblingOf(item.refers.dependsOn)}
+                service="smp"
+                named
+              />
             ) : (
               <span className="truncate">{item.value}</span>
             )}
@@ -169,45 +183,47 @@ export function SmpActions({ hasDefinition = true }: { hasDefinition?: boolean }
   const done = steps?.filter((step) => step.state === "UNLOCKED").length
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <TERM_ICON.milestone className="size-4 text-muted-foreground" aria-hidden />
-          {t("steward.game.track")}
-        </CardTitle>
-        {steps ? (
-          <CardAction className="flex items-center gap-3 text-sm tabular-nums text-muted-foreground">
-            {done} / {steps.length}
-            <ResetTrack disabled={steps.length === 0} />
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {track.data?.resetPending ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t("steward.game.reset-pending")}
-          </p>
-        ) : null}
-        <QueryState
-          query={track}
-          isEmpty={(data: SmpTrack) => data.milestones.length === 0}
-          empty={{ title: t("steward.game.no-track") }}
-        >
-          {(data) =>
-            data && steps ? (
-              <ol aria-label={t("steward.game.milestones")} className="flex flex-col lg:flex-row">
-                {steps.map((step, index) => (
-                  <Step key={step.key} step={step} last={index === steps.length - 1} onAsk={setAsk} />
-                ))}
-              </ol>
-            ) : (
-              <SkeletonText width="long" />
-            )
-          }
-        </QueryState>
-      </CardContent>
-      <ActionDialog ask={ask} onClose={() => setAsk(null)} refresh="smp-track" />
-    </Card>
+    <SettingsService value="smp">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <TERM_ICON.milestone className="size-4 text-muted-foreground" aria-hidden />
+            {t("steward.game.track")}
+          </CardTitle>
+          {steps ? (
+            <CardAction className="flex items-center gap-3 text-sm tabular-nums text-muted-foreground">
+              {done} / {steps.length}
+              <ResetTrack disabled={steps.length === 0} />
+            </CardAction>
+          ) : null}
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {track.data?.resetPending ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("steward.game.reset-pending")}
+            </p>
+          ) : null}
+          <QueryState
+            query={track}
+            isEmpty={(data: SmpTrack) => data.milestones.length === 0}
+            empty={{ title: t("steward.game.no-track") }}
+          >
+            {(data) =>
+              data && steps ? (
+                <ol aria-label={t("steward.game.milestones")} className="flex flex-col lg:flex-row">
+                  {steps.map((step, index) => (
+                    <Step key={step.key} step={step} last={index === steps.length - 1} onAsk={setAsk} />
+                  ))}
+                </ol>
+              ) : (
+                <SkeletonText width="long" />
+              )
+            }
+          </QueryState>
+        </CardContent>
+        <ActionDialog ask={ask} onClose={() => setAsk(null)} refresh="smp-track" />
+      </Card>
+    </SettingsService>
   )
 }
 

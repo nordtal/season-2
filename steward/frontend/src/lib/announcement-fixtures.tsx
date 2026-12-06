@@ -63,6 +63,12 @@ export function draft(id: number, document: Document, channels: Record<string, s
       delivery: "UNSENT",
       editing: false,
     })),
+    posts: [],
+    removalConsequences: Object.entries(channels).map(([language, channel]) => ({
+      language,
+      channel,
+      consequence: "NONE",
+    })),
   }
 }
 
@@ -79,6 +85,8 @@ export function sent(id: number, document: Document, notPosted: string[] = []): 
       discordMessageId: notPosted.includes(language) ? undefined : `msg-${language}`,
       editing: false,
     })),
+    posts: [],
+    removalConsequences: [],
   }
 }
 
@@ -86,7 +94,11 @@ export type Call = { method: string; url: string; body: unknown }
 
 export function backend(
   partial: Pick<AnnouncementList, "drafts" | "sent"> &
-    Partial<Pick<AnnouncementList, "templates" | "template" | "languages" | "defaultChannels" | "guildId" | "globals">>,
+    Partial<
+      Pick<AnnouncementList, "templates" | "template" | "languages" | "defaultChannels" | "guildId" | "globals">
+    > & {
+      receipts?: Record<number, AnnouncementView>
+    },
 ) {
   const list: AnnouncementList = {
     drafts: partial.drafts,
@@ -98,6 +110,7 @@ export function backend(
     template: "template" in partial ? partial.template : TEMPLATE,
     globals: partial.globals ?? {},
   }
+  const receipts = partial.receipts ?? {}
   const calls: Call[] = []
   vi.stubGlobal(
     "fetch",
@@ -107,9 +120,15 @@ export function backend(
       if (method !== "GET" && url !== "/api/documents/render")
         calls.push({ method, url, body: init?.body ? JSON.parse(init.body) : undefined })
       if (url === "/api/announcements" && method === "GET") return json(200, list)
+      const receiptMatch = /^\/api\/announcements\/(\d+)$/.exec(url)
+      if (receiptMatch && method === "GET") {
+        const found = receipts[Number(receiptMatch[1])]
+        return found ? json(200, found) : json(404, { message: "Not found" })
+      }
       if (url === "/api/announcements" && method === "POST") return json(201, { id: 9 })
       if (/^\/api\/announcements\/\d+\/duplicate$/.test(url)) return json(201, { id: 10 })
       if (/^\/api\/announcements\/\d+\/schedule$/.test(url)) return json(204, undefined)
+      if (/^\/api\/announcements\/\d+\/cancel$/.test(url)) return json(200, { cancelled: ["en"] })
       if (/^\/api\/announcements\/\d+$/.test(url)) return json(204, undefined)
       if (/^\/api\/announcements\/\d+\/send$/.test(url)) return json(202, { ids: { de: "announce:5:de" } })
       if (/^\/api\/announcements\/\d+\/test$/.test(url)) return json(202, { id: "bot:6", status: "PENDING" })

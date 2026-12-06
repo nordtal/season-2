@@ -34,6 +34,11 @@ const NO_WAITING_SHAPE = new Map<string, string>([
       " here waits to draw.",
   ],
   [
+    "components/steward/announcement-receipt.tsx",
+    "useGuildChannels only resolves channel names on a receipt already loaded by Announcements; channel ids show" +
+      " until the list arrives.",
+  ],
+  [
     "components/steward/document-save-bar.tsx",
     "It draws its SaveBar only for a draft the admin already has, and its drawing only adds the draft's problems to" +
       " it. Nothing here waits to draw.",

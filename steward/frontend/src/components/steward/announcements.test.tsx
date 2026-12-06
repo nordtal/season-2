@@ -305,7 +305,7 @@ describe("Announcements", () => {
     const targets = within(article).getByRole("region", { name: "Target channels" })
     expect(await within(targets).findByText("#announcements")).toBeTruthy()
     expect(within(targets).getByText("#announcements-de")).toBeTruthy()
-    const jumpLink = within(targets).getByRole("link", { name: "Open in Discord (English)" })
+    const jumpLink = within(targets).getByRole("link", { name: "Open the English message in Discord" })
     expect(jumpLink.getAttribute("href")).toBe("https://discord.com/channels/999999/222/msg-en")
 
     expect(within(article).getByRole("button", { name: /Edit posted announcement/ })).toBeTruthy()

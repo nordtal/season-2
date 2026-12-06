@@ -287,6 +287,16 @@ public interface AdminTexts {
         @Name("Announcement")
         MessageRef announce(@Arg("languages") @Example("English,Deutsch") List<String> languages);
 
+        @Name("Announcement removed")
+        MessageRef removeAnnouncement(
+                @Arg("languages") @Example("English,Deutsch") List<String> languages,
+                @Arg("count") @Example("2") int count);
+
+        @Name("Duplicate announcement deleted")
+        MessageRef deleteStrayAnnouncement(
+                @Arg("title") @Example("Season starts tonight") String title,
+                @Arg("channel") @Example("announcements") String channel);
+
         @Name("Objective completed")
         MessageRef completeObjective(@Arg("objective") @Example("Mine 64 diamonds") String objective);
 

@@ -22,8 +22,9 @@ public final class Journal {
         final JournalDetail detail = line.detail();
         final UUID entry = handle.createQuery("""
                         INSERT INTO journal_entry (action, actor_kind, actor_id, subject, mc_uuid, service, run, payment,
-                                                   level)
-                        VALUES (:action, :actorKind, :actorId, :subject, :mcUuid, :service, :run, :payment, :level)
+                                                   announcement, level)
+                        VALUES (:action, :actorKind, :actorId, :subject, :mcUuid, :service, :run, :payment,
+                                :announcement, :level)
                         RETURNING id
                         """)
                 .bind("action", line.action().name())
@@ -34,6 +35,7 @@ public final class Journal {
                 .bind("service", detail == null ? null : detail.service())
                 .bind("run", detail == null ? null : detail.run())
                 .bind("payment", detail == null ? null : detail.payment())
+                .bind("announcement", detail == null ? null : detail.announcement())
                 .bind("level", level)
                 .mapTo(UUID.class)
                 .one();

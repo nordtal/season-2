@@ -93,7 +93,9 @@ class AuditDirectoryIntegrationTest {
         final long update = run(new StewardRequest.Update(), "smp", "proxy");
         final long restore = run(new StewardRequest.Restore("nordtal-1.dump"));
         final long removal = run(new StewardRequest.RemovePlugin("chunky"), "smp");
-        final Map<JournalDetail, JournalAction> written = everyDetail(tab, byHand, update, restore, removal);
+        final long announcement = announcement("Maintenance");
+        final Map<JournalDetail, JournalAction> written =
+                everyDetail(tab, byHand, update, restore, removal, announcement);
 
         final Set<Class<?>> covered =
                 written.keySet().stream().map(Object::getClass).collect(Collectors.toSet());
@@ -224,7 +226,12 @@ class AuditDirectoryIntegrationTest {
 
     /** One detail of every kind, with both sides of each that may omit a value. */
     private static Map<JournalDetail, JournalAction> everyDetail(
-            final UUID tab, final UUID byHand, final long update, final long restore, final long removal) {
+            final UUID tab,
+            final UUID byHand,
+            final long update,
+            final long restore,
+            final long removal,
+            final long announcement) {
         final Map<JournalDetail, JournalAction> written = new LinkedHashMap<>();
         written.put(new AccessGranted(30, UNTIL), JournalAction.GRANT_ACCESS);
         written.put(new JournalDetail.AccessRevoked(2), JournalAction.REVOKE_ACCESS);
@@ -262,7 +269,7 @@ class AuditDirectoryIntegrationTest {
         written.put(new JournalDetail.BackupDownloaded("nordtal-1.dump", 3_500_000L), JournalAction.DOWNLOAD_BACKUP);
         written.put(new JournalDetail.BackupDownloaded("nordtal-2.dump", null), JournalAction.DOWNLOAD_BACKUP);
         backupAccountDetails(written);
-        written.put(new JournalDetail.Announced(List.of("en", "de")), JournalAction.ANNOUNCE);
+        announcementDetails(written, announcement);
         written.put(new JournalDetail.ObjectiveCompleted("first-diamond"), JournalAction.COMPLETE_OBJECTIVE);
         written.put(new JournalDetail.MilestoneUnlocked("nether"), JournalAction.UNLOCK_MILESTONE);
         written.put(new JournalDetail.AdminRevoked(List.of(BOB, ALICE)), JournalAction.REVOKE_ADMIN);
@@ -273,6 +280,23 @@ class AuditDirectoryIntegrationTest {
         written.put(new JournalDetail.TrackReset(null), JournalAction.RESET_TRACK);
 
         return written;
+    }
+
+    /** One detail of every announcement action, with and without cancelled languages. */
+    private static void announcementDetails(final Map<JournalDetail, JournalAction> written, final long announcement) {
+        written.put(
+                new eu.nordtal.season.database.AnnouncementDetail.Announced(List.of("en", "de")),
+                JournalAction.ANNOUNCE);
+        written.put(
+                new eu.nordtal.season.database.AnnouncementDetail.Removed(null, List.of("en")),
+                JournalAction.REMOVE_ANNOUNCEMENT);
+        written.put(
+                new eu.nordtal.season.database.AnnouncementDetail.Removed(null, List.of()),
+                JournalAction.REMOVE_ANNOUNCEMENT);
+        written.put(
+                new eu.nordtal.season.database.AnnouncementDetail.StrayDeleted(
+                        announcement, "Maintenance", "111", "announcements", "999"),
+                JournalAction.DELETE_STRAY_ANNOUNCEMENT);
     }
 
     /** One detail of every backup account action, with and without a chosen account. */
@@ -355,6 +379,13 @@ class AuditDirectoryIntegrationTest {
         return UpdateDirectory.using(dataSource)
                 .record(request, List.of(services), Actor.HOST, UpdateStatus.DONE, Duration.ZERO)
                 .id();
+    }
+
+    private static long announcement(final String title) {
+        final String doc = "{\"parts\":[{\"type\":\"TEXT\",\"lines\":[{\"text\":{\"en\":\"" + title + "\"}}]}]}";
+        return Long.parseLong(strings("INSERT INTO announcement (document, changed) VALUES ('" + doc
+                        + "'::jsonb, now()) RETURNING id")
+                .getFirst());
     }
 
     private static List<String> strings(final String sql) {

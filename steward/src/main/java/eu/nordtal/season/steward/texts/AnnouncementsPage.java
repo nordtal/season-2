@@ -207,6 +207,9 @@ public interface AnnouncementsPage {
     @Name("Open in Discord")
     MessageRef openInDiscord();
 
+    @Name("Open one language message in Discord")
+    MessageRef openInDiscordLanguage(@Arg("language") @Example("English") String language);
+
     @Name("Target channels")
     MessageRef channels();
 
@@ -246,4 +249,64 @@ public interface AnnouncementsPage {
 
     @Name("Base template note")
     MessageRef baseTemplateNote();
+
+    @Name("Sending status")
+    MessageRef sending();
+
+    @Name("Sending paused status")
+    MessageRef sendingPaused();
+
+    @Name("Waiting for the Discord bot")
+    MessageRef waitingBot();
+
+    @Name("Waiting for Discord to confirm")
+    MessageRef waitingDiscord();
+
+    @Name("Cancel sending")
+    MessageRef cancelSending();
+
+    @Name("Ask before cancelling sending")
+    MessageRef cancelSendingAsk();
+
+    @Name("Keep waiting")
+    MessageRef keepWaiting();
+
+    @Name("Sending cancelled")
+    MessageRef sendingCancelled();
+
+    @Name("Blocker reason for paused send")
+    MessageRef blocker(
+            @Arg("error") @Example("missing-permissions")
+                    eu.nordtal.season.database.inbox.BotRequest.DeliveryError error,
+            @Arg("channel") @Example("#news") String channel);
+
+    @Name("Ask before removing draft")
+    MessageRef removeAsk();
+
+    @Name("Removal consequence per language")
+    MessageRef removeConsequence(
+            @Arg("consequence") eu.nordtal.season.database.announce.AnnouncementPost.Consequence consequence,
+            @Arg("language") @Example("Deutsch") String language,
+            @Arg("channel") @Example("#news") String channel);
+
+    @Name("Removal cancels schedule")
+    MessageRef removeScheduled(@Arg("time") @Example("Nov 1, 18:00") String time);
+
+    @Name("Removal consequences changed")
+    MessageRef removeConsequencesChanged();
+
+    @Name("Removed badge")
+    MessageRef removedBadge();
+
+    @Name("Removed timestamp")
+    MessageRef removedAt(@Arg("time") @Example("Nov 1, 18:10") String time);
+
+    @Name("Delivery receipts heading")
+    MessageRef receiptsHeading();
+
+    @Name("Open announcement receipt from journal")
+    MessageRef openReceipt();
+
+    @Name("Post state label")
+    MessageRef postState(@Arg("state") eu.nordtal.season.database.announce.AnnouncementPost.State state);
 }

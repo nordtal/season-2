@@ -536,6 +536,7 @@ public final class CommandApi {
         final Request<BotRequest> row = data.bot()
                 .find(id)
                 .filter(found -> !(found.payload() instanceof BotRequest.PostAnnouncement
+                        || found.payload() instanceof BotRequest.PostAnnouncementLanguage
                         || found.payload() instanceof BotRequest.EditAnnouncement))
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noRequest(name)));
         return settled(name, row);
@@ -576,12 +577,14 @@ public final class CommandApi {
         final Request<BotRequest> row = data.bot()
                 .find(id)
                 .filter(found -> found.payload() instanceof BotRequest.PostAnnouncement
+                        || found.payload() instanceof BotRequest.PostAnnouncementLanguage
                         || found.payload() instanceof BotRequest.EditAnnouncement)
                 .orElseThrow(() -> new RequestRefused(404, ANSWER.noAnnouncement(id)));
         return new CommandRun(
                 name,
-                Announcements.status(row, language),
-                Announcements.result(row, language).orElse(null),
+                AnnouncementDeliveryApi.status(row, language, data.announcements()),
+                AnnouncementDeliveryApi.result(row, language, data.announcements())
+                        .orElse(null),
                 null,
                 null);
     }

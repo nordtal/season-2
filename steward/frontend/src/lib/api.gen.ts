@@ -353,6 +353,21 @@ export type AnnouncementList = {
   globals: Record<string, DocumentValue>
 }
 
+export type AnnouncementView = {
+  id: number
+  document: Document
+  changed: string
+  sent?: string
+  scheduledAt?: string
+  scheduledBy?: Actor
+  targets: AnnouncementTarget[]
+  frozenPreviews?: Record<string, Record<string, unknown>>
+  sourceChanged?: boolean
+  removed?: string
+  posts: PostReceipt[]
+  removalConsequences: AnnouncementRemovalConsequence[]
+}
+
 export type AnnouncementDraft = {
   document: Document
   channels: Record<string, string>
@@ -387,6 +402,31 @@ export type AnnouncementTestRequest = {
   language: string
   document?: Document
   revision?: string
+}
+
+export type AnnouncementSendRequest = {
+  languages?: string[]
+}
+
+export type AnnouncementCancelRequest = {
+  languages?: string[]
+}
+
+export type AnnouncementCancelled = {
+  cancelled: string[]
+}
+
+export type AnnouncementRemoval = {
+  scheduledAt?: string
+  consequences: AnnouncementRemovalConsequence[]
+}
+
+export type AnnouncementRemovalDrift = {
+  code: string
+  message: MessageRef
+  changed: string
+  scheduledAt?: string
+  consequences: AnnouncementRemovalConsequence[]
 }
 
 export type AccessRequest = {
@@ -509,6 +549,7 @@ export type JournalEntry = {
   mcUuid?: string
   line: MessageRef
   inventoryRemoval?: string
+  announcement?: number
 }
 
 export type JournalPage = {
@@ -1230,18 +1271,6 @@ export type Words = {
   de: string
 }
 
-export type AnnouncementView = {
-  id: number
-  document: Document
-  changed: string
-  sent?: string
-  scheduledAt?: string
-  scheduledBy?: Actor
-  targets: AnnouncementTarget[]
-  frozenPreviews?: Record<string, Record<string, unknown>>
-  sourceChanged?: boolean
-}
-
 export type DocumentView = {
   declaration: DocumentDeclaration
   slotLabels: Record<string, DocumentValue>
@@ -1267,6 +1296,44 @@ export type DocumentValue = {
 
 export type Document = {
   parts: DocumentPart[]
+}
+
+export type AnnouncementTarget = {
+  language: string
+  channel: string
+  delivery: Delivery
+  discordMessageId?: string
+  editedAt?: string
+  lastError?: DeliveryError
+  editing: boolean
+  postId?: number
+  lock?: AnnouncementLock
+  expires?: string
+  nextCheck?: string
+  reasonChannel?: string
+}
+
+export type PostReceipt = {
+  id: number
+  language: string
+  channel: string
+  revision?: number
+  request?: number
+  state: AnnouncementPostState
+  reason?: DeliveryError
+  messageId?: string
+  nextCheck?: string
+  watchUntil?: string
+  created: string
+  settled?: string
+  legacy: boolean
+  attempts: PostAttemptReceipt[]
+}
+
+export type AnnouncementRemovalConsequence = {
+  language: string
+  channel: string
+  consequence: AnnouncementRemovalConsequenceKind
 }
 
 export type SettleOutcome = "BOOKED" | "NOT_OPEN" | "UNKNOWN"
@@ -1368,6 +1435,8 @@ export type JournalAction =
   | "CHOOSE_BACKUP_ACCOUNT"
   | "DOWNLOAD_RECOVERY_FILE"
   | "ANNOUNCE"
+  | "REMOVE_ANNOUNCEMENT"
+  | "DELETE_STRAY_ANNOUNCEMENT"
   | "COMPLETE_OBJECTIVE"
   | "UNLOCK_MILESTONE"
   | "START_GAME"
@@ -1961,16 +2030,6 @@ export type NpcStep = {
   menu?: string
 }
 
-export type AnnouncementTarget = {
-  language: string
-  channel: string
-  delivery: Delivery
-  discordMessageId?: string
-  editedAt?: string
-  lastError?: DeliveryError
-  editing: boolean
-}
-
 export type DocumentAdaptation = {
   change: DocumentChange
   subject: string
@@ -1996,6 +2055,51 @@ export type DocumentPart = {
   items?: DocumentItem[]
   slot?: string
 }
+
+export type Delivery = "UNSENT" | "SENDING" | "POSTED" | "NOT_POSTED"
+
+export type DeliveryError =
+  | "ANNOUNCEMENT_MISSING"
+  | "RENDER_FAILED"
+  | "CHANNEL_NOT_FOUND"
+  | "CHANNEL_GONE"
+  | "CHANNEL_NOT_POSTABLE"
+  | "MISSING_PERMISSIONS"
+  | "MESSAGE_NOT_FOUND"
+  | "TIMED_OUT"
+  | "DISCORD_REJECTED"
+  | "DISCORD_UNAVAILABLE"
+  | "DELIVERY_FAILED"
+  | "REQUEST_CANCELLED"
+  | "REQUEST_EXPIRED"
+  | "REQUEST_INTERRUPTED"
+  | "HISTORY_TOO_LONG"
+  | "LEGACY_UNVERIFIABLE"
+
+export type AnnouncementLock = "QUEUED" | "POSTING" | "CHECKING" | "BLOCKED" | "UPDATING"
+
+export type AnnouncementPostState = "PENDING" | "IN_FLIGHT" | "UNSETTLED" | "POSTED" | "ABSENT"
+
+export type PostAttemptReceipt = {
+  id: number
+  request?: number
+  historyFloor: string
+  started: string
+  finished?: string
+  result?: AnnouncementAttemptResult
+  error?: DeliveryError
+  messageId?: string
+}
+
+export type AnnouncementRemovalConsequenceKind =
+  | "NONE"
+  | "CANCEL_SCHEDULE"
+  | "CANCEL_QUEUED"
+  | "LEGACY_BATCH_QUEUED"
+  | "KEEP_IN_FLIGHT"
+  | "KEEP_UNSETTLED"
+  | "KEEP_POSTED"
+  | "KEEP_FAILED"
 
 export type JournalRun = {
   id: number
@@ -2206,18 +2310,6 @@ export type NpcAnswer = {
   menu?: string
 }
 
-export type Delivery = "UNSENT" | "SENDING" | "POSTED" | "NOT_POSTED"
-
-export type DeliveryError =
-  | "ANNOUNCEMENT_MISSING"
-  | "RENDER_FAILED"
-  | "CHANNEL_NOT_FOUND"
-  | "MISSING_PERMISSIONS"
-  | "MESSAGE_NOT_FOUND"
-  | "TIMED_OUT"
-  | "DISCORD_REJECTED"
-  | "DELIVERY_FAILED"
-
 export type DocumentChange = "SLOT_ADDED" | "SLOT_REMOVED" | "SET_ASIDE"
 
 export type TranslationLanguageStatus = {
@@ -2254,6 +2346,8 @@ export type DocumentItem = {
   option?: Record<string, string | string[]>
   when?: string
 }
+
+export type AnnouncementAttemptResult = "POSTED" | "REFUSED" | "AMBIGUOUS" | "ORPHANED"
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
 

@@ -47,6 +47,7 @@ class JournaledRoutesTest extends WebFixture {
             Map.entry("POST /api/announcements", Unjournaled.DRAFT),
             Map.entry("PUT /api/announcements/{id}", Unjournaled.DRAFT),
             Map.entry("DELETE /api/announcements/{id}", Unjournaled.DRAFT),
+            Map.entry("POST /api/announcements/{id}/cancel", Unjournaled.DRAFT),
             Map.entry("POST /api/announcements/{id}/duplicate", Unjournaled.DRAFT),
             Map.entry("PUT /api/announcements/{id}/schedule", Unjournaled.DRAFT),
             Map.entry("POST /api/announcement-templates", Unjournaled.DRAFT),

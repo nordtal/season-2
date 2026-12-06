@@ -1,6 +1,7 @@
 import { DocumentSendButton } from "@/components/steward/document-save-bar"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
+import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type {
@@ -20,10 +21,12 @@ import { draftFromTemplate, matches, missing, same, titleOf } from "@/lib/announ
 import { documentOf } from "@/lib/documents"
 import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
-import { useAnnouncements, useCreateAnnouncement, useGameAction } from "@/lib/queries"
+import { useAnnouncementReceipt, useAnnouncements, useCreateAnnouncement, useGameAction } from "@/lib/queries"
+import { keys } from "@/lib/query-keys"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
+import { AnnouncementReceipt } from "@/components/steward/announcement-receipt"
 import { BaseTemplateItem, TemplateItem, useBaseTemplateDraft } from "@/components/steward/announcement-templates"
 import { LanguageToggle } from "@/components/steward/document-fields"
 import { EmptyState } from "@/components/steward/empty-state"
@@ -125,30 +128,78 @@ function AnnouncementsView({
 
   const exactAnnouncement =
     open?.kind === "announcement" ? [...drafts, ...sent].find((each) => each.id === open.id) : undefined
+  const receipt = useAnnouncementReceipt(
+    open?.kind === "announcement" && !exactAnnouncement ? open.id : undefined,
+    !fetching,
+  )
+  const exactRemoved =
+    open?.kind === "announcement" && !exactAnnouncement && receipt.data?.id === open.id ? receipt.data : undefined
   const exactTemplate = open?.kind === "template" ? templates.find((each) => each.id === open.id) : undefined
   const exactBase = open?.kind === "base" && template ? template : undefined
 
   const resolved = useMemo<AnnouncementSelection | undefined>(() => {
     if (exactAnnouncement) return { kind: "announcement", id: exactAnnouncement.id }
+    if (exactRemoved) return { kind: "announcement", id: exactRemoved.id }
     if (exactTemplate) return { kind: "template", id: exactTemplate.id }
     if (exactBase) return { kind: "base" }
-    if (isPhone || (open && fetching)) return undefined
+    if (isPhone || (open && (fetching || (open.kind === "announcement" && receipt.isFetching)))) return undefined
     if (drafts[0] !== undefined) return { kind: "announcement", id: drafts[0].id }
     if (sent[0] !== undefined) return { kind: "announcement", id: sent[0].id }
     if (templates[0] !== undefined) return { kind: "template", id: templates[0].id }
     return template ? { kind: "base" } : undefined
-  }, [exactAnnouncement, exactTemplate, exactBase, isPhone, open, fetching, drafts, sent, templates, template])
+  }, [
+    exactAnnouncement,
+    exactRemoved,
+    exactTemplate,
+    exactBase,
+    isPhone,
+    open,
+    fetching,
+    receipt.isFetching,
+    drafts,
+    sent,
+    templates,
+    template,
+  ])
 
   useEffect(() => {
     if (!onSelect || isPhone || resolved === undefined || selectionKey(resolved) === selectionKey(selected)) return
-    if (selected !== undefined && fetching) return
+    if (selected !== undefined && (fetching || (selected.kind === "announcement" && receipt.isFetching))) return
     onSelect(resolved, true)
-  }, [onSelect, isPhone, resolved, selected, fetching])
+  }, [onSelect, isPhone, resolved, selected, fetching, receipt.isFetching])
 
   const activeAnnouncement =
     resolved?.kind === "announcement" ? [...drafts, ...sent].find((each) => each.id === resolved.id) : undefined
+  const activeRemoved =
+    resolved?.kind === "announcement" && !activeAnnouncement && exactRemoved?.id === resolved.id
+      ? exactRemoved
+      : undefined
   const activeTemplate = resolved?.kind === "template" ? templates.find((each) => each.id === resolved.id) : undefined
   const activeBase = resolved?.kind === "base" && template ? template : undefined
+
+  const client = useQueryClient()
+  const earliestExpiry = useMemo(() => {
+    let earliest: number | undefined
+    for (const each of [...drafts, ...sent, ...(activeRemoved ? [activeRemoved] : [])]) {
+      for (const target of each.targets) {
+        if ((target.lock === "QUEUED" || target.lock === "UPDATING") && target.expires) {
+          const at = Date.parse(target.expires)
+          if (!Number.isNaN(at) && (earliest === undefined || at < earliest)) earliest = at
+        }
+      }
+    }
+    return earliest
+  }, [drafts, sent, activeRemoved])
+
+  useEffect(() => {
+    if (earliestExpiry === undefined) return undefined
+    const delay = Math.max(0, earliestExpiry - Date.now())
+    const timer = window.setTimeout(() => {
+      void client.invalidateQueries({ queryKey: keys.announcements })
+      if (activeRemoved) void client.invalidateQueries({ queryKey: keys.announcement(activeRemoved.id) })
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [client, earliestExpiry, activeRemoved])
 
   const focusPart = useMemo(() => {
     const path = [...(field ?? "").matchAll(/(?:^|\/)parts\/(\d+)/g)].map((match) => Number(match[1]))
@@ -203,8 +254,9 @@ function AnnouncementsView({
     })
   }
 
-  const previewDocument: Document | undefined = activeAnnouncement
-    ? workingDocument(activeAnnouncement)
+  const activeShown = activeAnnouncement ?? activeRemoved
+  const previewDocument: Document | undefined = activeShown
+    ? workingDocument(activeShown)
     : activeTemplate
       ? (draftMap[templateDraftKey(activeTemplate.id)]?.document ?? activeTemplate.document)
       : activeBase
@@ -213,8 +265,8 @@ function AnnouncementsView({
 
   // When the draft differs from the approved message, show the draft by default while letting the admin inspect either.
   const activeFrozen =
-    activeAnnouncement?.frozenPreviews && Object.keys(activeAnnouncement.frozenPreviews).length > 0
-      ? activeAnnouncement.frozenPreviews
+    activeShown?.frozenPreviews && Object.keys(activeShown.frozenPreviews).length > 0
+      ? activeShown.frozenPreviews
       : undefined
   const hasLocalDraft =
     activeAnnouncement !== undefined &&
@@ -330,6 +382,11 @@ function AnnouncementsView({
                 <ul className="flex flex-col gap-0.5">
                   {filteredDrafts.map((draft) => {
                     const isDirty = draftMap[announcementDraftKey(draft.id)] !== undefined
+                    const draftBlocked = draft.targets.some((target) => target.lock === "BLOCKED")
+                    const draftSending = draft.targets.some(
+                      (target) =>
+                        target.delivery === "SENDING" || (target.lock !== undefined && target.lock !== "UPDATING"),
+                    )
                     return (
                       <li key={draft.id}>
                         <ListButton
@@ -351,6 +408,11 @@ function AnnouncementsView({
                                   <TERM_ICON.schedule aria-hidden className="size-3" />
                                   {t("steward.announcements.scheduled-at", { time: dateTime(draft.scheduledAt) })}
                                 </span>
+                              ) : null}
+                              {draftBlocked ? (
+                                <StatusBadge tone="warn">{t("steward.announcements.sending-paused")}</StatusBadge>
+                              ) : draftSending ? (
+                                <StatusBadge tone="idle">{t("steward.announcements.sending")}</StatusBadge>
                               ) : null}
                             </span>
                           </span>
@@ -493,6 +555,19 @@ function AnnouncementsView({
             {headerControls}
             {previewToggleButton}
             {!previewVisible ? testAction : null}
+          </>
+        }
+      />
+    ) : activeRemoved ? (
+      <AnnouncementReceipt
+        key={`receipt-${activeRemoved.id}`}
+        announcement={activeRemoved}
+        heading={title(activeRemoved)}
+        guildId={guildId}
+        headerActions={
+          <>
+            {headerControls}
+            {previewToggleButton}
           </>
         }
       />

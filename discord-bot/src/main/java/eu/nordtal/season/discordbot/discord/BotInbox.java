@@ -8,6 +8,7 @@ import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.ServerRefusal;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -21,6 +22,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
 
     private final AccessChanges effects;
     private final Function<BotRequest.PostAnnouncement, BotRequest.PostAnnouncement.Answer> adminAnnouncement;
+    private final BiFunction<Long, BotRequest.PostAnnouncementLanguage, Outcome> postAnnouncementLanguage;
     private final Function<BotRequest.EditAnnouncement, BotRequest.EditAnnouncement.Answer> editAnnouncement;
     private final Predicate<BotRequest.PostAlert> alert;
     private final Consumer<BotRequest.PaymentBooked> paid;
@@ -29,7 +31,8 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
     private final Predicate<BotRequest.PreviewPayload> payload;
 
     /**
-     * @param adminAnnouncement posts an admin's announcement into its channels and answers per language
+     * @param adminAnnouncement handles legacy batch announcement posts
+     * @param postAnnouncementLanguage posts one language of an announcement through the typed Create protocol
      * @param editAnnouncement edits a sent admin announcement in place and answers per language
      * @param alert posts an alert to the admin channel and returns whether it was posted
      * @param paid sends the payer a message about the booked payment
@@ -40,6 +43,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
     public BotInbox(
             final AccessChanges effects,
             final Function<BotRequest.PostAnnouncement, BotRequest.PostAnnouncement.Answer> adminAnnouncement,
+            final BiFunction<Long, BotRequest.PostAnnouncementLanguage, Outcome> postAnnouncementLanguage,
             final Function<BotRequest.EditAnnouncement, BotRequest.EditAnnouncement.Answer> editAnnouncement,
             final Predicate<BotRequest.PostAlert> alert,
             final Consumer<BotRequest.PaymentBooked> paid,
@@ -48,6 +52,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
             final Predicate<BotRequest.PreviewPayload> payload) {
         this.effects = Objects.requireNonNull(effects, "effects");
         this.adminAnnouncement = Objects.requireNonNull(adminAnnouncement, "adminAnnouncement");
+        this.postAnnouncementLanguage = Objects.requireNonNull(postAnnouncementLanguage, "postAnnouncementLanguage");
         this.editAnnouncement = Objects.requireNonNull(editAnnouncement, "editAnnouncement");
         this.alert = Objects.requireNonNull(alert, "alert");
         this.paid = Objects.requireNonNull(paid, "paid");
@@ -75,6 +80,7 @@ public final class BotInbox implements Inbox.Handler<BotRequest> {
                 yield Outcome.done(null);
             }
             case BotRequest.PostAnnouncement announcement -> Outcome.done(adminAnnouncement.apply(announcement));
+            case BotRequest.PostAnnouncementLanguage post -> postAnnouncementLanguage.apply(request.id(), post);
             case BotRequest.EditAnnouncement announcement -> Outcome.done(editAnnouncement.apply(announcement));
             case BotRequest.PostAlert posted -> Outcome.done(Map.of("posted", String.valueOf(alert.test(posted))));
             // Steward words the refusal.

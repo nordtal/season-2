@@ -24,4 +24,5 @@ public record AuditEntry(
         @Nullable DiscordId subject,
         @Nullable UUID mcUuid,
         MessageRef line,
-        @Nullable UUID inventoryRemoval) {}
+        @Nullable UUID inventoryRemoval,
+        @Nullable Long announcement) {}

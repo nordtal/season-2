@@ -53,11 +53,12 @@ public final class LiveVersions {
         return query("SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM npc");
     }
 
-    /** Returns a version token that changes when any announcement, target channel or template row changes. */
+    /** Returns a version token that changes when any announcement, target channel, post or template row changes. */
     public String announcements() {
         return query("""
                 SELECT (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM announcement)
                     || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM announcement_channel)
+                    || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM announcement_post)
                     || '|' || (SELECT coalesce(max(xmin::text::bigint), 0) || ':' || count(*) FROM announcement_template)
                 """);
     }

@@ -80,11 +80,17 @@ public final class GameRoutes {
     private static void registerAnnouncements(
             final JavalinConfig cfg, final Announcements announcements, final EditorialWrites editorial) {
         cfg.routes.get("/api/announcements", announcements::list, Gate.KEY_HELD);
+        cfg.routes.get("/api/announcements/{id}", announcements::read, Gate.KEY_HELD);
         cfg.routes.post("/api/announcements", editorial.lock(announcements::create), Gate.KEY_HELD, Unjournaled.DRAFT);
         cfg.routes.put(
                 "/api/announcements/{id}", editorial.lock(announcements::change), Gate.KEY_HELD, Unjournaled.DRAFT);
         cfg.routes.delete(
                 "/api/announcements/{id}", editorial.lock(announcements::delete), Gate.KEY_HELD, Unjournaled.DRAFT);
+        cfg.routes.post(
+                "/api/announcements/{id}/cancel",
+                editorial.lock(announcements::cancel),
+                Gate.KEY_HELD,
+                Unjournaled.DRAFT);
         cfg.routes.post(
                 "/api/announcements/{id}/duplicate",
                 editorial.lock(announcements::duplicate),

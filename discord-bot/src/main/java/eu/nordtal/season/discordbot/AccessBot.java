@@ -10,6 +10,8 @@ import eu.nordtal.season.database.access.AccessDirectory;
 import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.alert.AlertBook;
 import eu.nordtal.season.database.announce.AnnouncementBook;
+import eu.nordtal.season.database.announce.AnnouncementPost;
+import eu.nordtal.season.database.announce.AnnouncementPosts;
 import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.guild.GuildChannels;
@@ -37,6 +39,7 @@ import eu.nordtal.season.discordbot.access.discord.RedemptionLimit;
 import eu.nordtal.season.discordbot.access.payment.BookingReaction;
 import eu.nordtal.season.discordbot.access.payment.Purchases;
 import eu.nordtal.season.discordbot.announce.AdminAnnouncements;
+import eu.nordtal.season.discordbot.announce.AnnouncementReconciler;
 import eu.nordtal.season.discordbot.config.AccessSpec;
 import eu.nordtal.season.discordbot.config.BotSettings;
 import eu.nordtal.season.discordbot.config.BotSpec;
@@ -77,6 +80,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
@@ -87,6 +91,7 @@ import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.utils.ChunkingFilter;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import okhttp3.OkHttpClient;
 
 @Slf4j
 public class AccessBot implements AutoCloseable {
@@ -111,6 +116,8 @@ public class AccessBot implements AutoCloseable {
             new ProcessScheduler("access-bot", failure -> log.error("bot task failed", failure));
 
     private final Executor statusLane = scheduler.serial();
+    private final Executor announceLane = scheduler.serial();
+    private final UUID holder = UUID.randomUUID();
 
     /** Non-null volatile holder for live-reloaded derived settings. */
     static final class Live<T> {
@@ -195,6 +202,7 @@ public class AccessBot implements AutoCloseable {
             this.signals = finishStartup(
                     databaseConfig,
                     settings,
+                    guildId,
                     accessSetting.get(),
                     season,
                     core,
@@ -215,6 +223,7 @@ public class AccessBot implements AutoCloseable {
     private SignalHub finishStartup(
             final DatabaseSpec databaseConfig,
             final DatabaseSettings settings,
+            final String guildId,
             final AccessSpec accessConfig,
             final Setting<SeasonSpec> season,
             final CoreServices core,
@@ -242,8 +251,12 @@ public class AccessBot implements AutoCloseable {
 
         schedule(accessConfig, wiring.roles(), wiring.onboarding());
 
-        final Bookings booked = new Bookings(database.dataSource());
-        final AdminAnnouncements adminAnnouncements = adminAnnouncements(core, wiring.announcements());
+        final AnnouncementPosts announcementPosts = takeOverAnnouncementPosts();
+        final Inbox<BotRequest> inbox = Inbox.takeOver(database.dataSource(), BotRequest.TABLE, "the bot");
+        announcementPosts.settleRequests();
+        final BotInbox botInbox = openBotInbox(core, wiring, updateFeed, announcementPosts, inbox);
+        final AnnouncementReconciler reconciler = new AnnouncementReconciler(
+                announcementPosts, AnnouncementReconciler.History.of(jda, guildId, log), clock, log);
         // Last, because it refreshes on connect and uses JDA.
         final SignalHub hub = listen(
                 databaseConfig,
@@ -255,19 +268,11 @@ public class AccessBot implements AutoCloseable {
                 updateFeed,
                 status,
                 wiring.purchaseFlow(),
-                openInbox(new BotInbox(
-                        wiring.inboxEffects(),
-                        adminAnnouncements::post,
-                        adminAnnouncements::edit,
-                        alert -> wiring.admin()
-                                .postAlert(alert, wiring.adminRole().id(), updateFeed::failedCard),
-                        payment -> wiring.bookings().tell(booked.told(payment)),
-                        previewed -> wiring.roles().dmAndWait(previewed.person(), previewed(core, previewed)),
-                        previewed -> wiring.roles().dmAndWait(previewed.person(), previewed(core, previewed)),
-                        previewed -> wiring.roles()
-                                .dmAndWait(
-                                        previewed.person(),
-                                        FrozenMessage.open(previewed.payload(), core.documents()::upload)))),
+                () -> {
+                    announcementPosts.settleRequests();
+                    inbox.drain(botInbox);
+                },
+                () -> announceLane.execute(reconciler::reconcile),
                 wiring.adminRole(),
                 core.messages(),
                 core.documents(),
@@ -279,6 +284,44 @@ public class AccessBot implements AutoCloseable {
         final var _ = Readiness.onDefaultPath(clock, log::warn).keepBeating(scheduler);
 
         return hub;
+    }
+
+    private AnnouncementPosts takeOverAnnouncementPosts() {
+        final AnnouncementPosts announcementPosts = AnnouncementPosts.using(database.dataSource());
+        // Holder takeover runs before Inbox.takeOver so dead attempts become ORPHANED before inbox rows fail.
+        final AnnouncementPost.TakeOver taken = announcementPosts.takeOverHolder(holder);
+        if (taken.orphanedAttempts() > 0 || taken.legacyUnsettled() > 0 || taken.legacyCancelled() > 0) {
+            log.warn(
+                    "announcement posts taken over: orphaned={} unsettled={} legacy_unsettled={} legacy_cancelled={}",
+                    taken.orphanedAttempts(),
+                    taken.unsettledPosts(),
+                    taken.legacyUnsettled(),
+                    taken.legacyCancelled());
+        }
+        return announcementPosts;
+    }
+
+    private BotInbox openBotInbox(
+            final CoreServices core,
+            final DiscordWiring wiring,
+            final UpdateFeed updateFeed,
+            final AnnouncementPosts announcementPosts,
+            final Inbox<BotRequest> inbox) {
+        final Bookings booked = new Bookings(database.dataSource());
+        final AdminAnnouncements adminAnnouncements =
+                adminAnnouncements(core, wiring.announcements(), announcementPosts, inbox);
+        return new BotInbox(
+                wiring.inboxEffects(),
+                adminAnnouncements::post,
+                adminAnnouncements::postLanguage,
+                adminAnnouncements::edit,
+                alert -> wiring.admin().postAlert(alert, wiring.adminRole().id(), updateFeed::failedCard),
+                payment -> wiring.bookings().tell(booked.told(payment)),
+                previewed -> wiring.roles().dmAndWait(previewed.person(), previewed(core, previewed)),
+                previewed -> wiring.roles().dmAndWait(previewed.person(), previewed(core, previewed)),
+                previewed -> wiring.roles()
+                        .dmAndWait(
+                                previewed.person(), FrozenMessage.open(previewed.payload(), core.documents()::upload)));
     }
 
     /** Draws an admin's text as members receive it, the values not given filled from the key's schema. */
@@ -293,7 +336,10 @@ public class AccessBot implements AutoCloseable {
 
     /** Posts an admin's announcement drawn as the draft of the announcement document, in each of its languages. */
     private AdminAnnouncements adminAnnouncements(
-            final CoreServices core, final eu.nordtal.season.discordbot.announce.Announcements channels) {
+            final CoreServices core,
+            final eu.nordtal.season.discordbot.announce.Announcements channels,
+            final AnnouncementPosts announcementPosts,
+            final Inbox<BotRequest> inbox) {
         final AnnouncementBook book = AnnouncementBook.using(database.dataSource());
         return new AdminAnnouncements(
                 id -> book.find(id).map(AnnouncementBook.Announcement::document),
@@ -309,11 +355,16 @@ public class AccessBot implements AutoCloseable {
                                 List.of(core.languages().get().locales()),
                                 Locales.parse(language)),
                 channels,
-                book::posted,
                 book::edited,
                 log,
                 book::delivery,
-                core.documents()::upload);
+                core.documents()::upload,
+                AdminAnnouncements.PostStore.of(announcementPosts, book),
+                holder,
+                clock,
+                AdminAnnouncements.SYNC_WAIT,
+                announceLane,
+                inbox::settle);
     }
 
     /** Draws an admin's drafted document as members receive it. */
@@ -362,6 +413,7 @@ public class AccessBot implements AutoCloseable {
 
     private JDA connectJda(final String token, final SeasonSpec season) throws InterruptedException {
         final JDA connected = JDABuilder.createLight(token)
+                .setHttpClientBuilder(new OkHttpClient.Builder().callTimeout(AdminAnnouncements.CALL_DEADLINE))
                 .enableIntents(GatewayIntent.GUILD_MEMBERS, GatewayIntent.GUILD_MODERATION)
                 .setMemberCachePolicy(MemberCachePolicy.ALL)
                 .setChunkingFilter(ChunkingFilter.ALL)
@@ -566,11 +618,6 @@ public class AccessBot implements AutoCloseable {
         });
     }
 
-    private Runnable openInbox(final BotInbox handler) {
-        final Inbox<BotRequest> inbox = Inbox.takeOver(database.dataSource(), BotRequest.TABLE, "the bot");
-        return () -> inbox.drain(handler);
-    }
-
     /** Posts or edits every managed message, as the documents currently held draw it. */
     private void publishManaged(
             final JDA jda,
@@ -593,6 +640,7 @@ public class AccessBot implements AutoCloseable {
             final StatusChannels status,
             final PurchaseFlow purchaseFlow,
             final Runnable drainInbox,
+            final Runnable reconcileAnnouncements,
             final AdminRole adminRole,
             final DiscordRenderer messages,
             final StoredDocuments documents,
@@ -606,6 +654,7 @@ public class AccessBot implements AutoCloseable {
                 log);
         hub.on(Channel.PAYMENT, "waiting payment links", () -> scheduler.execute(purchaseFlow::fillIn));
         hub.on(Channel.BOT, "the bot inbox", () -> scheduler.execute(drainInbox));
+        hub.on(Channel.ANNOUNCE, "announcement post reconciliation", reconcileAnnouncements);
         hub.on(Channel.ADMIN, "admin role", () -> scheduler.execute(adminRole::reconcile));
         hub.on(Channel.UPDATE, "the update feed", updateFeed::submit);
         status.follow(hub, scheduler, statusLane);

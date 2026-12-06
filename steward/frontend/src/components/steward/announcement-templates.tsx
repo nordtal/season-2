@@ -34,7 +34,7 @@ import {
   useGuildChannels,
   useSaveAnnouncementTemplate,
 } from "@/lib/queries"
-import { t } from "@/lib/texts"
+import { choice, t } from "@/lib/texts"
 import { useDebounced } from "@/lib/use-debounced"
 import { PAUSE_MS } from "@/components/steward/message-editor/document-preview"
 import { AskThenAct } from "@/components/steward/ask-then-act"
@@ -354,20 +354,27 @@ function CreateFromTemplateButton({
   )
 }
 
-/** One calm dot-plus-word status per language of a sent announcement: posted, posting, or not posted. */
+/** One calm dot-plus-word status per language of a sent announcement: posted, posting, paused, or not posted. */
 export function DeliveryPills({ announcement, short }: { announcement: AnnouncementView; short?: boolean }) {
   return (
     <ul className="flex shrink-0 flex-wrap gap-2">
       {announcement.targets.map((target) => {
         const name = languageName(target.language)
-        const [label, tone] = target.editing
-          ? [t("steward.announcements.editing", { languages: name }), "idle" as const]
-          : target.delivery === "POSTED"
-            ? [t("steward.announcements.posted", { language: name }), "ok" as const]
-            : target.delivery === "SENDING" || target.delivery === "UNSENT"
-              ? [t("steward.announcements.posting", { language: name }), "idle" as const]
-              : [t("steward.announcements.not-posted", { language: name }), "down" as const]
-        const tip = target.lastError ? `${label}: ${target.lastError}` : short ? label : undefined
+        const [label, tone] =
+          target.lock === "BLOCKED"
+            ? [t("steward.announcements.sending-paused"), "warn" as const]
+            : target.editing || target.lock === "UPDATING"
+              ? [t("steward.announcements.editing", { languages: name }), "idle" as const]
+              : target.delivery === "POSTED"
+                ? [t("steward.announcements.posted", { language: name }), "ok" as const]
+                : target.delivery === "SENDING" || target.delivery === "UNSENT"
+                  ? [t("steward.announcements.posting", { language: name }), "idle" as const]
+                  : [t("steward.announcements.not-posted", { language: name }), "down" as const]
+        const errorText =
+          target.delivery !== "SENDING" && target.lock === undefined && target.lastError
+            ? t("steward.announcements.delivery-error", { error: choice(target.lastError) })
+            : undefined
+        const tip = errorText ? `${label}: ${errorText}` : short ? label : undefined
         return (
           <li key={target.language}>
             <Hint tip={tip}>

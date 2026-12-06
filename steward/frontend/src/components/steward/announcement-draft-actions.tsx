@@ -16,6 +16,9 @@ export function DraftActions({
   saveBlocked,
   changed,
   canSend,
+  canSchedule = canSend,
+  canCancelSending = false,
+  cancelling = false,
   send,
   onDelete,
   onSaveTemplate,
@@ -24,6 +27,7 @@ export function DraftActions({
   onSave,
   onSchedule,
   onCancelSchedule,
+  onCancelSending,
   onSend,
 }: {
   scheduled: boolean
@@ -32,6 +36,9 @@ export function DraftActions({
   saveBlocked: boolean
   changed: boolean
   canSend: boolean
+  canSchedule?: boolean
+  canCancelSending?: boolean
+  cancelling?: boolean
   send: ReturnType<typeof useSendAnnouncement>
   onDelete: () => void
   onSaveTemplate: () => void
@@ -40,6 +47,7 @@ export function DraftActions({
   onSave: () => void
   onSchedule: () => void
   onCancelSchedule?: () => void
+  onCancelSending?: () => void
   onSend: () => void
 }) {
   const overflow: RowAction[] = [
@@ -71,7 +79,7 @@ export function DraftActions({
     key: "schedule",
     label: scheduleLabel,
     icon: <TERM_ICON.schedule aria-hidden />,
-    disabled: refused || busy || !canSend,
+    disabled: refused || busy || !canSchedule,
     onSelect: onSchedule,
   }
   return (
@@ -153,6 +161,18 @@ export function DraftActions({
           onClick={onCancelSchedule}
         >
           {t("steward.announcements.unschedule")}
+        </Button>
+      ) : null}
+      {canCancelSending && onCancelSending ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="max-sm:px-2"
+          disabled={busy || cancelling}
+          onClick={onCancelSending}
+        >
+          {t("steward.announcements.cancel-sending")}
         </Button>
       ) : null}
       <Button

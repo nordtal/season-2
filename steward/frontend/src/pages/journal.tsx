@@ -514,6 +514,15 @@ function JournalRow({
         </div>
       ) : null}
       {entry?.inventoryRemoval ? <RemovalDetails entry={entry.id} /> : null}
+      {entry?.announcement !== undefined ? (
+        <Link
+          to="/announcements"
+          search={{ announcement: entry.announcement }}
+          className="w-fit text-caption text-primary-text underline-offset-4 hover:underline"
+        >
+          {t("steward.announcements.open-receipt")}
+        </Link>
+      ) : null}
       {item.actor ? (
         <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {concerns ? <span>{t("steward.journal.actor-by")}</span> : null}

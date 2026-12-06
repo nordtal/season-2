@@ -65,7 +65,7 @@ export function useSelectedRecordAtFocus(group: string, list: string, select: (i
 }
 
 /**
- * Selects a nested record path (such as `worlds` -> `polygons` -> `corners`) when a search hit or error jump targets
+ * Selects a nested record path (such as `worlds`, `polygons`, and `corners`) when a search hit or error jump targets
  * a field inside it, so the plan editor opens the matching world, area, and corner before focus settles.
  */
 export function useSelectedNestedRecordAtFocus(

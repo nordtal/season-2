@@ -14,6 +14,7 @@ import { AddPicker } from "@/components/steward/game-groups/parts"
 import {
   AreaPlanEditor,
   starterCorners,
+  useMinimumCornersValidation,
   type PlanLayerOption,
 } from "@/components/steward/settings-kit/area-plan-editor"
 import { savedBorderCornersAt } from "@/components/steward/settings-kit/corner-keys"
@@ -179,6 +180,16 @@ function Border({
   onLockChange: (world: string | null) => void
 }) {
   const worlds = walls.get("worlds")
+  const shortCornerPaths = useMemo(
+    () =>
+      worlds.flatMap((entry, worldIdx) =>
+        entry.polygons.flatMap((polygon, polyIdx) =>
+          polygon.corners.length < 3 ? [`worlds.${worldIdx}.polygons.${polyIdx}.corners`] : [],
+        ),
+      ),
+    [worlds],
+  )
+  useMinimumCornersValidation(walls, shortCornerPaths)
   const worldMap = useWorldMap()
   const spawnConfig = useConfig("smp/spawn")
 
@@ -437,7 +448,6 @@ function Border({
                 cornerError: (index, axis) => walls.errorAt(`${cornersPath}.${index}.${axis}`),
                 onCornerChange: (index, axis, value) => walls.write(`${cornersPath}.${index}.${axis}`, value),
                 onCornerProblem: (index, axis, problem) => walls.unread(`${cornersPath}.${index}.${axis}`, problem),
-                onCountProblem: (problem) => walls.unread(cornersPath, problem),
                 onChange: (corners) => writeCorners(area, corners),
                 onStart: () => writeCorners(area, starterCorners(borderCentre, extentOf([], polygons, [], squares))),
               },
@@ -533,6 +543,7 @@ function Border({
                 field: {
                   id: fieldId(walls.id, "worlds"),
                   label: walls.node("worlds.polygons").label,
+                  help: walls.node("worlds.polygons").help || undefined,
                   explanation: walls.node("worlds.polygons").explanation || undefined,
                   changed: walls.differs(`worlds.${at}.polygons`),
                   error: walls.errorAt(`worlds.${at}.polygons`) ?? walls.errorAt("worlds"),

@@ -1,10 +1,14 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
 import { AreaEditorPanel, mergeInGameShapes, type LiveDraft } from "@/components/steward/game-groups/border-editor"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d } from "@/components/steward/game-groups/model"
-import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
+import {
+  AreaPlanEditor,
+  starterCorners,
+  useMinimumCornersValidation,
+} from "@/components/steward/settings-kit/area-plan-editor"
 import { savedCornersAt } from "@/components/steward/settings-kit/corner-keys"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { LocationSummaryRow, SPOT_FACING, settingLocation } from "@/components/steward/settings-kit/location"
@@ -62,11 +66,14 @@ function overlappingNegotiationArea(
   exit: SettingGroupState<"smp/duels">["values"]["exit"],
   negotiation: SettingGroupState<"smp/duels">["values"]["negotiation-area"],
 ): string | null {
+  const blockX = Math.floor(exit.x)
+  const blockY = Math.floor(exit.y)
+  const blockZ = Math.floor(exit.z)
   for (let i = 0; i < negotiation.length; i++) {
     const area = negotiation[i]
     if (area.world !== exit.world) continue
-    if (exit.y < area["min-y"] || exit.y > area["max-y"]) continue
-    if (pointInPolygon({ x: exit.x, z: exit.z }, area.corners)) {
+    if (blockY < area["min-y"] || blockY > area["max-y"]) continue
+    if (pointInPolygon({ x: blockX, z: blockZ }, area.corners)) {
       return area.name || t("steward.settings-kit.duels-negotiation-numbered", { index: i + 1 })
     }
   }
@@ -197,6 +204,14 @@ function DuelsPlan({
   const worldMap = useWorldMap()
   const negotiation = duels.get("negotiation-area")
   const arenas = duels.get("arena")
+  const shortCornerPaths = useMemo(
+    () => [
+      ...negotiation.flatMap((area, idx) => (area.corners.length < 3 ? [`negotiation-area.${idx}.corners`] : [])),
+      ...arenas.flatMap((area, idx) => (area.corners.length < 3 ? [`arena.${idx}.corners`] : [])),
+    ],
+    [negotiation, arenas],
+  )
+  useMinimumCornersValidation(duels, shortCornerPaths)
   const rawSavedNeg = duels.savedValue("negotiation-area")
   const rawSavedArena = duels.savedValue("arena")
 
@@ -484,7 +499,6 @@ function DuelsPlan({
                   cornerError: (idx, axis) => duels.errorAt(`${cornersPath}.${idx}.${axis}`),
                   onCornerChange: (idx, axis, value) => duels.write(`${cornersPath}.${idx}.${axis}`, value),
                   onCornerProblem: (idx, axis, problem) => duels.unread(`${cornersPath}.${idx}.${axis}`, problem),
-                  onCountProblem: (problem) => duels.unread(cornersPath, problem),
                   onChange: (corners) => duels.write(cornersPath, corners),
                   onStart: () =>
                     duels.write(

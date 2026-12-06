@@ -406,7 +406,7 @@ export function PolygonHandles({
             })}
             aria-pressed={held}
             className={cn(
-              "cursor-move outline-none focus-visible:[&>circle:last-child]:stroke-ring focus-visible:[&>circle:last-child]:stroke-2",
+              "cursor-move outline-none focus-visible:[&>circle:last-of-type]:stroke-ring focus-visible:[&>circle:last-of-type]:stroke-2",
               isExpanded && "touch-none",
             )}
             onFocus={() => onSelect({ polygon: polygon.id, corner: index })}
@@ -424,6 +424,20 @@ export function PolygonHandles({
               className={held ? "fill-primary stroke-foreground" : "fill-background stroke-primary"}
               strokeWidth={2}
             />
+            <text
+              x={point.x + 8}
+              y={point.y - 7}
+              aria-hidden="true"
+              data-corner-label={index + 1}
+              strokeWidth={3}
+              style={{ paintOrder: "stroke" }}
+              className={cn(
+                "pointer-events-none stroke-card text-badge font-medium tnum",
+                held ? "fill-primary-text" : "fill-muted-foreground",
+              )}
+            >
+              {index + 1}
+            </text>
           </g>
         )
       })}

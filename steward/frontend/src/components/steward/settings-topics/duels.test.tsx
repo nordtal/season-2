@@ -552,4 +552,66 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     fireEvent.change(screen.getByLabelText("German name"), { target: { value: "Ritter" } })
     expect(screen.queryByText("Uses the English name.")).toBeNull()
   })
+
+  it("floors exit coordinates to block coordinates for half-slab and edge-block negotiation overlap checks", async () => {
+    const square = [
+      { x: 0, z: 0 },
+      { x: 10, z: 0 },
+      { x: 10, z: 10 },
+      { x: 0, z: 10 },
+    ]
+    const neg = { name: "Lobby", world: "nordtal", "min-y": 60, "max-y": 80, corners: square }
+
+    // Half-slab at max-y + 0.5 and edge-block at (10.9, 80.5, 10.9) floor to (10, 80, 10) -> inside Lobby.
+    backend({
+      held: {
+        "smp/duels": {
+          "negotiation-area": [neg],
+          arena: [pit],
+          exit: { world: "nordtal", x: 10.9, y: 80.5, z: 10.9, yaw: 0, pitch: 0 },
+          "duel-kits": [kit("Knight")],
+        },
+      },
+    })
+    const first = draw(<DuelsSettings title="Duels" />)
+    expect(
+      (await screen.findAllByText("The exit sits inside Lobby. Place it beside the negotiation area.")).length,
+    ).toBeGreaterThan(0)
+    first.unmount()
+    resetTopics()
+
+    // Negative fractional coordinate x = -0.2 floors to -1 -> outside [0..10].
+    backend({
+      held: {
+        "smp/duels": {
+          "negotiation-area": [neg],
+          arena: [pit],
+          exit: { world: "nordtal", x: -0.2, y: 65.5, z: 5.5, yaw: 0, pitch: 0 },
+          "duel-kits": [kit("Knight")],
+        },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+    await screen.findByRole("button", { name: /^Lobby/ })
+    expect(screen.queryByText("The exit sits inside Lobby. Place it beside the negotiation area.")).toBeNull()
+  })
+
+  it("blocks Save for unselected 0-corner arena and clears unread error cleanly when removed", async () => {
+    backend({
+      held: {
+        "smp/duels": {
+          "negotiation-area": [lobby],
+          arena: [{ name: "EmptyArena", world: "nether", "min-y": 50, "max-y": 70, corners: [] }],
+          "duel-kits": [kit("Knight")],
+        },
+      },
+    })
+    draw(<DuelsSettings title="Duels" />)
+
+    await waitFor(() => expect(within(savebar()).getByText("At least 3 corners are required.")).toBeTruthy())
+    fireEvent.click(screen.getByRole("radio", { name: "nether" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Remove EmptyArena" }))
+    await waitFor(() => expect(within(savebar()).queryByText("At least 3 corners are required.")).toBeNull())
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+  })
 })

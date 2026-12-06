@@ -84,8 +84,11 @@ function DiscordOnboardingCountries({
     const seq = focusTarget?.seq ?? 0
     if (targetId !== glyphFieldId) return undefined
     if (retriedGlyphFocus.current?.id === targetId && retriedGlyphFocus.current.seq === seq) return undefined
-    retriedGlyphFocus.current = { id: targetId, seq }
-    const frame = window.requestAnimationFrame(() => focusField(targetId))
+    const frame = window.requestAnimationFrame(() => {
+      if (focusField(targetId)) {
+        retriedGlyphFocus.current = { id: targetId, seq }
+      }
+    })
     return () => window.cancelAnimationFrame(frame)
   }, [glyphsQuery.isSuccess, focus, focusTarget, glyphFieldId])
 

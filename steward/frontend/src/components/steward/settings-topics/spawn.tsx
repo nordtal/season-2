@@ -7,6 +7,7 @@ import { availableWorlds3d, shapesFrom3d } from "@/components/steward/game-group
 import {
   AreaPlanEditor,
   starterCorners,
+  useMinimumCornersValidation,
   type PlanLayerOption,
 } from "@/components/steward/settings-kit/area-plan-editor"
 import { savedCornersAt } from "@/components/steward/settings-kit/corner-keys"
@@ -169,6 +170,11 @@ function SpawnWorkspaceBody({
   const borderConfig = useConfig("smp/border")
 
   const areas = spawn.get("protected-areas")
+  const shortCornerPaths = useMemo(
+    () => areas.flatMap((area, idx) => (area.corners.length < 3 ? [`protected-areas.${idx}.corners`] : [])),
+    [areas],
+  )
+  useMinimumCornersValidation(spawn, shortCornerPaths)
   const rawSavedAreas = spawn.savedValue("protected-areas")
   const spot = spawn.values["nordtal-spawn"]
   const exceptionRows = exceptions.get("entries")
@@ -483,7 +489,6 @@ function SpawnWorkspaceBody({
                 cornerError: (idx, axis) => spawn.errorAt(`${cornersPath}.${idx}.${axis}`),
                 onCornerChange: (idx, axis, value) => spawn.write(`${cornersPath}.${idx}.${axis}`, value),
                 onCornerProblem: (idx, axis, problem) => spawn.unread(`${cornersPath}.${idx}.${axis}`, problem),
-                onCountProblem: (problem) => spawn.unread(cornersPath, problem),
                 onChange: (corners) => writeCorners(areaIndex, corners),
                 onStart: () =>
                   writeCorners(areaIndex, starterCorners({ x: spot.x, z: spot.z }, extentOf([], polygons, markers))),

@@ -310,4 +310,23 @@ describe("the Spawn topic", { timeout: 15_000 }, () => {
     await waitFor(() => expect(document.activeElement).toBe(cornerZ))
     expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Portal")
   })
+
+  it("validates < 3 corners on unselected areas in other worlds and clears the error once removed", async () => {
+    backend({
+      held: {
+        "smp/spawn": {
+          "protected-areas": [gate, { name: "EmptyFort", world: "nether", "min-y": 30, "max-y": 70, corners: [] }],
+          "nordtal-spawn": spot,
+        },
+      },
+    })
+    draw(<SpawnSettings title="Spawn" />)
+
+    await waitFor(() => expect(within(savebar()).getByText("At least 3 corners are required.")).toBeTruthy())
+
+    fireEvent.click(screen.getByRole("radio", { name: "nether" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Remove EmptyFort" }))
+    await waitFor(() => expect(within(savebar()).queryByText("At least 3 corners are required.")).toBeNull())
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
+  })
 })

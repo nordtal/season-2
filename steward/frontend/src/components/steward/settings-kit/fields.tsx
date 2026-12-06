@@ -194,9 +194,10 @@ function Shell<G extends GroupId>({
   const baseStatus = settingStatus(group, path)
   const combinedStatus =
     status && baseStatus ? (
-      <>
-        <span>{status}</span> <span>{baseStatus}</span>
-      </>
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <span>{status}</span>
+        <span>{baseStatus}</span>
+      </span>
     ) : (
       (status ?? baseStatus)
     )

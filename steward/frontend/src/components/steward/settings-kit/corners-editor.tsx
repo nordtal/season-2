@@ -6,7 +6,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@/components/ui/icons"
-import { useEffect, useEffectEvent, useState, type KeyboardEvent, type RefObject } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent, type RefObject } from "react"
 
 import { DraftDot } from "@/components/steward/draft-dot"
 import { EmptyState } from "@/components/steward/empty-state"
@@ -28,8 +28,41 @@ import type { PlanPoint } from "@/components/steward/settings-kit/plan-view"
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import type { GroupId } from "@/lib/setting-groups"
+import type { SettingGroupState } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
+
+/**
+ * Validates that every area in `group` holds at least 3 corners by syncing `group.unread` for each path in
+ * `invalidPaths` and always clearing the exact paths previously set.
+ */
+export function useMinimumCornersValidation<G extends GroupId>(
+  group: SettingGroupState<G>,
+  invalidPaths: readonly string[],
+) {
+  const { unread } = group
+  const key = invalidPaths.join("\0")
+  const activeRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const next = new Set(key === "" ? [] : key.split("\0"))
+    const message = t("steward.settings-kit.corners-minimum")
+    for (const prev of activeRef.current) {
+      if (!next.has(prev)) unread(prev, null)
+    }
+    for (const path of next) {
+      unread(path, message)
+    }
+    activeRef.current = next
+  }, [unread, key])
+  useEffect(
+    () => () => {
+      for (const path of activeRef.current) unread(path, null)
+      activeRef.current = new Set()
+    },
+    [unread],
+  )
+}
 
 export type AreaCornersConfig = {
   id: string
@@ -53,7 +86,6 @@ export type AreaCornersConfig = {
   cornerError: (index: number, axis: "x" | "z") => string | undefined
   onCornerChange: (index: number, axis: "x" | "z", value: number) => void
   onCornerProblem: (index: number, axis: "x" | "z", problem: string | null) => void
-  onCountProblem?: (problem: string | null) => void
   onChange: (corners: PlanPoint[]) => void
   onStart: () => void
   onDirtyIndicesChange?: (indices: ReadonlySet<number>) => void
@@ -219,19 +251,11 @@ export function CornersEditor({
 
   const xHeader = corners.xHeader ?? "X"
   const zHeader = corners.zHeader ?? "Z"
-  const countError =
-    corners.rows.length > 0 && corners.rows.length < 3 ? t("steward.settings-kit.corners-minimum") : null
-  const reportCountProblem = useEffectEvent((_id: string, problem: string | null) => {
-    corners.onCountProblem?.(problem)
-  })
-  useEffect(() => {
-    if (countError === null) return undefined
-    reportCountProblem(corners.id, countError)
-    return () => reportCountProblem(corners.id, null)
-  }, [corners.id, countError])
+  const countError = corners.rows.length < 3 ? t("steward.settings-kit.corners-minimum") : null
 
   return (
     <Field
+      id={corners.id}
       label={corners.label}
       explanation={corners.explanation}
       changed={corners.changed}
@@ -247,15 +271,17 @@ export function CornersEditor({
     >
       <div className="flex flex-col gap-2">
         {corners.rows.length === 0 ? (
-          <EmptyState
-            title={t("steward.settings-kit.border-no-corners")}
-            action={
-              <Button type="button" variant="outline" size="sm" disabled={corners.disabled} onClick={corners.onStart}>
-                <PlusIcon aria-hidden />
-                {t("steward.settings-kit.border-add-corners")}
-              </Button>
-            }
-          />
+          <div id={corners.id} tabIndex={-1} className="outline-none">
+            <EmptyState
+              title={t("steward.settings-kit.border-no-corners")}
+              action={
+                <Button type="button" variant="outline" size="sm" disabled={corners.disabled} onClick={corners.onStart}>
+                  <PlusIcon aria-hidden />
+                  {t("steward.settings-kit.border-add-corners")}
+                </Button>
+              }
+            />
+          </div>
         ) : (
           <div
             id={corners.id}

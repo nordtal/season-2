@@ -2,8 +2,9 @@ import { TrashIcon } from "@/components/ui/icons"
 import { Link } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 
+import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
-import { TextSetting } from "@/components/steward/settings-kit/fields"
+import { envOverrideCopy, TextSetting } from "@/components/steward/settings-kit/fields"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { StatusBadge } from "@/components/steward/status"
@@ -18,14 +19,11 @@ import {
   ResponsiveAlertDialogHeader,
   ResponsiveAlertDialogTitle,
 } from "@/components/ui/responsive-dialog"
-import { languageName } from "@/lib/language-names"
+import { languageName, SUPPORTED_LANGUAGES, SUPPORTED_LANGUAGE_SET } from "@/lib/language-names"
 import { fieldId } from "@/lib/setting-groups"
 import { topicFile } from "@/lib/settings-registry"
 import { useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
-
-const SUPPORTED_LANGUAGES = ["en", "de"] as const
-const SUPPORTED_LANGUAGE_SET: ReadonlySet<string> = new Set(SUPPORTED_LANGUAGES)
 
 /** Fixed supported network languages, legacy stored tags with dependent regions, and default time zone. */
 export function LanguagesSettings({ title, focus }: TopicViewProps) {
@@ -48,8 +46,11 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
   }, [onboarding.values.countries])
   const bound = useMemo(() => new Set(access.values.languages.map((entry) => entry.tag)), [access.values.languages])
   const unbound = languages.filter((tag) => !bound.has(tag))
-  const disabled = !group.writable || group.environmentOverridden("languages")
+  const locked = group.environmentOverridden("languages")
+  const envCopy = locked ? envOverrideCopy(group, "languages") : {}
+  const disabled = !group.writable || locked
   const confirmRegions = confirmRemove === null ? [] : (regionsByLanguage.get(confirmRemove) ?? [])
+  const onboardingUnknown = onboarding.loading || onboarding.failure !== null
 
   return (
     <SettingsWorkspace title={title} groups={[group]} focus={focus}>
@@ -59,16 +60,21 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
           <p className="text-muted-foreground">{t("steward.settings-kit.onboarding-language-choice")}</p>
         </div>
         <TextSetting group={group} path="default-time-zone" width="md" />
-        <div
+        <Field
           id={fieldId(group.id, "languages")}
-          tabIndex={-1}
-          data-slot="field"
-          className="flex flex-col gap-2 rounded-md outline-none transition-shadow sm:col-span-2 data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary data-[field-highlight=true]:ring-offset-2 data-[field-highlight=true]:ring-offset-background"
+          label={t("steward.settings-kit.languages-supported")}
+          changed={group.fieldState("languages").changed}
+          changeLabel={t("steward.settings-kit.unsaved-change")}
+          hint={locked ? envCopy.hint : undefined}
+          note={locked ? envCopy.note : undefined}
+          error={group.errorAt("languages")}
+          className="sm:col-span-2"
         >
-          <span className="text-label font-medium text-foreground">
-            {t("steward.settings-kit.languages-supported")}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            id={fieldId(group.id, "languages")}
+            tabIndex={-1}
+            className="flex flex-wrap items-center gap-2 outline-none"
+          >
             {SUPPORTED_LANGUAGES.map((tag) => (
               <Badge key={tag} variant="outline" className="gap-1.5 font-normal">
                 <span>{languageName(tag)}</span>
@@ -76,7 +82,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
               </Badge>
             ))}
           </div>
-        </div>
+        </Field>
       </FormSection>
       {legacyTags.length > 0 ? (
         <FormSection title={t("steward.settings-kit.languages-legacy")} columns={1}>
@@ -154,7 +160,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
             </ResponsiveAlertDialogTitle>
             <ResponsiveAlertDialogDescription>
               {confirmRemove !== null
-                ? confirmRegions.length > 0
+                ? confirmRegions.length > 0 || onboardingUnknown
                   ? t("steward.settings-kit.languages-legacy-remove-body", { language: languageName(confirmRemove) })
                   : t("steward.settings-kit.languages-legacy-remove-body-unused", {
                       language: languageName(confirmRemove),

@@ -129,6 +129,25 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
     const trigger = await screen.findByRole("combobox", { name: "In-game flag" })
     await waitFor(() => expect(document.activeElement).toBe(trigger))
   })
+
+  it("still focuses the country glyph field if a first animation frame is cancelled before firing", async () => {
+    const germany = { ...austria, key: "de", name: "Germany", emoji: ":flag_de:", glyph: "flag-de" }
+    backend({
+      held: { "discord-bot/onboarding": { countries: [austria, germany] }, "network/language-and-time": languages },
+      glyphs: [glyph("flag-at", 0xe000), glyph("flag-de", 0xe001)],
+    })
+    const { rerender } = draw(
+      <DiscordOnboardingSettings title="Discord onboarding" focus="discord-bot/onboarding:countries.1.glyph" />,
+    )
+    const trigger = await screen.findByRole("combobox", { name: "In-game flag" })
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+
+    // Blur and re-trigger focus with an unrelated prop change before rAF fires.
+    trigger.blur()
+    rerender(<DiscordOnboardingSettings title="Discord onboarding" focus="discord-bot/onboarding:countries.0.glyph" />)
+    rerender(<DiscordOnboardingSettings title="Discord onboarding" focus="discord-bot/onboarding:countries.1.glyph" />)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "In-game flag" })))
+  })
 })
 
 describe("the Discord access topic", { timeout: 15_000 }, () => {
@@ -196,8 +215,26 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
     const emoji = await screen.findByLabelText<HTMLInputElement>("Language picker emoji")
     await waitFor(() => expect(emoji.value).toBe(":de:"))
     await waitFor(() => expect(document.activeElement).toBe(emoji))
-    expect(screen.getByLabelText("Discord picker preview").textContent).toContain(":de:")
-    expect(screen.getByLabelText("Discord picker preview").textContent).toContain("Deutsch")
+    expect(screen.getByRole("group", { name: "Discord picker preview" }).textContent).toContain(":de:")
+    expect(screen.getByRole("group", { name: "Discord picker preview" }).textContent).toContain("Deutsch")
+  })
+
+  it("treats extra tags as legacy with dependent regions even before removal from network languages and skips empty dl", async () => {
+    const france = { ...austria, key: "fr", name: "France", language: "fr" }
+    const emptyFr = { ...binding("fr"), "role-name": "" }
+    backend({
+      held: {
+        "discord-bot/access": { languages: [binding("en"), binding("de"), emptyFr] },
+        "discord-bot/onboarding": { countries: [austria, france] },
+        "network/language-and-time": { languages: ["en", "de", "fr"] },
+      },
+    })
+    draw(<DiscordAccessSettings title="Discord access" />)
+
+    fireEvent.click(await screen.findByRole("radio", { name: /Français/ }))
+    expect(await screen.findByText("Used by regions: France.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Remove Français" })).toBeTruthy()
+    expect(document.querySelector("dl")).toBeNull()
   })
 
   it("focuses and highlights read-only extra-language fields and falls back to the binding summary for empty fields", async () => {

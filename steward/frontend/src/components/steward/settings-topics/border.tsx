@@ -70,15 +70,17 @@ function Border({
   const [chosen, choose] = useState<string | null>(null)
   const [selection, select] = useState<PlanSelection>(null)
   const [liveDraft, setLiveDraft] = useState<LiveDraft | null>(null)
-  useSelectedRecordAtFocus(walls.id, "worlds", (index) => {
-    const named = worlds[index]?.world
-    if (named !== undefined) choose(named)
-  })
   const at = Math.max(
     worlds.findIndex((world) => world.world === (chosen ?? worlds[0]?.world)),
     0,
   )
   const world = worlds[at]
+  useSelectedRecordAtFocus(walls.id, "worlds", (index) => {
+    const named = worlds[index]?.world
+    if (named === undefined) return
+    if (named !== world?.world) select(null)
+    choose(named)
+  })
   const areas = world?.polygons ?? []
   const area = selection === null ? null : Number(selection.polygon)
   const centre = border.values["border-centre"]

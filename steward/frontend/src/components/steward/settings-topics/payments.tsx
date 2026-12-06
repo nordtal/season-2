@@ -104,7 +104,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
                 {
                   key: "days",
                   header: prices.node("tiers.days").label,
-                  track: "var(--spacing-field-xs)",
+                  track: "var(--spacing-field-sm)",
                   render: ({ tier, at }) => {
                     const path = `tiers.${at}.days`
                     return (
@@ -112,6 +112,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
                         id={fieldId(prices.id, path)}
                         value={tier.days}
                         whole
+                        unit={t("steward.settings-kit.unit-days")}
                         disabled={disabled}
                         aria-invalid={prices.errorAt(path) !== undefined}
                         onChange={(value) => prices.write(path, value)}

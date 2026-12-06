@@ -377,7 +377,11 @@ function LoadoutPieceTile({
   const name = details.name || (piece.item ? nameOfId(piece.item) : t("steward.game.item"))
   const tip = itemTip(details, piece.amount)
   const badge = (
-    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+    <span
+      id={fieldId(duels.id, `duel-kits.${kitIndex}.loadout.${pieceIndex}.item`)}
+      tabIndex={-1}
+      className="flex min-w-0 flex-1 items-center gap-2.5 outline-none"
+    >
       {piece.item ? <ItemIcon item={piece.item} size={28} className="shrink-0" /> : null}
       <span className="flex min-w-0 flex-col items-start gap-0.5">
         <span className="truncate text-label font-medium">{name}</span>
@@ -389,7 +393,8 @@ function LoadoutPieceTile({
     <div
       id={fieldId(duels.id, `duel-kits.${kitIndex}.loadout.${pieceIndex}.data`)}
       tabIndex={-1}
-      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2"
+      data-slot="field"
+      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2 outline-none transition-shadow data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary data-[field-highlight=true]:ring-offset-2 data-[field-highlight=true]:ring-offset-background"
     >
       {tip ? <Tip content={tip}>{badge}</Tip> : badge}
       <div className="flex items-center gap-1.5">
@@ -427,7 +432,6 @@ function isUntouchedKit(kit: KitRow | undefined, made: KitRow): boolean {
 function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
   const rows = duels.get("duel-kits")
   const [chosen, choose] = useState<number | null>(null)
-  useSelectedRecordAtFocus(duels.id, "duel-kits", choose)
   const [added, setAdded] = useState<{ index: number; values: KitRow } | null>(null)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const disabled = !duels.writable || duels.environmentOverridden("duel-kits")
@@ -451,6 +455,8 @@ function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
     if (added !== null && added.index !== next) setAdded(null)
     choose(next)
   }
+
+  useSelectedRecordAtFocus(duels.id, "duel-kits", selectKit)
 
   const addKit = () => {
     if (full) return

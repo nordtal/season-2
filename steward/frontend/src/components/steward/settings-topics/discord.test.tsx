@@ -88,6 +88,19 @@ describe("the Discord onboarding topic", { timeout: 15_000 }, () => {
       ],
     })
   })
+
+  it("selects the country a focus jump names and focuses its control", async () => {
+    const germany = { ...austria, key: "de", name: "Germany", emoji: ":flag_de:", glyph: "flag-de" }
+    backend({
+      held: { "discord-bot/onboarding": { countries: [austria, germany] }, "network/language-and-time": languages },
+      glyphs: [glyph("flag-at", 0xe000), glyph("flag-de", 0xe001)],
+    })
+    draw(<DiscordOnboardingSettings title="Discord onboarding" focus="discord-bot/onboarding:countries.1.name" />)
+
+    const name = await screen.findByLabelText<HTMLInputElement>("Region name")
+    await waitFor(() => expect(name.value).toBe("Germany"))
+    await waitFor(() => expect(document.activeElement).toBe(name))
+  })
 })
 
 describe("the Discord access topic", { timeout: 15_000 }, () => {
@@ -141,5 +154,19 @@ describe("the Discord access topic", { timeout: 15_000 }, () => {
 
     await waitFor(() => expect(puts).toHaveLength(1))
     expect(changesOf(puts, "discord-bot/access")).toEqual({ languages: [binding("en"), binding("de")] })
+  })
+
+  it("selects the language binding a focus jump names and focuses its control", async () => {
+    backend({
+      held: {
+        "discord-bot/access": { languages: [binding("en"), { ...binding("de"), emoji: ":de:" }] },
+        "network/language-and-time": languages,
+      },
+    })
+    draw(<DiscordAccessSettings title="Discord access" focus="discord-bot/access:languages.1.emoji" />)
+
+    const emoji = await screen.findByLabelText<HTMLInputElement>("Language picker emoji")
+    await waitFor(() => expect(emoji.value).toBe(":de:"))
+    await waitFor(() => expect(document.activeElement).toBe(emoji))
   })
 })

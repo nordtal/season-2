@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { use, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { ColourControl } from "@/components/steward/colour-control"
 import { Field, type FieldWidth } from "@/components/steward/field"
@@ -73,6 +73,7 @@ export function NumberBox({
   id,
   value,
   whole,
+  unit,
   disabled,
   className,
   onChange,
@@ -82,6 +83,7 @@ export function NumberBox({
   id?: string
   value: number
   whole: boolean
+  unit?: string
   disabled?: boolean
   className?: string
   onChange: (value: number) => void
@@ -90,6 +92,7 @@ export function NumberBox({
   "aria-invalid"?: boolean
   "aria-describedby"?: string
 }) {
+  const generatedUnitId = useId()
   const [text, setText] = useState(String(value))
   const [held, setHeld] = useState(value)
   const [forId, setForId] = useState(id)
@@ -132,7 +135,9 @@ export function NumberBox({
     }
   }, [text, whole])
   const localProblem = numberProblem(text, whole)
-  return (
+  const unitId = unit === undefined ? undefined : id ? `${id}-unit` : generatedUnitId
+  const describedBy = [props["aria-describedby"], unitId].filter(Boolean).join(" ") || undefined
+  const input = (
     <Input
       {...props}
       id={id}
@@ -141,7 +146,8 @@ export function NumberBox({
       value={text}
       disabled={disabled}
       aria-invalid={invalid || localProblem !== null || undefined}
-      className={cn("tnum", className)}
+      aria-describedby={describedBy}
+      className={cn("tnum", unit !== undefined && "pr-16", className)}
       onChange={(event) => {
         const next = event.target.value
         setText(next)
@@ -154,6 +160,18 @@ export function NumberBox({
         }
       }}
     />
+  )
+  if (unit === undefined) return input
+  return (
+    <div className="relative w-full">
+      {input}
+      <span
+        id={unitId}
+        className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
+      >
+        {unit}
+      </span>
+    </div>
   )
 }
 

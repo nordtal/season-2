@@ -150,4 +150,31 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     expect(addButtons[0]).toHaveProperty("disabled", true)
     expect(addButtons[1]).toHaveProperty("disabled", false)
   })
+
+  it("focuses and highlights a loadout tile when a jump targets its item field", async () => {
+    backend({ held: { "smp/duels": { "duel-kits": [kit("Knight")] } } })
+    draw(<DuelsSettings title="Duels" focus="smp/duels:duel-kits.0.loadout.0.item" />)
+
+    await waitFor(() => {
+      const target = document.getElementById("smp/duels:duel-kits.0.loadout.0.item")
+      expect(target).not.toBeNull()
+      expect(document.activeElement).toBe(target)
+      const tile = document.getElementById("smp/duels:duel-kits.0.loadout.0.data")
+      expect(tile?.getAttribute("data-field-highlight")).toBe("true")
+    })
+    expect(document.getElementById("smp/duels:duel-kits.0.loadout.0.amount")).not.toBeNull()
+  })
+
+  it("drops an untouched added kit when a focus jump selects another kit", async () => {
+    backend({ held: { "smp/duels": { "duel-kits": [kit("Knight"), kit("Archer")] } } })
+    const { rerender } = draw(<DuelsSettings title="Duels" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: "Kit" }))
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(3))
+
+    rerender(<DuelsSettings title="Duels" focus="smp/duels:duel-kits.1.name" />)
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2))
+    expect(screen.getAllByRole("option")[1]?.getAttribute("aria-selected")).toBe("true")
+    expect(screen.queryByText("1 changed")).toBeNull()
+  })
 })

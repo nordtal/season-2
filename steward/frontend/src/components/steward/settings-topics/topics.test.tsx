@@ -378,6 +378,46 @@ describe("the Border topic", { timeout: 15_000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: /Harbor/ }))
     await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
   })
+
+  it("clears the polygon selection when a focus jump changes worlds and keeps it within the same world", async () => {
+    const netherArea = {
+      name: "Bastion",
+      corners: [
+        { x: 10, z: 10 },
+        { x: 90, z: 10 },
+        { x: 50, z: 90 },
+      ],
+    }
+    backend({
+      held: {
+        "smp/custom-border": {
+          worlds: [
+            { world: "nordtal", enabled: true, polygons: [spawn] },
+            { world: "nordtal_nether", enabled: true, polygons: [netherArea] },
+          ],
+        },
+      },
+    })
+    const { rerender } = draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("radio", { name: "nordtal_nether" }))
+    fireEvent.click(await screen.findByRole("button", { name: /Bastion/ }))
+    expect(screen.getByLabelText("Area name")).toHaveProperty("value", "Bastion")
+
+    rerender(<BorderSettings title="Border" focus="smp/custom-border:worlds.0.enabled" />)
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "nordtal" }).getAttribute("aria-checked")).toBe("true"),
+    )
+    expect(screen.queryByLabelText("Area name")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: /Spawn/ }))
+    expect(screen.getByLabelText("Area name")).toHaveProperty("value", "Spawn")
+    rerender(<BorderSettings title="Border" focus="smp/custom-border:worlds.0.world" />)
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "nordtal" }).getAttribute("aria-checked")).toBe("true"),
+    )
+    expect(screen.getByLabelText("Area name")).toHaveProperty("value", "Spawn")
+  })
 })
 
 describe("compact settings tables", { timeout: 15_000 }, () => {
@@ -425,6 +465,21 @@ describe("compact settings tables", { timeout: 15_000 }, () => {
     expect(hex).toHaveProperty("value", valueAt(defaults, "colours.tier-02"))
     expect(within(colour).queryByRole("button", { name: /to its default$/ })).toBeNull()
   })
+
+  it("exposes the hours unit to assistive technology while keeping Play time as the visible label", async () => {
+    backend()
+    draw(<PrestigeSettings title="Prestige" />)
+
+    const table = await screen.findByRole("table", { name: "Prestige tiers" })
+    const inputs = within(table).getAllByRole("textbox", { name: "Play time" })
+    const first = inputs[0]
+    if (!first) throw new Error("Missing Prestige play time input")
+    const describedBy = first.getAttribute("aria-describedby")
+    expect(describedBy).toBeTruthy()
+    const unit = describedBy ? document.getElementById(describedBy) : null
+    expect(unit?.textContent).toBe("hours")
+    expect(unit?.getAttribute("aria-hidden")).toBeNull()
+  })
 })
 
 describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
@@ -447,6 +502,15 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
       ),
     ).toBeTruthy()
     const table = screen.getByRole("table", { name: "Access tiers" })
+    const tierDays = within(table).getAllByRole("textbox", { name: "Access duration" })
+    const firstDays = tierDays[0]
+    if (!firstDays) throw new Error("Missing Access duration input")
+    const daysUnitId = firstDays.getAttribute("aria-describedby")
+    expect(daysUnitId).toBeTruthy()
+    const daysUnit = daysUnitId ? document.getElementById(daysUnitId) : null
+    expect(daysUnit?.textContent).toBe("days")
+    expect(daysUnit?.getAttribute("aria-hidden")).toBeNull()
+
     const tierPrices = within(table).getAllByRole("textbox", { name: "Access price" })
     expect(tierPrices).toHaveLength(3)
     expect(tierPrices[0]).toHaveProperty("value", "3.00")

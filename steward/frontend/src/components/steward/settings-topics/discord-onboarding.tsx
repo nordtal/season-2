@@ -15,13 +15,35 @@ import { Button } from "@/components/ui/button"
 import { languageName } from "@/lib/language-names"
 import { useGlyphs } from "@/lib/queries"
 import { fieldId } from "@/lib/setting-groups"
-import { useSettingGroup } from "@/lib/use-setting-group"
+import { type SettingGroupState, useSettingGroup } from "@/lib/use-setting-group"
 import { t } from "@/lib/texts"
 
 /** Discord onboarding channels, lock role, and selectable countries. */
 export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
   const onboarding = useSettingGroup("discord-bot/onboarding")
   const networkLang = useSettingGroup("network/language-and-time")
+
+  return (
+    <SettingsWorkspace title={title} groups={[onboarding]} focus={focus}>
+      <FormSection title={t("steward.settings-kit.discord-onboarding-channels")} columns={2}>
+        <ReferenceSetting group={onboarding} path="channel" width="full" />
+        <ReferenceSetting group={onboarding} path="change-language-channel" width="full" />
+        <DiscordRoleCatalogue />
+        <SwitchSetting group={onboarding} path="lock" />
+        <ReferenceSetting group={onboarding} path="lock-role" width="full" />
+      </FormSection>
+      <DiscordOnboardingCountries onboarding={onboarding} languages={networkLang.values.languages} />
+    </SettingsWorkspace>
+  )
+}
+
+function DiscordOnboardingCountries({
+  onboarding,
+  languages,
+}: {
+  onboarding: SettingGroupState<"discord-bot/onboarding">
+  languages: readonly string[]
+}) {
   const glyphsQuery = useGlyphs()
   const rows = onboarding.get("countries")
   const [chosen, choose] = useState<number | null>(null)
@@ -31,7 +53,6 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
   const at = (key: string): `${string}.${number}.${string}` => `countries.${selected ?? 0}.${key}`
   const current = selected === null ? undefined : rows[selected]
 
-  const languages = networkLang.values.languages
   const flags = useMemo(
     () => (glyphsQuery.data ?? []).filter((glyph) => glyph.name.startsWith("flag-")),
     [glyphsQuery.data],
@@ -50,106 +71,97 @@ export function DiscordOnboardingSettings({ title, focus }: TopicViewProps) {
   const glyphPath = at("glyph")
 
   return (
-    <SettingsWorkspace title={title} groups={[onboarding]} focus={focus}>
-      <FormSection title={t("steward.settings-kit.discord-onboarding-channels")} columns={2}>
-        <ReferenceSetting group={onboarding} path="channel" width="full" />
-        <ReferenceSetting group={onboarding} path="change-language-channel" width="full" />
-        <DiscordRoleCatalogue />
-        <SwitchSetting group={onboarding} path="lock" />
-        <ReferenceSetting group={onboarding} path="lock-role" width="full" />
-      </FormSection>
-      <FormSection title={onboarding.node("countries").label} columns={1}>
-        <ListInspector
-          id={fieldId(onboarding.id, "countries")}
-          label={onboarding.node("countries").label}
-          rows={rows}
-          rowKey={(_, idx) => String(idx)}
-          renderLabel={(entry, index) => {
-            const flag = flagOf(entry.glyph)
-            const name =
-              entry.name || entry.key || t("steward.settings-kit.discord-country-numbered", { index: index + 1 })
-            return (
-              <span className="flex min-w-0 items-center gap-2">
-                {flag ? (
-                  <GlyphTile glyph={flag} className="size-5 shrink-0" />
-                ) : entry.emoji ? (
-                  <span aria-hidden>{entry.emoji}</span>
-                ) : null}
-                <span className="truncate">{name}</span>
-              </span>
-            )
-          }}
-          renderDetail={(entry) => (
-            <span className="text-muted-foreground">{languageName(entry.language) || entry.language}</span>
-          )}
-          selected={selected}
-          onSelect={choose}
-          empty={t("steward.settings-kit.discord-no-countries")}
-          actions={
-            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={add}>
-              <PlusIcon aria-hidden />
-              {t("steward.settings.add-country")}
-            </Button>
-          }
-          inspectorTitle={
-            selected === null ? "" : current?.name || current?.key || t("steward.settings-kit.discord-country-fallback")
-          }
-          inspectorActions={
-            selected === null ? null : (
-              <Hint tip={t("steward.form.remove-named", { name: current?.name || String(selected + 1) })}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={disabled}
-                  aria-label={t("steward.form.remove-named", { name: current?.name || String(selected + 1) })}
-                  onClick={() =>
-                    onboarding.write(
-                      "countries",
-                      rows.filter((_, idx) => idx !== selected),
-                    )
-                  }
-                >
-                  <TrashIcon aria-hidden />
-                </Button>
-              </Hint>
-            )
-          }
-        >
-          <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-            <TextSetting group={onboarding} path={at("key")} mono width="full" />
-            <TextSetting group={onboarding} path={at("name")} width="full" />
-            <SelectSetting
-              group={onboarding}
-              path={languagePath}
-              width="full"
-              placeholder={t("steward.settings.choose-one")}
-              options={languages.map((tag) => ({ value: tag, label: languageName(tag) }))}
-            />
-            <TextSetting group={onboarding} path={at("zone")} width="full" />
-            <TextSetting group={onboarding} path={at("emoji")} width="full" />
-            <QueryState query={glyphsQuery} rows={1}>
-              {() => (
-                <SelectSetting
-                  group={onboarding}
-                  path={glyphPath}
-                  width="full"
-                  placeholder={t("steward.settings.choose-one")}
-                  options={flags.map((glyph) => ({
-                    value: glyph.name,
-                    label: (
-                      <span className="inline-flex items-center gap-2">
-                        <GlyphTile glyph={glyph} className="size-5 shrink-0" />
-                        <span>{glyph.name}</span>
-                      </span>
-                    ),
-                  }))}
-                />
-              )}
-            </QueryState>
-          </div>
-        </ListInspector>
-      </FormSection>
-    </SettingsWorkspace>
+    <FormSection title={onboarding.node("countries").label} columns={1}>
+      <ListInspector
+        id={fieldId(onboarding.id, "countries")}
+        label={onboarding.node("countries").label}
+        rows={rows}
+        rowKey={(_, idx) => String(idx)}
+        renderLabel={(entry, index) => {
+          const flag = flagOf(entry.glyph)
+          const name =
+            entry.name || entry.key || t("steward.settings-kit.discord-country-numbered", { index: index + 1 })
+          return (
+            <span className="flex min-w-0 items-center gap-2">
+              {flag ? (
+                <GlyphTile glyph={flag} className="size-5 shrink-0" />
+              ) : entry.emoji ? (
+                <span aria-hidden>{entry.emoji}</span>
+              ) : null}
+              <span className="truncate">{name}</span>
+            </span>
+          )
+        }}
+        renderDetail={(entry) => (
+          <span className="text-muted-foreground">{languageName(entry.language) || entry.language}</span>
+        )}
+        selected={selected}
+        onSelect={choose}
+        empty={t("steward.settings-kit.discord-no-countries")}
+        actions={
+          <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={add}>
+            <PlusIcon aria-hidden />
+            {t("steward.settings.add-country")}
+          </Button>
+        }
+        inspectorTitle={
+          selected === null ? "" : current?.name || current?.key || t("steward.settings-kit.discord-country-fallback")
+        }
+        inspectorActions={
+          selected === null ? null : (
+            <Hint tip={t("steward.form.remove-named", { name: current?.name || String(selected + 1) })}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={disabled}
+                aria-label={t("steward.form.remove-named", { name: current?.name || String(selected + 1) })}
+                onClick={() =>
+                  onboarding.write(
+                    "countries",
+                    rows.filter((_, idx) => idx !== selected),
+                  )
+                }
+              >
+                <TrashIcon aria-hidden />
+              </Button>
+            </Hint>
+          )
+        }
+      >
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+          <TextSetting group={onboarding} path={at("key")} mono width="full" />
+          <TextSetting group={onboarding} path={at("name")} width="full" />
+          <SelectSetting
+            group={onboarding}
+            path={languagePath}
+            width="full"
+            placeholder={t("steward.settings.choose-one")}
+            options={languages.map((tag) => ({ value: tag, label: languageName(tag) }))}
+          />
+          <TextSetting group={onboarding} path={at("zone")} width="full" />
+          <TextSetting group={onboarding} path={at("emoji")} width="full" />
+          <QueryState query={glyphsQuery} rows={1}>
+            {() => (
+              <SelectSetting
+                group={onboarding}
+                path={glyphPath}
+                width="full"
+                placeholder={t("steward.settings.choose-one")}
+                options={flags.map((glyph) => ({
+                  value: glyph.name,
+                  label: (
+                    <span className="inline-flex items-center gap-2">
+                      <GlyphTile glyph={glyph} className="size-5 shrink-0" />
+                      <span>{glyph.name}</span>
+                    </span>
+                  ),
+                }))}
+              />
+            )}
+          </QueryState>
+        </div>
+      </ListInspector>
+    </FormSection>
   )
 }

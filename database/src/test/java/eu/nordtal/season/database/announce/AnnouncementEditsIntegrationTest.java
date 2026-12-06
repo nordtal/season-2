@@ -20,6 +20,7 @@ import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.document.Document;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -288,9 +289,9 @@ class AnnouncementEditsIntegrationTest {
                 .isPresent());
 
         // B completes first at t2; late A completes afterward at t3 overwriting Discord with A.
-        final Instant t1 = Instant.parse("2026-12-06T12:00:00Z");
-        final Instant t2 = Instant.parse("2026-12-06T12:01:00Z");
-        final Instant t3 = Instant.parse("2026-12-06T12:02:00Z");
+        final Instant t1 = afterPost(steward, id, 10);
+        final Instant t2 = t1.plusSeconds(60);
+        final Instant t3 = t1.plusSeconds(120);
         assertTrue(botEdits.completeApplied(editBId, t2, t1, t2, submitB.revision()));
         assertTrue(botEdits.completeApplied(editAId, t3, t1.plusSeconds(1), t3, submitA.revision()));
 
@@ -323,10 +324,10 @@ class AnnouncementEditsIntegrationTest {
         final long revA = steward.find(id).orElseThrow().targets().getFirst().observedRevision();
         final long revB = submitB.revision();
 
-        final Instant t10 = Instant.parse("2026-12-06T12:00:10Z");
-        final Instant t20 = Instant.parse("2026-12-06T12:00:20Z");
-        final Instant t30 = Instant.parse("2026-12-06T12:00:30Z");
-        final Instant t40 = Instant.parse("2026-12-06T12:00:40Z");
+        final Instant t10 = afterPost(steward, id, 20);
+        final Instant t20 = t10.plusSeconds(10);
+        final Instant t30 = t10.plusSeconds(20);
+        final Instant t40 = t10.plusSeconds(30);
 
         // Fresh readback sees B at discordEditedAt = t30.
         botEdits.recordReadbackPresent(id, "en", t20, t30, revB, t30, t10, t40);
@@ -380,7 +381,7 @@ class AnnouncementEditsIntegrationTest {
                 _ -> draftOf("rev-b", "Revision B"));
         final long reqId = botInbox.claim().orElseThrow().id();
         final long editId = botEdits.claimEdit(reqId, "en", UUID.randomUUID()).orElseThrow();
-        final Instant now = Instant.parse("2026-12-06T12:10:00Z");
+        final Instant now = afterPost(steward, id, 60);
         assertTrue(botEdits.completeDeletedTarget(editId, now, now));
 
         final AnnouncementBook.Announcement after = steward.find(id).orElseThrow();
@@ -592,5 +593,15 @@ class AnnouncementEditsIntegrationTest {
         assertEquals(AnnouncementEdit.ObservedState.PRESENT, target.observedState());
         assertEquals(newRev, target.observedRevision());
         assertNull(target.observedDiscordEditedAt());
+    }
+
+    private static Instant afterPost(final AnnouncementBook steward, final long id, final long seconds) {
+        return steward.find(id)
+                .orElseThrow()
+                .targets()
+                .getFirst()
+                .observedAt()
+                .plusSeconds(seconds)
+                .truncatedTo(ChronoUnit.SECONDS);
     }
 }

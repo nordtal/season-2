@@ -119,11 +119,11 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
   const effectiveNow = Math.max(liveNow, deadlineNow)
 
   useEffect(() => {
-    if (list.after !== undefined && runs.data && !runs.isPlaceholderData) {
+    if (!recovering && list.after !== undefined && runs.data && !runs.isPlaceholderData) {
       const expectedPage = Math.floor(runs.data.offset / RUNS_PAGE_SIZE) + 1
       if (expectedPage >= 2) list.syncPage(expectedPage)
     }
-  }, [list, runs.data, runs.isPlaceholderData])
+  }, [list, recovering, runs.data, runs.isPlaceholderData])
 
   const serviceKeys = new Set((services.data?.services ?? []).map((row) => row.service))
   if (service) serviceKeys.add(service)

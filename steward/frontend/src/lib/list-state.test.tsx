@@ -3,7 +3,8 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { useEffect } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { listSearch, useListState, type ListState } from "@/lib/list-state"
+import { ApiError } from "@/lib/api"
+import { listSearch, useCursorRecovery, useListState, type ListState } from "@/lib/list-state"
 
 const FILTERS = ["world"] as const
 const seen: { state?: ListState<"world"> } = {}
@@ -19,6 +20,16 @@ function List() {
       <p>{`typed:${state.q}|settled:${state.settled}|after:${state.after ?? ""}`}</p>
     </>
   )
+}
+
+function FilteredRecoverable() {
+  const list = useListState({ filters: FILTERS, sort: { key: "name", descending: false } })
+  const recovery = useCursorRecovery(list, {
+    error: list.after ? new ApiError(400, "invalid cursor", "steward") : null,
+    isFetching: false,
+    isPlaceholderData: false,
+  })
+  return <p>{`after:${list.after ?? ""}|recovering:${String(recovery.recovering)}|reason:${recovery.reason ?? ""}`}</p>
 }
 
 function draw(at: string) {
@@ -130,5 +141,73 @@ describe("useListState", () => {
     await screen.findByText("typed:|settled:|after:")
     await new Promise((resolve) => setTimeout(resolve, 200))
     expect(history.location.search).toBe("?world=end&sort=-name")
+  })
+})
+
+describe("useCursorRecovery", () => {
+  it("skips recovery when the current URL has different query parameters than the failed list state", async () => {
+    let frozenList: ListState<"world"> | undefined
+    let activeError: unknown
+
+    function Recoverable() {
+      const live = useListState({ filters: FILTERS, sort: { key: "name", descending: false } })
+      const target = frozenList ?? live
+      useEffect(() => {
+        if (!frozenList) seen.state = live
+      })
+      useCursorRecovery(target, {
+        error: activeError,
+        isFetching: false,
+        isPlaceholderData: false,
+      })
+      return <p>{`q:${live.settled}|after:${live.after ?? ""}`}</p>
+    }
+
+    const root = createRootRoute()
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: "/list",
+      component: Recoverable,
+      validateSearch: (raw: Record<string, unknown>) => listSearch(raw, FILTERS),
+    })
+    const history = createMemoryHistory({ initialEntries: ["/list?q=old&after=c2"] })
+    const router = createRouter({ routeTree: root.addChildren([page]), history })
+    render(<RouterProvider router={router} />)
+
+    await screen.findByText("q:old|after:c2")
+    // Freeze the old list state (q=old, after=c2) and navigate to a new query sharing the same cursor.
+    frozenList = seen.state
+    activeError = new ApiError(400, "invalid cursor", "steward")
+    act(() => history.push("/list?q=new&after=c2"))
+
+    await screen.findByText("q:new|after:c2")
+    expect(history.location.search).toBe("?q=new&after=c2")
+    expect(history.location.state.listRecovered).toBeUndefined()
+
+    // When the URL still matches the failed list state (q=old, after=c2), recovery clears the cursor.
+    act(() => history.push("/list?q=old&after=c2"))
+    await waitFor(() => expect(history.location.search).toBe("?q=old"))
+    expect(history.location.state.listRecovered).toBe("invalid")
+  })
+
+  it("recovers a bad cursor when validateSearch strips an invalid enum filter from the URL", async () => {
+    const root = createRootRoute()
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: "/list",
+      component: FilteredRecoverable,
+      validateSearch: (raw: Record<string, unknown>) => {
+        const base = listSearch(raw, FILTERS)
+        if (base.world !== "overworld") delete base.world
+        return base
+      },
+    })
+    const history = createMemoryHistory({ initialEntries: ["/list?world=BOGUS&after=bad"] })
+    const router = createRouter({ routeTree: root.addChildren([page]), history })
+    render(<RouterProvider router={router} />)
+
+    await waitFor(() => expect(history.location.search).not.toContain("after="))
+    expect(history.location.state.listRecovered).toBe("invalid")
+    await screen.findByText("after:|recovering:false|reason:invalid")
   })
 })

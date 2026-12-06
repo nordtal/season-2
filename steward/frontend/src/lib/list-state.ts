@@ -105,6 +105,8 @@ export type ListState<F extends string> = {
   pageIndex: number
   /** Corrects the displayed URL page number when a shared cursor URL carries an out-of-date page number. */
   syncPage: (pageNumber: number) => void
+  /** True when the parsed URL search still matches the query parameters (`q`, `sort`, `after`, filters) of this render. */
+  matchesSearch: (raw: Record<string, unknown>, validated?: Record<string, unknown>) => boolean
   nextPage: (cursor: string) => void
   previousPage: () => void
 }
@@ -193,6 +195,14 @@ export function useListState<F extends string>({
       if (pageNumber === pageIndex + 1) return
       write({ page: pageNumber }, stored)
     },
+    matchesSearch: (raw, validated) => {
+      if (text(raw.q) !== url.q || text(raw.after) !== url.after) return false
+      const checked = validated ?? raw
+      for (const key of ["sort", ...keys] as const) {
+        if (text(checked[key]) !== url[key]) return false
+      }
+      return true
+    },
     nextPage: (cursor) => {
       write({ after: cursor, page: pageIndex + 2 }, after === undefined ? [] : [...(trail ?? []), after])
     },
@@ -215,7 +225,10 @@ type CursorQuery = {
 }
 
 /** Recovers a stale or rejected cursor or an exhausted later page after its own query settles. */
-export function useCursorRecovery({ after }: Pick<ListState<string>, "after">, query: CursorQuery) {
+export function useCursorRecovery(
+  { after, matchesSearch }: Pick<ListState<string>, "after" | "matchesSearch">,
+  query: CursorQuery,
+) {
   const href = useLocation({ select: (location) => location.href })
   const router = useRouter()
   const recoveredState = useLocation({ select: (location) => location.state.listRecovered })
@@ -228,17 +241,18 @@ export function useCursorRecovery({ after }: Pick<ListState<string>, "after">, q
 
   useEffect(() => {
     const location = router.history.location
+    const validatedSearch = router.state.location.search as Record<string, unknown>
     // The router can publish the new location before updating the active route's search.
     if (
       !recovering ||
       !nextReason ||
       location.href !== href ||
-      text(router.options.parseSearch(location.search).after) !== after
+      !matchesSearch(router.options.parseSearch(location.search), validatedSearch)
     ) {
       return
     }
     writeSearch({ pathname: location.pathname, router }, FIRST_PAGE, [], nextReason)
-  }, [after, href, nextReason, recovering, router])
+  }, [href, matchesSearch, nextReason, recovering, router])
 
   const recovered =
     (recoveredState === true || recoveredState === "stale" || recoveredState === "invalid") &&

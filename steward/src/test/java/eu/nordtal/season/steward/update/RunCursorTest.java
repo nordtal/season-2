@@ -61,6 +61,24 @@ class RunCursorTest {
                     () -> RunCursor.decode(encoded, RunQuery.Sort.STATUS, true, "", null, null, null, 20),
                     "expected 400 for STATUS key: " + badStatusKey);
         }
+
+        final java.time.Instant asOf = java.time.Instant.parse("2026-12-06T10:00:00Z");
+        for (final String badDurationKey : new String[] {"-5", "05", "abc"}) {
+            final String encoded = RunCursor.encode(
+                    RunQuery.Sort.DURATION,
+                    false,
+                    "",
+                    null,
+                    null,
+                    null,
+                    asOf,
+                    20,
+                    new RunQuery.Boundary("abc", 2, badDurationKey, 42L));
+            assertThrows(
+                    BadRequestResponse.class,
+                    () -> RunCursor.decode(encoded, RunQuery.Sort.DURATION, false, "", null, null, null, 20),
+                    "expected 400 for DURATION key: " + badDurationKey);
+        }
     }
 
     private static String cursor(

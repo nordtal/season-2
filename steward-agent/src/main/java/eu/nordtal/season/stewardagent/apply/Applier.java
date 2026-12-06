@@ -236,17 +236,26 @@ public final class Applier {
             final Path destination = directoryFor(volume, change.artifact()).resolve(wanted.fileName());
             final Path destinationDirectory =
                     Objects.requireNonNull(destination.getParent(), "resolved against a directory");
+            Path backup = null;
+            boolean movedIntoPlace = false;
             try {
                 Files.createDirectories(destinationDirectory);
+                if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                    final Path staging = Objects.requireNonNull(pinned.path().getParent(), "staged file parent");
+                    backup = staging.resolve(wanted.fileName() + ".previous");
+                    Files.move(
+                            destination, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                }
                 // ATOMIC_MOVE only: a silent copy fallback could leave a half-written jar.
                 Files.move(
                         pinned.path(),
                         destination,
                         StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
-                final List<String> removed = removeSuperseded(destinationDirectory, wanted.fileName());
+                movedIntoPlace = true;
                 afterMove.accept(destination);
                 verifyInstalledBytes(service, change.artifact(), destination, pinned);
+                final List<String> removed = removeSuperseded(destinationDirectory, wanted.fileName());
                 outcomes.add(new ApplyResult.Outcome(
                         service,
                         change.artifact(),
@@ -254,6 +263,7 @@ public final class Applier {
                         describe(change, wanted, removed),
                         wanted.fileName()));
             } catch (final IOException failed) {
+                restoreAfterFailure(destination, backup, movedIntoPlace);
                 // This is the one case in which a server can be left mixed.
                 outcomes.add(new ApplyResult.Outcome(
                         service,
@@ -264,6 +274,24 @@ public final class Applier {
             }
         }
         return outcomes;
+    }
+
+    /** Restores a replaced jar or deletes an unverified file so a failed check never strands rollback. */
+    private static void restoreAfterFailure(
+            final Path destination, final @Nullable Path backup, final boolean movedIntoPlace) {
+        if (backup != null && Files.exists(backup, LinkOption.NOFOLLOW_LINKS)) {
+            try {
+                Files.move(backup, destination, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (final IOException restoreFailed) {
+                log.warn("could not restore previous jar: path={} cause={}", destination, restoreFailed.getMessage());
+            }
+        } else if (movedIntoPlace) {
+            try {
+                Files.deleteIfExists(destination);
+            } catch (final IOException cleanupFailed) {
+                log.warn("could not delete unverified jar: path={} cause={}", destination, cleanupFailed.getMessage());
+            }
+        }
     }
 
     /** Verifies the installed file on disk matches the exact requested and staged bytes for {@code service}. */

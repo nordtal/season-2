@@ -180,7 +180,10 @@ final class RunCursor {
     private static @Nullable String validateDurationKey(final @Nullable String key) {
         if (key != null) {
             try {
-                Long.parseLong(key);
+                final long parsed = Long.parseLong(key);
+                if (parsed < 0 || !Long.toString(parsed).equals(key)) {
+                    throw new BadRequestResponse("The runs cursor has a malformed duration key.");
+                }
             } catch (final NumberFormatException malformed) {
                 throw new BadRequestResponse("The runs cursor has a malformed duration key.");
             }

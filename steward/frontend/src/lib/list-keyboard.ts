@@ -75,7 +75,9 @@ export function useListKeyboard<T>({
         : Math.max(0, Math.min(chosen.index, listed.length - 1))
   const selected = clampedIndex >= 0 ? rowKey(listed[clampedIndex]) : null
 
-  if (chosen !== null && selected !== null && (chosen.key !== selected || chosen.index !== clampedIndex)) {
+  if (chosen !== null && rows !== undefined && rows.length === 0) {
+    setChosen(null)
+  } else if (chosen !== null && selected !== null && (chosen.key !== selected || chosen.index !== clampedIndex)) {
     const vanished = chosen.key !== selected
     setChosen({ key: selected, index: clampedIndex, clamped: vanished ? chosen.clamped + 1 : chosen.clamped })
   }

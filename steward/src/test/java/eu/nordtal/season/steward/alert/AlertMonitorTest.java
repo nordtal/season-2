@@ -308,6 +308,37 @@ class AlertMonitorTest {
                 "the run, then its failed and warned steps in order, and nothing that went right");
     }
 
+    @Test
+    void unavailableBackupStorageKeepsOpenBackupAlertWithoutClearingIt() {
+        final StackReading missingBackups = new StackReading(
+                List.of(new StackReading.Service("smp", "running", null, StackReading.Purpose.SERVES, false)),
+                null,
+                List.of(),
+                new StackReading.Host(10 * GIB, 100 * GIB, 50 * GIB, 100 * GIB),
+                List.of("smp-world"),
+                Map.of(),
+                null);
+        reading = () -> missingBackups;
+        monitor.poll();
+        assertEquals(List.of("backup down There is no finished backup"), raised());
+
+        final StackReading storageOutage = new StackReading(
+                List.of(new StackReading.Service("smp", "exited", null, StackReading.Purpose.SERVES, false)),
+                null,
+                null,
+                new StackReading.Host(10 * GIB, 100 * GIB, 50 * GIB, 100 * GIB),
+                List.of("smp-world"),
+                Map.of(),
+                null);
+        reading = () -> storageOutage;
+        monitor.poll();
+
+        assertEquals(List.of("service down smp is not running"), raised());
+        assertEquals(
+                List.of(AlertType.SERVICE, AlertType.BACKUP),
+                monitor.snapshot().alerts().stream().map(Alert::type).toList());
+    }
+
     private long finished(final UpdateKind kind, final RunStage stage) {
         final long id = runs.submit(kind, Actor.STEWARD, null).id();
         // The part of steward-agent, as the owner role.

@@ -401,4 +401,20 @@ class StackAlertsTest {
                         .map(Alert::measured)
                         .toList());
     }
+
+    @Test
+    void unavailableArchivesSkipBackupAlertsWhileEvaluatingServicesAndHost() {
+        final List<Alert> alerts = StackAlerts.of(
+                new StackReading(
+                        List.of(service("smp", "exited")),
+                        null,
+                        null,
+                        host(90, 50),
+                        List.of("smp-world"),
+                        MOUNTS,
+                        null),
+                THRESHOLDS,
+                NOW);
+        assertEquals(List.of("smp is not running", "Disk use is over its threshold"), titles(alerts));
+    }
 }

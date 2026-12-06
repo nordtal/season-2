@@ -83,9 +83,16 @@ function ActionItem({ action, destructive }: { action: RowAction; destructive?: 
   return (
     <DropdownMenuItem
       variant={destructive ? "destructive" : undefined}
-      disabled={action.disabled}
-      onSelect={action.onSelect}
-      className={showReason ? "flex-col items-start gap-0.5" : undefined}
+      disabled={showReason ? undefined : action.disabled}
+      aria-disabled={showReason ? true : undefined}
+      onSelect={(event) => {
+        if (showReason) {
+          event.preventDefault()
+          return
+        }
+        action.onSelect()
+      }}
+      className={showReason ? "flex-col items-start gap-0.5 aria-disabled:opacity-50" : undefined}
     >
       <span className="inline-flex items-center gap-2">
         {action.icon}

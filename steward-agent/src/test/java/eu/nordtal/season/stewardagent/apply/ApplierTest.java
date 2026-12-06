@@ -460,6 +460,49 @@ class ApplierTest {
         assertEquals(ApplyResult.Status.FAILED, out.status());
         assertTrue(String.valueOf(out.detail()).contains("digest mismatch"), out.detail());
         assertFalse(result.restartWorthOffering());
+        assertTrue(
+                Files.exists(volumes.resolve("smp/plugins/smp-0.1.0.jar")),
+                "superseded jar must remain intact when post-move verification fails");
+        assertFalse(
+                Files.exists(volumes.resolve("smp/plugins/smp-0.2.0.jar")),
+                "mismatched jar must be removed when post-move verification fails");
+    }
+
+    @Test
+    void installedBytesMismatchOnSameFileNameRestoresPreviousJar() throws IOException {
+        install("smp", "plugins/smp-0.2.0.jar");
+        final String expectedPayload = "downloaded smp-0.2.0.jar";
+        final Path temp = Files.createTempFile("expected-same-", ".jar");
+        final String expectedSha256;
+        try {
+            Files.writeString(temp, expectedPayload, StandardCharsets.UTF_8);
+            expectedSha256 = Downloads.digest(temp, "sha256");
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+        final RemoteFile wanted = new RemoteFile(
+                "smp",
+                "0.2.0",
+                "smp-0.2.0.jar",
+                URI.create("https://example.invalid/smp-0.2.0.jar"),
+                Checksum.sha256(expectedSha256));
+
+        final ApplyResult result = apply(
+                new Fake(),
+                plan(new Change("smp", "smp", Change.Status.OUTDATED, "smp-0.2.0.jar", wanted, null)),
+                installed -> {
+                    try {
+                        Files.writeString(installed, "tampered-different-bytes", StandardCharsets.UTF_8);
+                    } catch (final IOException failed) {
+                        throw new UncheckedIOException(failed);
+                    }
+                });
+
+        assertEquals(ApplyResult.Status.FAILED, outcome(result, "smp", "smp").status());
+        assertEquals(
+                "old",
+                Files.readString(volumes.resolve("smp/plugins/smp-0.2.0.jar")),
+                "previous jar bytes must be restored when same-name verification fails");
     }
 
     @Test

@@ -172,6 +172,37 @@ describe("RunsTable keyset contract, filters, chips and live updates", () => {
     expect(calls).toBeGreaterThanOrEqual(2)
   })
 
+  it("preserves recovery announcement when a shared cursor without page returns an empty page at a later offset", async () => {
+    vi.stubGlobal(
+      "fetch",
+      makeBackend((url) => {
+        if (url.searchParams.get("after") === "exhausted-cursor") {
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json",
+              "X-Runs-Offset": "40",
+            },
+          })
+        }
+        return new Response(JSON.stringify([run({ id: 99, kind: "BACKUP", status: "DONE", stage: "DONE" })]), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Runs-Offset": "0",
+          },
+        })
+      }),
+    )
+
+    const { history } = drawRuns("?tab=runs&after=exhausted-cursor")
+
+    expect(await screen.findByRole("link", { name: "#99" })).toBeTruthy()
+    expect(await screen.findByText("Returned to page 1 after live update.")).toBeTruthy()
+    expect(history.location.search).not.toContain("after=")
+    expect(history.location.search).not.toContain("page=")
+  })
+
   it("ticks running run duration once per second without refetching", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date("2026-09-17T04:45:10Z"))

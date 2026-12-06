@@ -432,31 +432,35 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
             ]}
           />
         </FilterMenu>
-        {activeChips.map((chip, index) => (
-          <FilterChip
-            key={chip.key}
-            label={chip.label}
-            value={chip.value}
-            buttonRef={(node) => {
-              chipRefs.current.set(chip.key, node)
-            }}
-            onRemove={() => removeChip(index, chip.key)}
-          />
-        ))}
-        {activeChips.length >= 2 ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              list.clearFilters()
-              filterButtonRef.current?.focus()
-            }}
-          >
-            {t("steward.texts.clear-filters")}
-          </Button>
-        ) : null}
       </FilterBar>
+      {activeChips.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {activeChips.map((chip, index) => (
+            <FilterChip
+              key={chip.key}
+              label={chip.label}
+              value={chip.value}
+              buttonRef={(node) => {
+                chipRefs.current.set(chip.key, node)
+              }}
+              onRemove={() => removeChip(index, chip.key)}
+            />
+          ))}
+          {activeChips.length >= 2 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                list.clearFilters()
+                filterButtonRef.current?.focus()
+              }}
+            >
+              {t("steward.texts.clear-filters")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <QueryState
         query={backups}
         isEmpty={() => groups.length === 0}

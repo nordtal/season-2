@@ -47,4 +47,49 @@ describe("a row's actions", () => {
     fireEvent.click(items[0])
     expect(onGrant).toHaveBeenCalledOnce()
   })
+
+  it("keeps disabled actions with a disabledReason focusable with aria-disabled and blocks activation", async () => {
+    const onRestart = vi.fn<() => void>()
+    const onPlainDisabled = vi.fn<() => void>()
+    render(
+      <TooltipProvider>
+        <RowActions
+          label="More actions"
+          actions={[
+            {
+              key: "plain",
+              label: "Download",
+              disabled: true,
+              onSelect: onPlainDisabled,
+            },
+            {
+              key: "restart",
+              label: "Restart everything",
+              destructive: true,
+              disabled: true,
+              disabledReason: "Run #55 is running: Update",
+              onSelect: onRestart,
+            },
+          ]}
+        />
+      </TooltipProvider>,
+    )
+
+    const trigger = screen.getByRole("button", { name: "More actions" })
+    fireEvent.pointerDown(trigger)
+    fireEvent.click(trigger)
+
+    const items = await screen.findAllByRole("menuitem")
+    const plain = items[0]
+    const restart = items[1]
+
+    expect(plain.hasAttribute("data-disabled")).toBe(true)
+    expect(restart.getAttribute("aria-disabled")).toBe("true")
+    expect(restart.hasAttribute("data-disabled")).toBe(false)
+    expect(restart.textContent).toContain("Run #55 is running: Update")
+
+    fireEvent.click(restart)
+    expect(onRestart).not.toHaveBeenCalled()
+    expect(screen.getByRole("menu")).toBeTruthy()
+  })
 })

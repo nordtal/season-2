@@ -7,13 +7,14 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * @param registryProblem the reason the images were not compared, or null when the registry answered
+ * @param archives the backup archives on disk, or null when backup storage could not be read
  * @param mountedBy the services that run on each saved volume, keyed by the name its archives carry
  * @param deadPack the resource pack URL the proxy offers when it does not answer, or null when it does or none is set
  */
 public record StackReading(
         List<Service> services,
         @Nullable String registryProblem,
-        List<Archive> archives,
+        @Nullable List<Archive> archives,
         @Nullable Host host,
         List<String> backupVolumes,
         Map<String, List<String>> mountedBy,
@@ -21,7 +22,7 @@ public record StackReading(
 
     public StackReading {
         services = List.copyOf(services);
-        archives = List.copyOf(archives);
+        archives = archives == null ? null : List.copyOf(archives);
         backupVolumes = List.copyOf(backupVolumes);
         mountedBy = Map.copyOf(mountedBy);
     }

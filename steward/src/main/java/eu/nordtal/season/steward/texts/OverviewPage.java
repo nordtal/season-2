@@ -65,6 +65,15 @@ public interface OverviewPage {
     @Name("Players unreported")
     MessageRef playersUnreported();
 
+    @Name("Players transferring between proxies")
+    MessageRef playersTransferring();
+
+    @Name("Gate updating")
+    MessageRef gateUpdating();
+
+    @Name("Gate unavailable")
+    MessageRef gateUnavailable();
+
     @Name("Game and community services")
     MessageRef gameAndCommunity();
 
@@ -89,6 +98,8 @@ public interface OverviewPage {
         COUNTDOWN,
         MAINTENANCE,
         WAITING,
-        LIVE
+        LIVE,
+        UPDATING,
+        UNAVAILABLE
     }
 }

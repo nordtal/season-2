@@ -13,6 +13,7 @@ import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.steward.alert.StackAlerts;
 import eu.nordtal.season.steward.alert.StackReading;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -36,6 +38,8 @@ public final class ServiceRows {
     private final UpdateDirectory updates;
     private final ServicesApi players;
     private final Supplier<Optional<SeasonMode>> mode;
+    private final HealthTracker healthTracker;
+    private final Clock clock;
 
     /** @param mode the active game mode, empty while it cannot be read */
     ServiceRows(
@@ -43,12 +47,19 @@ public final class ServiceRows {
             final Supplier<AgentWire.Topology> topology,
             final UpdateDirectory updates,
             final ServicesApi players,
-            final Supplier<Optional<SeasonMode>> mode) {
+            final Supplier<Optional<SeasonMode>> mode,
+            final Clock clock) {
         this.agent = agent;
         this.topology = topology;
         this.updates = updates;
         this.players = players;
         this.mode = mode;
+        this.healthTracker = new HealthTracker();
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    HealthTracker.@Nullable HealthProof observeHealth(final AgentWire.Container container) {
+        return healthTracker.observe(container, clock.instant());
     }
 
     /**
@@ -73,6 +84,8 @@ public final class ServiceRows {
             ImageResult.State drift,
             ImageResult.@Nullable LocalBuild localBuild,
             @Nullable Integer players,
+            @Nullable Instant playersObservedAt,
+            @Nullable Instant playersExpiresAt,
             @Nullable List<Connected> roster,
             @Nullable Boolean standby,
             @Nullable Boolean inactiveMode,
@@ -80,6 +93,7 @@ public final class ServiceRows {
             @Nullable Boolean oneShot,
             @Nullable LastRun lastRun,
             @Nullable String health,
+            HealthTracker.@Nullable HealthProof healthProof,
             Alert.@Nullable Level alert,
             @Nullable String startedAt,
             @Nullable Integer restarts,
@@ -124,6 +138,8 @@ public final class ServiceRows {
                     drift,
                     localBuild,
                     players,
+                    playersObservedAt,
+                    playersExpiresAt,
                     roster,
                     standby,
                     inactiveMode,
@@ -131,6 +147,7 @@ public final class ServiceRows {
                     oneShot,
                     lastRun,
                     health,
+                    healthProof,
                     alert,
                     startedAt,
                     restarts,
@@ -212,7 +229,7 @@ public final class ServiceRows {
         final @Nullable String inactive = inactiveServer();
         final List<Service> all = new ArrayList<>();
         for (final AgentWire.Container container : containers.containers()) {
-            all.add(describe(container, drift, counts, holds, moving, topology, inactive));
+            all.add(describe(container, drift, counts, holds, moving, topology, inactive, observeHealth(container)));
         }
         return new Table(List.copyOf(all), Set.copyOf(moving));
     }
@@ -281,6 +298,19 @@ public final class ServiceRows {
             final Set<String> moving,
             final AgentWire.Topology topology,
             final @Nullable String inactive) {
+        return describe(container, drift, counts, holds, moving, topology, inactive, null);
+    }
+
+    /** Returns the row of {@code container} with monotonic {@code healthProof}. */
+    static Service describe(
+            final AgentWire.Container container,
+            final ImageResult drift,
+            final ServicesApi.Online counts,
+            final Map<String, ServiceHold> holds,
+            final Set<String> moving,
+            final AgentWire.Topology topology,
+            final @Nullable String inactive,
+            final HealthTracker.@Nullable HealthProof healthProof) {
         final String service = container.service();
         final @Nullable Boolean inactiveMode = service.equals(inactive) ? Boolean.TRUE : null;
         final ServiceHold hold = holds.get(service);
@@ -299,13 +329,13 @@ public final class ServiceRows {
                 false,
                 0,
                 null));
-        final AgentWire.@Nullable Service declared = topology.services().stream()
-                .filter(entry -> entry.name().equals(service))
-                .findFirst()
-                .orElse(null);
+        final AgentWire.@Nullable Service declared = declaredService(topology, service);
         final AgentWire.ServiceGroup group =
                 declared != null && declared.group() != null ? declared.group() : AgentWire.ServiceGroup.INFRASTRUCTURE;
         final boolean inTopology = declared != null && declared.wiring() != null;
+        final @Nullable Instant playersObservedAt = counts.observedAt().get(service);
+        final @Nullable Instant playersExpiresAt =
+                playersObservedAt == null ? null : playersObservedAt.plus(ServicesApi.STALE_AFTER);
         return new Service(
                 service,
                 container.id(),
@@ -318,6 +348,8 @@ public final class ServiceRows {
                 drift.state(service),
                 drift.localBuilds().get(service),
                 counts.counts().get(service),
+                playersObservedAt,
+                playersExpiresAt,
                 roster(service, counts),
                 standby,
                 inactiveMode,
@@ -325,6 +357,7 @@ public final class ServiceRows {
                 oneShot,
                 lastRun,
                 health,
+                running ? healthProof : null,
                 down ? Alert.Level.DOWN : null,
                 running ? container.startedAt() : null,
                 container.restarts() > 0 ? container.restarts() : null,
@@ -336,6 +369,14 @@ public final class ServiceRows {
                 null,
                 null,
                 null);
+    }
+
+    private static AgentWire.@Nullable Service declaredService(
+            final AgentWire.Topology topology, final String service) {
+        return topology.services().stream()
+                .filter(entry -> entry.name().equals(service))
+                .findFirst()
+                .orElse(null);
     }
 
     /** Returns the last run of a container, or {@code null} while it runs or before its first end. */

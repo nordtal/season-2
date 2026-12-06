@@ -105,6 +105,18 @@ public interface ServicePage {
     @Name("Stopped log")
     MessageRef stoppedLog();
 
+    @Name("Anchor evicted")
+    MessageRef anchorEvicted();
+
+    @Name("Log history restarted")
+    MessageRef logGap();
+
+    @Name("No matching log lines")
+    MessageRef noLogMatches();
+
+    @Name("Console session ended")
+    MessageRef sessionEnded();
+
     @Name("Show charts")
     MessageRef charts();
 

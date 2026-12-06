@@ -512,11 +512,13 @@ export function useCancelRun() {
 
 export function useConsole(service: string) {
   return useMutation({
-    mutationFn: (command: string) =>
-      api<ConsoleSent>(`/api/services/${encodeURIComponent(service)}/console`, {
+    mutationFn: (input: string | { command: string; commandId: string }) => {
+      const payload = typeof input === "string" ? { command: input } : input
+      return api<ConsoleSent>(`/api/services/${encodeURIComponent(service)}/console`, {
         method: "POST",
-        body: { command },
-      }),
+        body: payload,
+      })
+    },
   })
 }
 

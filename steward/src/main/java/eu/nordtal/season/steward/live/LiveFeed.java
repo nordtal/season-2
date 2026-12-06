@@ -37,7 +37,7 @@ public final class LiveFeed implements AutoCloseable {
     /** The shortest gap between two passes. */
     static final Duration GAP = Duration.ofSeconds(1);
 
-    private static final String SIGNED_OUT = "Live updates stopped because your session ended. Sign in again.";
+    public static final String SIGNED_OUT = "Live updates stopped because your session ended. Sign in again.";
 
     private final Map<Topic, Supplier<?>> readings = new EnumMap<>(Topic.class);
     private final Map<Topic, String> versions = new ConcurrentHashMap<>();
@@ -117,6 +117,11 @@ public final class LiveFeed implements AutoCloseable {
      * @param signedIn checked on every heartbeat and at most once a second while changes flow
      */
     public void serve(final SseClient client, final BooleanSupplier signedIn) {
+        if (!signedIn.getAsBoolean()) {
+            client.sendEvent("session-ended", SIGNED_OUT);
+            client.close();
+            return;
+        }
         final Subscription subscription = subscribe();
         follows.serve(client, "live", subscription, new Follows.Wanted(signedIn, SIGNED_OUT), sink -> {
             for (Optional<LiveEvent> next = subscription.next(); next.isPresent(); next = subscription.next()) {

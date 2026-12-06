@@ -54,6 +54,11 @@ public final class AgentClient {
         return Json.decode(http.get(AgentWire.CONTAINERS), Containers.class);
     }
 
+    /** Returns proxy-applied gate, routing and scoped presence observations from steward-agent. */
+    public ProxyStatusWire.ProxyStatuses proxyStatuses() {
+        return Json.decode(http.get(AgentWire.PROXY_STATUS), ProxyStatusWire.ProxyStatuses.class);
+    }
+
     public Optional<Container> container(final String service) {
         try {
             return Optional.of(Json.decode(http.get(AgentWire.of(AgentWire.CONTAINER, service)), Container.class));
@@ -125,7 +130,26 @@ public final class AgentClient {
      * @param since an instant or a Docker duration, or {@code null} for no lower bound
      */
     public LogFollow logs(final String service, final String tail, final @Nullable String since) {
-        final String query = "?tail=" + encode(tail) + (since == null ? "" : "&since=" + encode(since));
+        return logs(service, tail, since, null, null);
+    }
+
+    /** Opens the log of one service with optional stream generation and occurrence cursor for verified replay. */
+    public LogFollow logs(
+            final String service,
+            final String tail,
+            final @Nullable String since,
+            final @Nullable String generation,
+            final @Nullable String cursor) {
+        final StringBuilder query = new StringBuilder("?tail=").append(encode(tail));
+        if (since != null && !since.isBlank()) {
+            query.append("&since=").append(encode(since));
+        }
+        if (generation != null && !generation.isBlank()) {
+            query.append("&generation=").append(encode(generation));
+        }
+        if (cursor != null && !cursor.isBlank()) {
+            query.append("&cursor=").append(encode(cursor));
+        }
         return new LogFollow(http.stream(AgentWire.of(AgentWire.LOGS, service) + query, "text/event-stream"));
     }
 
@@ -134,8 +158,17 @@ public final class AgentClient {
      *
      * @param actor who typed it
      */
-    public void console(final String service, final String command, final Actor actor) {
-        http.post(AgentWire.of(AgentWire.CONSOLE, service), Json.encode(new AgentWire.ConsoleLine(command, actor)));
+    public AgentWire.ConsoleReceipt console(final String service, final String command, final Actor actor) {
+        return console(service, command, actor, null);
+    }
+
+    /** Types one line into a server's console with an optional idempotency {@code commandId}. */
+    public AgentWire.ConsoleReceipt console(
+            final String service, final String command, final Actor actor, final @Nullable String commandId) {
+        final String answer = http.post(
+                AgentWire.of(AgentWire.CONSOLE, service),
+                Json.encode(new AgentWire.ConsoleLine(command, actor, commandId)));
+        return Json.decode(answer, AgentWire.ConsoleReceipt.class);
     }
 
     public RuntimeResult runtime() {

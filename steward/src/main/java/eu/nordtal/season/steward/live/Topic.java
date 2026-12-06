@@ -24,6 +24,9 @@ public enum Topic {
     /** The launch date, maintenance, the game mode and the last mode switch. */
     SEASON(false),
 
+    /** The proxy-applied effective gate and scoped presence counts. */
+    GATE(true),
+
     /** The SMP track and the Hunger Games round. */
     GAMES(false),
 
@@ -94,7 +97,7 @@ public enum Topic {
                         Channel.NPC,
                         Channel.IDENTITY);
             case PEOPLE -> Set.of(Channel.ADMIN, Channel.PAYMENT, Channel.IDENTITY, Channel.BOT, Channel.SEASON);
-            case SEASON, SERVICES -> Set.of(Channel.SEASON, Channel.UPDATE);
+            case SEASON, GATE, SERVICES -> Set.of(Channel.SEASON, Channel.UPDATE);
             case GAMES -> Set.of(Channel.SMP, Channel.HUNGER_GAMES, Channel.SERVER);
             case SETTINGS -> Set.of(Channel.SETTINGS, Channel.SETTING_META);
             case HOST, METRICS, BACKUP_DESTINATIONS -> Set.of();

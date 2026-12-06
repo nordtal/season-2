@@ -1,12 +1,36 @@
 import { useEffect } from "react"
-import { useQueryClient, type Query } from "@tanstack/react-query"
+import { useQueryClient, type Query, type QueryClient } from "@tanstack/react-query"
 
+import { api, ApiError, rememberCsrf, type Me } from "@/lib/api"
 import type { Topic } from "@/lib/api.gen"
+import { setDraftAccount } from "@/lib/drafts"
 import { followStream } from "@/lib/event-stream"
+import { keys } from "@/lib/query-keys"
 
 export type { Topic }
 
 export const RECONCILE = 60_000
+
+/**
+ * Revalidates the shared shell session against `/api/me`.
+ * Returns true only when session loss or missing verification is confirmed, leaving transient errors on retry.
+ */
+export async function revalidateSession(client: QueryClient): Promise<boolean> {
+  try {
+    const me = await api<Me>("/api/me")
+    rememberCsrf(me.csrf)
+    setDraftAccount(me.signedIn ? me.id : undefined)
+    client.setQueryData(keys.me, me)
+    return !me.signedIn || !me.verified
+  } catch (error) {
+    if (error instanceof ApiError && error.isSignedOut) {
+      setDraftAccount(undefined)
+      void client.invalidateQueries({ queryKey: keys.me })
+      return true
+    }
+    return false
+  }
+}
 
 /**
  * Returns the options that make a query live: read again when one of its topics changes, and once a minute anyway.
@@ -47,6 +71,10 @@ export function useLiveStream(enabled: boolean) {
         if (!first) void client.invalidateQueries({ predicate: (query) => topicsOf(query).length > 0 })
         first = false
       },
+      sessionEnded: () => {
+        void revalidateSession(client)
+      },
+      opaqueError: () => revalidateSession(client),
     })
   }, [client, enabled])
 }

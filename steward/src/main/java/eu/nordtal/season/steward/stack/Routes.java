@@ -70,6 +70,7 @@ public final class Routes {
                 "/api/services/{name}/logs",
                 client -> {
                     if (!caller.stillSignedIn(client.ctx())) {
+                        client.sendEvent("session-ended", LogFollows.SIGNED_OUT);
                         client.close();
                         return;
                     }
@@ -88,13 +89,19 @@ public final class Routes {
                     if (body == null || body.command() == null || body.command().isBlank()) {
                         throw new BadRequestResponse("command is the line to type");
                     }
-                    api.console(ctx.pathParam("name"), body.command().strip(), caller.actor(ctx));
-                    Journaling.line(
-                            ctx,
-                            new JournalDetail.ConsoleTyped(
-                                    ctx.pathParam("name"), body.command().strip()));
+                    final String stripped = body.command().strip();
+                    final AgentWire.ConsoleReceipt receipt =
+                            api.console(ctx.pathParam("name"), stripped, caller.actor(ctx), body.commandId());
+                    if (!receipt.duplicate()) {
+                        Journaling.line(ctx, new JournalDetail.ConsoleTyped(ctx.pathParam("name"), stripped));
+                    }
                     ctx.status(202)
-                            .json(new ConsoleSent(body.command().strip(), "the answer appears in this service's log"));
+                            .json(new ConsoleSent(
+                                    stripped,
+                                    "the answer appears in this service's log",
+                                    receipt.commandId(),
+                                    receipt.status(),
+                                    receipt.duplicate()));
                 },
                 Gate.KEY_FRESH,
                 Journaled.as(JournalAction.CONSOLE));
@@ -295,5 +302,15 @@ public final class Routes {
      *
      * @param where the place where the answer shows
      */
-    public record ConsoleSent(String sent, String where) {}
+    public record ConsoleSent(
+            String sent,
+            String where,
+            @Nullable String commandId,
+            AgentWire.ConsoleReceiptStatus status,
+            boolean duplicate) {
+
+        public ConsoleSent(final String sent, final String where) {
+            this(sent, where, null, AgentWire.ConsoleReceiptStatus.HANDED_OFF, false);
+        }
+    }
 }

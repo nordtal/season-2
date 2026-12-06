@@ -219,7 +219,7 @@ public final class StackApi implements AutoCloseable {
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);
         this.topology = new Refreshed<>(agent::topology, TOPOLOGY_TTL, driftRefresh, clock::instant);
-        this.serviceRows = new ServiceRows(agent, this.topology::get, updates, online, mode);
+        this.serviceRows = new ServiceRows(agent, this.topology::get, updates, online, mode, clock);
         this.drift = new Refreshed<>(
                 () -> new Drift(agent.images(), clock.instant()), DRIFT_TTL, driftRefresh, clock::instant);
         final Executor availableRefresh = scheduler.serial();
@@ -365,7 +365,8 @@ public final class StackApi implements AutoCloseable {
                             serviceRows.holds(),
                             serviceRows.moving(),
                             topology,
-                            serviceRows.inactiveServer())
+                            serviceRows.inactiveServer(),
+                            serviceRows.observeHealth(container))
                     .detailed(
                             container.digests() == null ? List.of() : container.digests(),
                             hasPlugins,
@@ -656,11 +657,21 @@ public final class StackApi implements AutoCloseable {
     }
 
     /** The body of {@code POST /api/services/{name}/console}. */
-    public record ConsoleLine(@Nullable String command) {}
+    public record ConsoleLine(
+            @Nullable String command, @Nullable String commandId) {
 
-    /** Types one line into a server's console through the agent. */
-    void console(final String service, final String command, final eu.nordtal.season.common.id.Actor actor) {
-        agent.console(service, command, actor);
+        public ConsoleLine(final @Nullable String command) {
+            this(command, null);
+        }
+    }
+
+    /** Types one line into a server's console through the agent and returns its handoff receipt. */
+    AgentWire.ConsoleReceipt console(
+            final String service,
+            final String command,
+            final eu.nordtal.season.common.id.Actor actor,
+            final @Nullable String commandId) {
+        return agent.console(service, command, actor, commandId);
     }
 
     @Override

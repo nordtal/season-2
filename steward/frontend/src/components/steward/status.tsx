@@ -2,6 +2,7 @@ import { cn } from "@/lib/utils"
 
 import type { Alert, ImageState, LocalBuild, Service } from "@/lib/api"
 import { alertAccessibleSummary, alertParts, worstAlertLevel } from "@/lib/alerts"
+import { parseDeadline, useDeadlineClock } from "@/lib/use-expiry"
 import { choice, t } from "@/lib/texts"
 import { QuestionIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -228,7 +229,7 @@ export function Hint({
 }
 
 export type ServiceHealth = Pick<Service, "state" | "health" | "hold" | "alert"> &
-  Partial<Pick<Service, "oneShot" | "lastRun" | "inactiveMode">>
+  Partial<Pick<Service, "oneShot" | "lastRun" | "inactiveMode" | "healthProof">>
 
 /** Returns whether the service is the inactive mode's server and stopped, held or not. */
 export function restingMode(service: ServiceHealth): boolean {
@@ -245,9 +246,35 @@ export function serviceTone(service: ServiceHealth): Tone {
   return "ok"
 }
 
-/** Returns whether Docker reports a passing health check for the running container, the only proof of Healthy. */
-export function verifiedHealthy(service: ServiceHealth): boolean {
-  return service.state === "running" && service.health === "healthy" && service.alert !== "down"
+/** Returns whether fresh healthcheck proof confirms Healthy for the running container at `now`. */
+export function verifiedHealthy(service: ServiceHealth, now = Date.now()): boolean {
+  if (service.state !== "running" || service.alert === "down") return false
+  const proof = service.healthProof
+  if (!proof) return service.health === "healthy"
+  if (!proof.verified || proof.retrying || proof.unreadableInspection) return false
+  const healthExp = parseDeadline(proof.healthExpiresAt)
+  if (healthExp === null || now >= healthExp) return false
+  const observedExp = parseDeadline(proof.observedExpiresAt)
+  if (observedExp !== null && now >= observedExp) return false
+  return true
+}
+
+function runningTip(service: ServiceHealth, now: number): string {
+  const proof = service.healthProof
+  if (proof) {
+    if (proof.retrying) return t("steward.service.health-retrying")
+    if (proof.unreadableInspection) return t("steward.service.health-unreadable")
+    const healthExp = parseDeadline(proof.healthExpiresAt)
+    const observedExp = parseDeadline(proof.observedExpiresAt)
+    if (
+      proof.kind === "checked" &&
+      ((healthExp !== null && now >= healthExp) || (observedExp !== null && now >= observedExp))
+    ) {
+      return t("steward.service.health-expired")
+    }
+    if (proof.kind === "absent") return t("steward.service.no-health")
+  }
+  return service.health ? t("steward.service.health", { health: service.health }) : t("steward.service.no-health")
 }
 
 export function completed(service: ServiceHealth): boolean {
@@ -260,7 +287,8 @@ export function held(service: ServiceHealth): boolean {
 }
 
 export function ServiceState({ service, alerts }: { service: ServiceHealth; alerts?: readonly Alert[] }) {
-  const { state, health, hold, lastRun } = service
+  const { state, hold, lastRun, healthProof } = service
+  const now = useDeadlineClock([healthProof?.healthExpiresAt, healthProof?.observedExpiresAt])
   const tone = serviceTone(service)
   const downTip = alerts && alerts.length > 0 ? <AlertTooltipContent alerts={alerts} /> : undefined
   if (state !== "running" && service.oneShot && lastRun) {
@@ -329,7 +357,7 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
       </StatusBadge>
     )
   }
-  if (verifiedHealthy(service)) {
+  if (verifiedHealthy(service, now)) {
     return (
       <StatusBadge tone="healthy" tipContent={t("steward.service.healthy-tip")}>
         {t("steward.service.state", { state: "healthy" })}
@@ -337,10 +365,7 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
     )
   }
   return (
-    <StatusBadge
-      tone="ok"
-      tipContent={health ? t("steward.service.health", { health }) : t("steward.service.no-health")}
-    >
+    <StatusBadge tone="ok" tipContent={runningTip(service, now)}>
       {t("steward.service.state", { state: "running" })}
     </StatusBadge>
   )
@@ -380,6 +405,7 @@ export function HealthDot({
   /** Shows the state's word as a tooltip, where no tooltip around the dot names it already. */
   tip?: boolean
 }) {
+  const now = useDeadlineClock([service?.healthProof?.healthExpiresAt, service?.healthProof?.observedExpiresAt])
   if (!service) {
     const unknown = (
       <Skeleton
@@ -392,7 +418,7 @@ export function HealthDot({
   }
 
   const base = serviceTone(service)
-  const tone = base === "ok" && verifiedHealthy(service) ? "healthy" : base
+  const tone = base === "ok" && verifiedHealthy(service, now) ? "healthy" : base
   if ((tone === "ok" || tone === "healthy") && quiet) return null
   const word = t("steward.service.state", {
     state: completed(service)

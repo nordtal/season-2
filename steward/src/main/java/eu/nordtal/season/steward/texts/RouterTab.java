@@ -54,6 +54,48 @@ public interface RouterTab {
     @Name("Online in the waiting room")
     MessageRef inWaitingRoom(@Arg("count") @Example("3") int count);
 
+    @Name("Waiting room count unavailable")
+    MessageRef waitingRoomUnavailable();
+
+    @Name("Gate updating")
+    MessageRef gateUpdating();
+
+    @Name("Gate unavailable")
+    MessageRef gateUnavailable(@Arg("cause") GateUnavailableCause cause);
+
+    @Name("Gate using cached policy")
+    MessageRef gateCached();
+
+    @Name("Gate details")
+    MessageRef gateDetails();
+
+    @Name("Server list path")
+    MessageRef pathServerList();
+
+    @Name("Known player login path")
+    MessageRef pathKnownLogin();
+
+    @Name("New player login path")
+    MessageRef pathUnknownLogin();
+
+    @Name("Waiting room release path")
+    MessageRef pathRelease();
+
+    @Name("Gate path state")
+    MessageRef pathState(@Arg("state") PathProofState state);
+
+    @Name("Fallback cache scope")
+    MessageRef fallbackScope(@Arg("count") @Example("7") int count, @Arg("minutes") @Example("15") int minutes);
+
+    @Name("Observed hold")
+    MessageRef observedHold(@Arg("hold") ObservedHold hold);
+
+    @Name("Proxy scope count")
+    MessageRef proxyScope(@Arg("count") @Example("1") int count);
+
+    @Name("Pending handshakes")
+    MessageRef pendingHandshakes(@Arg("count") @Example("2") int count);
+
     @Name("Nobody online")
     MessageRef nobody();
 
@@ -385,7 +427,9 @@ public interface RouterTab {
         COUNTDOWN,
         WAITING,
         SMP,
-        HUNGER_GAMES
+        HUNGER_GAMES,
+        UPDATING,
+        UNAVAILABLE
     }
 
     /** The gate for members in a few words. */
@@ -428,5 +472,35 @@ public interface RouterTab {
         MAINTENANCE_ON,
         MAINTENANCE_OFF,
         SWITCH
+    }
+
+    /** Concrete reason why proxy gate confirmation is unavailable. */
+    enum GateUnavailableCause {
+        PROXY_STALE,
+        PROXY_UNREPORTED,
+        PROXY_UNREAD,
+        DOCKER_UNREADABLE,
+        DUPLICATE_PROXY_CONTAINER,
+        PROXY_CACHED_POLICY,
+        LOGIN_DB_UNREACHABLE,
+        INGRESS_UNVERIFIED,
+        EXPIRED
+    }
+
+    /** Proof state for one separated gate path. */
+    enum PathProofState {
+        CONFIRMED,
+        FALLBACK_ONLY,
+        UPDATING,
+        BLOCKED,
+        UNAVAILABLE
+    }
+
+    /** Verified player-facing hold active on serving proxies. */
+    enum ObservedHold {
+        CLOSED,
+        COUNTDOWN,
+        MAINTENANCE,
+        SWITCH_HOLD
     }
 }

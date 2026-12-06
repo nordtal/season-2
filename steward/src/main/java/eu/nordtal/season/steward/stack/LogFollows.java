@@ -11,7 +11,7 @@ import java.util.function.BooleanSupplier;
 /** Relays the log follow of steward-agent to the browser as server-sent events while the session is valid. */
 public final class LogFollows implements AutoCloseable {
 
-    private static final String SIGNED_OUT = "Log updates stopped because your session ended. Sign in again.";
+    static final String SIGNED_OUT = "Log updates stopped because your session ended. Sign in again.";
 
     private final AgentClient agent;
     private final Follows follows;
@@ -30,9 +30,14 @@ public final class LogFollows implements AutoCloseable {
     void serve(final SseClient client, final String name, final BooleanSupplier signedIn) {
         final String tail = client.ctx().queryParamAsClass("tail", String.class).getOrDefault("200");
         final String since = client.ctx().queryParam("since");
+        final String generation = client.ctx().queryParam("generation");
+        final String queryCursor = client.ctx().queryParam("cursor");
+        final String cursor = queryCursor != null && !queryCursor.isBlank()
+                ? queryCursor
+                : client.ctx().header("Last-Event-ID");
         final LogFollow follow;
         try {
-            follow = agent.logs(name, tail, since);
+            follow = agent.logs(name, tail, since, generation, cursor);
         } catch (final InternalClient.Failure unreachable) {
             client.sendEvent("gone", AgentClient.sentence(unreachable));
             client.close();
@@ -43,7 +48,7 @@ public final class LogFollows implements AutoCloseable {
                 name,
                 follow,
                 new Follows.Wanted(signedIn, SIGNED_OUT),
-                sink -> follow.read(event -> sink.send(event.event(), event.data())));
+                sink -> follow.read(event -> sink.send(event.event(), event.data(), event.id())));
     }
 
     @Override

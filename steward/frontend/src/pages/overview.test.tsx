@@ -106,6 +106,7 @@ function backend(over: {
   backupSummary?: Record<string, unknown>
   alerts?: () => Promise<unknown>
   season?: Record<string, unknown>
+  gate?: Record<string, unknown>
   activeRun?: Record<string, unknown>
 }) {
   return vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
@@ -131,6 +132,7 @@ function backend(over: {
     }
     if (url === "/api/alerts") return json(200, await (over.alerts?.() ?? Promise.resolve(reading([]))))
     if (url === "/api/season") return json(200, over.season ?? OPEN_SEASON)
+    if (url === "/api/season/gate") return over.gate ? json(200, over.gate) : json(404, { error: "not mocked" })
     if (url === "/api/updates/active") return json(200, over.activeRun ?? {})
     if (url === "/api/agent") return json(200, { available: true })
     if (url.startsWith("/api/metrics")) return json(200, { points: [] })
@@ -225,11 +227,11 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
     expect(link.getAttribute("href")).toBe("/network")
   })
 
-  it("shows the Waiting room badge in red while a failed game mode switch holds members", async () => {
-    const run = {
+  it("shows the Waiting room badge while a running switch holds members and releases when a switch fails", async () => {
+    const running = {
       id: 7,
       kind: "SWITCH_MODE",
-      status: "FAILED",
+      status: "RUNNING",
       actorKind: "HOST",
       actorId: "",
       scope: [],
@@ -239,12 +241,127 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
       started: "2026-06-01T11:58:00Z",
       steps: [],
     }
-    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, lastSwitch: { target: "HUNGER_GAMES", run } } }))
+    vi.stubGlobal(
+      "fetch",
+      backend({ season: { ...OPEN_SEASON, lastSwitch: { target: "HUNGER_GAMES", run: running } } }),
+    )
     draw()
 
     const link = await screen.findByRole("link", { name: "Waiting room" })
     expect(link.getAttribute("data-season-gate")).toBe("waiting")
-    expect(link.querySelector("[data-slot=status-badge]")?.getAttribute("data-tone")).toBe("down")
+    expect(link.querySelector("[data-slot=status-badge]")?.getAttribute("data-tone")).toBe("warn")
+
+    cleanup()
+
+    const failed = { ...running, status: "FAILED" }
+    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, lastSwitch: { target: "HUNGER_GAMES", run: failed } } }))
+    draw()
+
+    const liveLink = await screen.findByRole("link", { name: "Live" })
+    expect(liveLink.getAttribute("data-season-gate")).toBe("live")
+  })
+
+  it("drops observedHold from the unavailable gate tooltip once paths.release expires", async () => {
+    const expiredAt = new Date(Date.now() - 5_000).toISOString()
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        season: { ...OPEN_SEASON, maintenance: true },
+        gate: {
+          proof: "UNAVAILABLE",
+          effectiveGate: "MAINTENANCE",
+          observedHold: "MAINTENANCE",
+          configuredGate: "MAINTENANCE",
+          maintenanceApplied: true,
+          switchHoldActive: false,
+          switchFailed: false,
+          cachedPolicy: true,
+          detail: "login_db_unreachable",
+          evaluatedAt: new Date(Date.now() - 35_000).toISOString(),
+          paths: {
+            serverList: { state: "CONFIRMED", expiresAt: expiredAt, scopeProxies: 1 },
+            knownLogin: { state: "FALLBACK_ONLY", expiresAt: expiredAt, scopeProxies: 1 },
+            unknownLogin: { state: "BLOCKED", scopeProxies: 1 },
+            release: { state: "CONFIRMED", expiresAt: expiredAt, scopeProxies: 1 },
+            fallbackCache: { activeEntries: 5, windowSeconds: 900 },
+          },
+          presence: { state: "UNAVAILABLE", proxies: [], serverCounts: {}, roster: [] },
+          waitingRoom: { state: "UNAVAILABLE", coveredRooms: [], missingRooms: ["limbo"] },
+        },
+      }),
+    )
+    draw()
+
+    const link = await screen.findByRole("link", { name: "Gate unavailable" })
+    const tip = tipOf(link)
+    expect(tip).toContain("New logins cannot reach the database.")
+    expect(tip).not.toContain("Maintenance hold active")
+  })
+
+  it("shows Transfer in progress popover without an unproved combined total during dual-proxy coverage", async () => {
+    const now = new Date()
+    const obs = new Date(now.getTime() - 2_000).toISOString()
+    const exp = new Date(now.getTime() + 28_000).toISOString()
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        gate: {
+          proof: "CONFIRMED",
+          effectiveGate: "LIVE",
+          configuredGate: "LIVE",
+          maintenanceApplied: false,
+          switchHoldActive: false,
+          switchFailed: false,
+          cachedPolicy: false,
+          evaluatedAt: now.toISOString(),
+          expiresAt: exp,
+          paths: {
+            serverList: { state: "CONFIRMED", scopeProxies: 2 },
+            knownLogin: { state: "CONFIRMED", scopeProxies: 2 },
+            unknownLogin: { state: "CONFIRMED", scopeProxies: 2 },
+            release: { state: "CONFIRMED", scopeProxies: 2 },
+            fallbackCache: { activeEntries: 0, windowSeconds: 900 },
+          },
+          presence: {
+            state: "TRANSFER",
+            observedAt: obs,
+            expiresAt: exp,
+            proxies: [
+              {
+                service: "proxy",
+                standby: false,
+                players: 3,
+                pendingHandshakes: 0,
+                acceptingAdmissions: false,
+                observedAt: obs,
+                expiresAt: exp,
+                fresh: true,
+              },
+              {
+                service: "proxy-standby",
+                standby: true,
+                players: 7,
+                pendingHandshakes: 0,
+                acceptingAdmissions: true,
+                observedAt: obs,
+                expiresAt: exp,
+                fresh: true,
+              },
+            ],
+            serverCounts: {},
+            roster: [],
+          },
+          waitingRoom: { state: "UNAVAILABLE", coveredRooms: [], missingRooms: ["limbo", "limbo-standby"] },
+        },
+      }),
+    )
+    draw()
+
+    const trigger = await screen.findByRole("button", { name: "Transfer in progress" })
+    expect(screen.queryByText(/10/)).toBeNull()
+    fireEvent.click(trigger)
+    expect(await screen.findByText("Proxy standby")).toBeTruthy()
+    expect(screen.getAllByText("Proxy").length).toBeGreaterThanOrEqual(1)
   })
 
   it("shows a Closed badge linking to /network when the season is closed", async () => {

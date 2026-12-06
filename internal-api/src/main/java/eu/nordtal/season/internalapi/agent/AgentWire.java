@@ -27,6 +27,9 @@ public final class AgentWire {
 
     public static final String CONTAINER = CONTAINERS + "/{service}";
 
+    /** Applied gate, routing and presence observations from running proxies: {@link ProxyStatusWire.ProxyStatuses}. */
+    public static final String PROXY_STATUS = "/api/proxy-status";
+
     /** The longest that a run's stop may take: the {@code stop_grace_period}, the kill and its answer. */
     public static final Duration LONGEST_STOP = Duration.ofMinutes(4);
 
@@ -277,6 +280,46 @@ public final class AgentWire {
         }
     }
 
+    /** Whether Docker's healthcheck for a container was read, absent or unreadable during inspection. */
+    public enum HealthCheckKind {
+        @SerializedName("checked")
+        CHECKED,
+        @SerializedName("absent")
+        ABSENT,
+        @SerializedName("unreadable")
+        UNREADABLE
+    }
+
+    /**
+     * Typed health inspection outcome with source timestamps, probe identity and producer ordering.
+     *
+     * @param kind whether the container's healthcheck was read, absent or unreadable
+     * @param status Docker's health word when checked, else {@code null}
+     * @param listReadAt when Docker's container list was read
+     * @param inspectedAt when container inspection succeeded, {@code null} when unreadable
+     * @param probeCompletedAt when the latest completed probe finished, {@code null} if none completed
+     * @param probeExitCode exit code of that probe, {@code null} if none completed
+     * @param failingStreak consecutive failed probes reported by Docker
+     * @param probeSequence monotonic probe completion sequence for this container start, {@code null} if none
+     * @param intervalMillis configured healthcheck interval in milliseconds, {@code null} if unset
+     * @param timeoutMillis configured healthcheck timeout in milliseconds, {@code null} if unset
+     * @param producerGeneration agent process identity that resets on restart
+     * @param readSequence monotonic read sequence within {@code producerGeneration}
+     */
+    public record HealthObservation(
+            HealthCheckKind kind,
+            @Nullable String status,
+            Instant listReadAt,
+            @Nullable Instant inspectedAt,
+            @Nullable Instant probeCompletedAt,
+            @Nullable Integer probeExitCode,
+            int failingStreak,
+            @Nullable Long probeSequence,
+            @Nullable Long intervalMillis,
+            @Nullable Long timeoutMillis,
+            String producerGeneration,
+            long readSequence) {}
+
     /**
      * One container.
      *
@@ -287,6 +330,8 @@ public final class AgentWire {
      * @param finishedAt when its process last ended, or {@code null} while it runs or if it never ran
      * @param exitCode the exit code of that process, or {@code null} if {@code finishedAt} is {@code null}
      * @param restarts how often the restart policy started it again since it was created
+     * @param healthObservation typed health inspection outcome with timestamps and ordering, or {@code null} on older
+     *     agents
      */
     public record Container(
             String service,
@@ -301,7 +346,40 @@ public final class AgentWire {
             @Nullable List<String> digests,
             @Nullable String finishedAt,
             @Nullable Integer exitCode,
-            int restarts) {
+            int restarts,
+            @Nullable HealthObservation healthObservation) {
+
+        /** Creates a container without a typed health observation. */
+        public Container(
+                final String service,
+                final String id,
+                final @Nullable String image,
+                final @Nullable String imageId,
+                final String state,
+                final @Nullable String status,
+                final @Nullable String health,
+                final @Nullable String startedAt,
+                final @Nullable Reading sample,
+                final @Nullable List<String> digests,
+                final @Nullable String finishedAt,
+                final @Nullable Integer exitCode,
+                final int restarts) {
+            this(
+                    service,
+                    id,
+                    image,
+                    imageId,
+                    state,
+                    status,
+                    health,
+                    startedAt,
+                    sample,
+                    digests,
+                    finishedAt,
+                    exitCode,
+                    restarts,
+                    null);
+        }
 
         public boolean isRunning() {
             return "running".equalsIgnoreCase(state);
@@ -323,12 +401,40 @@ public final class AgentWire {
      *
      * @param event {@code line}, {@code run} (a label above the lines of an earlier run), {@code end} or {@code gone}
      */
-    public record LogEvent(String event, String data) {}
+    public record LogEvent(
+            String event, String data, @Nullable String id) {
+
+        public LogEvent(final String event, final String data) {
+            this(event, data, null);
+        }
+    }
 
     public record LogCapacity(int lines) {}
 
-    /** A line for a server's console and who typed it. The agent logs both. */
-    public record ConsoleLine(String command, Actor actor) {}
+    /** A line for a server's console, who typed it and an optional client idempotency id. */
+    public record ConsoleLine(
+            String command, Actor actor, @Nullable String commandId) {
+
+        public ConsoleLine(final String command, final Actor actor) {
+            this(command, actor, null);
+        }
+    }
+
+    /** Whether tmux handoff of a console command was verified or left uncertain by a transport failure. */
+    public enum ConsoleReceiptStatus {
+        HANDED_OFF,
+        UNCERTAIN
+    }
+
+    /** Receipt returned by {@link #CONSOLE} after {@code mc} hands off the line to tmux. */
+    public record ConsoleReceipt(
+            @Nullable String commandId,
+            ConsoleReceiptStatus status,
+            String service,
+            String containerId,
+            @Nullable String startedAt,
+            Instant handedOffAt,
+            boolean duplicate) {}
 
     /** The host's memory, CPU, load and disk, and the disk that Docker's images and volumes use. */
     public record Host(

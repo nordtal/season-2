@@ -10,6 +10,7 @@ import eu.nordtal.season.stewardagent.descriptor.PluginDescriptors;
 import eu.nordtal.season.stewardagent.docker.Console;
 import eu.nordtal.season.stewardagent.docker.Containers;
 import eu.nordtal.season.stewardagent.docker.Docker;
+import eu.nordtal.season.stewardagent.docker.ProxyStatusReader;
 import eu.nordtal.season.stewardagent.logs.LogStreams;
 import eu.nordtal.season.stewardagent.measure.HostMetrics;
 import eu.nordtal.season.stewardagent.measure.Sampler;
@@ -70,8 +71,9 @@ public final class AgentApi implements AutoCloseable {
         this.logs = new LogStreams(docker, project, paths.volumesRoot(), clock, scheduler);
         this.routes = new AgentRoutes(
                 docker,
-                new Containers(docker, project, hashes, new LocalJars(paths.volumesRoot())::of),
-                new Console(docker, project, topology::consoles),
+                new Containers(docker, project, hashes, new LocalJars(paths.volumesRoot())::of, clock),
+                new Console(docker, project, topology::consoles, clock),
+                new ProxyStatusReader(docker, project, paths.volumesRoot(), clock),
                 sampler,
                 topology,
                 clock);

@@ -140,6 +140,25 @@ export type Router = {
   handStart?: HandStart
 }
 
+export type GateStatus = {
+  proof: ProofState
+  effectiveGate?: EffectiveGate
+  observedHold?: EffectiveGate
+  configuredGate: EffectiveGate
+  maintenanceApplied: boolean
+  switchHoldActive: boolean
+  switchTarget?: string
+  switchFailed: boolean
+  failedSwitchRunId?: number
+  cachedPolicy: boolean
+  detail?: string
+  evaluatedAt: string
+  expiresAt?: string
+  paths: GatePaths
+  presence: NetworkPresence
+  waitingRoom: WaitingRoomPresence
+}
+
 export type Players = {
   members: number
   admins: number
@@ -741,6 +760,7 @@ export type RestoreConfirmation = {
 
 export type ConsoleLine = {
   command?: string
+  commandId?: string
 }
 
 export type RemovalAsked = {
@@ -973,6 +993,9 @@ export type PluginAdded = {
 export type ConsoleSent = {
   sent: string
   where: string
+  commandId?: string
+  status: ConsoleReceiptStatus
+  duplicate: boolean
 }
 
 export type NetworkMap = {
@@ -1013,6 +1036,7 @@ export type Topic =
   | "JOURNAL"
   | "PEOPLE"
   | "SEASON"
+  | "GATE"
   | "GAMES"
   | "SETTINGS"
   | "SERVICES"
@@ -1178,6 +1202,37 @@ export type HandStart = {
   byKind: ActorKind
   byId: string
   at: string
+}
+
+export type ProofState = "CONFIRMED" | "UPDATING" | "UNAVAILABLE"
+
+export type EffectiveGate = "CLOSED" | "COUNTDOWN" | "MAINTENANCE" | "SWITCH_HOLD" | "LIVE"
+
+export type GatePaths = {
+  serverList: PathProof
+  knownLogin: PathProof
+  unknownLogin: PathProof
+  release: PathProof
+  fallbackCache: FallbackScope
+}
+
+export type NetworkPresence = {
+  state: PresenceState
+  total?: number
+  observedAt?: string
+  expiresAt?: string
+  proxies: ProxyPresence[]
+  serverCounts: Record<string, number>
+  roster: Connected[]
+}
+
+export type WaitingRoomPresence = {
+  state: WaitingRoomState
+  players?: number
+  coveredRooms: string[]
+  missingRooms: string[]
+  observedAt?: string
+  expiresAt?: string
 }
 
 export type SeasonState = {
@@ -1562,6 +1617,8 @@ export type Service = {
   drift: ImageState
   localBuild?: LocalBuild
   players?: number
+  playersObservedAt?: string
+  playersExpiresAt?: string
   roster?: Connected[]
   standby?: boolean
   inactiveMode?: boolean
@@ -1569,6 +1626,7 @@ export type Service = {
   oneShot?: boolean
   lastRun?: LastRun
   health?: string
+  healthProof?: HealthProof
   alert?: AlertLevel
   startedAt?: string
   restarts?: number
@@ -1821,6 +1879,8 @@ export type TranslationKind = "TEXT" | "DOCUMENT"
 
 export type TranslationField = "NAME" | "KEY" | "PARENT" | "TEXT"
 
+export type ConsoleReceiptStatus = "HANDED_OFF" | "UNCERTAIN"
+
 export type NetworkBox = {
   name: string
   section: string
@@ -1991,6 +2051,40 @@ export type StepNote = {
 export type ChangeImage = "PULLED" | "KEPT"
 
 export type PackBuildState = "BUILDING" | "ACTIVE" | "SUPERSEDED" | "FAILED"
+
+export type PathProof = {
+  state: PathState
+  detail?: string
+  observedAt?: string
+  expiresAt?: string
+  scopeProxies: number
+}
+
+export type FallbackScope = {
+  activeEntries: number
+  windowSeconds: number
+  oldestEntryAt?: string
+}
+
+export type PresenceState = "EXACT" | "TRANSFER" | "UNAVAILABLE"
+
+export type ProxyPresence = {
+  service: string
+  standby: boolean
+  players: number
+  pendingHandshakes: number
+  acceptingAdmissions: boolean
+  observedAt: string
+  expiresAt: string
+  fresh: boolean
+}
+
+export type Connected = {
+  uuid: string
+  name: string
+}
+
+export type WaitingRoomState = "EXACT" | "UNAVAILABLE"
 
 export type SmpObjective = {
   key: string
@@ -2164,11 +2258,6 @@ export type LocalBuild = {
   jars: string[]
 }
 
-export type Connected = {
-  uuid: string
-  name: string
-}
-
 export type Hold = {
   since: string
 }
@@ -2177,6 +2266,23 @@ export type LastRun = {
   startedAt?: string
   finishedAt: string
   exitCode: number
+}
+
+export type HealthProof = {
+  kind: HealthCheckKind
+  verified: boolean
+  retrying: boolean
+  unreadableInspection: boolean
+  listReadAt: string
+  inspectedAt?: string
+  probeCompletedAt?: string
+  probeExitCode?: number
+  failingStreak: number
+  probeSequence?: number
+  healthExpiresAt?: string
+  observedExpiresAt: string
+  producerGeneration: string
+  readSequence: number
 }
 
 export type PluginGroup = "nordtal" | "preinstalled" | "added"
@@ -2329,6 +2435,8 @@ export type AlertTargetKind =
 
 export type PruneRule = "RETENTION" | "OVER_BUDGET"
 
+export type PathState = "CONFIRMED" | "FALLBACK_ONLY" | "UPDATING" | "BLOCKED" | "UNAVAILABLE"
+
 export type PlateColour = "BLUE" | "RED" | "AMBER" | "GREEN" | "TEAL" | "VIOLET" | "ROSE" | "SLATE"
 
 export type PlateIcon =
@@ -2391,6 +2499,8 @@ export type DocumentItem = {
 }
 
 export type AnnouncementAttemptResult = "POSTED" | "REFUSED" | "AMBIGUOUS" | "ORPHANED"
+
+export type HealthCheckKind = "checked" | "absent" | "unreadable"
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
 

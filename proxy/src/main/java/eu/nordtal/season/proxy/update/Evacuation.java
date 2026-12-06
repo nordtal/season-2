@@ -79,8 +79,25 @@ public final class Evacuation {
     /** The run {@link #progress} belongs to. */
     private long progressRun;
 
+    /** Snapshot of the proxy's applied switch hold and moving/held server sets. */
+    public record SwitchObservation(
+            boolean holdsEveryone,
+            @Nullable Long runId,
+            @Nullable String targetServer,
+            @Nullable Instant observedAt,
+            long revision,
+            boolean readFailed,
+            Set<String> movingServers,
+            Set<String> heldServers) {}
+
     /** Whether a mode switch holds every player in the waiting room. */
     private volatile boolean switching;
+
+    private volatile @Nullable Long activeSwitchRunId;
+    private volatile @Nullable String activeSwitchTarget;
+    private volatile @Nullable Instant lastSwitchObservedAt;
+    private volatile long switchRevision;
+    private volatile boolean lastSwitchReadFailed;
 
     /** Runs when a mode switch stops holding the players. */
     private volatile Runnable whenReleased = () -> {};
@@ -122,6 +139,19 @@ public final class Evacuation {
         return switching;
     }
 
+    /** Returns the latest switch-hold and server-movement observation, keeping {@code observedAt} on read failure. */
+    public SwitchObservation switchObservation() {
+        return new SwitchObservation(
+                switching,
+                activeSwitchRunId,
+                activeSwitchTarget,
+                lastSwitchObservedAt,
+                switchRevision,
+                lastSwitchReadFailed,
+                moving,
+                held);
+    }
+
     /** Returns whether an update run stops or has stopped the server. */
     public boolean isMoving(final String server) {
         return server != null && moving.contains(server);
@@ -159,11 +189,15 @@ public final class Evacuation {
             running = updates.running();
             lastSwitch = updates.lastStartedSwitch();
         } catch (final RuntimeException failure) {
+            lastSwitchReadFailed = true;
             logger.warn("update row unreadable, nobody moved", failure);
             return;
         }
         final List<RunProgress.Step> steps = steps(running);
         followSwitch(lastSwitch.orElse(null), running, steps);
+        lastSwitchObservedAt = clock.instant();
+        lastSwitchReadFailed = false;
+        switchRevision++;
 
         final Set<String> next = notYetReplaced(imminent(running), steps);
         if (next.isEmpty()) {
@@ -213,17 +247,23 @@ public final class Evacuation {
             final List<RunProgress.Step> runningSteps) {
         final boolean before = switching;
         final boolean now;
+        final @Nullable Long runId = run == null ? null : run.id();
+        final @Nullable String resolvedTarget;
         if (run == null || run.status() != UpdateStatus.RUNNING) {
+            resolvedTarget = null;
             now = ModeSwitch.holds(run, List.of(), "", clock.instant());
         } else {
             final boolean same = running.map(other -> other.id() == run.id()).orElse(false);
             final List<RunProgress.Step> steps = same ? runningSteps : steps(Optional.of(run));
             final String server = targetOf(run);
+            resolvedTarget = server;
             now = server == null
                     ? ModeSwitch.moving(run, clock.instant())
                     : ModeSwitch.holds(run, steps, server, clock.instant());
         }
         switching = now;
+        activeSwitchRunId = now ? runId : null;
+        activeSwitchTarget = now ? resolvedTarget : null;
         if (before && !now) {
             logger.info("mode switch completed, waiting room released");
             try {

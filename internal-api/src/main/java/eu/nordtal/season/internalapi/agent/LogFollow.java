@@ -28,19 +28,24 @@ public final class LogFollow implements Closeable {
     public void read(final Consumer<AgentWire.LogEvent> events) throws IOException {
         final BufferedReader lines = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8));
         String event = "message";
+        String id = null;
         final StringBuilder data = new StringBuilder();
         boolean any = false;
         String line;
         while ((line = lines.readLine()) != null) {
             if (line.isEmpty()) {
                 if (any) {
-                    events.accept(new AgentWire.LogEvent(event, data.toString()));
+                    events.accept(new AgentWire.LogEvent(event, data.toString(), id));
                 }
                 event = "message";
+                id = null;
                 data.setLength(0);
                 any = false;
             } else if (line.startsWith("event:")) {
                 event = line.substring("event:".length()).strip();
+            } else if (line.startsWith("id:")) {
+                final String parsedId = stripOneSpace(line.substring("id:".length()));
+                id = parsedId.isEmpty() ? null : parsedId;
             } else if (line.startsWith("data:")) {
                 if (any) {
                     data.append('\n');

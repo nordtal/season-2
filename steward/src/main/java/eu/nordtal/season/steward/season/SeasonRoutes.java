@@ -12,9 +12,11 @@ import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.database.online.OnlinePlayer;
 import eu.nordtal.season.database.season.MaintenanceSpan;
 import eu.nordtal.season.database.season.SeasonChange;
+import eu.nordtal.season.database.update.RunProgress;
 import eu.nordtal.season.database.update.RunRecord;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
+import eu.nordtal.season.internalapi.agent.ProxyStatusWire;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.data.Data;
@@ -57,6 +59,7 @@ public final class SeasonRoutes {
     private final Data data;
     private final Function<Context, DiscordAuth.Account> accounts;
     private final Supplier<ServicesApi.Online> online;
+    private final Supplier<ProxyStatusWire.@Nullable ProxyStatuses> proxyStatuses;
     private final Consumer<Context> stepUp;
     private final Clock clock;
 
@@ -67,9 +70,21 @@ public final class SeasonRoutes {
             final Supplier<ServicesApi.Online> online,
             final Consumer<Context> stepUp,
             final Clock clock) {
+        this(data, accounts, online, () -> null, stepUp, clock);
+    }
+
+    /** @param proxyStatuses reads live proxy-applied gate and scoped presence snapshots from steward-agent */
+    public SeasonRoutes(
+            final Data data,
+            final Function<Context, DiscordAuth.Account> accounts,
+            final Supplier<ServicesApi.Online> online,
+            final Supplier<ProxyStatusWire.@Nullable ProxyStatuses> proxyStatuses,
+            final Consumer<Context> stepUp,
+            final Clock clock) {
         this.data = data;
         this.accounts = accounts;
         this.online = online;
+        this.proxyStatuses = proxyStatuses;
         this.stepUp = stepUp;
         this.clock = clock;
     }
@@ -120,6 +135,36 @@ public final class SeasonRoutes {
 
     public void summary(final Context ctx) {
         ctx.json(read());
+    }
+
+    public void gate(final Context ctx) {
+        ctx.json(readGate());
+    }
+
+    /** Evaluates proxy-applied gate state, switch-hold status and scoped presence counts. */
+    public GateEvaluator.GateStatus readGate() {
+        final SeasonState state = data.season().state();
+        final @Nullable UpdateRequest last = data.updates().lastSwitch().orElse(null);
+        final @Nullable UpdateRequest started =
+                data.updates().lastStartedSwitch().orElse(null);
+        final List<RunProgress.Step> steps =
+                started == null ? List.of() : data.updates().stepsOf(started);
+        final @Nullable SeasonMode startedTarget = started == null
+                ? null
+                : data.updates()
+                        .requestOf(started.id())
+                        .filter(StewardRequest.SwitchMode.class::isInstance)
+                        .map(StewardRequest.SwitchMode.class::cast)
+                        .map(StewardRequest.SwitchMode::target)
+                        .orElse(null);
+        ProxyStatusWire.@Nullable ProxyStatuses statuses;
+        try {
+            statuses = proxyStatuses.get();
+        } catch (final RuntimeException unreachable) {
+            statuses = null;
+        }
+        return GateEvaluator.evaluate(
+                state, new GateEvaluator.SwitchContext(last, started, steps, startedTarget), statuses, clock.instant());
     }
 
     public Router read() {
@@ -288,6 +333,7 @@ public final class SeasonRoutes {
 
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/season", this::summary, Gate.KEY_HELD);
+        cfg.routes.get("/api/season/gate", this::gate, Gate.KEY_HELD);
         cfg.routes.get("/api/season/players", this::players, Gate.KEY_HELD);
         cfg.routes.post("/api/season/launch", this::launch, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/season/launch-now", this::launchNow, Gate.KEY_FRESH, Unjournaled.IN_THE_CHANGE);

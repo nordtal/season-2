@@ -1,4 +1,5 @@
-import type { Router, Run, SeasonMode, Service } from "@/lib/api"
+import type { GateStatus, PathProof, Router, Run, SeasonMode, Service } from "@/lib/api"
+import { parseDeadline } from "@/lib/use-expiry"
 import { type Pill, type RailStep, type Verdict, verdictOf } from "@/lib/run-stages"
 import { choice, span, t } from "@/lib/texts"
 import type { Tone } from "@/components/steward/status"
@@ -35,18 +36,64 @@ export function switchHolds(state: SwitchState): boolean {
   return state === "queued" || state === "running" || state === "failed"
 }
 
-/** Returns whether the switch has reached its last stage, where the proxy lets the players out. */
-export function atLastStage(run: Run): boolean {
-  return run.steps.some((step) => step.step === "PLAYERS_BACK")
+/** Returns whether the switch target's VERIFY step has resolved (DONE, WARNING or SKIPPED), releasing the proxy hold. */
+export function targetVerified(run: Run, target: SeasonMode): boolean {
+  const server = serverOf(target)
+  return run.steps.some(
+    (step) =>
+      step.step === "VERIFY" &&
+      step.service === server &&
+      (step.outcome === "DONE" || step.outcome === "WARNING" || step.outcome === "SKIPPED"),
+  )
 }
 
-/** Returns whether a switch holds members in the waiting room: it failed, or runs before its last stage. */
-export function holdsMembers(router: Pick<Router, "lastSwitch">): boolean {
+/**
+ * Returns whether a switch holds members in the waiting room under the proxy's real ModeSwitch rule:
+ * running, past countdownEnd, and target VERIFY not yet DONE, WARNING or SKIPPED. A failed switch does not hold.
+ */
+export function holdsMembers(router: Pick<Router, "lastSwitch">, now = Date.now()): boolean {
   const sw = switchState(router)
-  return sw === "failed" || (sw === "running" && !atLastStage(router.lastSwitch!.run))
+  if (sw !== "running") return false
+  const run = router.lastSwitch!.run
+  if (run.countdownEnd) {
+    const end = parseDeadline(run.countdownEnd)
+    if (end !== null && now < end) return false
+  }
+  return !targetVerified(run, router.lastSwitch!.target)
 }
 
-export type NowWord = "closed" | "countdown" | "waiting" | SeasonMode
+/** Returns whether a proxy gate status reading is still within its freshness deadline at `now`. */
+export function isGateFresh(gateStatus: GateStatus | undefined, now: number): boolean {
+  if (!gateStatus) return false
+  const exp = parseDeadline(gateStatus.expiresAt)
+  return exp !== null && now < exp
+}
+
+/** Returns whether one separated gate path proof is confirmed and unexpired at `now`. */
+export function isPathFresh(path: PathProof | undefined, now: number): boolean {
+  if (!path || path.state !== "CONFIRMED") return false
+  const exp = parseDeadline(path.expiresAt)
+  return exp === null || now < exp
+}
+
+/** Returns the concrete unavailable reason for a gate status at `now`. */
+export function gateUnavailableText(gateStatus: GateStatus, now: number): string {
+  const cause =
+    gateStatus.proof !== "UNAVAILABLE" && !isGateFresh(gateStatus, now)
+      ? "expired"
+      : choice(gateStatus.detail ?? "proxy_unreported")
+  return t("steward.router.gate-unavailable", { cause })
+}
+
+/** Returns a short statement of a verified hold when the release path is still fresh at `now`. */
+export function observedHoldText(gateStatus: GateStatus | undefined, now: number): string | undefined {
+  if (!isPathFresh(gateStatus?.paths?.release, now)) return undefined
+  const hold = gateStatus?.observedHold
+  if (!hold || hold === "LIVE") return undefined
+  return t("steward.router.observed-hold", { hold: choice(hold) })
+}
+
+export type NowWord = "closed" | "countdown" | "waiting" | "updating" | "unavailable" | SeasonMode
 
 /**
  * The status line: where members land now, the gate in a word, why, and what holds for admins. Admins pass a
@@ -62,12 +109,35 @@ export type Gate = {
   except: string[]
 }
 
-export function gateOf(router: Router, now: number): Gate {
+export function gateOf(router: Router, now: number, gateStatus?: GateStatus): Gate {
+  if (gateStatus !== undefined) {
+    const fresh = isGateFresh(gateStatus, now)
+    if (!fresh || gateStatus.proof === "UNAVAILABLE") {
+      const hold = gateStatus.proof === "UNAVAILABLE" ? observedHoldText(gateStatus, now) : undefined
+      return {
+        now: "unavailable",
+        tone: hold ? "warn" : "idle",
+        why: gateUnavailableText(gateStatus, now),
+        except: hold ? [hold] : [],
+      }
+    }
+    if (gateStatus.proof === "UPDATING") {
+      return {
+        now: "updating",
+        tone: "warn",
+        why: gateStatus.cachedPolicy ? t("steward.router.gate-cached") : t("steward.router.gate-updating"),
+        except: [],
+      }
+    }
+  }
   const sw = switchState(router)
   const target = router.lastSwitch?.target ?? router.mode
   const targetName = modeName(target)
   const throughSwitch = [t("steward.router.admins-wait"), t("steward.router.server-works")]
-  if (router.opening === "CLOSED") {
+  const confirmed = gateStatus !== undefined && gateStatus.proof === "CONFIRMED" ? gateStatus.effectiveGate : undefined
+  const holding =
+    confirmed !== undefined ? confirmed === "SWITCH_HOLD" || gateStatus!.switchHoldActive : holdsMembers(router, now)
+  if (confirmed === "CLOSED" || (confirmed === undefined && router.opening === "CLOSED")) {
     return {
       now: "closed",
       tone: "idle",
@@ -75,7 +145,7 @@ export function gateOf(router: Router, now: number): Gate {
       except: [],
     }
   }
-  if (router.opening === "COUNTDOWN") {
+  if (confirmed === "COUNTDOWN" || (confirmed === undefined && router.opening === "COUNTDOWN")) {
     return {
       now: "countdown",
       tone: "idle",
@@ -84,15 +154,14 @@ export function gateOf(router: Router, now: number): Gate {
       except: [],
     }
   }
-  if (router.maintenance) {
+  if (confirmed === "MAINTENANCE" || (confirmed === undefined && router.maintenance)) {
     const on = router.lastMaintenance?.on
     const seconds = on ? Math.max(0, (now - new Date(on).getTime()) / 1000) : 0
-    const except =
-      sw === "queued" || holdsMembers(router)
-        ? throughSwitch
-        : sw === "running"
-          ? [t("steward.router.admins-to", { server: targetName })]
-          : []
+    const except = holding
+      ? throughSwitch
+      : sw === "running"
+        ? [t("steward.router.admins-to", { server: targetName })]
+        : []
     return {
       now: "waiting",
       tone: "warn",
@@ -101,16 +170,7 @@ export function gateOf(router: Router, now: number): Gate {
       except,
     }
   }
-  if (sw === "failed") {
-    return {
-      now: "waiting",
-      tone: "down",
-      state: "wait",
-      why: t("steward.router.switch-failed", { server: targetName }),
-      except: throughSwitch,
-    }
-  }
-  if (holdsMembers(router)) {
+  if (confirmed === "SWITCH_HOLD" || (confirmed === undefined && holding)) {
     return {
       now: "waiting",
       tone: "warn",
@@ -123,22 +183,49 @@ export function gateOf(router: Router, now: number): Gate {
     now: router.mode,
     tone: "ok",
     state: "open",
-    why: sw === "queued" ? t("steward.router.switch-waiting", { server: targetName }) : undefined,
+    why:
+      sw === "failed"
+        ? t("steward.router.switch-failed", { server: targetName })
+        : sw === "queued"
+          ? t("steward.router.switch-waiting", { server: targetName })
+          : undefined,
     except: router.mode === "SMP" ? [t("steward.router.no-access")] : [],
   }
 }
 
 /**
- * The gate as Overview names it, read in the proxy's order: the launch first, maintenance only once launched, then a
- * switch that holds members, as the Gate shows them.
+ * The gate as Overview names it, read in the proxy's order: launch first, maintenance only once confirmed applied,
+ * then switch hold, or updating/unavailable when proxy proof is unconfirmed or expired.
  */
-export type GateWord = "closed" | "countdown" | "maintenance" | "waiting" | "live"
+export type GateWord = "closed" | "countdown" | "maintenance" | "waiting" | "live" | "updating" | "unavailable"
 
-export function gateWord(router: Pick<Router, "opening" | "maintenance" | "lastSwitch">): GateWord {
+export function gateWord(
+  router: Pick<Router, "opening" | "maintenance" | "lastSwitch">,
+  gateStatus?: GateStatus,
+  now = Date.now(),
+): GateWord {
+  if (gateStatus !== undefined) {
+    if (!isGateFresh(gateStatus, now) || gateStatus.proof === "UNAVAILABLE") return "unavailable"
+    if (gateStatus.proof === "UPDATING") return "updating"
+    switch (gateStatus.effectiveGate) {
+      case "CLOSED":
+        return "closed"
+      case "COUNTDOWN":
+        return "countdown"
+      case "MAINTENANCE":
+        return "maintenance"
+      case "SWITCH_HOLD":
+        return "waiting"
+      case "LIVE":
+        return "live"
+      default:
+        return "unavailable"
+    }
+  }
   if (router.opening === "CLOSED") return "closed"
   if (router.opening === "COUNTDOWN") return "countdown"
   if (router.maintenance) return "maintenance"
-  return holdsMembers(router) ? "waiting" : "live"
+  return holdsMembers(router, now) ? "waiting" : "live"
 }
 
 /** Maintenance as its panel shows it: off, switched on before the launch and waiting for it, or in effect. */

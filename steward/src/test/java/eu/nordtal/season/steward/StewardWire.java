@@ -91,6 +91,7 @@ public final class StewardWire {
             Updates.Ask.class,
             eu.nordtal.season.steward.pack.PackApi.PackStatus.class,
             SeasonRoutes.Router.class,
+            eu.nordtal.season.steward.season.GateEvaluator.GateStatus.class,
             SeasonRoutes.Players.class,
             SeasonRoutes.Switch.class,
             SeasonRoutes.Change.class,

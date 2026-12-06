@@ -68,9 +68,20 @@ public final class GameDataExport {
                 .map(Datapack::getName)
                 .sorted()
                 .toList();
-        final List<String> worlds =
-                server.getWorlds().stream().map(World::getName).toList();
-        return new GameCatalogue(server.getMinecraftVersion(), datapacks, registries, tags, worlds);
+        final List<String> worlds = new ArrayList<>();
+        final Map<String, GameCatalogue.WorldHeight> worldHeights = new LinkedHashMap<>();
+        for (final World world : server.getWorlds()) {
+            worlds.add(world.getName());
+            worldHeights.put(
+                    world.getName(), new GameCatalogue.WorldHeight(world.getMinHeight(), world.getMaxHeight()));
+        }
+        return new GameCatalogue(
+                server.getMinecraftVersion(),
+                datapacks,
+                registries,
+                tags,
+                List.copyOf(worlds),
+                Map.copyOf(worldHeights));
     }
 
     private static <T extends Keyed> void named(

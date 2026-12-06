@@ -56,7 +56,7 @@ public interface WorldsSpec {
     @Order(14)
     @Name("Required data packs")
     @Key("required-datapacks")
-    @Explain("SMP cannot start if a required data pack is missing.")
+    @Explain("SMP does not start while a listed pack is missing.")
     default List<String> requiredDatapacks() {
         return List.of("Incendium", "Nullscape", "nordtal");
     }

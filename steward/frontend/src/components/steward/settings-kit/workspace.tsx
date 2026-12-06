@@ -55,7 +55,8 @@ const highlightTimers = new WeakMap<HTMLElement, number>()
 /** Moves the keyboard to `id`, scrolls every scrollable ancestor viewport so the field is visible, and highlights it. */
 export function focusField(id: string | undefined) {
   if (id === undefined) return
-  const control = document.getElementById(id)
+  const control =
+    document.getElementById(id) ?? document.querySelector<HTMLElement>(`[data-field-ids~="${CSS.escape(id)}"]`)
   if (control === null) return
   const container = control.closest<HTMLElement>('[data-slot="field"]') ?? control
   const viewportSelector = '[data-slot="scroll-area-viewport"]'
@@ -106,6 +107,7 @@ export function SettingsWorkspace({
   embedded = false,
   hideHeader = false,
   headerActions,
+  beforeSave,
   children,
 }: {
   title: string
@@ -120,6 +122,8 @@ export function SettingsWorkspace({
   hideHeader?: boolean
   /** Optional subtle action link rendered on the right side of the workspace header. */
   headerActions?: ReactNode
+  /** Intercepts Save when a confirmation is needed; returns false to hold off until `proceed` is called. */
+  beforeSave?: (proceed: () => void) => boolean
   children: ReactNode
 }) {
   const headingId = useId()
@@ -458,7 +462,10 @@ export function SettingsWorkspace({
         onJumpToError={onJumpToError}
         onJumpToSaveErrorTopic={onJumpToSaveErrorTopic}
         onDiscard={discardAll}
-        onSave={() => void saveAll()}
+        onSave={() => {
+          if (beforeSave && !beforeSave(() => void saveAll())) return
+          void saveAll()
+        }}
         extraActions={
           conflicted ? (
             <Button ref={reviewTrigger} type="button" variant="outline" size="sm" onClick={() => setReviewing(true)}>

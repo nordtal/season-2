@@ -49,6 +49,11 @@ let channels: GuildList = CHANNELS
 let roles = ROLES
 let people: Person[] = []
 
+vi.mock("@/lib/world-roles", async (original) => ({
+  ...(await original<typeof import("@/lib/world-roles")>()),
+  useWorldRoles: () => ({ nordtal: "nordtal", nether: "nordtal_nether", end: "nordtal_the_end" }),
+}))
+
 vi.mock("@/lib/queries", () => ({
   useGameData: () => queryResult(game),
   useGuildChannels: () => queryResult(channels),

@@ -19,22 +19,32 @@ public final class SettingRules {
     private SettingRules() {}
 
     /**
-     * A setting that broke a declared rule.
+     * A setting that broke a declared rule or was refused by a check.
      *
      * @param setting the dotted path, which for an entry of a list is the list and the field
      * @param entries the index of the entry in each list on the way to the setting, outermost first
-     * @param value the value the rule names: a limit, the sibling or the value held twice
+     * @param value the value the rule names: a limit, the sibling, an environment variable or the value held twice
+     * @param reason optional translatable Steward message key overriding the generic rule wording
      */
     public record Breach(
             String setting,
             List<Integer> entries,
             SettingRule rule,
-            @Nullable String value) {
+            @Nullable String value,
+            @Nullable String reason) {
 
         public Breach {
             Objects.requireNonNull(setting, "setting");
             entries = List.copyOf(entries);
             Objects.requireNonNull(rule, "rule");
+        }
+
+        public Breach(
+                final String setting,
+                final List<Integer> entries,
+                final SettingRule rule,
+                final @Nullable String value) {
+            this(setting, entries, rule, value, null);
         }
     }
 

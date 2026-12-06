@@ -17,6 +17,7 @@ import java.util.Optional;
 import javax.sql.DataSource;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.Jdbi;
+import org.jspecify.annotations.Nullable;
 
 /** Implements {@link GameDataStore} with JDBI. */
 final class JdbiGameDataStore implements GameDataStore {
@@ -43,7 +44,11 @@ final class JdbiGameDataStore implements GameDataStore {
                     .bindArray("datapacks", String.class, catalogue.datapacks())
                     .bind(
                             "catalogue",
-                            Json.encode(new Stored(catalogue.registries(), catalogue.tags(), catalogue.worlds())))
+                            Json.encode(new Stored(
+                                    catalogue.registries(),
+                                    catalogue.tags(),
+                                    catalogue.worlds(),
+                                    catalogue.worldHeights())))
                     .execute();
             signal(handle);
         });
@@ -152,7 +157,8 @@ final class JdbiGameDataStore implements GameDataStore {
                 List.of((String[]) datapacks.getArray()),
                 stored.registries() == null ? Map.of() : stored.registries(),
                 stored.tags() == null ? Map.of() : stored.tags(),
-                stored.worlds() == null ? List.of() : stored.worlds());
+                stored.worlds() == null ? List.of() : stored.worlds(),
+                stored.worldHeights() == null ? Map.of() : stored.worldHeights());
     }
 
     // In the writing transaction, so a listener woken by it reads the row.
@@ -164,9 +170,10 @@ final class JdbiGameDataStore implements GameDataStore {
     }
 
     // The catalogue column: everything but the version and the datapacks, which have columns.
-    /** An export from before worlds were reported decodes with {@code worlds} null. */
+    /** An older export may decode with {@code worlds} or {@code worldHeights} null. */
     private record Stored(
             Map<String, List<GameCatalogue.Entry>> registries,
             Map<String, List<GameCatalogue.Tag>> tags,
-            List<String> worlds) {}
+            List<String> worlds,
+            @Nullable Map<String, GameCatalogue.WorldHeight> worldHeights) {}
 }

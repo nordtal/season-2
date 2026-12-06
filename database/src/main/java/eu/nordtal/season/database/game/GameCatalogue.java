@@ -18,13 +18,28 @@ import org.jspecify.annotations.Nullable;
  * @param registries the entries of each registry by name, such as {@code item} or {@code advancement}
  * @param tags the tags of each registry by name
  * @param worlds the names of the worlds the server had loaded at export, in the server's order
+ * @param worldHeights the build height bounds of each loaded world, keyed by world name
  */
 public record GameCatalogue(
         String minecraftVersion,
         List<String> datapacks,
         Map<String, List<Entry>> registries,
         Map<String, List<Tag>> tags,
-        List<String> worlds) {
+        List<String> worlds,
+        Map<String, WorldHeight> worldHeights) {
+
+    /** Creates a catalogue without per-world build heights. */
+    public GameCatalogue(
+            final String minecraftVersion,
+            final List<String> datapacks,
+            final Map<String, List<Entry>> registries,
+            final Map<String, List<Tag>> tags,
+            final List<String> worlds) {
+        this(minecraftVersion, datapacks, registries, tags, worlds, Map.of());
+    }
+
+    /** Inclusive minimum Y and exclusive maximum Y of one loaded world. */
+    public record WorldHeight(int minY, int maxYExclusive) {}
 
     /** The names of the registries a server exports. */
     public static final List<String> REGISTRIES = List.of(

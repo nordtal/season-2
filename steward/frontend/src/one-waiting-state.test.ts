@@ -98,6 +98,10 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "components/steward/settings-topics/milestones.tsx",
     "useGameData only hides the subjects field when a statistic has no subject registry; SettingsWorkspace handles the loading state.",
   ],
+  [
+    "components/steward/settings-topics/worlds.tsx",
+    "useService reads SMP's start time only to flag stale catalogue suggestions; SettingsWorkspace handles the loading state.",
+  ],
 ])
 
 /** The views that still draw flat grey bars, each with its reason. */

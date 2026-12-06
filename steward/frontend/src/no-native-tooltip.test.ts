@@ -20,6 +20,8 @@ const OWN_TITLE = new Map<string, string>([
   ["EmptyState", "the empty state's line"],
   ["FormSection", "the section's heading"],
   ["Inspector", "the inspector's heading"],
+  ["LocationAddButton", "the location dialog's heading"],
+  ["LocationEditorDialog", "the location dialog's heading"],
   ["NpcDialogueSettings", "the topic's heading"],
   ["PageHead", "the page's heading"],
   ["PaymentSettings", "the topic's heading"],

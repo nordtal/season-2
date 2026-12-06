@@ -12,6 +12,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.WorldCreator;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Finds, creates and holds the borders of the four worlds of the SMP, and loads the extra worlds beside them.
@@ -98,6 +99,39 @@ public final class Worlds {
         } catch (final IllegalArgumentException | IllegalStateException e) {
             log.warning("extra world not loaded: world=" + name + " cause=" + e.getMessage());
         }
+    }
+
+    /** The environment each core world must have, which a misnamed world betrays. */
+    private static final Map<WorldRole, World.Environment> ENVIRONMENTS = Map.of(
+            WorldRole.NORDTAL, World.Environment.NORMAL,
+            WorldRole.NETHER, World.Environment.NETHER,
+            WorldRole.END, World.Environment.THE_END);
+
+    /**
+     * Returns a log fragment for the first missing or wrong-environment core world, or empty when all three match.
+     * Call it after {@link #bootstrap}.
+     */
+    public Optional<String> wrongWorld() {
+        for (final WorldRole role : List.of(WorldRole.NORDTAL, WorldRole.NETHER, WorldRole.END)) {
+            final World.Environment expected = Objects.requireNonNull(ENVIRONMENTS.get(role));
+            final World.Environment actual =
+                    world(role).map(World::getEnvironment).orElse(null);
+            final Optional<String> wrong = mismatch(nameOf(role), expected, actual);
+            if (wrong.isPresent()) {
+                return wrong;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Describes a core world whose environment is not the expected one, or empty when it is. */
+    static Optional<String> mismatch(
+            final String name, final World.Environment expected, final World.@Nullable Environment actual) {
+        if (actual == expected) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                "world=" + name + " expected=" + expected + " actual=" + (actual == null ? "missing" : actual));
     }
 
     private void ensure(final WorldRole role, final World.Environment environment) {

@@ -5,10 +5,10 @@ import type { ReactNode } from "react"
 import { vi } from "vitest"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
-import type { GameData, GlyphInfo, PackStatus } from "@/lib/api"
+import type { ConfigEnvOverride, GameData, GlyphInfo, PackStatus } from "@/lib/api"
 import { clearDraft } from "@/lib/drafts"
 import { configSaved } from "@/lib/query-fixtures"
-import { documentOf } from "@/lib/setting-fixtures"
+import { documentOf, locationOf } from "@/lib/setting-fixtures"
 import { entryFile, GROUP_IDS, isGroupId, isJsonObject, type GroupId } from "@/lib/setting-groups"
 import type { JsonObject } from "@/lib/setting-rules"
 
@@ -22,10 +22,13 @@ export const OPEN = "Your draft is open in the game. Only you see it until you s
 export function backend({
   held = {},
   environment = {},
+  environmentOverrides = {},
   draft,
   refuse,
   putResponse,
   game,
+  gameResponse,
+  services,
   exceptionDraft,
   takeIn,
   pack,
@@ -33,12 +36,17 @@ export function backend({
 }: {
   held?: Partial<Record<GroupId, JsonObject>>
   environment?: Partial<Record<GroupId, string[]>>
+  environmentOverrides?: Partial<Record<GroupId, Record<string, ConfigEnvOverride>>>
   /** The draft the admin's player has open in the game. */
   draft?: Record<string, unknown>
   refuse?: Record<string, unknown>
   putResponse?: (id: GroupId, body: unknown) => Response | undefined
   /** The game catalogue, which no server has reported when it is left out. */
   game?: GameData
+  /** Custom responder for `/api/game-data` when a test needs errors or retry recovery. */
+  gameResponse?: () => Response
+  /** Per-service status payloads served at `/api/services/<name>`. */
+  services?: Partial<Record<string, Record<string, unknown>>>
   /** The doors and trapdoors of a spawn exception capture the admin's player has open in the game. */
   exceptionDraft?: unknown[]
   /** The item the admin's player holds when an import from the game is asked for. */
@@ -60,6 +68,11 @@ export function backend({
     "fetch",
     vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (url, init) => {
       const method = init?.method ?? "GET"
+      if (url === "/api/setting-groups" && method === "GET") {
+        return json(
+          GROUP_IDS.map((id) => locationOf(id, held[id] ?? {}, environment[id] ?? [], environmentOverrides[id] ?? {})),
+        )
+      }
       if (url === "/api/setting-groups" && method === "PUT") {
         const body: unknown = JSON.parse(init?.body ?? "null")
         puts.push({ group: "batch", body })
@@ -79,14 +92,29 @@ export function backend({
       if (url.startsWith(GROUPS)) {
         const id = url.slice(GROUPS.length)
         if (!isGroupId(id)) throw new Error(`no group ${id}`)
-        if (method === "GET") return json({ ...documentOf(id, held[id]), environment: environment[id] ?? [] })
+        if (method === "GET") {
+          return json(
+            documentOf(id, held[id], "r1", {
+              environment: environment[id] ?? [],
+              environmentOverrides: environmentOverrides[id] ?? {},
+            }),
+          )
+        }
         const body: unknown = JSON.parse(init?.body ?? "null")
         puts.push({ group: id, body })
         const custom = putResponse?.(id, body)
         if (custom) return custom
         return refuse ? json(refuse, 422) : json(configSaved(documentOf(id, held[id], "r2")))
       }
-      if (url === "/api/game-data" && game) return json(game)
+      if (url === "/api/game-data") {
+        if (gameResponse) return gameResponse()
+        if (game) return json(game)
+      }
+      if (url.startsWith("/api/services/")) {
+        const name = url.slice("/api/services/".length)
+        const service = services?.[name]
+        if (service) return json(service)
+      }
       if (url === "/api/smp/capture") return json({ taker: "READY" })
       if (url === "/api/smp/area-editor") return run({ status: "DONE" })
       if (url === "/api/smp/area-draft") {

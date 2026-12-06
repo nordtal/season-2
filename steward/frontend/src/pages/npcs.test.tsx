@@ -248,37 +248,43 @@ function openCharacter() {
 describe("the Character tab", () => {
   afterEach(() => setNpcDraft(NPCS[0].npc.id, undefined))
 
-  it("blocks publication as long as any coordinate is invalid, even after switching tabs", async () => {
+  it("applies the place from the location dialog only while every coordinate is a number, and publishes it", async () => {
     const { publish } = openCharacter()
-    const character = await screen.findByRole("tab", { name: "Character" })
-    fireEvent.mouseDown(character, { button: 0 })
-    await screen.findByRole("textbox", { name: "X" })
-    const publishButton = screen.getByRole<HTMLButtonElement>("button", { name: "Publish" })
-    expect(publishButton.disabled).toBe(false)
-    for (const label of ["X", "Y", "Z", "Facing"]) {
-      const coord = screen.getByRole("textbox", { name: label })
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Character" }), { button: 0 })
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Position" }))
+    const dialog = await screen.findByRole("dialog")
+    const apply = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Apply" })
+    for (const label of ["X", "Y", "Z", "Yaw"]) {
+      const coord = within(dialog).getByRole("textbox", { name: label })
       fireEvent.change(coord, { target: { value: "oops" } })
       expect(coord.getAttribute("aria-invalid")).toBe("true")
-      expect(publishButton.disabled).toBe(true)
-    }
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Dialogue" }), { button: 0 })
-    await waitFor(() => expect(screen.queryByRole("textbox", { name: "X" })).toBeNull())
-    fireEvent.click(publishButton)
-    expect(publish).not.toHaveBeenCalled()
-    fireEvent.mouseDown(character, { button: 0 })
-    await screen.findByRole("textbox", { name: "X" })
-    for (const label of ["X", "Y", "Z", "Facing"]) {
-      const coord = screen.getByRole<HTMLInputElement>("textbox", { name: label })
-      expect(coord.value).toBe("oops")
+      expect(apply.disabled).toBe(true)
       fireEvent.change(coord, { target: { value: "12.5" } })
-      expect(coord.getAttribute("aria-invalid")).not.toBe("true")
     }
-    fireEvent.click(publishButton)
+    expect(apply.disabled).toBe(false)
+    fireEvent.click(apply)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }))
     const ask = await screen.findByRole("alertdialog", { name: /^Publish / })
     expect(within(ask).getByText("Position")).toBeDefined()
-    expect(publish).not.toHaveBeenCalled()
     fireEvent.click(within(ask).getByRole("button", { name: "Publish" }))
     await waitFor(() => expect(publish).toHaveBeenCalledWith(expect.stringContaining('"x":12.5')))
+  })
+
+  it("applies the place dialog on Ctrl+S without opening Publish", async () => {
+    const { npc, publish } = openCharacter()
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Character" }), { button: 0 })
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Position" }))
+    const dialog = await screen.findByRole("dialog")
+    const x = within(dialog).getByRole("textbox", { name: "X" })
+    fireEvent.change(x, { target: { value: "42" } })
+    fireEvent.keyDown(x, { key: "s", ctrlKey: true })
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    expect(publish).not.toHaveBeenCalled()
+    expect(readNpcDraft(npc.id)?.npc.place.x).toBe(42)
   })
 
   it("preserves captured stack data when its item is picked again", async () => {

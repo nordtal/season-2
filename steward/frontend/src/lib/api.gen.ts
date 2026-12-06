@@ -589,6 +589,7 @@ export type GameData = {
   tags: Record<string, GameTag[]>
   icons?: GameIcons
   worlds: Record<string, string[]>
+  smp?: SmpExport
 }
 
 export type ConsoleTree = {
@@ -1452,6 +1453,12 @@ export type GameIcons = {
   slots: Record<string, number>
 }
 
+export type SmpExport = {
+  datapacks: string[]
+  exportedAt: string
+  worldHeights: Record<string, WorldHeight>
+}
+
 export type CommandNode = {
   name: string
   argument?: boolean
@@ -1623,6 +1630,7 @@ export type ConfigBreach = {
   entries: number[]
   rule: SettingRule
   value?: string
+  reason?: string
 }
 
 export type MessageText = {
@@ -2010,6 +2018,11 @@ export type TermKind =
   | "GAUGE"
   | "ACTION"
   | "NAME"
+
+export type WorldHeight = {
+  minY: number
+  maxYExclusive: number
+}
 
 export type ServiceGroup = "game" | "network" | "infrastructure"
 

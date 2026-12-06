@@ -60,7 +60,7 @@ import { requestsOf } from "@/components/steward/npc/preview"
 import { dialogueFieldTarget, displayDialogueWords, useDialogueWords } from "@/components/steward/npc/dialogue-words"
 import { DialoguePlaythrough } from "@/components/steward/npc/playthrough"
 import type { IssueTarget } from "@/components/steward/npc/problems"
-import { NpcSettings, useNpcPlaceInput } from "@/components/steward/npc/settings"
+import { NpcSettings } from "@/components/steward/npc/settings"
 import { NarrowDialogueView } from "@/components/steward/npc/step-list"
 import { InspectorEmpty, InspectorHeader, InspectorPreview, StepPanel } from "@/components/steward/npc/step-panel"
 import { NpcVersions } from "@/components/steward/npc/versions"
@@ -180,9 +180,6 @@ function Editor({
     published,
     sending,
   })
-
-  const placeInput = useNpcPlaceInput(npc.place, edit)
-  const invalidCoordinates = placeInput.invalid.length > 0
 
   const selectedStep = picked === null ? undefined : stepOf(npc.dialogue, picked)
   const title = npcTitle(npc)
@@ -454,7 +451,6 @@ function Editor({
 
   /** Asks before the draft goes live, with the changes it makes, unless a problem holds it back first. */
   const askPublish = () => {
-    if (invalidCoordinates) return
     if (problems.length > 0) {
       setProblemsOpen(true)
       return
@@ -463,7 +459,6 @@ function Editor({
   }
 
   const send = (version: number) => {
-    if (invalidCoordinates) return
     if (problems.length > 0) {
       setProblemsOpen(true)
       return
@@ -591,7 +586,6 @@ function Editor({
               playing={playOnMe.playing}
               starting={playOnMe.starting}
               publishing={publish.isPending}
-              invalidCoordinates={invalidCoordinates}
               problems={problems}
               warnings={warnings}
               problemsOpen={problemsOpen}
@@ -700,7 +694,6 @@ function Editor({
             published={published?.npc}
             measured={measured}
             edit={edit}
-            placeInput={placeInput}
             onDelete={async () => {
               if (published) await remove.mutateAsync({ id: npc.id, version: base })
               clearHistory()
@@ -732,7 +725,6 @@ function Editor({
           onLoad={(version) => {
             const restored = version.npc ?? (version.dialogue ? { ...npc, dialogue: version.dialogue } : undefined)
             if (restored === undefined) return
-            placeInput.reset(restored.place)
             applyEdit(() => restored)
             setPicked(restored.dialogue.start)
             setSelectedEdge(null)
@@ -755,7 +747,6 @@ function Editor({
         destructive
         act={async () => {
           clearHistory()
-          placeInput.reset(published?.npc.place)
           // An NPC that was never published has nothing left once its draft goes, so the list opens first.
           if (live === 0) await navigate({ ...NPCS_PATH, replace: true })
           setNpcDraft(npc.id, undefined)
@@ -778,10 +769,9 @@ function Editor({
         name={title}
         live={live}
         base={base}
-        overwriting={publish.isPending || live === base || invalidCoordinates}
+        overwriting={publish.isPending || live === base}
         onLoadLive={() => {
           clearHistory()
-          placeInput.reset(published?.npc.place)
           setNpcDraft(npc.id, undefined)
         }}
         onOverwrite={() => send(live)}

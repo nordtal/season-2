@@ -10,7 +10,7 @@ import { AddPicker } from "@/components/steward/game-groups/parts"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
 import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
-import { PositionField } from "@/components/steward/settings-kit/coordinates"
+import { LocationSummaryRow, SPOT_FACING, settingLocation } from "@/components/steward/settings-kit/location"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import {
@@ -44,10 +44,18 @@ export function DuelsSettings({ title, focus }: TopicViewProps) {
       <CaptureNoticeScope>
         <DuelsPlan duels={duels} configuredWorlds={worlds.values} />
         <FormSection title={t("steward.settings-kit.duels-spots")} columns={1}>
-          <div className="flex flex-col gap-6">
-            <SpotBlock duels={duels} path="fighter-start-first" />
-            <SpotBlock duels={duels} path="fighter-start-second" />
-            <SpotBlock duels={duels} path="exit" />
+          <div className="flex flex-col gap-2">
+            <SpotBlock
+              duels={duels}
+              path="fighter-start-first"
+              bound={settingLocation(duels, "fighter-start-first", SPOT_FACING)}
+            />
+            <SpotBlock
+              duels={duels}
+              path="fighter-start-second"
+              bound={settingLocation(duels, "fighter-start-second", SPOT_FACING)}
+            />
+            <SpotBlock duels={duels} path="exit" bound={settingLocation(duels, "exit", SPOT_FACING)} />
           </div>
         </FormSection>
         <FormSection title={duels.node("duel-kits").label} columns={1}>
@@ -281,49 +289,17 @@ function DuelsPlan({
   )
 }
 
-const SPOT_PATHS = {
-  "fighter-start-first": {
-    world: "fighter-start-first.world",
-    x: "fighter-start-first.x",
-    y: "fighter-start-first.y",
-    z: "fighter-start-first.z",
-    yaw: "fighter-start-first.yaw",
-    pitch: "fighter-start-first.pitch",
-  },
-  "fighter-start-second": {
-    world: "fighter-start-second.world",
-    x: "fighter-start-second.x",
-    y: "fighter-start-second.y",
-    z: "fighter-start-second.z",
-    yaw: "fighter-start-second.yaw",
-    pitch: "fighter-start-second.pitch",
-  },
-  exit: {
-    world: "exit.world",
-    x: "exit.x",
-    y: "exit.y",
-    z: "exit.z",
-    yaw: "exit.yaw",
-    pitch: "exit.pitch",
-  },
-} as const
-
-function SpotBlock({ duels, path }: { duels: SettingGroupState<"smp/duels">; path: SpotKey }) {
-  const locked = duels.environmentOverridden(path)
-  const fields = SPOT_PATHS[path]
-  return (
-    <PositionField
-      group={duels}
-      heading={duels.node(path).label}
-      world={fields.world}
-      x={fields.x}
-      y={fields.y}
-      z={fields.z}
-      yaw={fields.yaw}
-      pitch={fields.pitch}
-      locked={locked}
-    />
-  )
+function SpotBlock({
+  duels,
+  path,
+  bound,
+}: {
+  duels: SettingGroupState<"smp/duels">
+  path: SpotKey
+  bound: ReturnType<typeof settingLocation>
+}) {
+  const label = duels.node(path).label
+  return <LocationSummaryRow name={label} labelled shape={SPOT_FACING} disabled={!duels.writable} {...bound} />
 }
 
 function LoadoutLine({ piece }: { piece: LoadoutRow }) {

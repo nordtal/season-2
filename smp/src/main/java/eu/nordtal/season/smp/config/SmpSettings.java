@@ -4,6 +4,7 @@ import eu.nordtal.season.database.inbox.AreaShape;
 import eu.nordtal.season.database.setting.SettingRule;
 import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.SettingRefused;
+import eu.nordtal.season.settings.WorldsCheck;
 import eu.nordtal.season.smp.area.Polygons;
 import java.util.Collection;
 import java.util.HashSet;
@@ -171,6 +172,16 @@ public final class SmpSettings {
         return Group.of("spawn-exceptions", SpawnExceptionsSpec.class)
                 .checkedBy(SmpSettings::checkSpawnExceptions)
                 .whileRunning();
+    }
+
+    /** Validates world names and required datapacks, throwing {@link SettingRefused} on an invalid entry. */
+    public static void checkWorlds(final WorldsSpec config) {
+        WorldsCheck.check(
+                config.worldNordtal(),
+                config.worldNether(),
+                config.worldEnd(),
+                config.extraWorlds(),
+                config.requiredDatapacks());
     }
 
     /** Throws {@link SettingRefused} when the Tunnel Miner time factor lies outside 0.01 to 1.0. */

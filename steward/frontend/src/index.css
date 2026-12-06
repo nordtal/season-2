@@ -196,6 +196,8 @@
   --container-page: 110rem;
   /* The widest a person takes in a row, so the values beside it keep their share of the width. */
   --container-person: 24rem;
+  /* The width of a location row's own box from which its aligned columns fit without cramping label or world. */
+  --container-location: 43rem;
 
   /* The height of a list that scrolls inside a page, a dialog or a drawer. */
   --spacing-list: 60svh;
@@ -534,4 +536,9 @@
     color: var(--muted-foreground);
     font-size: 0.75rem;
   }
+}
+
+/* One location summary row: label, world, X, Y, Z, facing and actions, so sibling rows line up. */
+@utility grid-cols-location {
+  grid-template-columns: minmax(0, 2.5fr) minmax(0, 2fr) repeat(3, 5rem) 8rem 7rem;
 }

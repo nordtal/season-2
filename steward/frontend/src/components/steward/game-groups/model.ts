@@ -122,6 +122,8 @@ export function availableWorlds3d(
   for (const [key, value] of Object.entries(configuredWorlds)) {
     if (key.startsWith("world-")) add(value)
   }
+  const extras = configuredWorlds["extra-worlds"]
+  if (Array.isArray(extras)) for (const extra of extras) add(extra)
   add(fallbackWorld)
   for (const entry of entries) add(entry.world)
   if (seen.size === 0) seen.add("nordtal")

@@ -98,14 +98,15 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove minecraft:lava" }))
     expect(screen.queryByText("minecraft:lava")).toBeNull()
 
-    const worlds = screen.getAllByLabelText("World")
-    expect(worlds).toHaveLength(2)
-    expect(worlds[0]).toHaveProperty("value", "nordtal")
-    expect(worlds[1]).toHaveProperty("value", "nordtal")
-    fireEvent.change(worlds[0] ?? document.body, { target: { value: "nordtal_nether" } })
-    expect(worlds[0]).toHaveProperty("value", "nordtal_nether")
-    fireEvent.change(worlds[1] ?? document.body, { target: { value: "nordtal_the_end" } })
-    expect(worlds[1]).toHaveProperty("value", "nordtal_the_end")
+    expect(screen.getAllByText("nordtal")).toHaveLength(2)
+    const [station] = screen.getAllByRole("button", { name: /^Edit / })
+    fireEvent.click(station ?? document.body)
+    const dialog = await screen.findByRole("dialog")
+    fireEvent.change(await within(dialog).findByLabelText("World"), { target: { value: "nordtal_nether" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.getByText("nordtal_nether")).toBeTruthy()
+    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
   })
 
   it("lets the admin retry Save after a failed save without a refusal", async () => {
@@ -127,7 +128,7 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
     await waitFor(() => expect(puts).toHaveLength(2))
   })
 
-  it("clears a number error when another board is selected in the inspector", async () => {
+  it("edits the selected board's place in the location dialog and refuses a coordinate that is no number", async () => {
     backend({
       held: {
         "smp/boards": {
@@ -142,19 +143,20 @@ describe("the Gameplay topic", { timeout: 15_000 }, () => {
 
     const rows = await screen.findAllByRole("option")
     fireEvent.click(rows[1] ?? document.body)
-    const xInput = document.getElementById("smp/boards:boards.1.x")
-    if (!(xInput instanceof HTMLInputElement)) throw new Error("board 1 X input missing")
-    fireEvent.change(xInput, { target: { value: "abc" } })
-    expect(xInput.getAttribute("aria-invalid")).toBe("true")
-    expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
+    expect(screen.getByText("X 30")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Edit PLAYTIME" }))
+    const dialog = await screen.findByRole("dialog")
+    const x = within(dialog).getByLabelText("X")
+    fireEvent.change(x, { target: { value: "abc" } })
+    expect(x.getAttribute("aria-invalid")).toBe("true")
+    expect(within(dialog).getByRole("button", { name: "Apply" })).toHaveProperty("disabled", true)
 
+    fireEvent.change(x, { target: { value: "31.5" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(screen.getByText("X 31.5")).toBeTruthy()
     fireEvent.click(rows[0] ?? document.body)
-    await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
-
-    fireEvent.click(rows[1] ?? document.body)
-    const xAgain = document.getElementById("smp/boards:boards.1.x")
-    expect(xAgain).toHaveProperty("value", "30")
-    expect(xAgain?.getAttribute("aria-invalid")).toBeNull()
+    expect(screen.getByText("X 10")).toBeTruthy()
   })
 
   it("restores an emptied number field when Discard is clicked", async () => {
@@ -487,9 +489,10 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     backend()
     draw(<WorldsSettings title="Worlds and distances" />)
 
-    expect(await screen.findByLabelText("Nordtal world")).toHaveProperty("value", "nordtal")
-    expect(screen.getByLabelText("Nether world")).toHaveProperty("value", "nordtal_nether")
-    expect(screen.getByLabelText("End world")).toHaveProperty("value", "nordtal_the_end")
+    expect(await screen.findByText("Nordtal world")).toBeTruthy()
+    expect(document.getElementById("smp/worlds:world-nordtal")?.textContent).toContain("nordtal")
+    expect(document.getElementById("smp/worlds:world-nether")?.textContent).toContain("nordtal_nether")
+    expect(document.getElementById("smp/worlds:world-end")?.textContent).toContain("nordtal_the_end")
   })
 
   it("edits Prices in decimal Euros, stores integer cents, and explains when edits take effect", async () => {

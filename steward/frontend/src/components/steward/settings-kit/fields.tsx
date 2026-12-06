@@ -192,14 +192,15 @@ function Shell<G extends GroupId>({
       shownLabel
     )
   const baseStatus = settingStatus(group, path)
+  const extraStatus = status !== undefined && status !== null && status !== false && status !== "" ? status : undefined
   const combinedStatus =
-    status && baseStatus ? (
+    extraStatus !== undefined && baseStatus !== undefined ? (
       <span className="inline-flex flex-wrap items-center gap-2">
-        <span>{status}</span>
+        <span>{extraStatus}</span>
         <span>{baseStatus}</span>
       </span>
     ) : (
-      (status ?? baseStatus)
+      (extraStatus ?? baseStatus)
     )
   return (
     <Field

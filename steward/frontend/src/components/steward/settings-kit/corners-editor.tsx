@@ -43,6 +43,7 @@ export function useMinimumCornersValidation<G extends GroupId>(
 ) {
   const { unread } = group
   const key = invalidPaths.join("\0")
+  const missingError = invalidPaths.some((path) => group.errorAt(path) === undefined)
   const activeRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     const next = new Set(key === "" ? [] : key.split("\0"))
@@ -51,10 +52,10 @@ export function useMinimumCornersValidation<G extends GroupId>(
       if (!next.has(prev)) unread(prev, null)
     }
     for (const path of next) {
-      unread(path, message)
+      if (!activeRef.current.has(path) || missingError) unread(path, message)
     }
     activeRef.current = next
-  }, [unread, key])
+  }, [unread, key, missingError])
   useEffect(
     () => () => {
       for (const path of activeRef.current) unread(path, null)
@@ -269,27 +270,23 @@ export function CornersEditor({
         ) : undefined
       }
     >
-      <div className="flex flex-col gap-2">
+      <div tabIndex={-1} className="flex flex-col gap-2 outline-none">
         {corners.rows.length === 0 ? (
-          <div id={corners.id} tabIndex={-1} className="outline-none">
-            <EmptyState
-              title={t("steward.settings-kit.border-no-corners")}
-              action={
-                <Button type="button" variant="outline" size="sm" disabled={corners.disabled} onClick={corners.onStart}>
-                  <PlusIcon aria-hidden />
-                  {t("steward.settings-kit.border-add-corners")}
-                </Button>
-              }
-            />
-          </div>
+          <EmptyState
+            title={t("steward.settings-kit.border-no-corners")}
+            action={
+              <Button type="button" variant="outline" size="sm" disabled={corners.disabled} onClick={corners.onStart}>
+                <PlusIcon aria-hidden />
+                {t("steward.settings-kit.border-add-corners")}
+              </Button>
+            }
+          />
         ) : (
           <div
-            id={corners.id}
             role="table"
             aria-label={corners.label}
-            tabIndex={-1}
             data-slot="corners-editor"
-            className="flex min-w-0 flex-col text-body outline-none"
+            className="flex min-w-0 flex-col text-body"
             onKeyDown={onTableKeyDown}
           >
             <div

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { BorderSettings } from "@/components/steward/settings-topics/border"
 import { backend, draw, resetTopics, savebar } from "@/components/steward/settings-topics/topic-fixtures"
+import { fieldId } from "@/lib/setting-groups"
 
 afterEach(resetTopics)
 
@@ -120,9 +121,17 @@ describe("Border map and corner identity", { timeout: 15_000 }, () => {
     // Even before selecting nordtal_nether or Empty, SaveBar surfaces the 0-corner error.
     await waitFor(() => expect(within(savebar()).getByText("At least 3 corners are required.")).toBeTruthy())
 
-    // Select nordtal_nether -> Empty, then remove Empty: error clears completely.
+    // Clicking Discard keeps stored <3-corner validation active instead of clearing it.
+    fireEvent.click(within(savebar()).getByRole("button", { name: "Discard" }))
+    await waitFor(() => expect(within(savebar()).getByText("At least 3 corners are required.")).toBeTruthy())
+
+    // Select nordtal_nether and Empty, verify unique focus target on SaveBar error click, then remove Empty.
     fireEvent.click(screen.getByRole("radio", { name: "nordtal_nether" }))
     fireEvent.click(await screen.findByRole("button", { name: /^Empty/ }))
+    const cornersId = fieldId("smp/custom-border", "worlds.1.polygons.0.corners")
+    expect(document.querySelectorAll(`[id="${cornersId}"]`)).toHaveLength(1)
+    fireEvent.click(within(savebar()).getByText("At least 3 corners are required."))
+    await waitFor(() => expect(document.activeElement?.id).toBe(cornersId))
     fireEvent.click(screen.getByRole("button", { name: "Remove Empty" }))
 
     await waitFor(() => expect(within(savebar()).queryByText("At least 3 corners are required.")).toBeNull())

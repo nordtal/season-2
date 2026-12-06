@@ -2536,7 +2536,7 @@
     "steward.settings-kit.apply-draft": [["Apply my draft"]],
     "steward.settings-kit.backup-retention": [["Retention"]],
     "steward.settings-kit.backup-retention-monthly-off": [["Monthly retention is off."]],
-    "steward.settings-kit.backup-retention-weekly-off": [["Weekly retention is off. Daily and monthly retention still apply."]],
+    "steward.settings-kit.backup-retention-weekly-off": [["Weekly retention is off."]],
     "steward.settings-kit.backup-schedule": [["Nightly schedule"]],
     "steward.settings-kit.backup-schedule-disabled": [["Scheduled backups are off."]],
     "steward.settings-kit.backup-schedule-no-day": [["Select a day to schedule backups."]],

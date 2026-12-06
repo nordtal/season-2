@@ -241,7 +241,7 @@ function DuelsPlan({
     if (target === undefined) return
     setChosenWorld(target.world)
     select(
-      cornerIdx !== undefined
+      cornerIdx !== undefined && cornerIdx < target.corners.length
         ? { polygon: `negotiation-area:${areaIdx}`, corner: cornerIdx }
         : { polygon: `negotiation-area:${areaIdx}` },
     )
@@ -251,7 +251,9 @@ function DuelsPlan({
     if (target === undefined) return
     setChosenWorld(target.world)
     select(
-      cornerIdx !== undefined ? { polygon: `arena:${areaIdx}`, corner: cornerIdx } : { polygon: `arena:${areaIdx}` },
+      cornerIdx !== undefined && cornerIdx < target.corners.length
+        ? { polygon: `arena:${areaIdx}`, corner: cornerIdx }
+        : { polygon: `arena:${areaIdx}` },
     )
   })
   const negotiationBaseDisabled = !duels.writable || duels.environmentOverridden("negotiation-area")

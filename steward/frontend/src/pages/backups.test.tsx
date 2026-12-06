@@ -184,7 +184,7 @@ describe("BackupsPage - the backup settings panel", () => {
 
     const panel = within(await screen.findByRole("region", { name: "Backup schedule" }))
     expect(await panel.findByText("Scheduled backups are off.")).toBeTruthy()
-    expect(panel.getByText("Weekly retention is off. Daily and monthly retention still apply.")).toBeTruthy()
+    expect(panel.getByText("Weekly retention is off.")).toBeTruthy()
     expect(panel.getByText("Monthly retention is off.")).toBeTruthy()
     expect(panel.getByRole("alert").textContent).toBe("Daily history must be at least 1.")
   })

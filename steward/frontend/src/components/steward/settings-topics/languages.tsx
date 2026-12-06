@@ -45,7 +45,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
     return map
   }, [onboarding.values.countries])
   const bound = useMemo(() => new Set(access.values.languages.map((entry) => entry.tag)), [access.values.languages])
-  const unbound = languages.filter((tag) => !bound.has(tag))
+  const unbound = languages.filter((tag) => SUPPORTED_LANGUAGE_SET.has(tag) && !bound.has(tag))
   const locked = group.environmentOverridden("languages")
   const envCopy = locked ? envOverrideCopy(group, "languages") : {}
   const disabled = !group.writable || locked

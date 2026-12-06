@@ -80,4 +80,22 @@ describe("the Languages topic", { timeout: 15_000 }, () => {
       within(dialog).getByText(/Regions that still use it need another language before saving onboarding/),
     ).toBeTruthy()
   })
+
+  it("does not warn that an unbound legacy language needs binding in Discord Access", async () => {
+    backend({
+      held: {
+        "network/language-and-time": { languages: ["en", "de", "fr"] },
+        "discord-bot/access": {
+          languages: [
+            { tag: "en", channel: 1, role: 2, emoji: ":flag_gb:" },
+            { tag: "de", channel: 3, role: 4, emoji: ":flag_de:" },
+          ],
+        },
+      },
+    })
+    draw(<LanguagesSettings title="Languages" />)
+
+    expect(await screen.findByText("Legacy languages")).toBeTruthy()
+    expect(screen.queryByText("Unbound in Discord")).toBeNull()
+  })
 })

@@ -213,11 +213,12 @@ function Border({
     const entry = worlds[worldIdx]
     if (entry === undefined) return
     choose(entry.world)
-    if (polygonIdx !== undefined && entry.polygons[polygonIdx] !== undefined) {
+    const polygon = polygonIdx !== undefined ? entry.polygons[polygonIdx] : undefined
+    if (polygon !== undefined) {
       setSelectionsByWorld((prev) => ({
         ...prev,
         [entry.world]:
-          cornerIdx !== undefined
+          cornerIdx !== undefined && cornerIdx < polygon.corners.length
             ? { polygon: String(polygonIdx), corner: cornerIdx }
             : { polygon: String(polygonIdx) },
       }))

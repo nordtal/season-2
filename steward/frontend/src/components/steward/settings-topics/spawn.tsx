@@ -205,7 +205,9 @@ function SpawnWorkspaceBody({
     setSelectionsByWorld((prev) => ({
       ...prev,
       [target.world]:
-        cornerIdx !== undefined ? { polygon: String(areaIdx), corner: cornerIdx } : { polygon: String(areaIdx) },
+        cornerIdx !== undefined && cornerIdx < target.corners.length
+          ? { polygon: String(areaIdx), corner: cornerIdx }
+          : { polygon: String(areaIdx) },
     }))
   })
 

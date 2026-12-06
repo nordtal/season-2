@@ -562,7 +562,7 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     ]
     const neg = { name: "Lobby", world: "nordtal", "min-y": 60, "max-y": 80, corners: square }
 
-    // Half-slab at max-y + 0.5 and edge-block at (10.9, 80.5, 10.9) floor to (10, 80, 10) -> inside Lobby.
+    // Half-slab at max-y + 0.5 and edge-block at (10.9, 80.5, 10.9) floor to (10, 80, 10), inside Lobby.
     backend({
       held: {
         "smp/duels": {
@@ -580,7 +580,7 @@ describe("the Duels topic", { timeout: 15_000 }, () => {
     first.unmount()
     resetTopics()
 
-    // Negative fractional coordinate x = -0.2 floors to -1 -> outside [0..10].
+    // Negative fractional coordinate x = -0.2 floors to -1, outside [0..10].
     backend({
       held: {
         "smp/duels": {

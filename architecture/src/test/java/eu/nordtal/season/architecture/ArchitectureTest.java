@@ -442,7 +442,7 @@ class ArchitectureTest {
                 .check(classes);
     }
 
-    /** Every listed setting carries exactly one explanation tier: @Explain, @Help or @NoExplanationNeeded. */
+    /** Every listed setting carries @Explain, @Help or both, or else @NoExplanationNeeded alone. */
     @Test
     void everyListedSettingIsExplainedHelpedOrSaysItNeedsNoExplanation() {
         methods()
@@ -459,8 +459,7 @@ class ArchitectureTest {
                 .beAnnotatedWith(SPEC + "NoExplanationNeeded")
                 .check(classes);
         for (final String[] pair :
-                new String[][] {{"Explain", "NoExplanationNeeded"}, {"Explain", "Help"}, {"Help", "NoExplanationNeeded"}
-                }) {
+                new String[][] {{"Explain", "NoExplanationNeeded"}, {"Help", "NoExplanationNeeded"}}) {
             noMethods()
                     .that()
                     .areAnnotatedWith(SPEC + pair[0])

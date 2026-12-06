@@ -70,11 +70,11 @@ export type PathsOf<G extends GroupId, V> = {
   [P in SettingPath<G>]: SettingValue<G, P> extends V ? P : never
 }[SettingPath<G>]
 
-/** The schema node at a control's path, where a number is the index of a list's entry and names no node. */
+/** The schema node at a control's path, where a number or `*` is a list's entry and names no node. */
 export function nodeAt(schema: SettingNode, path: string): SettingNode | undefined {
   let node: SettingNode | undefined = schema
   for (const segment of path.split(".")) {
-    if (/^\d+$/.test(segment)) continue
+    if (/^(\d+|\*)$/.test(segment)) continue
     node = node?.children?.[segment]
   }
   return node

@@ -59,7 +59,7 @@ public interface CustomBorderSpec {
     interface Polygon {
 
         @Order(1)
-        @Name("Name")
+        @Name("Area name")
         @Key("name")
         @NoExplanationNeeded
         default String name() {

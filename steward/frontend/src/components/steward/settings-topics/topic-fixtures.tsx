@@ -122,14 +122,16 @@ export function backend({
 
 export function draw(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <SaveShortcut />
-        {node}
-      </TooltipProvider>
-    </QueryClientProvider>,
-  )
+  return render(node, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <SaveShortcut />
+          {children}
+        </TooltipProvider>
+      </QueryClientProvider>
+    ),
+  })
 }
 
 /** The shell's Ctrl+S, which saves the topic's SaveBar. */

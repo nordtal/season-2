@@ -34,7 +34,7 @@ public interface DuelAreaSpec {
     }
 
     @Order(3)
-    @Name("Y from")
+    @Name("Minimum Y")
     @Key("min-y")
     @NoExplanationNeeded
     default int minY() {
@@ -42,7 +42,7 @@ public interface DuelAreaSpec {
     }
 
     @Order(4)
-    @Name("Y to")
+    @Name("Maximum Y")
     @Key("max-y")
     @NoExplanationNeeded
     default int maxY() {

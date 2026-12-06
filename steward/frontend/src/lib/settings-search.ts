@@ -1,6 +1,15 @@
 import type { ConfigLocation } from "@/lib/api"
 import type { Language } from "@/lib/message-text"
-import { isGroupId, leafPaths, nodeAt, settingGroup, valueAt, type SettingNode } from "@/lib/setting-groups"
+import {
+  fieldPaths,
+  isGroupId,
+  isJsonObject,
+  leafPaths,
+  nodeAt,
+  settingGroup,
+  valueAt,
+  type SettingNode,
+} from "@/lib/setting-groups"
 import { topicOfField } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
@@ -78,35 +87,58 @@ export function indexSettings(
     const matchesService = rankValue(searchValue(location.service, serviceTitle(location.service)), query) > 0
     const pinned = new Set(location.environment)
     const envOverrides = location.environmentOverrides ?? {}
-    for (const path of leafPaths(group.schema)) {
-      const node = nodeAt(group.schema, path)
-      if (!node || node.secret) continue
-      const environmentOverridden = pinned.has(path)
-      const changed = !environmentOverridden && Object.hasOwn(location.overrides, path)
+    for (const leaf of leafPaths(group.schema)) {
+      const environmentOverridden = pinned.has(leaf)
+      const changed = !environmentOverridden && Object.hasOwn(location.overrides, leaf)
       if (changedOnly && !changed) continue
       if (envOnly && !environmentOverridden) continue
-      const envInfo = environmentOverridden ? envOverrides[path] : undefined
+      const envInfo = environmentOverridden ? envOverrides[leaf] : undefined
       const held = environmentOverridden
         ? envInfo?.value
         : changed
-          ? location.overrides[path]
-          : valueAt(group.defaults, path)
-      const entry: SearchableSetting = {
-        path,
-        label: node.label,
-        explanation: node.explanation,
-        help: node.help || undefined,
-        valueText: flattenValue(held),
-        environmentOverridden,
-        envVariable: envInfo?.variable || undefined,
-        changed,
-        trail: trailOf(group.schema, path),
-        topicTitle: topicTitleOf(location.path, path),
+          ? location.overrides[leaf]
+          : valueAt(group.defaults, leaf)
+      const paths = changedOnly || envOnly ? [leaf] : [leaf, ...recordFieldPaths(group.schema, leaf)]
+      for (const path of paths) {
+        const node = nodeAt(group.schema, path)
+        if (!node || node.secret) continue
+        const record = path !== leaf
+        const entry: SearchableSetting = {
+          path,
+          label: node.label,
+          explanation: node.explanation,
+          help: node.help || undefined,
+          valueText: flattenValue(record ? recordValues(held, path.slice(leaf.length + 1).split(".")) : held),
+          environmentOverridden,
+          envVariable: envInfo?.variable || undefined,
+          changed,
+          trail: trailOf(group.schema, path),
+          topicTitle: topicTitleOf(location.path, path),
+        }
+        if (!query || matchesService || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
       }
-      if (!query || matchesService || matchesQuery(entry, query)) hits.push({ kind: "config", location, entry })
     }
   }
   return hits
+}
+
+/** The paths of the fields of the records the list at `leaf` holds, each as `list.*.field`. */
+function recordFieldPaths(schema: SettingNode, leaf: string): string[] {
+  const node = nodeAt(schema, leaf)
+  return node?.kind === "LIST" && node.order !== undefined ? fieldPaths(node, `${leaf}.*`) : []
+}
+
+/** The values a record field holds across the records of `value`, where each `*` of `segments` walks a list. */
+function recordValues(value: unknown, segments: readonly string[]): unknown[] {
+  const [head, ...rest] = segments
+  if (head === undefined) return [value]
+  if (head === "*") return Array.isArray(value) ? value.flatMap((entry) => recordValues(entry, rest)) : []
+  return isJsonObject(value) ? recordValues(value[head], rest) : []
+}
+
+/** Returns the path of a field of the first record of each list above it, as `list.0.field`. */
+export function recordPath(path: string): string {
+  return path.replaceAll(".*", ".0")
 }
 
 /** The palette's settings filters: a token typed before the query narrows the hits to changed or pinned settings. */
@@ -139,18 +171,18 @@ function trailOf(schema: SettingNode, path: string): string[] {
   const trail: string[] = []
   let node: SettingNode | undefined = schema
   for (const segment of path.split(".").slice(0, -1)) {
+    if (segment === "*") continue
     node = node?.children?.[segment]
     trail.push(node?.label || segment)
   }
   return trail
 }
 
-/** Joins the places above a setting with `›`, leaving out a place that only repeats the one before it. */
-export function breadcrumb(parts: ReadonlyArray<string | undefined>): string {
+/** Returns the places above a setting, leaving out a place that only repeats the one before it. */
+export function placesOf(parts: ReadonlyArray<string | undefined>): string[] {
   return parts
     .filter((part): part is string => Boolean(part))
     .filter((part, index, all) => index === 0 || part !== all[index - 1])
-    .join(" › ")
 }
 
 /**

@@ -8,6 +8,7 @@ import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-cap
 import { availableWorlds3d, shapesFrom3d, withShapes3d } from "@/components/steward/game-groups/model"
 import { AddPicker } from "@/components/steward/game-groups/parts"
 import { TakeInButton } from "@/components/steward/game-groups/take-in"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { AreaPlanEditor, starterCorners } from "@/components/steward/settings-kit/area-plan-editor"
 import { PositionField } from "@/components/steward/settings-kit/coordinates"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
@@ -376,7 +377,11 @@ function LoadoutPieceTile({
   const name = details.name || (piece.item ? nameOfId(piece.item) : t("steward.game.item"))
   const tip = itemTip(details, piece.amount)
   const badge = (
-    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+    <span
+      id={fieldId(duels.id, `duel-kits.${kitIndex}.loadout.${pieceIndex}.item`)}
+      tabIndex={-1}
+      className="flex min-w-0 flex-1 items-center gap-2.5 outline-none"
+    >
       {piece.item ? <ItemIcon item={piece.item} size={28} className="shrink-0" /> : null}
       <span className="flex min-w-0 flex-col items-start gap-0.5">
         <span className="truncate text-label font-medium">{name}</span>
@@ -388,7 +393,8 @@ function LoadoutPieceTile({
     <div
       id={fieldId(duels.id, `duel-kits.${kitIndex}.loadout.${pieceIndex}.data`)}
       tabIndex={-1}
-      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2"
+      data-slot="field"
+      className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2 outline-none transition-shadow data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary data-[field-highlight=true]:ring-offset-2 data-[field-highlight=true]:ring-offset-background"
     >
       {tip ? <Tip content={tip}>{badge}</Tip> : badge}
       <div className="flex items-center gap-1.5">
@@ -449,6 +455,8 @@ function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
     if (added !== null && added.index !== next) setAdded(null)
     choose(next)
   }
+
+  useSelectedRecordAtFocus(duels.id, "duel-kits", selectKit)
 
   const addKit = () => {
     if (full) return

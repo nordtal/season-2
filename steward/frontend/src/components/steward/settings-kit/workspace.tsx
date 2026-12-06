@@ -7,6 +7,7 @@ import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
 import { PINNED } from "@/components/steward/settings-view"
 import { ConflictReview, findConflicts } from "@/components/steward/settings-kit/conflict-review"
+import { FocusedFieldContext } from "@/components/steward/settings-kit/record-focus"
 import { RestartHoistedContext } from "@/components/steward/settings-kit/restart-context"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -344,7 +345,8 @@ export function SettingsWorkspace({
     }
   }, [loading, focus])
 
-  const content = allRestartRequired ? <RestartHoistedContext value={true}>{children}</RestartHoistedContext> : children
+  const hoisted = allRestartRequired ? <RestartHoistedContext value={true}>{children}</RestartHoistedContext> : children
+  const content = <FocusedFieldContext value={focus}>{hoisted}</FocusedFieldContext>
 
   const body = loading ? (
     <div className="flex flex-col gap-3 p-4">

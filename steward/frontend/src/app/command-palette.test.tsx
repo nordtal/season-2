@@ -355,9 +355,9 @@ describe("CommandPalette - finding a setting", () => {
   it("still finds a non-secret setting in the same group by its label", async () => {
     oneGroup(locationOf("steward/steward"))
 
-    await search("poll interval")
+    await search("check interval")
 
-    expect(screen.queryByText(/poll interval/i)).not.toBeNull()
+    expect(screen.queryByText(/payment check interval/i)).not.toBeNull()
   })
 
   it("shows nothing before anything is typed - not hundreds of settings on open", async () => {
@@ -390,7 +390,13 @@ describe("CommandPalette - finding a setting", () => {
 
     await search("border centre")
 
-    expect(await screen.findAllByText("SMP › Border › Border centre")).toHaveLength(2)
+    const places = (await screen.findAllByRole("list")).map((trail) =>
+      within(trail)
+        .getAllByRole("listitem")
+        .map((place) => place.textContent.trim()),
+    )
+    expect(places.filter((trail) => trail.join(",") === "SMP,Border,Border centre")).toHaveLength(2)
+    expect(document.body.textContent).not.toContain("›")
   })
 
   it("selecting a hit of the network's settings navigates to the proxy's settings, where they are", async () => {
@@ -402,6 +408,19 @@ describe("CommandPalette - finding a setting", () => {
     expect(navigateSpy).toHaveBeenCalledWith({
       to: "/network",
       search: { tab: "settings", file: "topic:season", field: "network/players:max-players" },
+    })
+  })
+
+  it("selecting the hit of a record's field opens the first record's field", async () => {
+    oneGroup(locationOf("smp/wheel"))
+
+    await search("draw weight")
+    fireEvent.click(await screen.findByText("Draw weight"))
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/services/$name",
+      params: { name: "smp" },
+      search: { tab: "settings", file: "topic:wheel", field: "smp/wheel:wheel-prizes.0.weight" },
     })
   })
 
@@ -610,7 +629,11 @@ describe("CommandPalette - finding a translation", () => {
     expect(vi.mocked(useTranslationSearch)).toHaveBeenLastCalledWith("decyas", true)
     const group = screen.getByRole("group", { name: "Translations" })
     expect(group.textContent).toContain("Announce")
-    expect(group.textContent).toContain("In game › Graves › Decay")
+    expect(
+      within(group)
+        .getAllByRole("listitem")
+        .map((place) => place.textContent.trim()),
+    ).toEqual(["In game", "Graves", "Decay"])
     expect(group.textContent).toContain("EN")
     expect(group.textContent).toContain("Your grave decays in 5 minutes.")
     expect(group.textContent).not.toContain("plural")

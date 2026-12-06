@@ -191,7 +191,8 @@ run `git config core.hooksPath .githooks` once per clone.
   say what the change does. That sentence says what the change does in practice. Steward shows it below
   the field's input. Optional guidance that helps but is not needed before a change goes into `@Help`,
   which Steward shows behind a help button beside the label. Every other field carries
-  `@NoExplanationNeeded`. Each field carries exactly one of the three. _(checked)_
+  `@NoExplanationNeeded`. A field carries `@Explain`, `@Help` or both, or else `@NoExplanationNeeded` alone.
+  _(checked)_
 - **No text symbol as a separator**, such as the middle dot, a pipe or a spaced hyphen: one value, two
   values set apart as two lines or two pills, or the second as an icon. A bundle or a document holds no pipe,
   spaced hyphen, dash (escaped or not), double space or banner comment; a line of spaces alone, which

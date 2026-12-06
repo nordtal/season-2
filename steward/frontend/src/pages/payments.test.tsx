@@ -441,7 +441,7 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     draw(<PaymentsPage />, "/payments#prices-and-bunq")
 
     const panel = within(await screen.findByRole("region", { name: "Prices & bunq" }))
-    const pollInput = asInput(await panel.findByLabelText(/^Poll interval/))
+    const pollInput = asInput(await panel.findByLabelText(/^Payment check interval/))
     expect(panel.queryByRole("button", { name: "Save" })).toBeNull()
 
     fireEvent.change(pollInput, { target: { value: "90" } })
@@ -475,7 +475,7 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     )
     const { router } = draw(<PaymentsPage />, "/payments#bunq-polling")
 
-    const poll = asInput(await screen.findByLabelText(/^Poll interval/))
+    const poll = asInput(await screen.findByLabelText(/^Payment check interval/))
     await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "settings" }))
     expect(router.state.location.search).toMatchObject({ field: "steward/steward:bunq.poll-interval-seconds" })
     await waitFor(() => expect(poll.closest("[data-field-highlight]")).not.toBeNull())

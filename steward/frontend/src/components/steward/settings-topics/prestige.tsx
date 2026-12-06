@@ -36,24 +36,16 @@ function PrestigeHoursCell({ id, prestige, path }: { id: string; prestige: Prest
   const error = prestige.errorAt(path)
   return (
     <SettingCell group={prestige} path={path}>
-      <div className="relative">
-        <NumberBox
-          id={id}
-          value={prestige.get(path)}
-          whole
-          disabled={disabled}
-          aria-invalid={error !== undefined}
-          className="pr-16"
-          onChange={(value) => prestige.write(path, value)}
-          onProblem={(problem) => prestige.unread(path, problem)}
-        />
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-caption text-muted-foreground"
-        >
-          {t("steward.settings-kit.unit-hours")}
-        </span>
-      </div>
+      <NumberBox
+        id={id}
+        value={prestige.get(path)}
+        whole
+        unit={t("steward.settings-kit.unit-hours")}
+        disabled={disabled}
+        aria-invalid={error !== undefined}
+        onChange={(value) => prestige.write(path, value)}
+        onProblem={(problem) => prestige.unread(path, problem)}
+      />
     </SettingCell>
   )
 }

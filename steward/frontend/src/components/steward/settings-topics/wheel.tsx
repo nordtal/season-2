@@ -11,6 +11,7 @@ import { TakePosition } from "@/components/steward/game-groups/take-position"
 import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListEditor } from "@/components/steward/settings-kit/list-editor"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
 import type { TopicViewProps } from "@/components/steward/settings-topics/topic-views"
 import { ReferencePicker } from "@/components/steward/reference-picker"
@@ -173,6 +174,7 @@ function PrizeItemPreview({ prize }: { prize: PrizeRow }) {
 function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
   const rows = wheel.get("wheel-prizes")
   const [chosen, choose] = useState<number | null>(null)
+  useSelectedRecordAtFocus(wheel.id, "wheel-prizes", choose)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const locked = wheel.environmentOverridden("wheel-prizes")
   const disabled = !wheel.writable || locked

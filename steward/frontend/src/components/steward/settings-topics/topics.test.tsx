@@ -324,7 +324,7 @@ describe("the Border topic", { timeout: 15_000 }, () => {
     draw(<BorderSettings title="Border" />)
 
     fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
-    const name = screen.getByLabelText("Name")
+    const name = screen.getByLabelText("Area name")
     fireEvent.change(name, { target: { value: " " } })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
@@ -350,7 +350,7 @@ describe("the Border topic", { timeout: 15_000 }, () => {
     draw(<BorderSettings title="Border" />)
 
     fireEvent.click(await screen.findByRole("button", { name: /Spawn/ }))
-    const name = screen.getByLabelText("Name")
+    const name = screen.getByLabelText("Area name")
     await waitFor(() => expect(document.activeElement).toBe(name))
   })
 
@@ -377,6 +377,46 @@ describe("the Border topic", { timeout: 15_000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Harbor/ }))
     await waitFor(() => expect(document.querySelector('[data-slot="save-bar"]')).toBeNull())
+  })
+
+  it("clears the polygon selection when a focus jump changes worlds and keeps it within the same world", async () => {
+    const netherArea = {
+      name: "Bastion",
+      corners: [
+        { x: 10, z: 10 },
+        { x: 90, z: 10 },
+        { x: 50, z: 90 },
+      ],
+    }
+    backend({
+      held: {
+        "smp/custom-border": {
+          worlds: [
+            { world: "nordtal", enabled: true, polygons: [spawn] },
+            { world: "nordtal_nether", enabled: true, polygons: [netherArea] },
+          ],
+        },
+      },
+    })
+    const { rerender } = draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("radio", { name: "nordtal_nether" }))
+    fireEvent.click(await screen.findByRole("button", { name: /Bastion/ }))
+    expect(screen.getByLabelText("Area name")).toHaveProperty("value", "Bastion")
+
+    rerender(<BorderSettings title="Border" focus="smp/custom-border:worlds.0.enabled" />)
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "nordtal" }).getAttribute("aria-checked")).toBe("true"),
+    )
+    expect(screen.queryByLabelText("Area name")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: /Spawn/ }))
+    expect(screen.getByLabelText("Area name")).toHaveProperty("value", "Spawn")
+    rerender(<BorderSettings title="Border" focus="smp/custom-border:worlds.0.world" />)
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "nordtal" }).getAttribute("aria-checked")).toBe("true"),
+    )
+    expect(screen.getByLabelText("Area name")).toHaveProperty("value", "Spawn")
   })
 })
 
@@ -425,6 +465,21 @@ describe("compact settings tables", { timeout: 15_000 }, () => {
     expect(hex).toHaveProperty("value", valueAt(defaults, "colours.tier-02"))
     expect(within(colour).queryByRole("button", { name: /to its default$/ })).toBeNull()
   })
+
+  it("exposes the hours unit to assistive technology while keeping Play time as the visible label", async () => {
+    backend()
+    draw(<PrestigeSettings title="Prestige" />)
+
+    const table = await screen.findByRole("table", { name: "Prestige tiers" })
+    const inputs = within(table).getAllByRole("textbox", { name: "Play time" })
+    const first = inputs[0]
+    if (!first) throw new Error("Missing Prestige play time input")
+    const describedBy = first.getAttribute("aria-describedby")
+    expect(describedBy).toBeTruthy()
+    const unit = describedBy ? document.getElementById(describedBy) : null
+    expect(unit?.textContent).toBe("hours")
+    expect(unit?.getAttribute("aria-hidden")).toBeNull()
+  })
 })
 
 describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
@@ -447,11 +502,20 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
       ),
     ).toBeTruthy()
     const table = screen.getByRole("table", { name: "Access tiers" })
-    const tierPrices = within(table).getAllByRole("textbox", { name: "Price" })
+    const tierDays = within(table).getAllByRole("textbox", { name: "Access duration" })
+    const firstDays = tierDays[0]
+    if (!firstDays) throw new Error("Missing Access duration input")
+    const daysUnitId = firstDays.getAttribute("aria-describedby")
+    expect(daysUnitId).toBeTruthy()
+    const daysUnit = daysUnitId ? document.getElementById(daysUnitId) : null
+    expect(daysUnit?.textContent).toBe("days")
+    expect(daysUnit?.getAttribute("aria-hidden")).toBeNull()
+
+    const tierPrices = within(table).getAllByRole("textbox", { name: "Access price" })
     expect(tierPrices).toHaveLength(3)
     expect(tierPrices[0]).toHaveProperty("value", "3.00")
 
-    const donation = screen.getByLabelText("Donation")
+    const donation = screen.getByLabelText("Donation amount")
     expect(donation).toHaveProperty("value", "5.00")
     fireEvent.change(donation, { target: { value: "7.50" } })
     fireEvent.click(within(savebar()).getByRole("button", { name: "Save" }))
@@ -465,7 +529,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     draw(<PaymentSettings title="Prices" />)
 
     const table = await screen.findByRole("table", { name: "Access tiers" })
-    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
+    const durations = () => within(table).getAllByRole("textbox", { name: "Access duration" }).map(asInput)
     const remove = within(table).getByRole("button", { name: "Remove 90 days" })
     fireEvent.focus(remove)
     fireEvent.click(remove)
@@ -485,8 +549,8 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     const table = await screen.findByRole("table", { name: "Access tiers" })
     expect(within(table).queryByRole("button", { name: /^move/i })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Add" }))
-    const durations = () => within(table).getAllByRole("textbox", { name: "Duration (days)" }).map(asInput)
-    const prices = () => within(table).getAllByRole("textbox", { name: "Price" }).map(asInput)
+    const durations = () => within(table).getAllByRole("textbox", { name: "Access duration" }).map(asInput)
+    const prices = () => within(table).getAllByRole("textbox", { name: "Access price" }).map(asInput)
     expect(durations().map((input) => input.value)).toEqual(["30", "60", "90", "120"])
 
     const edited = durations()[0]
@@ -521,7 +585,7 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     backend()
     draw(<BackupPolicySettings title="Backup policy" />)
 
-    const at = await screen.findByLabelText("Time of day")
+    const at = await screen.findByLabelText("Scheduled backup time")
     fireEvent.change(at, { target: { value: "25:99" } })
     expect(at.getAttribute("aria-invalid")).toBe("true")
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", true)
@@ -531,12 +595,12 @@ describe("settings validation and topic fixes", { timeout: 15_000 }, () => {
     expect(within(savebar()).getByRole("button", { name: "Save" })).toHaveProperty("disabled", false)
   })
 
-  it("renders distinct Hours and Colour labels on Prestige and flags invalid hex colours", async () => {
+  it("renders distinct Play time and Colour labels on Prestige and flags invalid hex colours", async () => {
     backend()
     draw(<PrestigeSettings title="Prestige" />)
 
     expect(await screen.findByText("Tier 1")).toBeTruthy()
-    expect(screen.getAllByLabelText("Hours")).toHaveLength(13)
+    expect(screen.getAllByLabelText("Play time")).toHaveLength(13)
     expect(screen.getAllByLabelText("Colour")).toHaveLength(13)
 
     const admin = screen.getByLabelText("Admin prestige colour")

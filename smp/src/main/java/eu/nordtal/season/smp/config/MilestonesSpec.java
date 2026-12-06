@@ -30,7 +30,7 @@ public interface MilestonesSpec {
 
         /** The key is the primary key in {@code smp_milestone}. */
         @Order(1)
-        @Name("ID")
+        @Name("Milestone ID")
         @Key("key")
         @NoExplanationNeeded
         default String key() {
@@ -38,7 +38,7 @@ public interface MilestonesSpec {
         }
 
         @Order(2)
-        @Name("Unlocks")
+        @Name("Feature unlocked")
         @Key("unlocks")
         @NoExplanationNeeded
         @AllowedValues({"BORDER", "NETHER", "END", "NOTHING"})
@@ -50,7 +50,7 @@ public interface MilestonesSpec {
         }
 
         @Order(3)
-        @Name("Border regions")
+        @Name("Border areas unlocked")
         @Key("border-regions")
         @Explain("The names of the overworld's areas in the custom border that open with this milestone.")
         @AppliesWhen(key = "unlocks", values = "BORDER")
@@ -59,7 +59,7 @@ public interface MilestonesSpec {
         }
 
         @Order(4)
-        @Name("Unlocked by admin")
+        @Name("Admin unlock")
         @Key("admin-unlocked")
         @NoExplanationNeeded
         default boolean adminUnlocked() {
@@ -81,7 +81,7 @@ public interface MilestonesSpec {
 
         /** The key is unique within its milestone. A key with progress must not be renamed. */
         @Order(1)
-        @Name("ID")
+        @Name("Objective ID")
         @Key("key")
         @NoExplanationNeeded
         default String key() {
@@ -102,7 +102,7 @@ public interface MilestonesSpec {
 
         /** The target of a live objective may be lowered. The target of a completed objective is refused. */
         @Order(3)
-        @Name("Target")
+        @Name("Target count")
         @Key("target")
         @NoExplanationNeeded
         default long target() {
@@ -127,7 +127,7 @@ public interface MilestonesSpec {
 
         /** An unknown item stops the plugin. */
         @Order(7)
-        @Name("Items")
+        @Name("Items to hand in")
         @Key("items")
         @NoExplanationNeeded
         @Refers(Refers.To.ITEM)

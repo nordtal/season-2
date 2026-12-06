@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Field } from "@/components/steward/field"
 import { FormSection } from "@/components/steward/form-section"
 import { TakePosition } from "@/components/steward/game-groups/take-position"
+import { useSelectedRecordAtFocus } from "@/components/steward/settings-kit/record-focus"
 import { NumberBox, NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
 import { ListInspector } from "@/components/steward/settings-kit/list-inspector"
 import { SettingsWorkspace } from "@/components/steward/settings-kit/workspace"
@@ -157,6 +158,7 @@ function SpawnStation({ rails }: { rails: SettingGroupState<"smp/rails"> }) {
 function Boards({ boards }: { boards: SettingGroupState<"smp/boards"> }) {
   const rows = boards.get("boards")
   const [chosen, choose] = useState<number | null>(null)
+  useSelectedRecordAtFocus(boards.id, "boards", choose)
   const selected = chosen !== null && chosen < rows.length ? chosen : rows.length > 0 ? 0 : null
   const at = (key: string): `${string}.${number}.${string}` => `boards.${selected ?? 0}.${key}`
   const add = (board: (typeof rows)[number] | undefined) => {

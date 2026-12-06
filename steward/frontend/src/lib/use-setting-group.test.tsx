@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 import { toast } from "sonner"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { clearDraft, draftValue, setDraftValue } from "@/lib/drafts"
+import { clearDraft, draftRevision, draftValue, setDraftValue } from "@/lib/drafts"
 import { keys } from "@/lib/query-keys"
 import { configSaved, words } from "@/lib/query-fixtures"
 import { documentOf } from "@/lib/setting-fixtures"
@@ -85,6 +85,37 @@ describe("useSettingGroup", () => {
     act(() => result.current.save())
 
     await waitFor(() => expect(result.current.changes).toBe(0))
+    expect(puts).toEqual([{ revision: "r1", changes: { "death-penalty": 8 } }])
+  })
+
+  it("saves a draft restored without a revision against the revision it first read, so a later save conflicts", async () => {
+    let revision = "r1"
+    const puts: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<(url: string, init?: { method?: string; body?: string }) => Promise<Response>>(async (_asked, init) => {
+        if (init?.method !== "PUT") return json(documentOf(ID, {}, revision))
+        puts.push(JSON.parse(init.body ?? "null"))
+        return json(configSaved(documentOf(ID, { "death-penalty": 8 }, "r9")))
+      }),
+    )
+    setDraftValue(ID, "death-penalty", 8)
+    expect(draftRevision(ID)).toBeUndefined()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const { result } = renderHook(() => useSettingGroup(ID), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(draftRevision(ID)).toBe("r1")
+
+    revision = "r2"
+    await act(() => client.invalidateQueries({ queryKey: keys.config(ID) }))
+    await waitFor(() => expect(result.current.document?.revision).toBe("r2"))
+    act(() => result.current.save())
+
+    await waitFor(() => expect(puts).toHaveLength(1))
     expect(puts).toEqual([{ revision: "r1", changes: { "death-penalty": 8 } }])
   })
 

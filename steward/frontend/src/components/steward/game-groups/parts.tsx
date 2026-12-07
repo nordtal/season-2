@@ -79,7 +79,7 @@ export function AddPicker({
             placeholder={label}
             value={draft}
             disabled={disabled}
-            className="h-8 w-40 min-w-0 text-body"
+            className="h-8 w-24 min-w-0 text-body @lg:w-40"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {

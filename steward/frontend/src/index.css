@@ -591,14 +591,16 @@
 }
 
 /* Viewport-filling workspaces lock the shell scroll viewport to 100% height so only inner panes scroll. */
-[data-slot="content-scroll"]:has([data-viewport-frame=""]) [data-slot="scroll-area-viewport"] > div,
+[data-slot="content-scroll"]:has([data-viewport-frame=""]) > [data-slot="scroll-area-viewport"],
+[data-slot="content-scroll"]:has([data-viewport-frame=""]) > [data-slot="scroll-area-viewport"] > div,
 [data-slot="content-scroll"]:has([data-viewport-frame=""]) #content {
   height: 100%;
   overflow: hidden;
 }
 
 @media (width >= 80rem) {
-  [data-slot="content-scroll"]:has([data-viewport-frame="xl"]) [data-slot="scroll-area-viewport"] > div,
+  [data-slot="content-scroll"]:has([data-viewport-frame="xl"]) > [data-slot="scroll-area-viewport"],
+  [data-slot="content-scroll"]:has([data-viewport-frame="xl"]) > [data-slot="scroll-area-viewport"] > div,
   [data-slot="content-scroll"]:has([data-viewport-frame="xl"]) #content {
     height: 100%;
     overflow: hidden;

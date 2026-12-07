@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 afterEach(cleanup)
 
 describe("TabsTrigger", () => {
-  it("blurs after a mouse click so pointer activation leaves no focus ring", () => {
+  it("keeps focus on pointer activation while marking pointer focus until keyboard or blur", () => {
     render(
       <Tabs defaultValue="first">
         <TabsList>
@@ -19,10 +19,14 @@ describe("TabsTrigger", () => {
     )
 
     const second = screen.getByRole("tab", { name: "Second" })
+    fireEvent.pointerDown(second, { button: 0 })
     fireEvent.mouseDown(second, { button: 0 })
-    expect(document.activeElement).toBe(second)
     fireEvent.click(second, { detail: 1 })
-    expect(document.activeElement).not.toBe(second)
+    expect(document.activeElement).toBe(second)
+    expect(second.hasAttribute("data-pointer-focus")).toBe(true)
+
+    fireEvent.keyDown(second, { key: "ArrowLeft" })
+    expect(second.hasAttribute("data-pointer-focus")).toBe(false)
   })
 })
 

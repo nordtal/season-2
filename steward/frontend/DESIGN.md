@@ -123,7 +123,7 @@ Surfaces stack in five neutral near-black levels. Contrast ratios between levels
   `one-page-head.test.ts`)_
 - **PageTabs** (`components/steward/page-tabs.tsx`): a page's tabs. `useRouteTab` keeps the open tab in `?tab=`,
   leaves the default tab out of the URL and turns an old `#anchor` into its tab. `PageTabList` draws the strip in
-  `PageHead`. Mouse clicks on `TabsTrigger` never leave `:focus-visible` rings active.
+  `PageHead`. Mouse clicks on `TabsTrigger` keep roving focus while suppressing the pointer focus ring.
 - **SplitView** and **Inspector** (`components/steward/split-view.tsx`, `components/steward/inspector.tsx`):
   a list or canvas beside a docked panel that edits the selection in place. `SplitView`, `ListInspector`, `ServiceSettings` and `Workspace` share one pane header height (`min-h-page-head`), hairline vertical dividers (`border-border`) and neutral selection grammar (`bg-control` with a 2 px `bg-primary` leading indicator).
 - **Workspace** (`components/steward/workspace.tsx`): the list, editor and preview of Translations and
@@ -166,7 +166,7 @@ Surfaces stack in five neutral near-black levels. Contrast ratios between levels
 - **Lists** (`lib/list-state.ts`, `components/steward/filter-bar.tsx`): a list keeps its search, filters, order
   and page in the URL through `useListState`, whose keys the route keeps with `listSearch`. Its filters sit in one
   `FilterMenu` beside the `SearchField` with explicit checkmarks on active choices and scroll fade cues on overflow, and a change of either goes back to the first page.
-- **ScrollFade** (`components/steward/scroll-fade.tsx`): shared edge-fade hooks for horizontal strips (`PageHead` tabs, `MilestonesTrackList`) and scrollable overlays (`CommandList`, `FilterMenu`).
+- **ScrollFade** (`components/steward/scroll-fade.tsx`): shared `useScrollFade` hook for horizontal strips (`PageHead` tabs, `MilestonesTrackList`) and scrollable overlays (`CommandList`, `FilterMenu`).
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars
   or row action slots and always carry a `Hint` naming the action and shortcut.

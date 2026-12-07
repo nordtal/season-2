@@ -301,8 +301,8 @@ export function AreaPlanEditor({
   const failedLayers = layers.filter((layer) => layer.error)
 
   const worldBar = (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {worldSwitcher}
         {worldActions}
         <TerrainStatusBar terrain={terrain} loading={terrainLoading} error={terrainError} onRetry={onRetryTerrain} />
@@ -509,7 +509,7 @@ export function AreaPlanEditor({
         <div className="flex min-h-0 flex-1 flex-col @map-split:flex-row">
           <div
             ref={inspector}
-            className="order-2 flex min-h-0 shrink-0 border-t border-border bg-card @map-split:order-1 @map-split:w-inspector @map-split:border-t-0 @map-split:border-r"
+            className="order-2 flex min-h-0 shrink-0 border-t border-border bg-card @map-split:order-1 @map-split:w-88 @5xl:w-inspector @map-split:border-t-0 @map-split:border-r"
           >
             <ScrollArea className="min-h-0 flex-1">
               <div className="flex flex-col gap-6 p-4">
@@ -522,7 +522,7 @@ export function AreaPlanEditor({
             </ScrollArea>
           </div>
           <div className="order-1 flex min-w-0 flex-1 flex-col @map-split:order-2 @map-split:min-w-min-map">
-            <div className="border-b border-border px-4 py-2">{worldBar}</div>
+            <div className="@container border-b border-border px-3 py-2">{worldBar}</div>
             <div className="flex h-72 min-w-0 flex-col sm:h-80 @map-split:h-auto @map-split:min-h-80 @map-split:flex-1">
               {plan}
             </div>

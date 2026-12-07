@@ -122,9 +122,22 @@ export function CommandPalette() {
       : []
 
   const configs = useConfigs(open)
-  const locations = configs.data ?? NO_CONFIGS
+  const servicesQuery = useServices(open)
+  const services = servicesQuery.data?.services ?? NO_SERVICES
+  const configuredServices = React.useMemo(
+    () => (services.length > 0 ? new Set(services.map((service) => service.service)) : null),
+    [services],
+  )
+  const locations = React.useMemo(() => {
+    const all = configs.data ?? NO_CONFIGS
+    return all.filter((location) => {
+      const target = settingHome(location)
+      if (target.to !== "/services/$name") return true
+      if (servicesQuery.isPending) return false
+      return configuredServices === null || configuredServices.has(target.params.name)
+    })
+  }, [configs.data, configuredServices, servicesQuery.isPending])
 
-  const services = useServices(open && search.trim().length > 0).data?.services ?? NO_SERVICES
   const withPlugins = React.useMemo(
     () => services.filter((service) => service.hasPlugins).map((service) => service.service),
     [services],
@@ -136,7 +149,10 @@ export function CommandPalette() {
   const reading =
     open &&
     search.trim().length > 0 &&
-    (configs.isPending || translations.isPending || pluginFiles.some((query) => query.isPending))
+    (configs.isPending ||
+      servicesQuery.isPending ||
+      translations.isPending ||
+      pluginFiles.some((query) => query.isPending))
 
   const allDrafts = useAllDrafts()
   const unsaved = React.useMemo(() => draftPlaces(allDrafts), [allDrafts])
@@ -207,7 +223,7 @@ export function CommandPalette() {
         onValueChange={setSearch}
         placeholder={t("steward.shell.search-placeholder")}
       />
-      <CommandList className="max-h-88">
+      <CommandList className="sm:max-h-88">
         <CommandEmpty>{reading ? t("steward.shell.still-reading") : t("steward.shell.nothing-found")}</CommandEmpty>
         {unsaved.length > 0 ? (
           <>
@@ -271,9 +287,7 @@ export function CommandPalette() {
                 >
                   <TERM_ICON.season aria-hidden className="size-3 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate">{t("steward.shell.gate")}</span>
-                  <CommandShortcut className="truncate text-muted-foreground/70">
-                    {t("steward.shell.page", { page: "network" })}
-                  </CommandShortcut>
+                  <CommandShortcut className="truncate">{t("steward.shell.page", { page: "network" })}</CommandShortcut>
                 </CommandItem>
               ) : null}
             </CommandGroup>
@@ -403,7 +417,7 @@ export function CommandPalette() {
             >
               <TERM_ICON.settings aria-hidden className="size-3 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{t(filter.label)}</span>
-              <CommandShortcut className="text-muted-foreground/70">{filter.token}</CommandShortcut>
+              <CommandShortcut>{filter.token}</CommandShortcut>
             </CommandItem>
           ))}
         </CommandGroup>
@@ -456,7 +470,7 @@ export function CommandPalette() {
                   <span className="min-w-0 flex-1 truncate">
                     {t("steward.shell.run-hit", { run: run.id, kind: runKind(run.kind) })}
                   </span>
-                  <CommandShortcut className="truncate text-muted-foreground/70">
+                  <CommandShortcut className="truncate">
                     {t("steward.shell.run-when", { status: runStatus(run.status), requested: run.requested })}
                   </CommandShortcut>
                 </CommandItem>

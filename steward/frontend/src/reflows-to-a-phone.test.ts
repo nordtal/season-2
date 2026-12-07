@@ -88,7 +88,7 @@ describe("the rules that make it reflow to a phone", () => {
     /**
      * The palette on an iPhone zoomed in on focus and stayed zoomed, with its list cut off at the right edge.
      */
-    const small = /(^|\s)text-(xs|sm|\[\d+px\])(\s|$)/
+    const small = /(^|\s)text-(body|caption|badge|xs|sm|\[\d+px\])(\s|$)/
     const offending: string[] = []
     for (const { file, tag, classes } of everyTextField(source)) {
       if (small.test(classes) && !/(^|\s)max-md:text-base(\s|$)/.test(classes))

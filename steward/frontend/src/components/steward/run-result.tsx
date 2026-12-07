@@ -23,7 +23,11 @@ export function RunResult({
     const hasExtra = (result !== undefined && notes.length > 0) || notes.length > 1 || more > 0
     const line = (
       <span
-        className={cn("block min-w-0 max-w-36 2xl:max-w-60 truncate", !result && "text-muted-foreground", className)}
+        className={cn(
+          "block min-w-0 max-w-44 xl:max-w-64 2xl:max-w-80 truncate",
+          !result && "text-muted-foreground",
+          className,
+        )}
       >
         {headline}
       </span>

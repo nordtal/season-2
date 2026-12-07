@@ -609,7 +609,7 @@ function Pitch({ npc, edit }: { npc: Npc; edit: Edit }) {
           max={PITCH.max}
           step={PITCH.step}
           value={npc.pitch}
-          className="min-w-0 flex-1 accent-primary"
+          className="steward-range min-w-0 flex-1"
           onChange={(event) => {
             const pitch = Number(event.target.value)
             edit((draft) => ({ ...draft, pitch }))

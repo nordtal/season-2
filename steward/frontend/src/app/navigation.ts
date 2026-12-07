@@ -33,7 +33,7 @@ export type NavGroup = {
 /** The task sidebar: top, Network (plus configured game modes), Content, People, System. */
 export function navigation(services?: readonly Pick<Service, "service">[]): NavGroup[] {
   const hasHungerGames = services?.some((row) => row.service === "hunger-games") ?? false
-  const hasDiscordBot = services === undefined || services.some((row) => row.service === "discord-bot")
+  const hasDiscordBot = services?.some((row) => row.service === "discord-bot") ?? false
   return [
     {
       id: "top",

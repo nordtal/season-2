@@ -623,7 +623,11 @@ export function SettingsWorkspace({
       data-slot="settings-workspace"
       aria-labelledby={hideHeader ? undefined : headingId}
       aria-label={hideHeader ? title : undefined}
-      className={cn("flex min-w-0 flex-col bg-background outline-none", !embedded && "xl:min-h-0 xl:flex-1")}
+      className={cn(
+        "flex min-w-0 flex-col outline-none",
+        !embedded && "bg-background",
+        !embedded && "xl:min-h-0 xl:flex-1",
+      )}
     >
       {hideHeader ? (
         metadataLine ? (

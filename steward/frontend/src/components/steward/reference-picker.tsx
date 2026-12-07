@@ -685,7 +685,7 @@ export function ReferencePicker({
       type="button"
       variant="outline"
       disabled={disabled || (isRole && choices.choices.length === 0)}
-      className={cn("h-auto min-h-8 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
+      className={cn("h-8 w-full min-w-0 justify-start gap-2 py-0 font-normal", className)}
       onClick={() => setOpen(true)}
     >
       {face ??

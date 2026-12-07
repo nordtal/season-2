@@ -6,20 +6,25 @@ import { navigation } from "@/app/navigation"
 const NAVIGATION = navigation()
 
 describe("primary navigation", () => {
-  it("keeps Hunger Games and its navigation chord out of the 13-row sidebar and includes Announcements", () => {
+  it("keeps optional services and their navigation chords out until configured, and includes Announcements", () => {
     const entries = NAVIGATION.flatMap((group) => group.entries)
 
-    expect(entries).toHaveLength(13)
+    expect(entries).toHaveLength(12)
     expect(entries.some((entry) => entry.id === "announcements" && entry.to === "/announcements")).toBe(true)
     expect(entries.some((entry) => entry.id === "service-hunger-games")).toBe(false)
     expect(entries.some((entry) => entry.shortcut === "g h")).toBe(false)
+    expect(entries.some((entry) => entry.id === "service-discord-bot")).toBe(false)
+    expect(entries.some((entry) => entry.shortcut === "g d")).toBe(false)
   })
 
-  it("shows a configured Hunger Games service under Network and Announcements under Content", () => {
-    const groups = navigation([{ service: "hunger-games" }])
+  it("shows configured optional services under Network and Announcements under Content", () => {
+    const groups = navigation([{ service: "hunger-games" }, { service: "discord-bot" }])
 
     expect(groups.find((group) => group.id === "network")?.entries).toContainEqual(
       expect.objectContaining({ to: "/services/$name", params: { name: "hunger-games" } }),
+    )
+    expect(groups.find((group) => group.id === "network")?.entries).toContainEqual(
+      expect.objectContaining({ to: "/services/$name", params: { name: "discord-bot" } }),
     )
     expect(groups.find((group) => group.id === "content")?.entries).toContainEqual(
       expect.objectContaining({ to: "/announcements" }),

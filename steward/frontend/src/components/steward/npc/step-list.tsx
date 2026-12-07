@@ -232,7 +232,7 @@ export function NarrowDialogueView({
               type="button"
               aria-pressed={language === code}
               className={cn(
-                "rounded-sm px-2 py-1 text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "rounded-sm px-2 py-1 pointer-coarse:min-h-control pointer-coarse:min-w-control text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               onClick={() => onLanguage(code)}

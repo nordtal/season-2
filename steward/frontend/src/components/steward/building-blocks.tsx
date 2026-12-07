@@ -483,7 +483,7 @@ export function AdminBlockEditor({
                       aria-label={t("steward.texts.parameter-name")}
                       placeholder={t("steward.texts.parameter-name")}
                       value={param.name}
-                      className="min-w-0 flex-1 font-mono text-caption"
+                      className="min-w-0 flex-1 font-mono text-caption max-md:text-base"
                       onChange={(event) =>
                         updateParameter(param.id, {
                           name: event.target.value,

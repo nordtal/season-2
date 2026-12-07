@@ -244,11 +244,7 @@ describe("Announcements", () => {
     backend({ drafts: [], sent: [], template: undefined })
     draw(<Announcements />)
 
-    expect(
-      await screen.findByText(
-        "Write announcement is unavailable because the Discord bot’s announcement document could not be loaded.",
-      ),
-    ).toBeTruthy()
+    expect(await screen.findByText("The announcement template could not be loaded from the Discord bot.")).toBeTruthy()
     expect(asButton(screen.getByRole("button", { name: "Write announcement" })).disabled).toBe(true)
   })
 

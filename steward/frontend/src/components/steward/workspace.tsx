@@ -23,17 +23,25 @@ export function WorkspacePreview({
   slot,
   languages,
   action,
+  headerClassName,
   children,
 }: {
   heading: string
   slot: string
   languages: ReactNode
   action?: ReactNode
+  headerClassName?: string
   children: ReactNode
 }) {
   return (
     <div data-slot={slot} className="@container flex h-full min-h-0 flex-col bg-background">
-      <div className="flex min-h-page-head shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border px-4 py-2">
+      <div
+        data-slot="workspace-preview-head"
+        className={cn(
+          "flex min-h-page-head shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border px-4 py-2",
+          headerClassName,
+        )}
+      >
         <span className="text-subhead text-foreground">{heading}</span>
         <div className="ms-auto flex items-center gap-2">
           {languages}

@@ -263,7 +263,7 @@ export function CornersEditor({
       error={corners.error ?? countError ?? undefined}
       action={
         active.imported && active.saved.length > 0 && !corners.disabled ? (
-          <Button type="button" variant="ghost" onClick={revertArea}>
+          <Button type="button" variant="ghost" size="xs" onClick={revertArea}>
             <ArrowCounterClockwiseIcon aria-hidden />
             {t("steward.settings-kit.corner-revert-area")}
           </Button>

@@ -203,7 +203,7 @@ describe("calm status look", () => {
     assert.deepEqual(
       calmOffenders.filter((offender) => !CALM_EXEMPT.has(offender)),
       [],
-      "Status elements use muted grey for normal states, amber or red only for problems, and no translucent tinted fills or coloured side borders (DESIGN.md).",
+      "Status dots may use healthy green for verified health and active positive states; status elements use no translucent tinted fills, no coloured side borders and no green on routine labels or containers (DESIGN.md).",
     )
   })
 

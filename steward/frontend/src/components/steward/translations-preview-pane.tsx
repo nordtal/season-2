@@ -125,6 +125,7 @@ export function TranslationsPreviewPane({
     <WorkspacePreview
       slot="translations-preview-pane"
       heading={t("steward.texts.live-preview")}
+      headerClassName="xl:min-h-22"
       action={action}
       languages={
         open.card?.kind === "document" && inEnglishOnly(open) ? (
@@ -380,7 +381,10 @@ export function NewBlockPane({
       aria-label={t("steward.texts.new-block")}
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
+      <div
+        data-slot="translations-editor-head"
+        className="flex shrink-0 flex-col justify-center gap-1.5 border-b border-border px-4 py-2.5 xl:min-h-22"
+      >
         <div className="flex min-w-0 items-center gap-2">
           {showListButton ? (
             <Button type="button" variant="outline" size="xs" onClick={onOpenList}>

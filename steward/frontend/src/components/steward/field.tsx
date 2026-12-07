@@ -34,7 +34,7 @@ export function SavedOverrideDot({ id }: { id?: string }) {
         type="button"
         data-tip-trigger=""
         aria-label={label}
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm outline-none tap-target focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground" />
       </button>
@@ -87,7 +87,7 @@ export function Field({
   changeLabel?: string
   status?: ReactNode
   error?: ReactNode
-  /** Action placed beside the control row, above any validation error. */
+  /** Action placed beside the label row, anchored with the override dot. */
   action?: ReactNode
   children: ReactNode
   className?: string
@@ -121,11 +121,12 @@ export function Field({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-3">
         <label htmlFor={fieldId} className="min-w-0 break-words text-body font-medium text-foreground">
           {label}
         </label>
         {changed ? <DraftDot label={changeLabel} /> : overridden ? <SavedOverrideDot id={overrideId} /> : null}
+        {action}
         {badge ? (
           <span id={badgeId} className="inline-flex items-center">
             {badge}
@@ -156,7 +157,6 @@ export function Field({
             </span>
           ) : null}
         </div>
-        {action}
       </div>
       {status ? (
         <p id={statusId} className="wrap-anywhere text-caption text-muted-foreground">

@@ -1,5 +1,5 @@
 import { vi } from "vitest"
-import type { QueryObserverSuccessResult, UseQueryResult } from "@tanstack/react-query"
+import type { QueryObserverPendingResult, QueryObserverSuccessResult, UseQueryResult } from "@tanstack/react-query"
 import type { NetworkMap, RunSummary } from "@/lib/api"
 import type { MessageRef } from "@/lib/texts"
 
@@ -78,6 +78,38 @@ export function queryResult<T>(data: T): UseQueryResult<T> {
     isSuccess: true,
     refetch: () => Promise.resolve(result),
     status: "success",
+  }
+  return result
+}
+
+/** A pending TanStack Query result for mocking an in-flight query hook in a test. */
+export function pendingQueryResult<T>(): UseQueryResult<T> {
+  const result: QueryObserverPendingResult<T> = {
+    data: undefined,
+    dataUpdatedAt: 0,
+    error: null,
+    errorUpdateCount: 0,
+    errorUpdatedAt: 0,
+    failureCount: 0,
+    failureReason: null,
+    fetchStatus: "fetching",
+    isEnabled: true,
+    isError: false,
+    isFetched: false,
+    isFetchedAfterMount: false,
+    isFetching: true,
+    isInitialLoading: true,
+    isLoading: true,
+    isLoadingError: false,
+    isPaused: false,
+    isPending: true,
+    isPlaceholderData: false,
+    isRefetchError: false,
+    isRefetching: false,
+    isStale: true,
+    isSuccess: false,
+    refetch: () => Promise.resolve(result),
+    status: "pending",
   }
   return result
 }

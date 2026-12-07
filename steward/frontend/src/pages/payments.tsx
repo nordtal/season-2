@@ -300,7 +300,7 @@ export function PaymentsTable({
           {
             head: t("steward.payments.person"),
             grow: true,
-            className: "@rows:max-w-44",
+            className: "@rows:max-w-36 xl:max-w-48",
             phone: { line: 2, side: "wide" },
             waiting: (
               <div className="flex items-center gap-2">
@@ -329,7 +329,8 @@ export function PaymentsTable({
       sortKey: "days",
       end: true,
       phone: { line: person ? 3 : 2, side: "end", labelled: true },
-      className: "tnum",
+      headClassName: "max-xl:px-2",
+      className: "tnum @rows:max-xl:px-2",
       render: (payment) => payment.days,
     },
     {
@@ -337,7 +338,8 @@ export function PaymentsTable({
       sortKey: "amount",
       end: true,
       phone: { line: 1, side: "end" },
-      className: "tnum",
+      headClassName: "max-xl:px-2",
+      className: "tnum @rows:max-xl:px-2",
       render: (payment) =>
         payment.status === "PAID" ? (
           payment.matchedCents == null ? (
@@ -359,6 +361,8 @@ export function PaymentsTable({
     {
       head: t("steward.payments.status"),
       phone: { line: person ? 3 : 2, side: "start" },
+      headClassName: "max-xl:px-2",
+      className: "@rows:max-xl:px-2",
       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
       render: (payment) => {
         const status = isOverdue(payment, now) ? (
@@ -379,14 +383,16 @@ export function PaymentsTable({
       head: t("steward.payments.deadline"),
       sortKey: "deadline",
       phone: { line: person ? 4 : 3, side: "start", labelled: true },
-      className: "text-caption whitespace-nowrap text-muted-foreground tnum",
+      headClassName: "max-xl:px-2",
+      className: "text-caption whitespace-nowrap text-muted-foreground tnum @rows:max-xl:px-2",
       render: (payment) => <Moment at={payment.expires} />,
     },
     {
       head: t("steward.payments.paid"),
       sortKey: "paid",
       phone: (payment) => (payment.settled ? { line: person ? 4 : 3, side: "end", labelled: true } : null),
-      className: "text-caption whitespace-nowrap text-muted-foreground tnum",
+      headClassName: "max-xl:hidden",
+      className: "@rows:max-xl:hidden text-caption whitespace-nowrap text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.settled} />,
     },
     {

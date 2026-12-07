@@ -74,7 +74,7 @@ export function matchesKind(kind: WorkspaceItem["itemKind"], { scope, textSubtyp
   return matchesScope(kind, scope) && (textSubtype === undefined || kind === textSubtype)
 }
 
-/** Fixed 32 px row height with vertical breathing clearance around sticky section headers. */
+/** Extra virtual rows rendered above and below the visible scroll window. */
 const OVERSCAN = 6
 const DEFAULT_VIEWPORT_HEIGHT = 640
 
@@ -527,7 +527,7 @@ export function TranslationsList({
               })
             }
             ariaLabel={t("steward.texts.kind-label")}
-            className="min-w-0 flex-nowrap"
+            className="min-w-0 flex-nowrap [&_button]:px-1.5"
             options={[
               { value: "ALL", label: t("steward.texts.scope-all") },
               { value: "TEXTS", label: t("steward.texts.scope-texts") },

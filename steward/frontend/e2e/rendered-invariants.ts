@@ -305,32 +305,36 @@ async function checkTranslationsHeaderAlignment(page: Page) {
 }
 
 async function checkToolbarParityAndFocusRings(page: Page) {
-  // Translations toolbar height parity and top-row clearance + inset focus ring.
+  // Translations toolbar height parity, top-row clearance, and inset focus ring.
   await page.goto(`${base}/translations`)
   await waitForSettled(page, '[data-slot="translations-list-head"]')
   const translationsCheck = await page.evaluate(() => {
     const head = document.querySelector('[data-slot="translations-list-head"]')
     const search = head?.querySelector('[data-slot="input-group"]')?.getBoundingClientRect().height ?? null
     const filters = head?.querySelector('button[aria-label="Filters"]')?.getBoundingClientRect().height ?? null
-    const segmented = head?.querySelector('[data-slot="segmented"]')?.getBoundingClientRect().height ?? null
-    const newBlock =
+    const segmentedRect = head?.querySelector('[data-slot="segmented"]')?.getBoundingClientRect() ?? null
+    const newBlockRect =
       [...(head?.querySelectorAll("button") ?? [])]
         .find((btn) => (btn.textContent ?? "").includes("New block"))
-        ?.getBoundingClientRect().height ?? null
+        ?.getBoundingClientRect() ?? null
     const previewHead = document.querySelector('[data-slot="workspace-preview-head"]')
     const previewSeg = previewHead?.querySelector('[data-slot="segmented"]')?.getBoundingClientRect().height ?? null
-    const previewAction =
-      previewHead?.querySelector('button[data-slot="button"]')?.getBoundingClientRect().height ?? null
+    const previewActions = [...(previewHead?.querySelectorAll('button[data-slot="button"]') ?? [])].map((btn) => ({
+      label: `${btn.getAttribute("aria-label") ?? ""} ${btn.textContent ?? ""}`.trim(),
+      height: btn.getBoundingClientRect().height,
+    }))
     const list = document.querySelector('[data-slot="translations-virtual-list"]')
     const groupHeader = list?.querySelector('[data-row-index="0"]')?.getBoundingClientRect() ?? null
     const firstItem = list?.querySelector("[data-row-id]")?.getBoundingClientRect() ?? null
     return {
       search,
       filters,
-      segmented,
-      newBlock,
+      segmented: segmentedRect?.height ?? null,
+      newBlock: newBlockRect?.height ?? null,
+      rowTwoWrapped:
+        segmentedRect !== null && newBlockRect !== null ? Math.abs(segmentedRect.top - newBlockRect.top) > 2 : null,
       previewSeg,
-      previewAction,
+      previewActions,
       gap: groupHeader && firstItem ? firstItem.top - groupHeader.bottom : null,
     }
   })
@@ -350,10 +354,19 @@ async function checkToolbarParityAndFocusRings(page: Page) {
     translationsCheck.newBlock !== null && Math.abs(translationsCheck.newBlock - 32) <= 1.2,
     `translations New block button must be 32px, got ${translationsCheck.newBlock}`,
   )
-  if (translationsCheck.previewSeg !== null && translationsCheck.previewAction !== null) {
+  assert.equal(
+    translationsCheck.rowTwoWrapped,
+    false,
+    "translations scope Segmented and New block button must stay on one row at 1440px",
+  )
+  assert.ok(
+    translationsCheck.previewSeg !== null && Math.abs(translationsCheck.previewSeg - 32) <= 1.2,
+    `translations preview language Segmented must be present and 32px, got ${translationsCheck.previewSeg}`,
+  )
+  for (const action of translationsCheck.previewActions) {
     assert.ok(
-      Math.abs(translationsCheck.previewSeg - translationsCheck.previewAction) <= 1.2,
-      `translations preview header controls must share height: ${JSON.stringify(translationsCheck)}`,
+      Math.abs(action.height - 32) <= 1.2,
+      `translations preview header action "${action.label}" must be 32px, got ${action.height}`,
     )
   }
   assert.ok(
@@ -403,8 +416,8 @@ async function checkToolbarParityAndFocusRings(page: Page) {
   assert.equal(topicRing.focusVisible, true, "settings topic row must match :focus-visible after keyboard navigation")
   assert.ok(topicRing.shadow.includes("inset"), `settings topic row must draw an inset focus ring: ${topicRing.shadow}`)
 
-  // Table sort headers across Overview and DataTable routes must be 24px with >= 2px ring clearance inside table-container.
-  for (const url of ["/", "/users"]) {
+  // Table sort headers across all five sortable tables must be 24px with >= 2px top and bottom ring clearance.
+  for (const url of ["/", "/users", "/npcs", "/operations?tab=runs", "/payments"]) {
     await page.goto(`${base}${url}`)
     await waitForSettled(page, "main table thead button")
     const sortCheck = await page.evaluate(() => {
@@ -429,6 +442,10 @@ async function checkToolbarParityAndFocusRings(page: Page) {
       assert.ok(
         entry.topClearance !== null && entry.topClearance >= 2,
         `${url} sort header "${entry.text}" needs >= 2px top clearance for focus ring, got ${entry.topClearance}px`,
+      )
+      assert.ok(
+        entry.bottomClearance !== null && entry.bottomClearance >= 2,
+        `${url} sort header "${entry.text}" needs >= 2px bottom clearance for focus ring, got ${entry.bottomClearance}px`,
       )
     }
   }
@@ -610,6 +627,12 @@ async function runCoarsePointerCheck(browser: Awaited<ReturnType<typeof chromium
         for (const item of audit.badControlHeights.slice(0, 5)) {
           violations.push(`[${tv.name} ${url}] badControlHeights: ${item}`)
         }
+        const expectsLineTabs = url === "/services/smp" || url === "/operations"
+        if (expectsLineTabs) {
+          await page
+            .locator('[data-slot="tabs-list"][data-variant="line"]')
+            .waitFor({ state: "visible", timeout: 10_000 })
+        }
         const tabCheck = await page.evaluate(() => {
           const list = document.querySelector<HTMLElement>('[data-slot="tabs-list"][data-variant="line"]')
           if (!list) return null
@@ -628,19 +651,22 @@ async function runCoarsePointerCheck(browser: Awaited<ReturnType<typeof chromium
             seamDelta: activeRect && headRect ? Math.abs(activeRect.bottom - headRect.bottom) : null,
           }
         })
+        if (expectsLineTabs && tabCheck === null) {
+          violations.push(`[${tv.name} ${url}] expected line TabsList to render on touch viewport`)
+        }
         if (tabCheck) {
           if (tabCheck.listHeight < 39.5) {
             violations.push(`[${tv.name} ${url}] line TabsList height ${tabCheck.listHeight.toFixed(1)}px (< 40px)`)
           }
-          if (tabCheck.activeHeight !== null && tabCheck.activeHeight < 39.5) {
-            violations.push(`[${tv.name} ${url}] active line tab height ${tabCheck.activeHeight.toFixed(1)}px (< 40px)`)
+          if (tabCheck.activeHeight === null || tabCheck.activeHeight < 39.5) {
+            violations.push(`[${tv.name} ${url}] active line tab height ${tabCheck.activeHeight}px (< 40px)`)
           }
           if (tabCheck.clippedTop || tabCheck.clippedBottom) {
             violations.push(`[${tv.name} ${url}] active line tab clipped by scroller: ${JSON.stringify(tabCheck)}`)
           }
-          if (tabCheck.seamDelta !== null && tabCheck.seamDelta > 1.5) {
+          if (tabCheck.seamDelta === null || tabCheck.seamDelta > 1.5) {
             violations.push(
-              `[${tv.name} ${url}] active line tab underline not flush with PageHead hairline (delta ${tabCheck.seamDelta.toFixed(1)}px)`,
+              `[${tv.name} ${url}] active line tab underline not flush with PageHead hairline (delta ${tabCheck.seamDelta}px)`,
             )
           }
         }

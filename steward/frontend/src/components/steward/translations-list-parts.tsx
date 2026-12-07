@@ -7,8 +7,9 @@ import type { TextGroup } from "@/lib/text-places"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
-/** Breathing gap below sticky section headers and between adjacent item rows in the virtual list. */
+/** Vertical breathing clearance next to section headers and at the bottom of the virtual list. */
 export const SECTION_GAP = 4
+/** Vertical gap between adjacent item rows in the virtual list. */
 export const ROW_GAP = 2
 
 /** Computes cumulative top offsets and total scroll height for virtualised section and item rows. */

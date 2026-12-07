@@ -483,7 +483,7 @@ function FileRow({
         ) : null}
         {dirty ? <DraftDot /> : null}
         {!item.readable ? (
-          <LockIcon className="size-3 shrink-0" aria-label={t("steward.settings.not-readable")} />
+          <LockIcon className="size-3 shrink-0 text-destructive-text" aria-label={t("steward.settings.not-readable")} />
         ) : !item.writable ? (
           <LockIcon className="size-3 shrink-0 text-muted-foreground" aria-label={t("steward.settings.read-only")} />
         ) : null}

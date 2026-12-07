@@ -61,38 +61,52 @@ void main() {
     int wallLookId = WALL_NONE;
     ivec2 wallLutOrigin = ivec2(0);
     float wallUpper = 0.0;
-    // nordtal: field strips glow at full light, so no other item needs the four corner fetches
-    if (fallbackTint || UV2 == ivec2(240)) {
+    bool wallRightU = false;
+    // nordtal: field strips glow at full light, so no other item needs the atlas lookup
+    if (fallbackTint) {
         ivec2 atlas = textureSize(Sampler0, 0);
         vec2 corner = UV0 * vec2(atlas);
-        int v = gl_VertexIndex & 3;
-        int interiorIdx = ((v & 2) != 0 ? 0 : 1) | (((v + 1) & 2) != 0 ? 0 : 2);
-        ivec2 interior = clamp(ivec2(floor(corner + vec2(interiorIdx & 1, interiorIdx >> 1) - 0.5)), ivec2(0), atlas - 1);
-        for (int step = 0; step < 4; step++) {
-            int i = interiorIdx ^ step;
+        for (int i = 0; i < 4; i++) {
             ivec2 at = clamp(ivec2(floor(corner + vec2(i & 1, i >> 1) - 0.5)), ivec2(0), atlas - 1);
             vec4 texel = texelFetch(Sampler0, at, 0);
-            if (fallbackTint) {
-                if (wallIsFallback(channel, texel)) {
-                    // nordtal: this shader draws the wall itself, so the fallback's face goes at no fragment cost
-                    texCoord0 = vec2(0.0);
-                    vertexColor = vec4(0.0);
-                    wallMeta = ivec3(WALL_NONE, 0, 0);
-                    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-                    return;
-                }
-            } else {
-                int look = wallLook(texel);
-                if (look != WALL_NONE) {
-                    // nordtal: a marker of a neighbouring sprite lies outside the tile this vertex samples
-                    ivec2 origin = at - ivec2((1 - (i & 1)) * (WALL_LUT_SIZE - 1), (1 - (i >> 1)) * (WALL_LUT_SIZE - 1));
-                    if (all(greaterThanEqual(interior, origin)) && all(lessThan(interior, origin + WALL_LUT_SIZE))) {
-                        wallUpper = texel.a > WALL_UPPER ? 1.0 : 0.0;
-                        wallLookId = look;
-                        wallLutOrigin = origin;
-                        break;
-                    }
-                }
+            if (wallIsFallback(channel, texel)) {
+                // nordtal: this shader draws the wall itself, so the fallback's face goes at no fragment cost
+                #ifndef OIT_ALPHA_ONLY
+                sphericalVertexDistance = 0.0;
+                cylindricalVertexDistance = 0.0;
+                lightMapColor = vec4(0.0);
+                overlayColor = vec4(0.0);
+                #endif
+                texCoord0 = vec2(0.0);
+                #ifdef GLINT
+                texCoordGlint = vec2(0.0);
+                #endif
+                vertexColor = vec4(0.0);
+                wallCoord = vec4(0.0);
+                wallView = vec3(0.0);
+                wallGround = vec2(0.0);
+                wallSpan = vec3(0.0);
+                wallMeta = ivec3(WALL_NONE, 0, 0);
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                return;
+            }
+        }
+    } else if (UV2 == ivec2(240)) {
+        // nordtal: strip faces inset UVs by half a texel so each corner samples its own encoded marker
+        ivec2 atlas = textureSize(Sampler0, 0);
+        ivec2 at = clamp(ivec2(floor(UV0 * vec2(atlas))), ivec2(0), atlas - 1);
+        vec4 texel = texelFetch(Sampler0, at, 0);
+        int look = wallLook(texel);
+        int cornerBits = int(round(texel.a * 255.0)) - 1;
+        if (look != WALL_NONE && cornerBits >= 0 && cornerBits <= 3) {
+            bool isRightU = (cornerBits & 1) != 0;
+            bool isUpper = (cornerBits & 2) != 0;
+            ivec2 origin = at - ivec2(isRightU ? (WALL_LUT_SIZE - 1) : 0, isUpper ? 0 : (WALL_LUT_SIZE - 1));
+            if (all(greaterThanEqual(origin, ivec2(0))) && all(lessThanEqual(origin + WALL_LUT_SIZE, atlas))) {
+                wallRightU = isRightU;
+                wallUpper = isUpper ? 1.0 : 0.0;
+                wallLookId = look;
+                wallLutOrigin = origin;
             }
         }
     }
@@ -104,7 +118,7 @@ void main() {
         tangent = -tangent;
     }
     bool sameDir = dot(vec2(Normal.z, -Normal.x), tangent) > 0.0;
-    bool plusTangent = ((gl_VertexIndex & 2) != 0) == sameDir;
+    bool plusTangent = wallRightU == sameDir;
 
     // nordtal: field strip columns are 0.001-block slivers so shader packs rasterize zero marker pixels;
     // widen each sliver back to its full 1-block column before projecting and computing wall coordinates.

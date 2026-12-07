@@ -192,7 +192,7 @@ class StripsTest {
     }
 
     @Test
-    void flightFallbackEmitsWorldAnchoredNinetySixBlockSegmentsWithTopFadeAndSkySnow() {
+    void flightFallbackEmitsWorldAnchoredNinetySixBlockSegmentsWithTopFadeAndWorldAnchoredSkySnow() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 8; i++) {
             grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 11L, false), new Band.Ground(64, 0));
@@ -200,10 +200,25 @@ class StripsTest {
         // High flight near Overworld build limit (y=260, range [-64, 320]) includes [224, 320] (top) and [128, 224].
         final Map<Strips.FallbackKey, Strips.FallbackStrip> full =
                 Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, true, 1.0, -64, 320, 2, Map.of());
-        assertEquals(3, full.size());
-        assertTrue(full.values().stream().anyMatch(fb -> fb.key().layer() == Strips.Layer.SKY_SNOW));
+        final List<Strips.FallbackStrip> skySnowAt260 = full.values().stream()
+                .filter(fb -> fb.key().layer() == Strips.Layer.SKY_SNOW)
+                .toList();
+        assertFalse(skySnowAt260.isEmpty());
+        assertTrue(skySnowAt260.stream().allMatch(fb -> fb.anchorY() == fb.key().segmentY() + 16));
+        assertTrue(skySnowAt260.stream().anyMatch(fb -> fb.model().equals("border/field_fb_sky_snow_top_8")));
         assertTrue(full.values().stream().anyMatch(fb -> fb.model().equals("border/field_fb_sky_top_t0_8")));
         assertTrue(full.values().stream().anyMatch(fb -> fb.model().equals("border/field_fb_sky_t0_8")));
+
+        // Rising player Y keeps shared world-anchored snow segments at the exact same world anchorY.
+        final Map<Strips.FallbackKey, Strips.FallbackStrip> higher =
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 268.0, 5.0, true, 1.0, -64, 320, 2, Map.of());
+        for (final Strips.FallbackStrip snow : skySnowAt260) {
+            final Strips.FallbackStrip matching = higher.get(snow.key());
+            if (matching != null) {
+                assertEquals(
+                        snow.anchorY(), matching.anchorY(), "flight snow must stay world-anchored across player Y");
+            }
+        }
 
         // Partial takeoff reveals closest segment first (the one containing playerY=260, which is top).
         final Map<Strips.FallbackKey, Strips.FallbackStrip> partial =
@@ -450,7 +465,7 @@ class StripsTest {
     }
 
     @Test
-    void skySnowKeepsItsHeightUntilTheParticleReachEnds() {
+    void skySnowKeepsItsHeightUntilTheParticleReachEndsAndSoftensAtOuterTier() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 64; i++) {
             grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 44L, false), new Band.Ground(64, 0));
@@ -463,9 +478,28 @@ class StripsTest {
                 .toList();
         assertTrue(snow.stream().anyMatch(fb -> fb.tier() == 0 && fb.model().equals("border/field_fb_sky_snow_8")));
         assertTrue(
-                snow.stream().anyMatch(fb -> fb.tier() == 4 && fb.model().equals("border/field_fb_sky_snow_8")),
-                "tier 4 sky snow must match the inner flight snow: " + snow);
+                snow.stream().anyMatch(fb -> fb.tier() == 4 && fb.model().equals("border/field_fb_sky_snow_far_8")),
+                "tier 4 sky snow must soften via sky_snow_far: " + snow);
         assertTrue(snow.stream().noneMatch(fb -> fb.tier() > 4), "no sky snow beyond tier 4");
+    }
+
+    @Test
+    void floatingBandSnowStaysWorldAnchoredAcrossPlayerElevationChanges() {
+        final Map<Panel, Band.Ground> grounds = new HashMap<>();
+        for (int i = 0; i < 8; i++) {
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 45L, false), new Band.Ground(40, 0));
+        }
+        final var at70 = Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 70.0, 5.0, false, 0, -64, 320, 0, Map.of());
+        final var at74 = Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 74.0, 5.0, false, 0, -64, 320, 0, Map.of());
+        final List<Strips.FallbackStrip> snow70 = at70.values().stream()
+                .filter(fb -> fb.key().layer() == Strips.Layer.SKY_SNOW)
+                .toList();
+        assertFalse(snow70.isEmpty());
+        for (final Strips.FallbackStrip strip : snow70) {
+            final Strips.FallbackStrip moved = at74.get(strip.key());
+            assertTrue(moved != null, "floating snow segment must persist across elevation changes");
+            assertEquals(strip.anchorY(), moved.anchorY(), "floating snow must stay world-anchored");
+        }
     }
 
     @Test

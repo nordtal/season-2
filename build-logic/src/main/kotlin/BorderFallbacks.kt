@@ -26,7 +26,7 @@ object BorderFallbacks {
     const val PARTICLE_MARKER_RGB = 0xF0F5FE
 
     /** Constant item tint of the Overworld flight snowfall overlay. */
-    const val SKY_SNOW_TINT = 0xF0F5FE
+    const val SKY_SNOW_TINT = 0xB8DCFF
 
     /** Widths in blocks supported by fallback strip models. */
     val WIDTHS = listOf(1, 2, 4, 8)
@@ -46,7 +46,7 @@ object BorderFallbacks {
     private const val END_CREST_MIST = 0xA08CCF
     private const val SNOW_W = 128
     private const val SNOW_H = 128
-    private const val SNOW_FRAMES = 32
+    private const val SNOW_FRAMES = 64
     private const val EMBER_W = 128
     private const val EMBER_H = 128
     private const val SMALL_PARTICLE_W = 64
@@ -63,9 +63,9 @@ object BorderFallbacks {
     private val SMALL_PARTICLE_MARKER_X = intArrayOf(0, 7, 8, 15, 16, 23, 24, 31, 32, 39, 40, 47, 48, 55, 56, 63)
     private val SMALL_PARTICLE_MARKER_Y = intArrayOf(0, SMALL_PARTICLE_H - 1)
 
-    private fun bodyWidth(look: LookSpec): Int = if (look.jaggedTop) 32 else 128
+    private fun bodyWidth(look: LookSpec): Int = if (look.jaggedTop) 64 else 128
 
-    private fun bodyTileHeight(look: LookSpec): Int = if (look.jaggedTop) 64 else 128
+    private fun bodyTileHeight(look: LookSpec): Int = 128
 
     private fun bodyMarkerX(w: Int): IntArray {
         val step = w / 8
@@ -94,13 +94,13 @@ object BorderFallbacks {
         listOf(
             LookSpec(
                 name = "field",
-                shades = intArrayOf(0x28469A, 0x3A62BC, 0x5280DC),
-                light = 0x86AAFA,
-                mist = 0xC8D8F8,
-                markerRgb = 0x345AB5,
-                particleTint = 0xF0F5FE,
+                shades = intArrayOf(0x3060D2, 0x4678EC, 0x6698FF),
+                light = 0x8CB8FF,
+                mist = 0x90BAF6,
+                markerRgb = 0x5282E9,
+                particleTint = SKY_SNOW_TINT,
                 particleSheet = null,
-                tiers = intArrayOf(144, 124, 104, 86, 68, 50, 32, 16),
+                tiers = intArrayOf(134, 116, 98, 82, 66, 50, 36, 28),
                 topBlocks = 6,
                 jaggedTop = true,
                 hasBottomFade = false,
@@ -166,10 +166,39 @@ object BorderFallbacks {
     }
 
     private fun generateParticleTextures(texDir: File) {
-        writeSheet(texDir, "snow", drawSnow(fadeTop = false), SNOW_W, SNOW_H, SNOW_FRAMES, frametime = 3)
-        writeSheet(texDir, "snow_fade", drawSnow(fadeTop = true), SNOW_W, SNOW_H, SNOW_FRAMES, frametime = 3)
-        writeSheet(texDir, "nether_embers", drawEmbers(), EMBER_W, EMBER_H, EMBER_FRAMES, frametime = 3)
-        writeSheet(texDir, "end_motes", drawEndMotes(), SMALL_PARTICLE_W, SMALL_PARTICLE_H, MOTE_FRAMES, frametime = 4)
+        writeSheet(texDir, "snow", drawSnow(fadeTop = false, far = false), SNOW_W, SNOW_H, SNOW_FRAMES, frametime = 1, interpolate = false)
+        writeSheet(
+            texDir,
+            "snow_fade",
+            drawSnow(fadeTop = true, far = false),
+            SNOW_W,
+            SNOW_H,
+            SNOW_FRAMES,
+            frametime = 1,
+            interpolate = false,
+        )
+        writeSheet(
+            texDir,
+            "snow_far",
+            drawSnow(fadeTop = false, far = true),
+            SNOW_W,
+            SNOW_H,
+            SNOW_FRAMES,
+            frametime = 1,
+            interpolate = false,
+        )
+        writeSheet(
+            texDir,
+            "snow_far_fade",
+            drawSnow(fadeTop = true, far = true),
+            SNOW_W,
+            SNOW_H,
+            SNOW_FRAMES,
+            frametime = 1,
+            interpolate = false,
+        )
+        writeSheet(texDir, "nether_embers", drawEmbers(), EMBER_W, EMBER_H, EMBER_FRAMES, frametime = 3, interpolate = false)
+        writeSheet(texDir, "end_motes", drawEndMotes(), SMALL_PARTICLE_W, SMALL_PARTICLE_H, MOTE_FRAMES, frametime = 4, interpolate = false)
     }
 
     private fun writeSheet(
@@ -180,10 +209,11 @@ object BorderFallbacks {
         frameH: Int,
         frames: Int,
         frametime: Int,
+        interpolate: Boolean,
     ) {
         check(sheet.width == frameW && sheet.height == frameH * frames)
         writePng(sheet, File(texDir, "$name.png"))
-        writeMcmeta(File(texDir, "$name.png.mcmeta"), frametime, frameW, frameH)
+        writeMcmeta(File(texDir, "$name.png.mcmeta"), frametime, frameW, frameH, interpolate)
     }
 
     private fun generateLookTextures(
@@ -265,13 +295,26 @@ object BorderFallbacks {
         val w = columns.size
         val h = if (w == 32) 64 else bodyTileHeight(look)
         val step = w / 8
+        val outerFade = look.jaggedTop && columns.last() < 1.0
         val tile = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
             // The same footer feathers less than two blocks even on a full 21-block chasm strip.
             val envelope = if (groundFeather) smoothstep(0.0, h * 0.09, (h - 1 - y).toDouble()) else 1.0
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
-                val opacity = columns[x] * envelope
+                val baseCol = columns[x]
+                val wisp =
+                    if (outerFade && x in 1 until (w - 1)) {
+                        val jx = joinedColumn(x, step)
+                        val t = jx.toDouble() / (w - 1)
+                        val env = smoothstep(0.0, 0.14, t) * smoothstep(1.0, 0.18, t)
+                        val wave = periodicValueNoise2D(jx / (w / 2.0), y / (h / 4.0), 2, 4, look.seed + 131) - 0.5
+                        val fine = periodicValueNoise2D(jx / (w / 4.0), y / (h / 8.0), 4, 8, look.seed + 157) - 0.5
+                        (wave * 18.0 + fine * 10.0) * env
+                    } else {
+                        0.0
+                    }
+                val opacity = (baseCol + wisp).coerceAtLeast(0.0) * envelope
                 val a = smoothAlpha(opacity)
                 val base = bodyShade(look, u, y, w, h)
                 val rgb = applyFadeMist(base, look.mist, opacity, envelope)
@@ -383,6 +426,7 @@ object BorderFallbacks {
         val h = look.topBlocks * step
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         val rays = rayReach(look, w)
+        val rayGlow = if (look.jaggedTop) rayShimmer(look, w) else DoubleArray(w)
         val wave = edgeWave(w, look.seed + 17)
         val mist = if (look.hasBottomFade) END_CREST_MIST else look.mist
         for (y in 0 until h - 1) {
@@ -392,9 +436,10 @@ object BorderFallbacks {
                 val eased =
                     when {
                         look.jaggedTop -> {
-                            // Keep the lower 20% near full strength so the body-to-top transition above grass is seamless.
-                            val adjusted = ((fromBottom - 0.14) / 0.86).coerceAtLeast(0.0)
-                            smoothstep(0.0, 1.0, 1.0 - adjusted / rays[u])
+                            // Keep the lower 18% near full strength so the body-to-top transition above grass is seamless.
+                            val adjusted = ((fromBottom - 0.18) / 0.82).coerceAtLeast(0.0)
+                            val rayProfile = smoothstep(0.0, 1.0, 1.0 - adjusted / rays[u])
+                            (rayProfile * (0.92 + 0.14 * rayGlow[u])).coerceIn(0.0, 1.0)
                         }
 
                         look.hasBottomFade -> {
@@ -413,12 +458,13 @@ object BorderFallbacks {
                 } else {
                     val baseShade = bodyShade(look, u, 0, w, bodyH)
                     val lit =
-                        if (look.hasBottomFade) {
-                            baseShade
-                        } else {
-                            blendRgb(baseShade, look.light, (1.0 - eased) * 0.40)
+                        when {
+                            look.hasBottomFade -> baseShade
+                            look.jaggedTop -> blendRgb(baseShade, look.light, (0.20 + 0.35 * rayGlow[u]) * (1.0 - eased * 0.5))
+                            else -> blendRgb(baseShade, look.light, (1.0 - eased) * 0.40)
                         }
-                    img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased)))
+                    val mistCap = if (look.jaggedTop) 0.45 else 0.90
+                    img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased, mistCap)))
                 }
             }
         }
@@ -471,16 +517,29 @@ object BorderFallbacks {
         return img
     }
 
-    /** Per-column reach of curtain rays, as a share of the fade height, periodic over the tile width. */
+    /** Per-column reach of curtain rays, using smooth non-repeating waves so cutout shaders never clip hard vertical bars. */
     private fun rayReach(
         look: LookSpec,
         w: Int,
     ): DoubleArray =
         DoubleArray(w) { x ->
-            val n1 = periodicValueNoise1D(x / (w / 4.0), 4, look.seed + 17)
-            val n2 = periodicValueNoise1D(x / (w / 8.0), 8, look.seed + 41)
-            val col = (periodicValueNoise1D(x / (w / 8.0), 8, look.seed + 73) - 0.5) * 0.10
-            (0.58 + 0.24 * n1 + 0.14 * n2 + col).coerceIn(0.48, 0.96)
+            val n1 = periodicValueNoise1D(x * 2.0 / w, 2, look.seed + 17)
+            val n2 = periodicValueNoise1D(x * 3.0 / w, 3, look.seed + 41)
+            val n3 = periodicValueNoise1D(x * 5.0 / w, 5, look.seed + 73)
+            val n4 = periodicValueNoise1D(x * 7.0 / w, 7, look.seed + 109)
+            (0.70 + 0.08 * n1 + 0.08 * n2 + 0.07 * n3 + 0.05 * n4).coerceIn(0.68, 0.98)
+        }
+
+    /** Per-column vertical curtain shimmer for Overworld aurora rays. */
+    private fun rayShimmer(
+        look: LookSpec,
+        w: Int,
+    ): DoubleArray =
+        DoubleArray(w) { x ->
+            val s1 = periodicValueNoise1D(x * 5.0 / w, 5, look.seed + 149)
+            val s2 = periodicValueNoise1D(x * 11.0 / w, 11, look.seed + 173)
+            val s3 = periodicValueNoise1D(x * 17.0 / w, 17, look.seed + 197)
+            (0.45 * s1 + 0.35 * s2 + 0.20 * s3).coerceIn(0.0, 1.0)
         }
 
     /** A gentle low-frequency wavy edge offset, periodic over the tile width. */
@@ -593,13 +652,26 @@ object BorderFallbacks {
         body: BufferedImage,
     ): BufferedImage {
         val w = body.width
-        val h = 64
+        val h = if (look.jaggedTop) 128 else 64
+        val step = w / 8
+        val outerFade = look.jaggedTop && columns.last() < 1.0
         val img = BufferedImage(w, h * 2, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
             val envelope = smoothstep(0.0, 1.0, y / (h * 0.78))
             for (x in 0 until w) {
-                val u = tileColumn(x, w, w / 8)
-                val opacity = columns[x] * envelope
+                val u = tileColumn(x, w, step)
+                val wisp =
+                    if (outerFade && x in 1 until (w - 1)) {
+                        val jx = joinedColumn(x, step)
+                        val t = jx.toDouble() / (w - 1)
+                        val env = smoothstep(0.0, 0.14, t) * smoothstep(1.0, 0.18, t)
+                        val wave = periodicValueNoise2D(jx / (w / 2.0), y / (h / 4.0), 2, 4, look.seed + 131) - 0.5
+                        val fine = periodicValueNoise2D(jx / (w / 4.0), y / (h / 8.0), 4, 8, look.seed + 157) - 0.5
+                        (wave * 18.0 + fine * 10.0) * env
+                    } else {
+                        0.0
+                    }
+                val opacity = (columns[x] + wisp).coerceAtLeast(0.0) * envelope
                 val a = smoothAlpha(opacity)
                 val base = bodyShade(look, u, y, w, h)
                 val topPixel =
@@ -630,10 +702,11 @@ object BorderFallbacks {
         mist: Int,
         opacity: Double,
         envelope: Double,
+        maxMix: Double = 0.90,
     ): Int {
         val alphaMix = smoothstep(64.0, 20.0, opacity) * 0.85
         val envMix = smoothstep(0.40, 0.0, envelope) * 0.70
-        val mix = max(alphaMix, envMix).coerceIn(0.0, 0.90)
+        val mix = max(alphaMix, envMix).coerceIn(0.0, maxMix)
         return if (mix <= 0.0) rgb else blendRgb(rgb, mist, mix)
     }
 
@@ -660,19 +733,23 @@ object BorderFallbacks {
     }
 
     /**
-     * Draws a 32-frame 128x128 dual-speed snowfall sheet with full 8x8-block period (no 4-block periodicity).
-     * Near flakes fall 4 texels per frame (32 * 4 = 128) and far flakes fall 2 texels per frame on per-flake phases.
-     * When [fadeTop] is true, the upper 4 blocks thin probabilistically while keeping every surviving flake >= 30 alpha.
+     * Draws a 64-frame 128x128 dual-speed snowfall sheet with delicate pure-white 1px dots and sparse 2px flecks.
+     * Transparent pixels keep white RGB so bilinear filtering and mipmaps never introduce dark grey halos against clouds.
+     * Near flakes fall 1 texel per tick (20 Hz) and far flakes fall 1 texel every 2 ticks on per-flake lifecycles.
+     * When [fadeTop] is true, the upper 4 blocks thin probabilistically; when [far] is true, density softens cleanly.
      */
-    private fun drawSnow(fadeTop: Boolean): BufferedImage {
+    private fun drawSnow(
+        fadeTop: Boolean,
+        far: Boolean,
+    ): BufferedImage {
         val w = SNOW_W
         val h = SNOW_H
-        val nearPoints = stratified(w, h, 11, 10, 401)
-        val farPoints = stratified(w, h, 14, 10, 501)
+        val nearPoints = stratified(w, h, if (far) 6 else 10, if (far) 5 else 8, 401)
+        val farPoints = stratified(w, h, if (far) 6 else 10, if (far) 5 else 8, 501)
         val frames = Array(SNOW_FRAMES) { IntArray(w * h) }
-        val nearCore = 165
-        val nearArm = 110
-        val farAlpha = 115
+        val nearCore = if (far) 66 else 88
+        val nearWisp = if (far) 46 else 60
+        val farAlpha = if (far) 40 else 52
         val fadeRows = h / 2
 
         fun put(
@@ -699,29 +776,36 @@ object BorderFallbacks {
 
         for (frame in 0 until SNOW_FRAMES) {
             val buf = frames[frame]
-            val sway = (1.5 * sin(2.0 * Math.PI * frame / SNOW_FRAMES)).roundToInt()
             nearPoints.forEachIndexed { i, (bx, by) ->
-                val fy = Math.floorMod(by + 4 * frame, h)
+                val phase = floor(hash2D(i, 5, 401) * SNOW_FRAMES).toInt()
+                val step = Math.floorMod(frame + phase, SNOW_FRAMES)
+                // Drop below the translucent darkening threshold cleanly instead of fading through grey.
+                if (step < 2 || step > SNOW_FRAMES - 3) return@forEachIndexed
+                val fy = Math.floorMod(by + step, h)
                 if (!keepFlake(fy, hash2D(i, 9, 401))) return@forEachIndexed
+                val swayPhase = hash2D(i, 7, 401) * 2.0 * Math.PI
+                val sway = (1.25 * sin(2.0 * Math.PI * frame / SNOW_FRAMES + swayPhase)).roundToInt()
                 val fx = Math.floorMod(bx + sway, w)
-                put(buf, fx, fy, nearCore)
-                if (hash2D(i, 3, 401) < 0.5) {
-                    put(buf, fx - 1, fy, nearArm)
-                    put(buf, fx + 1, fy, nearArm)
-                    put(buf, fx, fy - 1, nearArm)
-                    put(buf, fx, fy + 1, nearArm)
+                val edgeScale = if (step < 4 || step > SNOW_FRAMES - 5) 0.80 else 1.0
+                val a = (nearCore * edgeScale).roundToInt()
+                put(buf, fx, fy, a)
+                val shape = hash2D(i, 3, 401)
+                if (shape < 0.18) {
+                    put(buf, fx + if (shape < 0.09) 1 else -1, fy, (nearWisp * edgeScale).roundToInt())
                 }
             }
             farPoints.forEachIndexed { i, (bx, by) ->
                 val phase = floor(hash2D(i, 5, 501) * SNOW_FRAMES).toInt()
                 val step = Math.floorMod(frame + phase, SNOW_FRAMES)
-                if (step < 2 || step > SNOW_FRAMES - 3) return@forEachIndexed
-                val fy = Math.floorMod(by + 2 * step, h)
+                if (step < 3 || step > SNOW_FRAMES - 4) return@forEachIndexed
+                val edgeScale = if (step < 5 || step > SNOW_FRAMES - 6) 0.82 else 1.0
+                val a = (farAlpha * edgeScale).roundToInt()
+                val fy = Math.floorMod(by + step / 2, h)
                 if (!keepFlake(fy, hash2D(i, 9, 501))) return@forEachIndexed
-                put(buf, bx, fy, farAlpha)
+                put(buf, bx, fy, a)
             }
         }
-        return animate(w, h, SNOW_FRAMES, LARGE_PARTICLE_MARKER_X, SNOW_MARKER_Y) { frame, x, y ->
+        return animate(w, h, SNOW_FRAMES, LARGE_PARTICLE_MARKER_X, SNOW_MARKER_Y, keepRgb = true) { frame, x, y ->
             argb(frames[frame][y * w + x], 0xFFFFFF)
         }
     }
@@ -889,7 +973,7 @@ object BorderFallbacks {
                     if (look.name == "nether") {
                         buildNetherGroundModel(look, depth, tier, w, phase, mirror, particles)
                     } else {
-                        buildOpenGroundModel(look, depth, suffix, w, phase, mirror, particles)
+                        buildOpenGroundModel(look, depth, suffix, tier, w, phase, mirror, particles)
                     }
                 write("${look.name}_fb_ground_d${depth}_$suffix$variant", model, particles)
             }
@@ -903,7 +987,7 @@ object BorderFallbacks {
             for (tier in 0 until TIER_COUNT) {
                 emit("t$tier", tier, w, phase, false)
                 if (look.hasFloat) {
-                    val particles = tier <= 4
+                    val particles = tier <= 4 && look.particleSheet != null
                     val variant = variantSuffix(w, phase, mirror = false)
                     for (edge in FloatEdge.entries) {
                         val shape = if (edge == FloatEdge.NONE) "" else "_${edge.name.lowercase()}"
@@ -926,25 +1010,44 @@ object BorderFallbacks {
         modelDir: File,
         itemDir: File,
     ) {
-        val textures =
-            linkedMapOf(
-                "particle" to "nordtal:item/border/snow",
-                "snow" to "nordtal:item/border/snow",
-                "snow_fade" to "nordtal:item/border/snow_fade",
-            )
-        for ((w, phase) in alignedVariants()) {
-            val suffix = variantSuffix(w, phase, mirror = false)
-            val name = "field_fb_sky_snow$suffix"
-            val x0 = 8.0 - w / 2.0
-            val x1 = 8.0 + w / 2.0
-            val (ua, ub) = uvRange(w, phase, mirror = false)
-            val elements = mutableListOf<String>()
-            appendParticleFacePair(elements, x0, -8, x1, 0, ua, 16, ub, 0, "#snow_fade", 0)
-            appendParticleFacePair(elements, x0, 0, x1, 8, ua, 0, ub, 16, "#snow", 0)
-            appendParticleFacePair(elements, x0, 8, x1, 16, ua, 0, ub, 16, "#snow", 0)
-            appendParticleFacePair(elements, x0, 16, x1, 24, ua, 0, ub, 16, "#snow_fade", 0)
-            File(modelDir, "$name.json").writeText(modelJson(textures, elements))
-            File(itemDir, "$name.json").writeText(skySnowItemJson(name))
+        for (far in listOf(false, true)) {
+            val snowTex = if (far) "snow_far" else "snow"
+            val fadeTex = if (far) "snow_far_fade" else "snow_fade"
+            val basePrefix = if (far) "field_fb_sky_snow_far" else "field_fb_sky_snow"
+            for (top in listOf(false, true)) {
+                val textures = linkedMapOf("particle" to "nordtal:item/border/$snowTex", "snow" to "nordtal:item/border/$snowTex")
+                if (top) textures["snow_fade"] = "nordtal:item/border/$fadeTex"
+                val prefix = if (top) "${basePrefix}_top" else basePrefix
+                for ((w, phase) in alignedVariants()) {
+                    val name = "$prefix${variantSuffix(w, phase, mirror = false)}"
+                    val x0 = 8.0 - w / 2.0
+                    val x1 = 8.0 + w / 2.0
+                    val (ua, ub) = uvRange(w, phase, mirror = false)
+                    val elements = mutableListOf<String>()
+                    appendParticleFacePair(elements, x0, -8, x1, 0, ua, 0, ub, 16, "#snow", 0)
+                    appendParticleFacePair(elements, x0, 0, x1, 8, ua, 0, ub, 16, "#snow", 0)
+                    appendParticleFacePair(elements, x0, 8, x1, 16, ua, 0, ub, 16, "#snow", 0)
+                    appendParticleFacePair(elements, x0, 16, x1, 24, ua, 0, ub, 16, if (top) "#snow_fade" else "#snow", 0)
+                    File(modelDir, "$name.json").writeText(modelJson(textures, elements))
+                    File(itemDir, "$name.json").writeText(skySnowItemJson(name))
+                }
+            }
+        }
+        for (top in listOf(false, true)) {
+            val textures = linkedMapOf("particle" to "nordtal:item/border/snow", "snow" to "nordtal:item/border/snow")
+            if (top) textures["snow_fade"] = "nordtal:item/border/snow_fade"
+            val prefix = if (top) "field_fb_float_snow_top" else "field_fb_float_snow"
+            for ((w, phase) in alignedVariants()) {
+                val name = "$prefix${variantSuffix(w, phase, mirror = false)}"
+                val x0 = 8.0 - w / 2.0
+                val x1 = 8.0 + w / 2.0
+                val (ua, ub) = uvRange(w, phase, mirror = false)
+                val elements = mutableListOf<String>()
+                appendParticleFacePair(elements, x0, 0, x1, 8, ua, 0, ub, 16, "#snow", 0)
+                appendParticleFacePair(elements, x0, 8, x1, 16, ua, 0, ub, 16, if (top) "#snow_fade" else "#snow", 0)
+                File(modelDir, "$name.json").writeText(modelJson(textures, elements))
+                File(itemDir, "$name.json").writeText(skySnowItemJson(name))
+            }
         }
     }
 
@@ -955,6 +1058,7 @@ object BorderFallbacks {
         look: LookSpec,
         depth: Int,
         texSuffix: String,
+        tier: Int,
         w: Int,
         phase: Int,
         mirror: Boolean,
@@ -983,8 +1087,10 @@ object BorderFallbacks {
             val (pua, pub) = uvRange(w, phase, mirror = false)
             if (look.particleSheet == null) {
                 // Model Y=10 is two blocks below bodyTop: snow covers foot..foot+8 and snow_fade covers foot+8..foot+16.
-                textures["snow"] = "nordtal:item/border/snow"
-                textures["snow_fade"] = "nordtal:item/border/snow_fade"
+                val snowTex = if (tier >= 4) "snow_far" else "snow"
+                val fadeTex = if (tier >= 4) "snow_far_fade" else "snow_fade"
+                textures["snow"] = "nordtal:item/border/$snowTex"
+                textures["snow_fade"] = "nordtal:item/border/$fadeTex"
                 appendParticleFacePair(elements, x0, 10, x1, 18, pua, 0, pub, 16, "#snow", 1)
                 appendParticleFacePair(elements, x0, 18, x1, 26, pua, 0, pub, 16, "#snow_fade", 1)
             } else {
@@ -1309,9 +1415,10 @@ object BorderFallbacks {
         frametime: Int,
         width: Int,
         height: Int,
+        interpolate: Boolean,
     ) {
         file.writeText(
-            "{\n    \"animation\": {\n        \"frametime\": $frametime,\n        \"interpolate\": false,\n" +
+            "{\n    \"animation\": {\n        \"frametime\": $frametime,\n        \"interpolate\": $interpolate,\n" +
                 "        \"width\": $width,\n        \"height\": $height\n    }\n}\n",
         )
     }

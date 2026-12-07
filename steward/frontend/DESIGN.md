@@ -108,7 +108,7 @@ Surfaces stack in five neutral near-black levels. Contrast ratios between levels
   - `text-heading`: 16 px / 24 px semibold, section heading (`h2`) for `Panel` titles, settings topics, cards, inspectors and dialogs.
   - `text-subhead`: 14 px / 20 px semibold, subhead (`h3`) for `FormSection` titles and subsection headings.
   - `text-body`: 14 px / 20 px regular, body text, controls and table cells.
-  - `text-caption`: 12 px / 16 px regular, muted table headers (`TableHead`), metadata, timestamps, secondary hints and compact labels.
+  - `text-caption`: 12 px / 16 px regular, muted table headers (`TableHead`), metadata, timestamps, secondary hints and compact labels. Service console log lines pair `text-caption` with `leading-5` (12 px / 20 px) for multi-line readability.
   - `text-badge`: 11 px / 16 px medium, compact badges and icon counts (the minimum text size).
   - `text-npc-title` (18 px / 28 px) and `text-npc-body` (16 px / 24 px): zoomed NPC dialogue canvas step cards.
   - `text-inline`: 0.75em / 1, inline placeholder chip inside running text.

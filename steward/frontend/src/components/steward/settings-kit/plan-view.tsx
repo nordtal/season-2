@@ -622,7 +622,7 @@ function MapSurface({
     }
   }
 
-  const polygonLabels = computePolygonLabels(sortedPolygons, selection, toScreen, size.height)
+  const polygonLabels = computePolygonLabels(sortedPolygons, selection, toScreen, size, squares.length > 0)
   const xLabels = computeXLabels(lines.xs, size.width, toScreen)
 
   const selectedHandlePoint = (() => {

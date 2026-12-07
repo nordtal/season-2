@@ -360,16 +360,13 @@ function AnnouncementsView({
       />
     ) : null
 
-  const headerControls = (
-    <>
-      {!isPhone && isDrawerList ? (
-        <Button type="button" variant="outline" size="xs" onClick={() => setListDrawerOpen(true)}>
-          <ListIcon aria-hidden />
-          {t("steward.texts.open-list")}
-        </Button>
-      ) : null}
-    </>
-  )
+  const headerControls =
+    !isPhone && isDrawerList ? (
+      <Button type="button" variant="outline" size="xs" onClick={() => setListDrawerOpen(true)}>
+        <ListIcon aria-hidden />
+        {t("steward.texts.open-list")}
+      </Button>
+    ) : null
 
   const previewToggleButton =
     !isPhone && isTogglePreview ? (

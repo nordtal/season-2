@@ -245,9 +245,7 @@ describe("Announcements", () => {
     draw(<Announcements />)
 
     expect(
-      await screen.findByText(
-        "Write announcement is unavailable because the Discord bot’s announcement document could not be loaded.",
-      ),
+      await screen.findByText("Announcement template unavailable. Check the Discord bot connection or try again."),
     ).toBeTruthy()
     expect(asButton(screen.getByRole("button", { name: "Write announcement" })).disabled).toBe(true)
   })

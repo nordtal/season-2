@@ -276,7 +276,7 @@
     "steward.backups.choose-target": ["operations"],
     "steward.backups.connect": ["operations"],
     "steward.backups.contents-filter": ["operations"],
-    "steward.backups.copied": ["operations"],
+    "steward.backups.copied": ["network","services","operations"],
     "steward.backups.copies": ["operations"],
     "steward.backups.copies-unconfigured": ["operations"],
     "steward.backups.copies-unconfigured-note": ["operations"],

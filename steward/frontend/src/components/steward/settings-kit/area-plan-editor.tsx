@@ -537,11 +537,11 @@ export function AreaPlanEditor({
     <div className="flex flex-col gap-3">
       {worldBar}
       <div className="flex flex-col gap-4">
-        <div className="flex h-72 flex-col overflow-clip rounded-md border border-border sm:h-80">
+        <div className="flex h-72 flex-col overflow-clip rounded-lg border border-border sm:h-80">
           {plan}
           {belowPlan}
         </div>
-        <div ref={inspector} className="flex flex-col gap-4 rounded-md border border-border p-3">
+        <div ref={inspector} className="flex flex-col gap-4 rounded-lg border border-border p-3">
           {inspectorBefore}
           {inspectorBeforeLists}
           {groupLists}

@@ -555,7 +555,10 @@ export function TranslationsList({
 
   return (
     <div ref={listContainerRef} className="flex h-full min-h-0 w-full flex-col bg-background">
-      <div className="@container flex shrink-0 flex-col gap-1.5 border-b border-border p-2">
+      <div
+        data-slot="translations-list-head"
+        className="@container flex shrink-0 flex-col justify-center gap-1.5 border-b border-border p-2 xl:min-h-22"
+      >
         <div className="flex items-center gap-1.5">
           <SearchField
             compact
@@ -618,29 +621,29 @@ export function TranslationsList({
             </Button>
           ) : null}
         </div>
-
-        {activePills.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1">
-            {activePills.map((pill) => (
-              <button
-                key={pill.key}
-                type="button"
-                onClick={() => {
-                  pill.onRemove()
-                  searchInputRef.current?.focus()
-                }}
-                className="inline-flex h-6 items-center gap-1 rounded-md pointer-coarse:h-10 border border-border bg-control px-1.5 text-badge text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <span className="truncate">{pill.label}</span>
-                <XIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-              </button>
-            ))}
-            <Button type="button" variant="ghost" size="xs" onClick={clearAllFilters}>
-              {t("steward.texts.clear-filters")}
-            </Button>
-          </div>
-        ) : null}
       </div>
+
+      {activePills.length > 0 ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-2 py-1.5">
+          {activePills.map((pill) => (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => {
+                pill.onRemove()
+                searchInputRef.current?.focus()
+              }}
+              className="inline-flex h-6 items-center gap-1 rounded-md pointer-coarse:h-10 border border-border bg-control px-1.5 text-badge text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <span className="truncate">{pill.label}</span>
+              <XIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            </button>
+          ))}
+          <Button type="button" variant="ghost" size="xs" onClick={clearAllFilters}>
+            {t("steward.texts.clear-filters")}
+          </Button>
+        </div>
+      ) : null}
 
       <div
         ref={scrollRef}

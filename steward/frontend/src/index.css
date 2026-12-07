@@ -604,3 +604,56 @@
     overflow: hidden;
   }
 }
+
+/* Native range inputs styled with Steward dark-mode tokens so Chromium never paints a white track. */
+.steward-range {
+  appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.steward-range:focus-visible {
+  outline: none;
+}
+
+.steward-range::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: var(--control);
+}
+
+.steward-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.375rem;
+  border-radius: 9999px;
+  border: 2px solid var(--background);
+  background: var(--primary);
+  transition: transform 120ms ease-out;
+}
+
+.steward-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.steward-range::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: var(--control);
+}
+
+.steward-range::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  border: 2px solid var(--background);
+  background: var(--primary);
+}
+
+.steward-range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--ring);
+}

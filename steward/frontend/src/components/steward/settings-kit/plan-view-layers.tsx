@@ -20,8 +20,39 @@ export type PolygonLabelPlacement = {
   baseline: "auto" | "central"
 }
 
+export const PLAN_SAFE_LEFT = 48
+export const PLAN_SAFE_TOP = 22
+export const PLAN_SAFE_MARGIN = 8
+
+/** Screen-space boxes occupied by axis strips, coordinate readout, zoom toolbar and optional border badge. */
+export function chromeObstacles(size: Size, hasSquares = false): PlacedBox[] {
+  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) return []
+  const boxes: PlacedBox[] = [
+    { left: 0, right: size.width, top: 0, bottom: PLAN_SAFE_TOP },
+    { left: 0, right: PLAN_SAFE_LEFT, top: 0, bottom: size.height },
+    { left: 0, right: Math.min(size.width, 152), top: Math.max(0, size.height - 34), bottom: size.height },
+    { left: Math.max(0, size.width - 172), right: size.width, top: Math.max(0, size.height - 48), bottom: size.height },
+  ]
+  if (hasSquares) {
+    boxes.push({ left: Math.max(0, size.width - 236), right: size.width, top: 0, bottom: 48 })
+  }
+  return boxes
+}
+
 function boxesOverlap(a: PlacedBox, b: PlacedBox): boolean {
   return a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 2 && a.bottom + 2 > b.top
+}
+
+function withinSafeBounds(box: PlacedBox, size: Size): boolean {
+  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) {
+    return box.top >= PLAN_SAFE_TOP && box.bottom <= size.height - PLAN_SAFE_MARGIN
+  }
+  return (
+    box.left >= PLAN_SAFE_LEFT &&
+    box.right <= size.width - PLAN_SAFE_MARGIN &&
+    box.top >= PLAN_SAFE_TOP &&
+    box.bottom <= size.height - PLAN_SAFE_MARGIN
+  )
 }
 
 /** Projects editable polygons to screen coordinates and computes collision-free label placements. */
@@ -29,9 +60,11 @@ export function computePolygonLabels(
   sortedPolygons: PlanPolygon[],
   selection: PlanSelection,
   toScreen: (point: PlanPoint) => { x: number; y: number },
-  viewportHeight = Infinity,
+  viewport: Size | number = Infinity,
+  hasSquares = false,
 ): { polygon: PlanPolygon; points: { x: number; y: number }[]; box?: PlacedBox; label?: PolygonLabelPlacement }[] {
-  const placed: PlacedBox[] = []
+  const size: Size = typeof viewport === "number" ? { width: Infinity, height: viewport } : viewport
+  const placed: PlacedBox[] = [...chromeObstacles(size, hasSquares)]
   return sortedPolygons.map((polygon) => {
     const points = polygon.corners.map(toScreen)
     const selected = selection?.polygon === polygon.id
@@ -45,35 +78,40 @@ export function computePolygonLabels(
       const boxW = maxX - minX
       const boxH = maxY - minY
       const estWidth = Math.max(polygon.label.length * 7.2 + 8, 40)
-      const lx = (minX + maxX) / 2
-      const cx = xs.reduce((sum, v) => sum + v, 0) / points.length
+      const clampCenterX = (x: number) =>
+        Number.isFinite(size.width)
+          ? Math.min(
+              Math.max(x, PLAN_SAFE_LEFT + estWidth / 2),
+              Math.max(PLAN_SAFE_LEFT + estWidth / 2, size.width - PLAN_SAFE_MARGIN - estWidth / 2),
+            )
+          : x
+      const lx = clampCenterX((minX + maxX) / 2)
+      const cx = clampCenterX(xs.reduce((sum, v) => sum + v, 0) / points.length)
       const cy = ys.reduce((sum, v) => sum + v, 0) / points.length
       const candidates: { label: PolygonLabelPlacement; box: PlacedBox; inBounds: boolean }[] = []
-      if (boxW >= estWidth + 28 && boxH >= 40) {
+      const pushCandidate = (x: number, y: number, baseline: "auto" | "central") => {
+        const box: PlacedBox =
+          baseline === "central"
+            ? { left: x - estWidth / 2, right: x + estWidth / 2, top: y - 8, bottom: y + 8 }
+            : { left: x - estWidth / 2, right: x + estWidth / 2, top: y - 14, bottom: y + 2 }
         candidates.push({
-          label: { x: cx, y: cy, anchor: "middle", baseline: "central" },
-          box: { left: cx - estWidth / 2, right: cx + estWidth / 2, top: cy - 8, bottom: cy + 8 },
-          inBounds: cy - 8 >= 20 && cy + 8 <= viewportHeight - 6,
+          label: { x, y, anchor: "middle", baseline },
+          box,
+          inBounds: withinSafeBounds(box, size),
         })
       }
-      const aboveY = minY - 24
-      candidates.push({
-        label: { x: lx, y: aboveY, anchor: "middle", baseline: "auto" },
-        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: aboveY - 14, bottom: aboveY + 2 },
-        inBounds: aboveY - 14 >= 20 && aboveY + 2 <= viewportHeight - 6,
-      })
-      const belowY = maxY + 26
-      candidates.push({
-        label: { x: lx, y: belowY, anchor: "middle", baseline: "auto" },
-        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: belowY - 14, bottom: belowY + 2 },
-        inBounds: belowY - 14 >= 20 && belowY + 2 <= viewportHeight - 6,
-      })
-      const insideTopY = minY + 18
-      candidates.push({
-        label: { x: lx, y: insideTopY, anchor: "middle", baseline: "auto" },
-        box: { left: lx - estWidth / 2, right: lx + estWidth / 2, top: insideTopY - 14, bottom: insideTopY + 2 },
-        inBounds: insideTopY - 14 >= 20 && insideTopY + 2 <= viewportHeight - 6,
-      })
+      if (boxW >= estWidth + 28 && boxH >= 40) {
+        pushCandidate(cx, cy, "central")
+      }
+      pushCandidate(lx, minY - 24, "auto")
+      pushCandidate(lx, maxY + 26, "auto")
+      pushCandidate(lx, minY + 18, "auto")
+      pushCandidate(lx, maxY - 12, "auto")
+      if (Number.isFinite(size.height)) {
+        const safeAboveChrome = Math.max(PLAN_SAFE_TOP + 14, Math.min(cy, size.height - 54))
+        pushCandidate(lx, safeAboveChrome, "auto")
+        pushCandidate(clampCenterX(minX + estWidth / 2 + 6), safeAboveChrome, "auto")
+      }
       const chosen =
         candidates.find((c) => c.inBounds && !placed.some((other) => boxesOverlap(c.box, other))) ??
         candidates.find((c) => c.inBounds) ??
@@ -196,6 +234,8 @@ export function PlanBackdropLayers({
         const topLeft = toScreen({ x: square.centre.x - half, z: square.centre.z - half })
         const side = square.diameter * view.scale
         const centre = toScreen(square.centre)
+        const labelX = Math.max(PLAN_SAFE_LEFT, topLeft.x + 8)
+        const labelY = topLeft.y - 6 < PLAN_SAFE_TOP + 12 ? topLeft.y + 14 : topLeft.y - 6
         return (
           <g key={square.id} data-square-border={square.id} aria-label={square.label} className="pointer-events-none">
             <rect
@@ -209,8 +249,8 @@ export function PlanBackdropLayers({
             <circle cx={centre.x} cy={centre.y} r={3} className="fill-muted-foreground" />
             {side >= LABEL_ROOM ? (
               <text
-                x={topLeft.x + 8}
-                y={topLeft.y - 6}
+                x={labelX}
+                y={labelY}
                 strokeWidth={3}
                 style={{ paintOrder: "stroke" }}
                 className="fill-muted-foreground stroke-card text-caption"
@@ -249,6 +289,16 @@ export function PlanBackdropLayers({
       {contextPolygons.map((polygon) => {
         const points = polygon.corners.map(toScreen)
         const first = points[0]
+        const estWidth = Math.max(polygon.label.length * 7.2 + 8, 40)
+        const labelX = first
+          ? Math.min(
+              Math.max(first.x + 8, PLAN_SAFE_LEFT),
+              Math.max(PLAN_SAFE_LEFT, size.width - PLAN_SAFE_MARGIN - estWidth),
+            )
+          : PLAN_SAFE_LEFT
+        const labelY = first
+          ? Math.min(Math.max(first.y - 8, PLAN_SAFE_TOP + 12), Math.max(PLAN_SAFE_TOP + 12, size.height - 52))
+          : PLAN_SAFE_TOP + 12
         return (
           <g key={`ctx-${polygon.id}`} data-context-polygon={polygon.id} className="pointer-events-none">
             <polygon
@@ -259,8 +309,8 @@ export function PlanBackdropLayers({
             />
             {first && widthOf(points) >= LABEL_ROOM ? (
               <text
-                x={first.x + 8}
-                y={first.y - 8}
+                x={labelX}
+                y={labelY}
                 strokeWidth={3}
                 style={{ paintOrder: "stroke" }}
                 className="fill-muted-foreground stroke-card text-caption"
@@ -275,6 +325,12 @@ export function PlanBackdropLayers({
       {/* Read-only context markers (e.g. saved Spawn point on Border). */}
       {contextMarkers.map((marker) => {
         const at = toScreen(marker.at)
+        const estWidth = Math.max(marker.label.length * 7.2 + 8, 44)
+        const labelX = Math.min(
+          Math.max(at.x + 8, PLAN_SAFE_LEFT),
+          Math.max(PLAN_SAFE_LEFT, size.width - PLAN_SAFE_MARGIN - estWidth),
+        )
+        const labelY = Math.min(Math.max(at.y + 4, PLAN_SAFE_TOP + 12), Math.max(PLAN_SAFE_TOP + 12, size.height - 52))
         return (
           <g
             key={`ctx-m-${marker.id}`}
@@ -284,8 +340,8 @@ export function PlanBackdropLayers({
           >
             <rect x={at.x - 3.5} y={at.y - 3.5} width={7} height={7} className="fill-muted-foreground" />
             <text
-              x={at.x + 8}
-              y={at.y + 4}
+              x={labelX}
+              y={labelY}
               strokeWidth={3}
               style={{ paintOrder: "stroke" }}
               className="fill-muted-foreground stroke-card text-caption"

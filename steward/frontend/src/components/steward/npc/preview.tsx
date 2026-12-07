@@ -560,11 +560,11 @@ export function DialoguePreview({
         )
       })}
       {pageCount > 1 && rows === 0 ? (
-        <Line x={left + 284} y={row(23)} room={16} fill={FAINT} end small>
+        <Line x={left + 284} y={row(24)} room={16} fill={FAINT} end small>
           {`${shownIndex + 1}/${pageCount}`}
         </Line>
       ) : null}
-      {rows === 0 ? <Art name="more" x={left + PANEL.mark} y={row(22)} width={5} height={3} /> : null}
+      {rows === 0 ? <Art name="more" x={left + PANEL.mark} y={row(23)} width={5} height={3} /> : null}
       <HintMarks answers={rows > 0} right={left + 298} y={row(11)} />
     </svg>
   )

@@ -32,7 +32,6 @@ describe("translations-list-parts layout helpers", () => {
       [{ kind: "section" }, { kind: "item" }, { kind: "item" }, { kind: "section" }, { kind: "item" }],
       32,
     )
-    // rowTops = [0, 36, 70, 106, 142]
     expect(indexAtOffset(rowTops, -10)).toBe(0)
     expect(indexAtOffset(rowTops, 0)).toBe(0)
     expect(indexAtOffset(rowTops, 35)).toBe(0)

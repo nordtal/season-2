@@ -421,15 +421,16 @@ async function checkToolbarParityAndFocusRings(page: Page) {
     await page.goto(`${base}${url}`)
     await waitForSettled(page, "main table thead button")
     const sortCheck = await page.evaluate(() => {
-      const container = document.querySelector('[data-slot="table-container"]')?.getBoundingClientRect()
       const buttons = [...document.querySelectorAll("main table thead button")]
       return buttons.map((btn) => {
         const r = btn.getBoundingClientRect()
+        const cell = btn.closest("th")?.getBoundingClientRect() ?? null
+        const container = btn.closest('[data-slot="table-container"]')?.getBoundingClientRect() ?? null
         return {
           text: (btn.textContent ?? "").trim(),
           height: r.height,
           topClearance: container ? r.top - container.top : null,
-          bottomClearance: container ? container.bottom - r.bottom : null,
+          bottomClearance: cell ? cell.bottom - r.bottom : null,
         }
       })
     })

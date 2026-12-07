@@ -193,6 +193,8 @@ function hubLink(path: string): { to: string; search?: Record<string, string> } 
   return { to, search: Object.fromEntries(new URLSearchParams(query)) }
 }
 
+const PAGE_ALERT_TARGETS = new Set(["backups", "updates", "system", "network", "payments", "users", "overview"])
+
 /** Resolves the route and action label for an open alert, mapping legacy `/backups` and `/updates` paths to Operations. */
 function alertTargetLink(alert: Alert): { to: string; search?: Record<string, string>; label: string } {
   const rawPath = alert.path || "/"
@@ -201,47 +203,14 @@ function alertTargetLink(alert: Alert): { to: string; search?: Record<string, st
   const resolved = hubLink(rawPath)
   const target = alert.target
   if (target) {
-    switch (target.kind) {
-      case "service":
-        if (target.id) {
-          return { ...resolved, label: t("steward.journal.open-target", { target: serviceTitle(target.id) }) }
-        }
-        break
-      case "backups":
-        return {
-          ...resolved,
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "backups" }) }),
-        }
-      case "updates":
-        return {
-          ...resolved,
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "updates" }) }),
-        }
-      case "system":
-        return {
-          ...resolved,
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "system" }) }),
-        }
-      case "network":
-        return {
-          ...resolved,
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "network" }) }),
-        }
-      case "payments":
-        return {
-          ...resolved,
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "payments" }) }),
-        }
-      case "users":
-        return {
-          ...resolved,
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "users" }) }),
-        }
-      case "overview":
-        return {
-          ...resolved,
-          label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: "overview" }) }),
-        }
+    if (target.kind === "service" && target.id) {
+      return { ...resolved, label: t("steward.journal.open-target", { target: serviceTitle(target.id) }) }
+    }
+    if (PAGE_ALERT_TARGETS.has(target.kind)) {
+      return {
+        ...resolved,
+        label: t("steward.journal.open-target", { target: t("steward.shell.page", { page: target.kind }) }),
+      }
     }
   }
   const labelTarget = alert.type === "service" ? serviceTitle(alert.subject) : alert.subject
@@ -479,34 +448,56 @@ function JournalRow({
     <li
       data-key={item.key}
       data-edge={edge}
-      className="flex min-w-0 flex-col gap-1 border-b border-b-border/60 py-2.5 last:border-b-0"
+      className="flex min-w-0 flex-col gap-0.5 border-b border-b-border/60 py-1.5 last:border-b-0"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <div className="flex max-w-full min-w-0 items-start gap-x-2">
-          {/* The icon sits on the title's first line, also when the title wraps. */}
-          <icons.Icon aria-hidden className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <div className="flex max-w-full min-w-0 items-center gap-x-2">
+          <icons.Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
           {entry?.inventoryRemoval ? (
             <span className="text-body font-medium">{t("steward.people.inventory-removal")}</span>
           ) : (
             <ItemTitle item={item} returning={returning} />
           )}
         </div>
-        <span className="shrink-0 text-caption whitespace-nowrap text-muted-foreground tnum">
-          {stamp(item.occurred)}
-        </span>
         {run ? <Status domain="run" value={run.status} /> : null}
         {run?.stage && !ENDINGS.has(run.stage) ? <Status domain="stage" value={run.stage} /> : null}
         {alert ? <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge> : null}
         {alert?.level === "ok" && item.opened ? (
           <span className="text-caption text-muted-foreground tnum">{lasted(item.opened, item.occurred)}</span>
         ) : null}
+        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-muted-foreground">
+          {item.actor ? (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <span>{t("steward.journal.actor-by")}</span>
+              <Actor
+                kind={item.actor.kind}
+                id={item.actor.person ?? ""}
+                name={item.actor.name}
+                className="text-muted-foreground"
+              />
+            </span>
+          ) : null}
+          <span className="shrink-0 whitespace-nowrap tnum">{stamp(item.occurred)}</span>
+        </div>
       </div>
-      {run ? <JournalServices services={run.services} /> : null}
-      {run ? <RunResult run={run} className="text-body text-muted-foreground" /> : null}
-      {item.packOffer ? <PackOfferDetails offer={item.packOffer} /> : null}
-      {alert && alert.level !== "ok" ? <AlertLines alert={alert} meters={false} /> : null}
+      {run ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-5 empty:hidden">
+          <JournalServices services={run.services} />
+          <RunResult run={run} className="text-body text-muted-foreground" />
+        </div>
+      ) : null}
+      {item.packOffer ? (
+        <div className="pl-5">
+          <PackOfferDetails offer={item.packOffer} />
+        </div>
+      ) : null}
+      {alert && alert.level !== "ok" ? (
+        <div className="pl-5">
+          <AlertLines alert={alert} meters={false} />
+        </div>
+      ) : null}
       {entry && (concerns || entry.mcUuid || Object.keys(entry.line.args ?? {}).length > 0) ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-5">
           {concerns ? <Entity id={concerns} kind="discord" /> : null}
           {!concerns && entry.mcUuid ? <Entity id={entry.mcUuid} kind="minecraft" /> : null}
           {Object.keys(entry.line.args ?? {}).length > 0 ? (
@@ -516,26 +507,19 @@ function JournalRow({
           ) : null}
         </div>
       ) : null}
-      {entry?.inventoryRemoval ? <RemovalDetails entry={entry.id} /> : null}
+      {entry?.inventoryRemoval ? (
+        <div className="pl-5">
+          <RemovalDetails entry={entry.id} />
+        </div>
+      ) : null}
       {entry?.announcement !== undefined ? (
         <Link
           to="/announcements"
           search={{ announcement: entry.announcement }}
-          className="w-fit text-caption text-primary-text underline-offset-4 hover:underline"
+          className="w-fit pl-5 text-caption text-primary-text underline-offset-4 hover:underline"
         >
           {t("steward.announcements.open-receipt")}
         </Link>
-      ) : null}
-      {item.actor ? (
-        <div className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-          {concerns ? <span>{t("steward.journal.actor-by")}</span> : null}
-          <Actor
-            kind={item.actor.kind}
-            id={item.actor.person ?? ""}
-            name={item.actor.name}
-            className="text-muted-foreground"
-          />
-        </div>
       ) : null}
     </li>
   )

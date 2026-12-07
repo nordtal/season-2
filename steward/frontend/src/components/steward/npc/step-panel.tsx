@@ -456,7 +456,7 @@ function AnswerCard({
           </Hint>
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+      <div className="flex flex-col gap-2">
         <AnswerInput
           step={step}
           answer={answer}
@@ -616,7 +616,7 @@ export function StepPanel({
                 </div>
               </div>
             ) : null}
-            <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
               {LANGUAGES.map((language) => (
                 <StepPageText
                   key={language}

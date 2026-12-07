@@ -31,6 +31,9 @@ public interface Shell {
     @Name("Navigation")
     MessageRef navigation();
 
+    @Name("Toggle sidebar")
+    MessageRef toggleSidebar();
+
     @Name("Expand navigation")
     MessageRef expandNavigation();
 

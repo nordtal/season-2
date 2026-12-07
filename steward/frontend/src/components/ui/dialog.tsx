@@ -35,10 +35,21 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
   )
 }
 
+const PRIMARY_FOCUS_SELECTOR = [
+  'input:not([type="hidden"]):not(:disabled)',
+  "textarea:not(:disabled)",
+  "select:not(:disabled)",
+  '[role="combobox"]:not([aria-disabled="true"])',
+  '[contenteditable="true"]',
+].join(", ")
+
+const NON_PRIMARY_FOCUS_SELECTOR = '[data-slot="dialog-close"], [data-slot="tooltip-trigger"], [data-tip-trigger]'
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -48,6 +59,30 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event)
+          if (event.defaultPrevented) return
+          const content = event.currentTarget
+          if (!(content instanceof HTMLElement)) return
+          const field = content.querySelector<HTMLElement>(PRIMARY_FOCUS_SELECTOR)
+          if (field) {
+            event.preventDefault()
+            field.focus({ preventScroll: true })
+            return
+          }
+          // Avoid landing initial focus on a tooltip trigger or corner close button.
+          const firstTabbable = content.querySelector<HTMLElement>(
+            'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          )
+          if (
+            !firstTabbable ||
+            firstTabbable.matches(NON_PRIMARY_FOCUS_SELECTOR) ||
+            firstTabbable.closest(NON_PRIMARY_FOCUS_SELECTOR) !== null
+          ) {
+            event.preventDefault()
+            content.focus({ preventScroll: true })
+          }
+        }}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-1 max-w-[calc(100%-(--spacing(8)))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-popover p-4 text-body text-popover-foreground shadow-xl duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,

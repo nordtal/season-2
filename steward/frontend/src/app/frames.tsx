@@ -251,7 +251,7 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
           inert={!shown}
         >
           <div className="min-h-0 overflow-hidden">
-            <div className="max-h-[calc(var(--app-height)*0.66)] overflow-y-auto border-b border-sidebar-border px-3 pt-3 pb-2">
+            <div className="max-h-[calc(var(--app-height)*0.66)] overflow-y-auto border-b border-sidebar-border px-3 pt-3 pb-6">
               <NavList onFollow={follow} />
             </div>
           </div>
@@ -482,7 +482,7 @@ function BrandFace({ version, collapsed = false }: { version: boolean; collapsed
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{t("steward.shell.steward")}</span>
           {release && version ? (
-            <span className="truncate text-caption leading-3 font-normal tracking-normal text-muted-foreground tabular-nums">
+            <span className="truncate text-caption font-normal tracking-normal text-muted-foreground tabular-nums">
               {t("steward.shell.version", { version: release })}
             </span>
           ) : null}

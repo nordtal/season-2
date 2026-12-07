@@ -365,4 +365,10 @@ public interface AnnouncementsPage {
 
     @Name("Observed revision label")
     MessageRef observedRevision(@Arg("revision") @Example("6") long revision);
+
+    @Name("Editor unavailable")
+    MessageRef editorUnavailable();
+
+    @Name("Editor unavailable detail")
+    MessageRef editorUnavailableDetail();
 }

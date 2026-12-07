@@ -55,11 +55,11 @@ function RunScope({ run, activeService }: { run: Run; activeService: string }) {
   const extraOverflow = extra.slice(2)
 
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex min-w-0 flex-col gap-0.5 @rows:flex-row @rows:items-center @rows:gap-1.5">
       {scope.length === 0 ? (
-        <span className="text-muted-foreground">{t("steward.operations.network")}</span>
+        <span className="whitespace-nowrap text-muted-foreground">{t("steward.operations.network")}</span>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 @rows:flex-nowrap">
           {primaryVisible.map((service) => (
             <ServiceName key={service} service={service} />
           ))}
@@ -73,8 +73,10 @@ function RunScope({ run, activeService }: { run: Run; activeService: string }) {
         </div>
       )}
       {extra.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-muted-foreground">
-          <span>{t("steward.operations.includes-services", { services: extraVisible })}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-muted-foreground @rows:flex-nowrap">
+          <span className="truncate @rows:max-w-28">
+            {t("steward.operations.includes-services", { services: extraVisible })}
+          </span>
           {extraOverflow.length > 0 ? (
             <Tip content={extraOverflow.map(serviceTitle).join(", ")}>
               <Badge variant="outline" className="h-5 px-1.5 text-badge tnum">
@@ -320,12 +322,13 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       sortKey: "when",
                       initialDirection: "desc",
                       phone: { line: 2, side: "end" },
-                      className: "tnum",
+                      className: "text-caption whitespace-nowrap tnum",
                       render: (run) => dateTime(run.started || run.requested),
                     },
                     {
                       head: t("steward.operations.scope"),
                       phone: { line: 3, side: "start" },
+                      className: "@rows:max-w-44",
                       render: (run) => <RunScope run={run} activeService={service} />,
                     },
                     {
@@ -334,7 +337,7 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       initialDirection: "desc",
                       end: true,
                       phone: { line: 3, side: "end" },
-                      className: "tnum",
+                      className: "whitespace-nowrap tnum",
                       render: (run) =>
                         run.started ? (
                           span(runSeconds(run, run.status === "RUNNING" && !run.finished ? effectiveNow : undefined))
@@ -346,12 +349,12 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       head: t("steward.updates.result"),
                       grow: true,
                       phone: { line: 4, side: "wide" },
-                      render: (run) => <RunResult run={run} />,
+                      render: (run) => <RunResult run={run} compact />,
                     },
                     {
                       head: t("steward.updates.initiated-by"),
                       phone: { line: 5, side: "start" },
-                      className: "text-muted-foreground",
+                      className: "@rows:max-w-28 text-muted-foreground",
                       render: (run) => <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />,
                     },
                     ...(answer?.items.some((run) => cancellable(run, new Date(effectiveNow))) ? [cancelColumn] : []),

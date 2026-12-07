@@ -106,16 +106,16 @@ export function PersonIdentity(props: PersonIdentityProps) {
       minecraftFace
     ) : props.face === "both" ? (
       <>
-        {/* The head overlaps the picture's corner, so the two take the height of one. */}
+        {/* The head overlaps the picture's corner on cards, and scales down to keep desktop table rows at 32px. */}
         <span className="relative shrink-0">
-          <DiscordAvatar url={props.discordAvatarUrl} name={name.text} size="size-8" />
+          <DiscordAvatar url={props.discordAvatarUrl} name={name.text} size="size-8 @rows:size-5" />
           {props.mcUuid ? (
-            <span className="absolute -right-1 -bottom-1 rounded-sm ring-2 ring-background">
-              <MinecraftHead mcUuid={props.mcUuid} baseUrl={props.avatarBaseUrl} size="size-4" />
+            <span className="absolute -right-1 -bottom-1 rounded-sm ring-2 ring-background @rows:-right-0.5 @rows:-bottom-0.5 @rows:ring-1">
+              <MinecraftHead mcUuid={props.mcUuid} baseUrl={props.avatarBaseUrl} size="size-4 @rows:size-3" />
             </span>
           ) : null}
         </span>
-        <span className="flex min-w-0 flex-col leading-tight">
+        <span className="flex min-w-0 flex-col @rows:flex-row @rows:items-center @rows:gap-1.5">
           <span className="flex min-w-0 items-center gap-1">
             <span
               className={"truncate font-medium " + (name.text ? "text-foreground" : "text-muted-foreground italic")}

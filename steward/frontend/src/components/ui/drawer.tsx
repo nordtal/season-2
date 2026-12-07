@@ -38,15 +38,46 @@ function DrawerOverlay({ className, ...props }: React.ComponentProps<typeof Draw
   )
 }
 
+const PRIMARY_FOCUS_SELECTOR = [
+  'input:not([type="hidden"]):not(:disabled)',
+  "textarea:not(:disabled)",
+  "select:not(:disabled)",
+  '[role="combobox"]:not([aria-disabled="true"])',
+  '[contenteditable="true"]',
+].join(", ")
+
+const NON_PRIMARY_FOCUS_SELECTOR =
+  '[data-slot="drawer-close"], [data-slot="dialog-close"], [data-slot="tooltip-trigger"], [data-tip-trigger]'
+
 /**
  * Moves the focus into a sheet that opens. vaul leaves the focus where it was, unless the sheet's own field took it.
  *
  * A field outside the sheet that kept the focus would keep the keyboard open over the sheet, so that field is blurred first.
  */
 function takeTheFocus(event: Event) {
-  const sheet = event.target
-  if (!(sheet instanceof HTMLElement) || sheet.contains(document.activeElement)) return
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  const sheet = event.currentTarget instanceof HTMLElement ? event.currentTarget : event.target
+  if (!(sheet instanceof HTMLElement)) return
+  if (document.activeElement instanceof HTMLElement && !sheet.contains(document.activeElement)) {
+    document.activeElement.blur()
+  }
+  const field = sheet.querySelector<HTMLElement>(PRIMARY_FOCUS_SELECTOR)
+  if (field) {
+    event.preventDefault()
+    field.focus({ preventScroll: true })
+    return
+  }
+  const firstTabbable = sheet.querySelector<HTMLElement>(
+    'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
+  )
+  event.preventDefault()
+  if (
+    firstTabbable &&
+    !firstTabbable.matches(NON_PRIMARY_FOCUS_SELECTOR) &&
+    firstTabbable.closest(NON_PRIMARY_FOCUS_SELECTOR) === null
+  ) {
+    firstTabbable.focus({ preventScroll: true })
+    return
+  }
   sheet.focus({ preventScroll: true })
 }
 
@@ -66,7 +97,7 @@ function DrawerContent({
         data-slot="drawer-content"
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
-          takeTheFocus(event)
+          if (!event.defaultPrevented) takeTheFocus(event)
         }}
         className={cn(
           /**
@@ -74,7 +105,7 @@ function DrawerContent({
            *
            * A sheet with a search takes that whole height, so its field sits high and never moves under the keyboard, where iOS would pan the page to show it. `--sheet-gutter` is the side padding that a sheet's own rows read.
            */
-          "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex [--sheet-height:min(90svh,calc(var(--visible-height,100svh)-env(safe-area-inset-top)-0.5rem))] max-h-(--sheet-height) has-[input[type=search]]:h-(--sheet-height) flex-col gap-4 rounded-t-lg border-t border-border bg-popover px-(--sheet-gutter) pt-4 [--sheet-gutter:1.5rem] pb-[max(--spacing(4),env(safe-area-inset-bottom))] text-body text-popover-foreground shadow-xl outline-none",
+          "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex [--sheet-height:min(90svh,calc(var(--visible-height,100svh)-env(safe-area-inset-top)-0.5rem))] max-h-(--sheet-height) has-[input[type=search]]:h-(--sheet-height) has-[[data-slot=command-input]]:h-(--sheet-height) flex-col gap-4 rounded-t-lg border-t border-border bg-popover px-(--sheet-gutter) pt-4 [--sheet-gutter:1.5rem] pb-[max(--spacing(4),env(safe-area-inset-bottom))] text-body text-popover-foreground shadow-xl outline-none",
           className,
         )}
         {...props}

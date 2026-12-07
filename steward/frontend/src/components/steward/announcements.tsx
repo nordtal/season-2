@@ -1,5 +1,4 @@
 import { DocumentSendButton } from "@/components/steward/document-save-bar"
-import { DraftDot } from "@/components/steward/draft-dot"
 import { EyeIcon, EyeSlashIcon, LayoutIcon, ListIcon, PlusIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -23,10 +22,15 @@ import { dateTime, relative } from "@/lib/format"
 import { ENGLISH, type Language } from "@/lib/message-text"
 import { useAnnouncementReceipt, useAnnouncements, useCreateAnnouncement, useGameAction } from "@/lib/queries"
 import { keys } from "@/lib/query-keys"
-import { choice, t } from "@/lib/texts"
-import { cn } from "@/lib/utils"
+import { t } from "@/lib/texts"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
-import { AnnouncementReceipt } from "@/components/steward/announcement-receipt"
+import {
+  AnnouncementDraftDot,
+  AnnouncementReceipt,
+  EditorStatusPane,
+  Highlighted,
+  ListButton,
+} from "@/components/steward/announcement-receipt"
 import { BaseTemplateItem, TemplateItem, useBaseTemplateDraft } from "@/components/steward/announcement-templates"
 import { LanguageToggle } from "@/components/steward/document-fields"
 import { EmptyState } from "@/components/steward/empty-state"
@@ -74,6 +78,7 @@ export function Announcements({
         <AnnouncementsView
           list={list}
           fetching={announcements.isFetching}
+          onRetry={() => void announcements.refetch()}
           selected={selected}
           onSelect={onSelect}
           field={field}
@@ -87,6 +92,7 @@ export function Announcements({
 function AnnouncementsView({
   list,
   fetching,
+  onRetry,
   selected,
   onSelect,
   field,
@@ -96,6 +102,7 @@ function AnnouncementsView({
   initialLanguage?: Language
   list: AnnouncementList
   fetching: boolean
+  onRetry: () => void
   selected?: AnnouncementSelection
   onSelect?: (next: AnnouncementSelection | undefined, replace?: boolean) => void
 }) {
@@ -241,14 +248,25 @@ function AnnouncementsView({
   const workingDocument = (each: AnnouncementView): Document =>
     draftMap[each.sent ? sentAnnouncementDraftKey(each.id) : announcementDraftKey(each.id)]?.document ?? each.document
   const baseDocument = template ? documentOf(template) : undefined
-  /**
-   * The title reads in English whichever language the editor shows, so the list does not change while German is edited.
-   * A draft still equal to the base template has no title of its own yet.
-   */
-  const title = (each: AnnouncementView) => {
+  const baseTitle = (each: AnnouncementView) => {
     const document = workingDocument(each)
     if (!each.sent && baseDocument && same(document, baseDocument)) return t("steward.announcements.untitled")
     return titleOf(document, ENGLISH) || t("steward.announcements.untitled")
+  }
+  const draftTitleCounts = new Map<string, number>()
+  for (const each of drafts) {
+    const label = baseTitle(each)
+    draftTitleCounts.set(label, (draftTitleCounts.get(label) ?? 0) + 1)
+  }
+  /**
+   * The title reads in English whichever language the editor shows, so the list does not change while German is edited.
+   * A draft still equal to the base template has no title of its own yet. Duplicate draft titles include their ID so
+   * rows stay distinguishable in the list.
+   */
+  const title = (each: AnnouncementView) => {
+    const label = baseTitle(each)
+    if (!each.sent && (draftTitleCounts.get(label) ?? 0) > 1) return `${label} #${each.id}`
+    return label
   }
 
   const startNew = (draft: AnnouncementDraft, source: string | undefined) => {
@@ -635,10 +653,26 @@ function AnnouncementsView({
         leadingActions={headerControls}
         headerActions={previewToggleButton}
       />
+    ) : (activeAnnouncement || activeTemplate || open?.kind === "base") && !template ? (
+      <EditorStatusPane headerControls={headerControls}>
+        <EmptyState
+          title={t("steward.announcements.editor-unavailable")}
+          note={t("steward.announcements.editor-unavailable-detail")}
+          action={
+            <Button type="button" variant="outline" onClick={onRetry}>
+              {t("steward.failure.try-again")}
+            </Button>
+          }
+        />
+      </EditorStatusPane>
+    ) : open?.kind === "announcement" && !exactAnnouncement && receipt.isError ? (
+      <EditorStatusPane headerControls={headerControls}>
+        <Failure error={receipt.error} onRetry={() => void receipt.refetch()} />
+      </EditorStatusPane>
     ) : (
-      <div className="flex h-full flex-1 items-center justify-center p-6">
+      <EditorStatusPane>
         <EmptyState title={t("steward.announcements.none-open")} />
-      </div>
+      </EditorStatusPane>
     )
 
   const previewOptions: { value: "draft" | "approved" | "observed"; label: string }[] = []
@@ -722,48 +756,5 @@ function AnnouncementsView({
       hasPreview={Boolean(previewPaneContent)}
       editorRef={editorPane}
     />
-  )
-}
-
-function AnnouncementDraftDot() {
-  return <DraftDot label={t("steward.texts.status", { status: choice("DRAFT") })} />
-}
-
-function ListButton({
-  current,
-  onClick,
-  children,
-}: {
-  current: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-current={current || undefined}
-      onClick={onClick}
-      className={cn(
-        "relative flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left outline-none pointer-coarse:min-h-control hover:bg-control focus-visible:ring-2 focus-visible:ring-ring",
-        current &&
-          "bg-control text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function Highlighted({ words, query }: { words: string; query: string }) {
-  const wanted = query.trim()
-  const at = wanted === "" ? -1 : words.toLowerCase().indexOf(wanted.toLowerCase())
-  if (at < 0) return <>{words}</>
-  const end = at + wanted.length
-  return (
-    <>
-      {words.slice(0, at)}
-      <mark className="rounded-sm bg-mark-wash text-foreground">{words.slice(at, end)}</mark>
-      {words.slice(end)}
-    </>
   )
 }

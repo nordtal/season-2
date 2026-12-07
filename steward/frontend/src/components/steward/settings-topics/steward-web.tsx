@@ -13,7 +13,11 @@ export function StewardWebSettings({ title, focus }: TopicViewProps) {
       <FormSection title={t("steward.settings-kit.steward-web-keys")} columns={2}>
         <TextSetting group={web} path="public-url" width="full" className="sm:col-span-2" />
         <TextSetting group={web} path="webauthn.relying-party-id" width="full" />
-        <NumberSetting group={web} path="session-days" unit={t("steward.settings-kit.unit-days")} />
+        <NumberSetting
+          group={web}
+          path="session-days"
+          unit={t("steward.settings-kit.unit-days", { count: web.get("session-days") })}
+        />
       </FormSection>
       <FormSection title={t("steward.settings-kit.steward-discord")} columns={2}>
         <TextSetting group={web} path="discord.client-id" mono width="full" />

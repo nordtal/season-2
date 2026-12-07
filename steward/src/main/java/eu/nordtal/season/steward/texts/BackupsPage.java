@@ -127,6 +127,9 @@ public interface BackupsPage {
     @Name("Archive group without a run")
     MessageRef archiveGroupUncatalogued();
 
+    @Name("Archive group without a run with date")
+    MessageRef archiveGroupUncataloguedDated(@Arg("date") @Example("Sep 17, 04:45") String date);
+
     @Name("Archive group still being written")
     MessageRef archiveGroupPartial();
 

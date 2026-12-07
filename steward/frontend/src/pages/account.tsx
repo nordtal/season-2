@@ -95,9 +95,11 @@ export function AccountPage() {
               <h2 className="text-heading font-semibold text-foreground">{t("steward.account.security")}</h2>
               <div className="flex flex-col gap-5">
                 <SecurityKeyList state={keys} />
-                <div className="border-t border-border pt-4">
-                  <AuthenticatorAppRow state={app} />
-                </div>
+                {app.app || app.offered ? (
+                  <div className="border-t border-border pt-4">
+                    <AuthenticatorAppRow state={app} />
+                  </div>
+                ) : null}
               </div>
             </section>
           </div>

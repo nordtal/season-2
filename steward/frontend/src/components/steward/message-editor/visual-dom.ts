@@ -1,36 +1,16 @@
 import type { CSSProperties } from "react"
 
-import {
-  colourOf,
-  lengthOf,
-  normalize,
-  plainText,
-  shadowOf,
-  totalLength,
-  type Format,
-  type Run,
-  type Style,
-} from "@/lib/rich-text"
-import { MINECRAFT_FONT, type Tones } from "@/components/steward/message-editor/preview"
+import { lengthOf, normalize, plainText, totalLength, type Format, type Run, type Style } from "@/lib/rich-text"
 
 export type Range = { from: number; to: number }
 
-export function surfaceStyle(format: Format): CSSProperties {
-  if (format === "MINIMESSAGE") {
-    return {
-      ...MINECRAFT_FONT,
-      background: "linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)), #3a4a5e",
-      color: "#FFFFFF",
-      caretColor: "#FFFFFF",
-    }
-  }
-  if (format === "DISCORD_MARKDOWN") return { background: "#313338", color: "#dbdee1" }
+export function surfaceStyle(_format: Format): CSSProperties {
   return {}
 }
 
 /** None of the three is visible in the game until used. */
 export function marksOf(style: Style, format: Format): CSSProperties {
-  if (format === "DISCORD_MARKDOWN") return style.click ? { color: "#00a8fc" } : {}
+  if (format === "DISCORD_MARKDOWN") return style.click ? { color: "var(--primary-text)" } : {}
   const marks: CSSProperties = {}
   if (style.hover) Object.assign(marks, { borderBottom: "2px dotted var(--mark)", background: "var(--mark-wash)" })
   if (style.click || style.action)
@@ -38,7 +18,7 @@ export function marksOf(style: Style, format: Format): CSSProperties {
   return marks
 }
 
-export function textStyle(style: Style, format: Format, tones: Tones): CSSProperties {
+export function textStyle(style: Style, format: Format): CSSProperties {
   const lines = [style.underlined && "underline", style.strikethrough && "line-through"].filter(Boolean).join(" ")
   const css: CSSProperties = {
     fontWeight: style.bold ? 700 : undefined,
@@ -47,22 +27,17 @@ export function textStyle(style: Style, format: Format, tones: Tones): CSSProper
     fontSynthesis: "weight style",
   }
   if (format === "MINIMESSAGE") {
-    const colour = colourOf(style, tones, "#FFFFFF")
-    Object.assign(css, {
-      color: colour,
-      textShadow: `2px 2px 0 ${shadowOf(colour)}`,
-      textDecorationThickness: lines ? 2 : undefined,
-    })
+    if (lines) Object.assign(css, { textDecorationThickness: 2 })
     if (style.obfuscated)
       Object.assign(css, {
-        backgroundImage: "repeating-linear-gradient(90deg, transparent 0 3px, rgba(255,255,255,0.15) 3px 4px)",
+        backgroundImage: "repeating-linear-gradient(90deg, transparent 0 3px, var(--border) 3px 4px)",
       })
   }
   if (format === "DISCORD_MARKDOWN" && style.code) {
     Object.assign(css, {
       fontFamily: "var(--font-mono, monospace)",
       fontSize: "0.85em",
-      background: "#2b2d31",
+      background: "var(--muted)",
       borderRadius: 4,
       padding: "0 4px",
     })

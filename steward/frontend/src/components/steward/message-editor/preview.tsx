@@ -590,6 +590,7 @@ export function DiscordSelect({ children, className }: { children: ReactNode; cl
 function DiscordSurface({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
+      data-slot="discord-preview"
       className={cn("flex w-full flex-col gap-2 rounded-md p-4 text-[15px] leading-[1.375]", className)}
       style={{ background: "#313338", color: "#dbdee1" }}
     >

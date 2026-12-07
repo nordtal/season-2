@@ -77,13 +77,13 @@ function peopleColumns(
         </div>
       ),
       render: (person) => (
-        <div className="flex min-w-0 max-w-person flex-col gap-1 py-1">
+        <div className="flex min-w-0 max-w-person flex-col gap-1 py-1 @rows:max-w-none @rows:flex-row @rows:items-center @rows:gap-2 @rows:py-0">
           <PersonLink
             person={person}
             sessionName={account?.id === person.discordId ? account.name : undefined}
             returning={returning}
           />
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 empty:hidden @rows:flex-nowrap">
             {person.memberState !== "MEMBER" ? <MemberBadge state={person.memberState} /> : null}
             {!person.minecraftUuid && (person.accessActive || person.accessStatus === "SCHEDULED") ? (
               <LinkBadge person={person} />

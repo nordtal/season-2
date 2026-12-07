@@ -128,6 +128,7 @@ export function Field({
           <Hint tip={hint}>
             <span
               tabIndex={0}
+              data-tip-trigger=""
               className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground tap-target hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <QuestionIcon className="size-3" aria-hidden />

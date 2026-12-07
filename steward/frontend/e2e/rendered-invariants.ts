@@ -56,6 +56,16 @@ const ROUTES: readonly RouteSpec[] = [
     hasMapSplit: true,
   },
   {
+    id: "smp-awards",
+    url: "/services/smp?tab=settings&file=topic:awards",
+    readySelector: '[data-slot="settings-workspace"]',
+  },
+  {
+    id: "smp-duels",
+    url: "/services/smp?tab=settings&file=topic:duels",
+    readySelector: '[data-slot="plan-view"]',
+  },
+  {
     id: "smp-plugin-file",
     url: "/services/smp?tab=settings&file=plugin:smp:Chunky/config.yml",
     readySelector: ".cm-editor",
@@ -178,13 +188,11 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
     if (main && main.scrollWidth - main.clientWidth > 1) {
       overflows.push(`main overflow by ${Math.round(main.scrollWidth - main.clientWidth)}px`)
     }
-    if (window.innerWidth >= 1280) {
-      for (const tableWrap of document.querySelectorAll('[data-slot="table-container"]')) {
-        if (!h.isVisible(tableWrap)) continue
-        const diff = tableWrap.scrollWidth - tableWrap.clientWidth
-        if (diff > 1) {
-          overflows.push(`table overflow at ${window.innerWidth}px by ${Math.round(diff)}px: ${h.describe(tableWrap)}`)
-        }
+    for (const tableWrap of document.querySelectorAll('[data-slot="table-container"]')) {
+      if (!h.isVisible(tableWrap)) continue
+      const diff = tableWrap.scrollWidth - tableWrap.clientWidth
+      if (diff > 1) {
+        overflows.push(`table overflow at ${window.innerWidth}px by ${Math.round(diff)}px: ${h.describe(tableWrap)}`)
       }
     }
 
@@ -502,14 +510,137 @@ async function checkDialogueDefaultsFocus(page: Page) {
   await page.goto(`${base}/npcs?tab=defaults`)
   await page.getByRole("dialog", { name: "Dialogue defaults" }).waitFor({ state: "visible", timeout: 10_000 })
   await page.waitForTimeout(150)
-  const defaultsFocus = await page.evaluate(() => ({
-    openTooltips: document.querySelectorAll('[data-slot="tooltip-content"]').length,
-    activeSlot: document.activeElement?.getAttribute("data-slot") ?? null,
-    activeTipTrigger: document.activeElement?.hasAttribute("data-tip-trigger") ?? false,
-  }))
+  const defaultsFocus = await page.evaluate(() => {
+    const dialog = document.querySelector('[role="dialog"]')
+    const workspace = dialog?.querySelector('[data-slot="settings-workspace"]')
+    return {
+      openTooltips: document.querySelectorAll('[data-slot="tooltip-content"]').length,
+      activeSlot: document.activeElement?.getAttribute("data-slot") ?? null,
+      activeTipTrigger: document.activeElement?.hasAttribute("data-tip-trigger") ?? false,
+      workspaceBg: workspace ? getComputedStyle(workspace).backgroundColor : null,
+      dialogBg: dialog ? getComputedStyle(dialog).backgroundColor : null,
+    }
+  })
   assert.equal(defaultsFocus.openTooltips, 0, "opening /npcs?tab=defaults must not pop a tooltip over the title")
   assert.notEqual(defaultsFocus.activeSlot, "dialog-close", "initial focus must not land on dialog close button")
   assert.equal(defaultsFocus.activeTipTrigger, false, "initial focus must not land on a tooltip trigger")
+  assert.ok(
+    defaultsFocus.workspaceBg === "rgba(0, 0, 0, 0)" || defaultsFocus.workspaceBg === defaultsFocus.dialogBg,
+    `embedded dialogue defaults workspace must inherit dialog surface (${defaultsFocus.dialogBg}), got ${defaultsFocus.workspaceBg}`,
+  )
+}
+
+async function checkSidebarFocusContrast(page: Page) {
+  await page.goto(`${base}/`)
+  await waitForSettled(page, "main h1")
+  await page.locator('nav[aria-label="Pages"] a').first().waitFor({ state: "visible" })
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab")
+    if (await page.evaluate(() => document.activeElement?.closest('nav[aria-label="Pages"]') !== null)) break
+  }
+  const ring = await page.evaluate(() => {
+    const active = document.activeElement
+    if (!active?.closest('nav[aria-label="Pages"]')) return { found: false as const }
+    const shadow = getComputedStyle(active).boxShadow
+    const matches = [...shadow.matchAll(/(?:oklch|rgba?|color-mix)\([^)]+(?:\([^)]*\))?[^)]*\)/g)]
+    if (matches.length === 0) return { found: true as const, shadow, ratio: 0 }
+    const canvas = document.createElement("canvas")
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!
+    let bestRatio = 0
+    for (const match of matches) {
+      ctx.clearRect(0, 0, 1, 1)
+      ctx.fillStyle = match[0]
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+      const alpha = a / 255
+      if (alpha === 0) continue
+      const channels = [r, g, b].map((c) => {
+        const s = Math.round(c * alpha) / 255
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      })
+      const lum = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+      bestRatio = Math.max(bestRatio, (lum + 0.05) / 0.05)
+    }
+    return { found: true as const, shadow, ratio: bestRatio }
+  })
+  assert.equal(ring.found, true, "Tab navigation must reach a sidebar nav link")
+  assert.ok(
+    ring.ratio >= 3.0,
+    `sidebar focus ring contrast against #000 must be >= 3.0:1, got ${ring.ratio.toFixed(2)}:1 (${ring.shadow})`,
+  )
+}
+
+async function checkTranslationsHeaderAlignment(page: Page) {
+  await page.goto(`${base}/translations`)
+  await waitForSettled(page, '[data-slot="translations-list-head"]')
+  const bottoms = await page.evaluate(() =>
+    [
+      '[data-slot="translations-list-head"]',
+      '[data-slot="translations-editor-head"]',
+      '[data-slot="workspace-preview-head"]',
+    ].map((sel) => ({ sel, bottom: document.querySelector(sel)?.getBoundingClientRect().bottom ?? null })),
+  )
+  const visible = bottoms.filter((entry) => entry.bottom !== null)
+  assert.equal(visible.length, 3, `expected all 3 translations pane headers at 1440px, got ${JSON.stringify(bottoms)}`)
+  const first = visible[0].bottom!
+  for (const entry of visible.slice(1)) {
+    assert.ok(
+      Math.abs(entry.bottom! - first) <= 1.5,
+      `translations pane headers must align: ${JSON.stringify(visible)}`,
+    )
+  }
+}
+
+async function checkCommandPaletteAndPersonPhone(page: Page, violations: string[]) {
+  await page.goto(`${base}/`)
+  await waitForSettled(page, "main h1")
+  await page.keyboard.press("Control+k")
+  await page.locator('[data-slot="command-input"]').waitFor({ state: "visible", timeout: 10_000 })
+  await page.waitForTimeout(150)
+
+  const drawerGeometry = await page.evaluate(() => {
+    const drawer = document.querySelector('[data-slot="drawer-content"]')
+    const list = document.querySelector('[data-slot="command-list"]')
+    return drawer && list
+      ? { drawerHeight: drawer.getBoundingClientRect().height, listHeight: list.getBoundingClientRect().height }
+      : null
+  })
+  assert.ok(drawerGeometry !== null, "mobile command palette must render drawer-content and command-list")
+  assert.ok(
+    drawerGeometry.listHeight > 400,
+    `mobile command-list must fill the drawer instead of capping at 352px, got ${drawerGeometry.listHeight.toFixed(1)}px in ${drawerGeometry.drawerHeight.toFixed(1)}px drawer`,
+  )
+  const paletteAudit = await auditRenderedPage(page, false)
+  for (const item of paletteAudit.badContrasts.slice(0, 5))
+    violations.push(`[390x844 commandPalette] badContrasts: ${item}`)
+  await page.keyboard.press("Escape")
+
+  await page.goto(`${base}/users`)
+  await waitForSettled(page, "main table")
+  const firstUserHref = await page.evaluate(
+    () => document.querySelector<HTMLAnchorElement>('main table a[href^="/users/"]')?.getAttribute("href") ?? null,
+  )
+  assert.ok(firstUserHref !== null, "expected at least one person link on /users")
+  await page.goto(`${base}${firstUserHref}`)
+  await waitForSettled(page, "main h1")
+  const editPlaytimeClip = await page.evaluate(() => {
+    const button = document.querySelector<HTMLElement>('button[aria-label="Edit playtime"]')
+    if (!button) return { found: false as const }
+    const rect = button.getBoundingClientRect()
+    const cardRect = button.closest("div.rounded-lg")?.getBoundingClientRect()
+    return { found: true as const, clipped: cardRect ? rect.right > cardRect.right + 1 : false }
+  })
+  assert.equal(editPlaytimeClip.found, true, "expected Edit playtime button on person detail")
+  assert.equal(editPlaytimeClip.clipped, false, "Edit playtime pencil button must not be clipped at 390px")
+
+  await page.goto(`${base}${firstUserHref}?tab=inventories`)
+  await waitForSettled(page, '[role="tabpanel"][data-state="active"]')
+  const invAudit = await auditRenderedPage(page, false)
+  for (const [kind, list] of Object.entries(invAudit)) {
+    for (const item of list.slice(0, 5)) violations.push(`[390x844 personInventories] ${kind}: ${item}`)
+  }
 }
 
 async function checkShortcutsSheetFocus(page: Page) {
@@ -602,12 +733,25 @@ try {
     })
     try {
       await runViewport(context, vp, violations)
+      if (vp.width === 1440) {
+        const widePage = await context.newPage()
+        try {
+          await checkTranslationsHeaderAlignment(widePage)
+        } catch (error) {
+          violations.push(
+            `[1440x900 translationsHeaderAlignment]: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        } finally {
+          await widePage.close()
+        }
+      }
       if (vp.width === 1280) {
         const interactiveChecks: readonly [string, (page: Page) => Promise<void>][] = [
           ["tabFocus", checkTabMouseClickVsKeyboardFocus],
           ["missingService", checkMissingServiceAndSidebar],
           ["dialogueDefaultsFocus", checkDialogueDefaultsFocus],
           ["shortcutsSheetFocus", checkShortcutsSheetFocus],
+          ["sidebarFocusContrast", checkSidebarFocusContrast],
         ]
         for (const [name, check] of interactiveChecks) {
           const interactivePage = await context.newPage()
@@ -618,6 +762,16 @@ try {
           } finally {
             await interactivePage.close()
           }
+        }
+      }
+      if (vp.width === 390) {
+        const phonePage = await context.newPage()
+        try {
+          await checkCommandPaletteAndPersonPhone(phonePage, violations)
+        } catch (error) {
+          violations.push(`[390x844 phoneDeepChecks]: ${error instanceof Error ? error.message : String(error)}`)
+        } finally {
+          await phonePage.close()
         }
       }
     } finally {

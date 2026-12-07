@@ -38,7 +38,7 @@ export function ScheduleFields<G extends GroupId>({
       <TextSetting
         group={group}
         path={timePath}
-        mono
+        tabular
         width="sm"
         status={zone}
         placeholder={placeholder}

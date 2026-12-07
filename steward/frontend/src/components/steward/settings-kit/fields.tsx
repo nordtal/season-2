@@ -221,7 +221,7 @@ function Shell<G extends GroupId>({
       changeLabel={t("steward.settings-kit.unsaved-change")}
       status={combinedStatus}
       error={error}
-      action={disabled ? undefined : <SettingActions group={group} path={path} label={shownLabel} />}
+      action={disabled ? undefined : <SettingActions group={group} path={path} label={shownLabel} compact />}
       className={className}
     >
       {children}
@@ -309,6 +309,7 @@ export function TextSetting<G extends GroupId>({
   status,
   width = "md",
   mono = false,
+  tabular = false,
   disabled = false,
   placeholder,
   validate,
@@ -317,6 +318,7 @@ export function TextSetting<G extends GroupId>({
   label?: string
   status?: ReactNode
   mono?: boolean
+  tabular?: boolean
   disabled?: boolean
   placeholder?: string
   validate?: (value: string) => string | null
@@ -345,9 +347,9 @@ export function TextSetting<G extends GroupId>({
         value={value}
         disabled={effectiveDisabled}
         autoComplete="off"
-        spellCheck={mono ? false : undefined}
+        spellCheck={mono || tabular ? false : undefined}
         placeholder={placeholder}
-        className={mono ? "font-mono" : undefined}
+        className={cn(mono && "font-mono", tabular && "tnum")}
         onChange={(event) => group.write(path, event.target.value)}
       />
     </Shell>
@@ -577,14 +579,14 @@ export function DaysSetting<G extends GroupId>({
             <Button
               key={value}
               type="button"
-              variant={on ? "secondary" : "outline"}
+              variant="outline"
               className={cn(
-                "px-0",
+                "relative px-0",
                 on
                   ? inactive
-                    ? "border-input bg-control font-medium text-foreground"
-                    : "border-primary bg-control font-medium text-foreground hover:bg-control-hover"
-                  : "border-border bg-card text-muted-foreground hover:bg-control",
+                    ? "border-border bg-control font-medium text-muted-foreground hover:bg-control-hover hover:text-foreground after:absolute after:inset-x-1.5 after:bottom-1 after:h-0.5 after:rounded-full after:bg-muted-foreground/60"
+                    : "border-input bg-control-hover font-medium text-foreground hover:bg-control-hover after:absolute after:inset-x-1.5 after:bottom-1 after:h-0.5 after:rounded-full after:bg-primary"
+                  : "border-border bg-card font-normal text-muted-foreground hover:bg-control hover:text-foreground",
               )}
               aria-pressed={on}
               disabled={field.disabled}

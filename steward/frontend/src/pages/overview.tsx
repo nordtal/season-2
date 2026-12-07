@@ -108,7 +108,7 @@ function NetworkStateBadge({ alerts }: { alerts: ReturnType<typeof useAlerts> })
           <Link
             to={target}
             data-network-outage=""
-            className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <StatusBadge tone="down">{label}</StatusBadge>
           </Link>
@@ -183,7 +183,7 @@ function SeasonGateBadge({
       <Link
         to="/network"
         data-season-gate={gate}
-        className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <StatusBadge tone={GATE_TONE[gate]} icon={Icon ? <Icon aria-hidden /> : undefined}>
           <span className="min-w-0 overflow-hidden text-ellipsis">{label}</span>
@@ -505,7 +505,7 @@ function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
           <Link
             to="/operations"
             data-outdated-link=""
-            className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="inline-flex min-h-control max-w-full items-center rounded-md px-1.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <StatusBadge tone="warn">{t("steward.overview.outdated-count", { count: outdated.length })}</StatusBadge>
           </Link>

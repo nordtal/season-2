@@ -102,7 +102,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                   aria-label={collapsed ? (alertSummary ? `${entry.label}: ${alertSummary}` : entry.label) : undefined}
                   data-nav-entry={entry.id}
                   className={cn(
-                    "relative flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body transition-colors duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+                    "relative flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                     collapsed ? "size-control justify-center" : "gap-2.5 px-2.5",
                     rowClass(isActive, collapsed),
                   )}
@@ -145,7 +145,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
               tabIndex={0}
               aria-label={`${t("steward.overview.alerts-unavailable")}. ${t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })}`}
               data-alerts-unavailable=""
-              className="size-2 shrink-0 rounded-full bg-warning focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="size-2 shrink-0 rounded-full bg-warning focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             />
           </Hint>
         ) : (

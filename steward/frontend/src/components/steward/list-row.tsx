@@ -22,7 +22,7 @@ export function ListRow({
       data-selected={selected ? "true" : undefined}
       aria-current={selected ? "true" : undefined}
       className={cn(
-        "relative flex min-h-row pointer-coarse:min-h-control w-full items-center gap-2 rounded-md px-2.5 text-left text-body transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "relative flex min-h-row pointer-coarse:min-h-control w-full items-center gap-2 rounded-md px-2.5 text-left text-body transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         selected
           ? "bg-control text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary hover:bg-control-hover"
           : "text-foreground/85 hover:bg-popover hover:text-foreground",

@@ -34,7 +34,7 @@ export const PAGE_GAP = {
 } as const
 
 export const CONTROL =
-  "flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-control hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+  "flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 
 const MOTION = "duration-200 ease-out motion-reduce:duration-0"
 
@@ -69,14 +69,21 @@ export function AppFrame({ me }: { me: Me }) {
 }
 
 const HUNGER_GAMES_ENTRY = "service-hunger-games"
+const DISCORD_BOT_ENTRY = "service-discord-bot"
 
 function useNavigationShortcuts() {
   const navigate = useNavigate()
-  // The Hunger Games entry, and so its chord, exists only while the service runs.
-  const hungerGames = useNavigation().some((group) => group.entries.some((entry) => entry.id === HUNGER_GAMES_ENTRY))
+  const navGroups = useNavigation()
+  // Optional service entries, and so their chords, exist only while the service is configured.
+  const hungerGames = navGroups.some((group) => group.entries.some((entry) => entry.id === HUNGER_GAMES_ENTRY))
+  const discordBot = navGroups.some((group) => group.entries.some((entry) => entry.id === DISCORD_BOT_ENTRY))
   useEffect(() => {
+    const configured = [
+      ...(hungerGames ? [{ service: "hunger-games" }] : []),
+      ...(discordBot ? [{ service: "discord-bot" }] : []),
+    ]
     const cleanups: (() => void)[] = []
-    for (const group of navigation(hungerGames ? [{ service: "hunger-games" }] : undefined)) {
+    for (const group of navigation(configured)) {
       for (const entry of group.entries) {
         if (!entry.shortcut) continue
         cleanups.push(
@@ -93,7 +100,7 @@ function useNavigationShortcuts() {
     return () => {
       for (const cleanup of cleanups) cleanup()
     }
-  }, [navigate, hungerGames])
+  }, [navigate, hungerGames, discordBot])
 }
 
 type Nav = ReturnType<typeof useNav>
@@ -399,14 +406,14 @@ function NavToggle({
         <span className="relative size-3" aria-hidden>
           <ListIcon
             className={cn(
-              "absolute inset-0 size-full transition-[opacity,rotate]",
+              "absolute inset-0 size-3 transition-[opacity,rotate]",
               MOTION,
               shown ? "rotate-90 opacity-0" : "opacity-100",
             )}
           />
           <XIcon
             className={cn(
-              "absolute inset-0 size-full transition-[opacity,rotate]",
+              "absolute inset-0 size-3 transition-[opacity,rotate]",
               MOTION,
               shown ? "opacity-100" : "-rotate-90 opacity-0",
             )}
@@ -465,7 +472,7 @@ function OverviewBrand({ linkRef, onFollow }: { linkRef: Ref<HTMLAnchorElement>;
       to="/"
       aria-label={t("steward.shell.steward-overview")}
       onClick={onFollow}
-      className="flex h-control min-w-0 items-center gap-2 rounded-md px-1 text-body font-semibold tracking-tight text-foreground transition-colors duration-150 ease-out hover:text-primary-text focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="flex h-control min-w-0 items-center gap-2 rounded-md px-1 text-body font-semibold tracking-tight text-foreground transition-colors duration-150 ease-out hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <BrandFace version />
     </Link>

@@ -72,7 +72,7 @@ export function Segmented<T extends string>({
       aria-label={ariaLabel}
       data-slot="segmented"
       className={cn(
-        "inline-flex flex-wrap items-center overflow-hidden rounded-md border border-border bg-card",
+        "relative inline-flex flex-wrap items-center overflow-hidden rounded-md bg-card after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-border",
         fullWidth && "flex w-full flex-nowrap",
         collapseOnPhone && "hidden sm:inline-flex",
         className,

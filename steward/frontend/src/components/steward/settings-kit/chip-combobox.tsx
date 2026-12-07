@@ -218,7 +218,7 @@ export function ChipCombobox({
     >
       <div
         className={cn(
-          "flex min-h-control min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-input bg-control px-2 py-1.5 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+          "flex min-h-control min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-input bg-control px-2 py-1.5 transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring",
           (invalid || problem !== null) &&
             "border-destructive focus-within:border-destructive focus-within:ring-destructive/20 dark:focus-within:border-destructive/50 dark:focus-within:ring-destructive/40",
         )}
@@ -282,7 +282,7 @@ export function ChipCombobox({
           disabled={disabled}
           autoComplete="off"
           spellCheck={false}
-          className="min-w-field-xs flex-1 bg-transparent text-body text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-w-field-xs flex-1 bg-transparent text-body text-foreground placeholder:text-muted-foreground focus:outline-none max-md:text-base disabled:cursor-not-allowed disabled:opacity-50"
           onFocus={() => setOpen(true)}
           onChange={(event) => {
             setDraft(event.target.value)

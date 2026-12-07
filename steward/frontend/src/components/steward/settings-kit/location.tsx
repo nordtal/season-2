@@ -56,7 +56,7 @@ function Tokens({ value, shape, aligned }: { value: LocationValue; shape: Locati
     ...(shape.yaw ? [`${labelOf("yaw")} ${value.yaw ?? 0} ${degrees}`] : []),
     ...(shape.pitch ? [`${labelOf("pitch")} ${value.pitch ?? 0} ${degrees}`] : []),
   ]
-  const token = "font-mono text-caption whitespace-nowrap text-muted-foreground tnum"
+  const token = "text-caption whitespace-nowrap text-muted-foreground tnum"
   return (
     <>
       {AXES.map((key) => (

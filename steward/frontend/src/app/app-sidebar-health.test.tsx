@@ -418,6 +418,6 @@ describe("NavList - health dots and open alert cues", () => {
 
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith("/api/services", expect.anything()))
     expect(within(row("Network")).getByLabelText(/not read/i)).toBeTruthy()
-    expect(screen.getByText("Discord bot")).toBeTruthy()
+    expect(screen.queryByText("Discord bot")).toBeNull()
   })
 })

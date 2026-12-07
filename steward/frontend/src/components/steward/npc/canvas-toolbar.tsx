@@ -341,7 +341,7 @@ export function CanvasToolbar({
             type="button"
             aria-pressed={language === code}
             className={cn(
-              "rounded-sm px-1.5 py-1 text-caption font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              "rounded-sm px-1.5 py-1 text-caption font-medium outline-none tap-target transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
             onClick={() => onLanguage(code)}

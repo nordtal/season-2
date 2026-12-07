@@ -175,8 +175,8 @@ function PersonView({ detail }: { detail: PersonDetail }) {
 /** One stat figure paired with an inline pencil button to open its edit dialog. */
 function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: string; onEdit: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span>{value}</span>
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+      <span className="truncate">{value}</span>
       <Hint tip={label}>
         <Button
           type="button"
@@ -184,7 +184,7 @@ function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: str
           size="icon-xs"
           aria-label={label}
           onClick={onEdit}
-          className="tap-target text-muted-foreground hover:text-foreground"
+          className="shrink-0 tap-target text-muted-foreground hover:text-foreground"
         >
           <PencilSimpleIcon aria-hidden className="size-3" />
         </Button>
@@ -253,7 +253,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
         </section>
       </div>
       <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
-        <div className="grid grid-cols-3 gap-x-2">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3 sm:gap-x-2">
           <Stat
             label={t("steward.people.playtime")}
             value={

@@ -394,8 +394,6 @@ export function VisualEditor({
 
   const selected = range.from < range.to
   const shared = useMemo(() => (selected ? commonStyle(runs, range.from, range.to) : {}), [runs, range, selected])
-  const canInlineFormat =
-    !disabled && allArgs.some((arg) => arg.kind !== undefined && (kinds[arg.kind]?.length ?? 0) > 0)
   const empty = runs.length === 0
 
   return (
@@ -482,7 +480,6 @@ export function VisualEditor({
             "w-full min-w-0 bg-control text-body text-foreground break-words whitespace-pre-wrap outline-none max-md:text-base",
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
-            canInlineFormat && "pointer-coarse:leading-10",
           )}
         >
           {shown.map((run, index) => (

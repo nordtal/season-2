@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
-import { useAlerts, useConfigs, useMetrics, useService, useUpdatePreview } from "@/lib/queries"
+import { useAlerts, useConfigs, useMetrics, useService, useServices, useUpdatePreview } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { ResourcePackSection } from "@/components/steward/resource-pack-section"
 import { NETWORK, NETWORK_PAGE, ServiceSettings, SettingsBackButton } from "@/components/steward/settings"
@@ -190,8 +190,10 @@ function ServiceView({
   field: string | undefined
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
+  const services = useServices()
+  const absentFromStack = services.data !== undefined && !services.data.services.some((row) => row.service === name)
   const service = useService(name)
-  const missingService = service.error instanceof ApiError && service.error.status === 404
+  const missingService = absentFromStack || (service.error instanceof ApiError && service.error.status === 404)
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))
@@ -327,15 +329,17 @@ function ServiceView({
           {(data) => <ServiceHead service={data} name={name} showState={false} />}
         </QueryState>
         {name === "smp" ? <ResourcePackSection /> : null}
-        <ServiceConsole
-          name={name}
-          hasConsole={service.data?.hasConsole ?? false}
-          capacity={service.data?.logCapacity}
-          offline={offline(run, name, service.data?.state)}
-          active={
-            service.data?.state !== "exited" && service.data?.state !== "dead" && service.data?.state !== "created"
-          }
-        />
+        {service.data !== undefined ? (
+          <ServiceConsole
+            name={name}
+            hasConsole={service.data.hasConsole}
+            capacity={service.data.logCapacity}
+            offline={offline(run, name, service.data.state)}
+            active={
+              service.data.state !== "exited" && service.data.state !== "dead" && service.data.state !== "created"
+            }
+          />
+        ) : null}
         {/* Their own area under the console, because the header's actions are about the container. */}
         {name === "hunger-games" ? <HungerGamesActions /> : null}
       </TabsContent>

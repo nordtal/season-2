@@ -300,7 +300,7 @@ export function PaymentsTable({
           {
             head: t("steward.payments.person"),
             grow: true,
-            className: "@rows:max-w-44",
+            className: "@rows:max-w-36 xl:max-w-48",
             phone: { line: 2, side: "wide" },
             waiting: (
               <div className="flex items-center gap-2">
@@ -393,7 +393,7 @@ export function PaymentsTable({
     {
       head: "",
       phone: (payment) => (payment.status === "OPEN" ? { line: person ? 5 : 4, side: "wide" } : null),
-      className: "@rows:min-w-52 whitespace-nowrap",
+      className: "xl:min-w-52 whitespace-nowrap",
       render: (payment) => (
         <div className="flex items-center justify-end gap-1">
           {current(payment, now) && payment.shareUrl ? (

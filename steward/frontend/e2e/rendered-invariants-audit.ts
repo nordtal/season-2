@@ -122,7 +122,8 @@ export async function auditRenderedPage(page: Page, coarse: boolean): Promise<Pa
       }
     }
 
-    const controlSelector = 'button[data-slot="button"], input[data-slot="input"], [data-slot="select-trigger"]'
+    const controlSelector =
+      'button[data-slot="button"], input[data-slot="input"], [data-slot="select-trigger"], [data-slot="input-group"]:not(:has(textarea, [contenteditable="true"], [data-align="block-end"], [data-align="block-start"]))'
     for (const el of document.querySelectorAll(controlSelector)) {
       if (!h.isVisible(el)) continue
       if (el.closest(".recharts-wrapper, .react-flow")) continue

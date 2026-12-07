@@ -115,6 +115,7 @@
   .dark {
     --row-height: 40px;
     --control-min-height: 40px;
+    --control-compact-height: 40px;
   }
 }
 
@@ -178,12 +179,6 @@
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-game: "Monocraft", ui-monospace, monospace;
   --radius-inherit: inherit;
-
-  /*
-   * A service's Console page: the content's scroll box less the frame's insets, so the log scrolls inside and the input
-   * stays in view. Inline, because the insets are set on the content and not on the root.
-   */
-  --spacing-console-page: calc(100cqh - var(--content-inset, 0px) - var(--content-bottom, 1.5rem));
 }
 
 /*
@@ -195,15 +190,15 @@
   /*
    * The width of a table's own box from which its rows fit. In a narrower box every row is a card.
    */
-  --container-rows: 60rem;
+  --container-rows: 44rem;
   /* The widest the page's content grows. */
   --container-page: 110rem;
   /* The widest a person takes in a row, so the values beside it keep their share of the width. */
   --container-person: 24rem;
   /* The width of a location row's own box from which its aligned columns fit without cramping label or world. */
   --container-location: 43rem;
-  /* Minimum container width for the side-by-side map split (25rem form + 1.5rem gap + 28rem map). */
-  --container-map-split: 54.5rem;
+  /* Minimum container width for the side-by-side map split (25rem form + 23rem map). */
+  --container-map-split: 48rem;
   /* Width of a list-inspector container from which the list and inspector sit side by side. */
   --container-list-inspector: 40rem;
   /* Inner width of an inspector from which paired fields and loadout rows use wide columns. */
@@ -229,24 +224,15 @@
   /* Docked inspector panel width. */
   --spacing-inspector: 25rem;
   /* Minimum map width in the unified map split and desktop expanded map dialog inset dimensions. */
-  --spacing-min-map: 28rem;
+  --spacing-min-map: 23rem;
   --spacing-map-dialog-w: calc(100vw - 2rem);
   --spacing-map-dialog-h: calc(100dvh - 2rem);
 
-  /* The NPC dialogue workspace: full viewport below the editor head, docked inspector and step card widths. */
-  --spacing-npc-canvas: calc(var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem);
+  /* The NPC dialogue workspace: docked inspector and step card widths. */
   --spacing-npc-inspector: 25rem;
   --spacing-npc-node: 17rem;
 
-  /* A settings topic's frame: the viewport below the page head and its tabs. */
-  --spacing-settings-workspace: calc(
-    var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 8rem
-  );
-
-  /* The Translations three-pane workspace: full viewport below the page head, 18 rem list and 20 rem docked preview. */
-  --spacing-translations-workspace: calc(
-    var(--app-height) - var(--content-top, 0px) - var(--content-bottom, 1.5rem) - 5.5rem
-  );
+  /* The Translations three-pane workspace: 18 rem list, 20 rem docked preview and insert popover cap. */
   --spacing-translations-list: 18rem;
   --spacing-translations-preview: 20rem;
   --spacing-insert-menu: 24rem;
@@ -602,4 +588,19 @@
 /* Status badges render in sentence case regardless of whether the shared message is also interpolated into prose. */
 [data-slot="status-badge"] > [data-slot="status-label"]::first-letter {
   text-transform: uppercase;
+}
+
+/* Viewport-filling workspaces lock the shell scroll viewport to 100% height so only inner panes scroll. */
+[data-slot="content-scroll"]:has([data-viewport-frame=""]) [data-slot="scroll-area-viewport"] > div,
+[data-slot="content-scroll"]:has([data-viewport-frame=""]) #content {
+  height: 100%;
+  overflow: hidden;
+}
+
+@media (width >= 80rem) {
+  [data-slot="content-scroll"]:has([data-viewport-frame="xl"]) [data-slot="scroll-area-viewport"] > div,
+  [data-slot="content-scroll"]:has([data-viewport-frame="xl"]) #content {
+    height: 100%;
+    overflow: hidden;
+  }
 }

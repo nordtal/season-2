@@ -67,7 +67,7 @@ export function AnnouncementsPage() {
     [navigate],
   )
   return (
-    <div className="flex flex-col gap-2">
+    <div data-viewport-frame="" className="flex min-h-0 flex-1 flex-col gap-3">
       <PageHead title={t("steward.shell.page", { page: "announcements" })} />
       <Announcements
         selected={selectionOf(search)}

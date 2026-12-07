@@ -506,7 +506,7 @@ export function AreaPlanEditor({
     )
     return (
       <div className="@container flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col @map-split:flex-row @map-split:gap-6">
+        <div className="flex min-h-0 flex-1 flex-col @map-split:flex-row">
           <div
             ref={inspector}
             className="order-2 flex min-h-0 shrink-0 border-t border-border bg-card @map-split:order-1 @map-split:w-inspector @map-split:border-t-0 @map-split:border-r"

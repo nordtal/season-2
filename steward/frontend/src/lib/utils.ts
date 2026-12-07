@@ -9,7 +9,7 @@ export const cn = createCn({
   extend: {
     theme: {
       text: ["title", "heading", "subhead", "body", "caption", "figure", "badge", "npc-title", "npc-body", "inline"],
-      container: ["page", "rows", "person", "list-inspector", "inspector-fields"],
+      container: ["page", "rows", "person", "map-split", "list-inspector", "inspector-fields"],
       spacing: [
         "list",
         "list-inspector-min",
@@ -27,10 +27,8 @@ export const cn = createCn({
         "field-sm",
         "field-md",
         "field-lg",
-        "npc-canvas",
         "npc-inspector",
         "npc-node",
-        "translations-workspace",
         "translations-list",
         "translations-preview",
       ],

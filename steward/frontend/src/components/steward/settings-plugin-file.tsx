@@ -50,11 +50,11 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:px-4 xl:py-3">
       {/* The anchor BackToTop watches: the editor below is too tall to leave the view. */}
       <div ref={top} aria-hidden className="-mb-3" />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="hidden min-w-0 items-baseline gap-1.5 truncate text-heading font-semibold lg:flex">
+        <h2 className="hidden min-w-0 items-baseline gap-1.5 truncate text-heading font-semibold md:flex">
           <span className="shrink-0">{pluginLabel(file)}</span>
           <span className="text-muted-foreground" aria-hidden>
             /

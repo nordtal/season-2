@@ -193,7 +193,6 @@ export function TemplateItem({
       </div>
 
       <SaveBar
-        alwaysVisible
         scope={{ files: [ANNOUNCEMENTS_FILE], label: t("steward.shell.page", { page: "announcements" }) }}
         changes={changed ? 1 : 0}
         saving={save.isPending}

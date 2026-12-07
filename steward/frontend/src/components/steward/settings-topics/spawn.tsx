@@ -466,13 +466,13 @@ function SpawnWorkspaceBody({
                       group={spawn}
                       path={`protected-areas.${areaIndex}.min-y`}
                       disabled={areasLocked}
-                      width="full"
+                      width="xs"
                     />
                     <NumberSetting
                       group={spawn}
                       path={`protected-areas.${areaIndex}.max-y`}
                       disabled={areasLocked}
-                      width="full"
+                      width="xs"
                     />
                   </div>
                 </>

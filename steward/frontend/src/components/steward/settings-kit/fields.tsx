@@ -217,6 +217,7 @@ function Shell<G extends GroupId>({
       unit={unit}
       width={width}
       changed={group.fieldState(path).changed}
+      overridden={group.fieldState(path).overridden}
       changeLabel={t("steward.settings-kit.unsaved-change")}
       status={combinedStatus}
       error={error}

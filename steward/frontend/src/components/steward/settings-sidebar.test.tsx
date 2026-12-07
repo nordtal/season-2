@@ -113,8 +113,8 @@ describe("the settings sidebar", () => {
     expect(agent.querySelector("[tabindex]")).toBeNull()
 
     const pane = document.querySelector('[data-slot="settings-workspace"]')?.parentElement
-    expect(pane?.className).toContain("[&_[data-slot=settings-workspace-title]]:max-lg:hidden")
-    expect(pane?.className).not.toContain("[&_[data-slot=settings-workspace]>header]:max-lg:hidden")
+    expect(pane?.className).toContain("xl:flex")
+    expect(pane?.className).toContain("xl:min-h-0")
 
     cleanup()
     vi.stubGlobal(
@@ -219,6 +219,33 @@ describe("the settings sidebar", () => {
 
       expect(viewport.scrollTop).toBe(0)
       expect(screen.queryByRole("button", { name: "Back to files" })).toBeNull()
+    } finally {
+      window.innerWidth = previousWidth
+    }
+  })
+
+  it("puts the topic list behind a compact picker drawer at 1024px so two sidebars never stack", async () => {
+    const previousWidth = window.innerWidth
+    window.innerWidth = 1024
+    try {
+      vi.stubGlobal(
+        "fetch",
+        backend({
+          "smp/wheel": documentOf("smp/wheel"),
+          "smp/milestones": documentOf("smp/milestones"),
+          "smp/border": documentOf("smp/border"),
+        }),
+      )
+
+      draw(<Settings service="smp" />)
+
+      expect(await screen.findByRole("heading", { name: "Border" })).toBeTruthy()
+      expect(screen.queryByRole("navigation", { name: "Files" })).toBeNull()
+
+      fireEvent.click(screen.getByRole("button", { name: "Files" }))
+      const drawerNav = await screen.findByRole("navigation", { name: "Files" })
+      fireEvent.click(drawerNav.querySelector("button:nth-of-type(2)") ?? screen.getByRole("button", { name: "Wheel" }))
+      expect(await screen.findByRole("heading", { name: "Wheel" })).toBeTruthy()
     } finally {
       window.innerWidth = previousWidth
     }

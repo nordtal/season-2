@@ -147,7 +147,7 @@ function drawWithOffTopicDraft(queryClient: QueryClient) {
 }
 
 describe("SettingsWorkspace", () => {
-  it("scrolls an ordinary form with the page and keeps its SaveBar docked at every width", () => {
+  it("scrolls an ordinary form inside a desktop flex frame without overflow-clip and sticks SaveBar below xl", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { container } = render(
       <QueryClientProvider client={queryClient}>
@@ -156,15 +156,19 @@ describe("SettingsWorkspace", () => {
         </SettingsWorkspace>
       </QueryClientProvider>,
     )
-
     const workspace = container.querySelector('[data-slot="settings-workspace"]')
+    const scroller = container.querySelector('[data-slot="settings-scroll"]')
     const saveBar = container.querySelector('[data-slot="save-bar"]')
+    expect(workspace?.className).toContain("xl:min-h-0")
+    expect(workspace?.className).toContain("xl:flex-1")
+    expect(workspace?.className).not.toContain("overflow-clip")
     expect(workspace?.className).not.toContain("lg:h-settings-workspace")
-    expect(container.querySelector('[data-slot="scroll-area-viewport"]')).toBeNull()
-    expect(saveBar?.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-(--content-bottom)"]))
+    expect(scroller?.className).toContain("xl:overflow-y-auto")
+    expect(saveBar?.className).toContain("max-xl:sticky")
+    expect(saveBar?.className).toContain("max-xl:bottom-0")
   })
 
-  it("clips a filling frame without creating a scroll container that traps the sticky SaveBar below 1024 px", () => {
+  it("frames a filling workspace with flex min-h-0 instead of hardcoded height formulas", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { container } = render(
       <QueryClientProvider client={queryClient}>
@@ -173,16 +177,14 @@ describe("SettingsWorkspace", () => {
         </SettingsWorkspace>
       </QueryClientProvider>,
     )
-
     const workspace = container.querySelector('[data-slot="settings-workspace"]')
     const saveBar = container.querySelector('[data-slot="save-bar"]')
-
-    expect(workspace?.className).toContain("lg:h-settings-workspace")
-    expect(workspace?.className).toContain("overflow-clip")
+    expect(workspace?.className).toContain("xl:min-h-0")
+    expect(workspace?.className).toContain("xl:flex-1")
+    expect(workspace?.className).not.toContain("overflow-clip")
     expect(workspace?.className).not.toContain("overflow-hidden")
-    expect(saveBar).not.toBeNull()
-    expect(saveBar?.className).toContain("max-lg:sticky")
-    expect(saveBar?.className).toContain("max-lg:bottom-0")
+    expect(saveBar?.className).toContain("max-xl:sticky")
+    expect(saveBar?.className).toContain("max-xl:bottom-0")
   })
 
   it("renders in-flow without fixed height or inner scroll area when embedded and labels the region from its heading", () => {
@@ -198,13 +200,11 @@ describe("SettingsWorkspace", () => {
     const region = screen.getByRole("region", { name: "Backup settings" })
     const heading = screen.getByRole("heading", { name: "Backup settings" })
     const saveBar = container.querySelector('[data-slot="save-bar"]')
-
     expect(region.getAttribute("aria-labelledby")).toBe(heading.id)
     expect(region.getAttribute("aria-label")).toBeNull()
     expect(region.className).not.toContain("lg:h-settings-workspace")
     expect(container.querySelector('[data-slot="scroll-area-viewport"]')).toBeNull()
-    expect(saveBar).not.toBeNull()
-    expect(saveBar?.className).not.toContain("max-lg:sticky")
+    expect(saveBar?.className).not.toContain("max-xl:sticky")
   })
 
   it("puts a batch save's refusal on the group the answer names", async () => {

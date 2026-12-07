@@ -1,3 +1,4 @@
+import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
@@ -8,7 +9,7 @@ import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServi
 import { useAlerts, useConfigs, useMetrics, useService, useUpdatePreview } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { ResourcePackSection } from "@/components/steward/resource-pack-section"
-import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
+import { NETWORK, NETWORK_PAGE, ServiceSettings, SettingsBackButton } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
@@ -36,6 +37,7 @@ import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 import { choice, since, t } from "@/lib/texts"
+import { useTier } from "@/lib/viewport"
 import { serviceTitle } from "@/lib/words"
 import { IncidentBanner } from "@/components/steward/incident-banner"
 
@@ -213,6 +215,11 @@ function ServiceView({
         (item.disposition === "READY" || item.disposition === "NEEDS_REPLACEMENT_CONFIRMATION"),
     ) === true
   const { run } = useRunLock()
+  const isPhoneSettings = useTier() === "phone"
+  const settingsBack =
+    isPhoneSettings && tab === "settings" && file !== undefined ? (
+      <SettingsBackButton onBack={() => onFile(undefined)} />
+    ) : undefined
 
   const tabStrip = tabs ? (
     <PageTabList
@@ -241,10 +248,15 @@ function ServiceView({
     <PageTabs
       value={tab}
       onValueChange={setTab}
-      className={cn(tab === "console" && "flex h-console-page min-h-96 flex-col")}
+      viewportFrame={tab === "console" ? "" : tab === "settings" ? "xl" : undefined}
+      className={cn(
+        tab === "console" && `flex min-h-0 flex-1 flex-col ${PAGE_GAP.workspace}`,
+        tab === "settings" && "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col",
+      )}
     >
       <PageHead
         title={heading}
+        back={settingsBack}
         state={
           <>
             <StateBadges
@@ -301,17 +313,18 @@ function ServiceView({
         {name === "hunger-games" ? <HungerGamesActions /> : null}
       </TabsContent>
 
-      <TabsContent value="settings">
+      <TabsContent value="settings" className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
         <ServiceSettings
           service={name}
           also={name === NETWORK_PAGE ? NETWORK : undefined}
           file={file}
           field={field}
+          backInPageHead
           onFile={onFile}
         />
       </TabsContent>
 
-      <TabsContent value="plugins" className="flex flex-col gap-6">
+      <TabsContent value="plugins" className={cn("flex flex-col gap-6", PAGE_WIDTH.reading)}>
         <ServicePlugins
           service={name}
           onOpenFile={(fileId) => onFile(fileId)}

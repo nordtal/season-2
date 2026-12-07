@@ -19,6 +19,7 @@ import { choice, t } from "@/lib/texts"
 import { listSearch, useCursorRecovery, useListState, type ListSearch } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
 import { useCancelPayment, usePaymentsPage, useSettle } from "@/lib/queries"
+import { PAGE_WIDTH } from "@/app/frames"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity, type EntityPerson } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
@@ -440,7 +441,7 @@ export function PaymentsPage() {
   const field = useRouteField()
   const [tab, setTab] = useRouteTab(PAYMENTS_TABS, { fallback: "requests", legacyHashes: LEGACY_SETTINGS_HASHES })
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="gap-6">
+    <PageTabs value={tab} onValueChange={setTab} className="gap-4">
       <PageHead
         title={t("steward.payments.title")}
         tabs={
@@ -463,7 +464,7 @@ export function PaymentsPage() {
       <TabsContent value="history">
         <PaymentRequests view="history" />
       </TabsContent>
-      <TabsContent value="settings">
+      <TabsContent value="settings" className={PAGE_WIDTH.reading}>
         <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>

@@ -176,7 +176,7 @@ export function Toolbar({
         onFocusCapture={handleFocusCapture}
         onKeyDown={handleKeyDown}
         className={cn(
-          "flex min-w-0 flex-nowrap items-center gap-0.5 overflow-x-auto",
+          "flex min-w-0 flex-wrap items-center gap-0.5",
           !nested && "sticky top-(--content-top,0px) z-10 rounded-t-lg border-b border-input bg-background px-1 py-1",
         )}
       >

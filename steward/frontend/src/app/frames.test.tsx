@@ -259,7 +259,7 @@ describe("the frame on a desktop", () => {
 describe("where the desktop sidebar collapses to a rail", () => {
   it.each([
     [1280, "true"],
-    [1024, "true"],
+    [1024, "false"],
     [768, "false"],
     [639, "false"],
   ])("at %ipx the navigation starts expanded: %s", async (width, expanded) => {
@@ -270,8 +270,15 @@ describe("where the desktop sidebar collapses to a rail", () => {
     const label = expanded === "false" && width >= 768 ? "Expand navigation" : "Navigation"
     expect(screen.getByRole("button", { name: label }).getAttribute("aria-expanded")).toBe(expanded)
   })
-  it("expands the desktop rail from the logo, then lets the logo take focus to Overview", async () => {
-    atWidth(1599)
+  it("keeps the sidebar expanded at 1280px on Translations just like every other route", async () => {
+    atWidth(1280)
+    drawAt("/translations")
+
+    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
+    expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe("true")
+  })
+  it("expands the desktop rail from the logo below 1280px, then lets the logo take focus to Overview", async () => {
+    atWidth(1024)
     const { router } = drawAt("/translations", { page: SlowTitlePage })
     const logo = await screen.findByRole("button", { name: "Expand navigation" })
     logo.focus()

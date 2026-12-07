@@ -363,7 +363,7 @@ export function SortButton({
     <button
       type="button"
       onClick={onClick}
-      className="group/sort -mx-1 inline-flex items-center gap-1 rounded-sm px-1 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group/sort -mx-1 inline-flex items-center gap-1 rounded-sm px-1 outline-none pointer-coarse:min-h-control hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {end ? arrow : null}
       {head}

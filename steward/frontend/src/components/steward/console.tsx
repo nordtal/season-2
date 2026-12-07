@@ -64,7 +64,7 @@ export function ServiceConsole({
   return (
     <section
       aria-label={t("steward.service-page.console")}
-      className="relative flex min-h-80 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card font-mono text-caption leading-5 text-card-foreground"
+      className="relative flex min-h-60 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card font-mono text-caption leading-5 text-card-foreground sm:min-h-80"
     >
       <div data-slot="console-controls" className="flex shrink-0 items-center gap-1 border-b border-border p-1">
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-field-lg">

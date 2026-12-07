@@ -21,6 +21,18 @@ import { cn } from "@/lib/utils"
 /** The phone's navigation bar slot, where a page puts a control that would otherwise float over its content. Empty off a phone. */
 export const PhoneBarSlot = createContext<HTMLElement | null>(null)
 
+/** Explicit page-width archetypes: full width for tables and workspaces, reading measure for forms and streams. */
+export const PAGE_WIDTH = {
+  full: "w-full max-w-page",
+  reading: "w-full max-w-4xl",
+} as const
+
+/** Standard spacing between `PageHead` and page body: 16 px on standard pages and 12 px on viewport workspaces. */
+export const PAGE_GAP = {
+  standard: "gap-4",
+  workspace: "gap-3",
+} as const
+
 export const CONTROL =
   "flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-control hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
 
@@ -28,21 +40,14 @@ const MOTION = "duration-200 ease-out motion-reduce:duration-0"
 
 /**
  * The outer shell frame. On desktop it renders the darkest frame with a 15 rem sidebar (collapsing to a 3.5 rem
- * icon rail below 1024 px or on Ctrl+B) beside a rounded workspace sheet inset by 8 px. On a phone it renders a
+ * icon rail below 1280 px or on Ctrl+B) beside a rounded workspace sheet inset by 8 px. On a phone it renders a
  * flush workspace above a docked bottom bar that reserves its own height.
  */
 export function AppFrame({ me }: { me: Me }) {
   const nav = useNav()
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const { setCompactThrough } = useSidebar()
   useDocumentTitle(useCrumbs())
   useNavigationShortcuts()
   useSaveShortcut()
-
-  useEffect(() => {
-    setCompactThrough(pathname === "/translations" || pathname === "/announcements" ? "desktop" : "tablet")
-    return () => setCompactThrough("tablet")
-  }, [pathname, setCompactThrough])
 
   useShortcut(
     {
@@ -318,13 +323,16 @@ function Content({ className }: { className: string }) {
       window.clearTimeout(timer)
     }
   }, [pathname])
-  // A size container, so a page can fill exactly the box that scrolls it with `100cqh`, whatever chrome the frame has.
   return (
-    <ScrollArea className="min-h-0 flex-1 [container-type:size]">
+    <ScrollArea data-slot="content-scroll" className="min-h-0 flex-1">
       <main
         id={CONTENT_ID}
         tabIndex={-1}
-        className={cn("mx-auto w-full max-w-page pb-(--content-bottom) outline-none", className)}
+        className={cn(
+          "mx-auto flex min-h-full flex-col pb-(--content-bottom) outline-none",
+          PAGE_WIDTH.full,
+          className,
+        )}
       >
         <Outlet />
       </main>

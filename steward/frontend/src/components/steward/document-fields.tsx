@@ -214,7 +214,7 @@ export function TextField({
     )
   }
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3 @2xl:grid-cols-2">
+    <div className="grid min-w-0 grid-cols-1 gap-3 @4xl:grid-cols-2">
       {editLanguages.map((lang) => {
         const missing = isLanguageMissing(text, lang)
         const langVersions = versionsOf(text, lang)

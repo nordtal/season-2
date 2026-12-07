@@ -15,6 +15,7 @@ import { runPath } from "@/lib/run-path"
 import { choice, runs, t, type MessageRef, type Typed } from "@/lib/texts"
 import { listSearch, useListState } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
+import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
 import { actionIcon } from "@/components/steward/actions"
 import { MessageText } from "@/components/steward/message-text"
 import { Actor, Entity } from "@/components/steward/entity"
@@ -708,7 +709,7 @@ export function JournalPage() {
     legacyHashes: { "alert-thresholds": "alerts" },
   })
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="max-w-page gap-6">
+    <PageTabs value={tab} onValueChange={setTab} className={cn(PAGE_WIDTH.reading, PAGE_GAP.standard)}>
       <PageHead
         title={t("steward.journal.title")}
         tabs={

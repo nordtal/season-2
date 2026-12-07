@@ -67,6 +67,7 @@ import { NpcVersions } from "@/components/steward/npc/versions"
 import { usePlayOnMe } from "@/components/steward/npc/play-on-me"
 import { PublishAsk, PublishConflict } from "@/components/steward/npc/publish-ask"
 import { QueryState } from "@/components/steward/query-state"
+import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { TabsContent } from "@/components/ui/tabs"
@@ -566,17 +567,26 @@ function Editor({
   })
 
   return (
-    <div className="flex flex-col">
-      <PageTabs value={tab} onValueChange={setTab}>
+    <div
+      data-viewport-frame={tab === "dialogue" ? "xl" : undefined}
+      className={cn("flex flex-col", tab === "dialogue" && "xl:min-h-0 xl:flex-1")}
+    >
+      <PageTabs
+        value={tab}
+        onValueChange={setTab}
+        className={cn("gap-3", tab === "dialogue" && "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col")}
+      >
         <PageHead
           title={title}
           state={<NpcStatus live={live} dirty={dirty} />}
           back={
-            <Button asChild variant="ghost" size="icon">
-              <Link {...NPCS_PATH} aria-label={t("steward.npcs.back")}>
-                <ArrowLeftIcon aria-hidden />
-              </Link>
-            </Button>
+            <Hint tip={t("steward.npcs.back")}>
+              <Button asChild variant="ghost" size="icon">
+                <Link {...NPCS_PATH} aria-label={t("steward.npcs.back")}>
+                  <ArrowLeftIcon aria-hidden />
+                </Link>
+              </Button>
+            </Hint>
           }
           actions={
             <NpcHeaderActions
@@ -604,9 +614,9 @@ function Editor({
           }
         />
 
-        <TabsContent value="dialogue" className="flex flex-col items-start gap-2 pt-3">
+        <TabsContent value="dialogue" className="flex flex-col items-start gap-2 xl:min-h-0 xl:flex-1">
           {isDesktop ? (
-            <div className="flex h-npc-canvas min-h-96 w-full overflow-hidden rounded-lg border bg-background">
+            <div className="flex min-h-96 w-full flex-1 overflow-hidden rounded-lg border bg-background">
               <div className="relative min-w-0 flex-1 overflow-hidden">
                 <StepCanvas
                   dialogue={displayDialogue}

@@ -237,7 +237,7 @@ describe("an open document", { timeout: 15_000 }, () => {
     ).toBe("false")
     expect(unfold(editor)).toBeTruthy()
     expect(within(editor).getAllByLabelText("Required by the code").length).toBeGreaterThan(0)
-    expect(within(editor).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+    expect(within(editor).queryByRole("button", { name: "Save" })).toBeNull()
   })
 
   it("edits both languages side by side and switches the docked preview with the language toggle", async () => {

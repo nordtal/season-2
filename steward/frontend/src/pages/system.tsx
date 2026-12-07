@@ -1,10 +1,11 @@
 import { useNavigate, useSearch } from "@tanstack/react-router"
 
+import { PAGE_GAP } from "@/app/frames"
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { ServiceTable } from "@/components/steward/service-table"
-import { ServiceSettings } from "@/components/steward/settings"
+import { ServiceSettings, SettingsBackButton } from "@/components/steward/settings"
 import { SystemEnvironmentCard } from "@/components/steward/system-environment-card"
 import { AlertsUnavailableBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -13,6 +14,8 @@ import { alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useServices } from "@/lib/queries"
 import { isInfrastructureService, servicePlace } from "@/lib/services"
 import { t } from "@/lib/texts"
+import { cn } from "@/lib/utils"
+import { useTier } from "@/lib/viewport"
 
 export type SystemSearch = {
   tab?: "settings"
@@ -48,10 +51,24 @@ export function SystemPage() {
         .toSorted((one, other) => servicePlace(one.service) - servicePlace(other.service))
     : undefined
 
+  const isPhoneSettings = useTier() === "phone"
+  const onFile = (file: string | undefined, replace?: boolean) =>
+    void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
+  const settingsBack =
+    isPhoneSettings && tab === "settings" && search.file !== undefined ? (
+      <SettingsBackButton onBack={() => onFile(undefined)} />
+    ) : undefined
+
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="flex flex-col">
+    <PageTabs
+      value={tab}
+      onValueChange={setTab}
+      viewportFrame={tab === "settings" ? "xl" : undefined}
+      className={cn("flex flex-col", PAGE_GAP.standard, tab === "settings" && "xl:min-h-0 xl:flex-1")}
+    >
       <PageHead
         title={t("steward.shell.page", { page: "system" })}
+        back={settingsBack}
         state={alertsUnavailable ? <AlertsUnavailableBadge cause={alertsUnavailable} /> : undefined}
         tabs={
           <PageTabList
@@ -76,15 +93,14 @@ export function SystemPage() {
         <SystemEnvironmentCard />
       </TabsContent>
 
-      <TabsContent value="settings">
+      <TabsContent value="settings" className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
         <ServiceSettings
           service="steward"
           also="steward-agent"
           file={search.file}
           field={search.field}
-          onFile={(file, replace) =>
-            void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
-          }
+          backInPageHead
+          onFile={onFile}
         />
       </TabsContent>
     </PageTabs>

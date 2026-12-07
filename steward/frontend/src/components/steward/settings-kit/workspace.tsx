@@ -6,17 +6,14 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
 import { SaveBar } from "@/components/steward/save-bar"
-import { PINNED } from "@/components/steward/settings-view"
 import { ConflictReview, findConflicts } from "@/components/steward/settings-kit/conflict-review"
 import { FocusedFieldContext, FocusedFieldTargetContext } from "@/components/steward/settings-kit/record-focus"
-import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
 import {
   OwnerHoistedContext,
   RestartHoistedContext,
   StepUpHoistedContext,
 } from "@/components/steward/settings-kit/restart-context"
 import { Tip } from "@/components/steward/status"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { enrichMilestonesChanges } from "@/components/steward/settings-topics/milestone-track-helpers"
 import { announceSave } from "@/lib/announce-save"
@@ -40,6 +37,7 @@ import {
 } from "@/lib/setting-groups"
 import { breaches, breachesById, refusalOf, worded } from "@/lib/setting-rules"
 import {
+  ownerLabel,
   ownerTip,
   requiresStepUp,
   topicOfField,
@@ -78,7 +76,7 @@ export function focusField(id: string | undefined): boolean {
     document.getElementById(id) ?? document.querySelector<HTMLElement>(`[data-field-ids~="${CSS.escape(id)}"]`)
   if (control === null) return false
   const container = control.closest<HTMLElement>('[data-slot="field"]') ?? control
-  const viewportSelector = '[data-slot="scroll-area-viewport"]'
+  const viewportSelector = '[data-slot="scroll-area-viewport"], [data-slot="settings-scroll"]'
   const viewports: HTMLElement[] = []
   let current = container.closest<HTMLElement>(viewportSelector)
   while (current !== null) {
@@ -486,28 +484,32 @@ export function SettingsWorkspace({
     </FocusedFieldContext>
   )
 
+  const padX = embedded || hideHeader ? "px-0" : "px-4"
+
   const body = loading ? (
-    <div className="flex flex-col gap-3 p-4">
+    <div className={cn("flex flex-col gap-3 py-4", padX)}>
       <SkeletonText className="text-heading" width="medium" />
       <SkeletonText className="text-body" width="long" />
       <SkeletonText className="text-body" width="long" />
     </div>
   ) : missing ? (
-    <div className="p-4">
+    <div className={cn("py-4", padX)}>
       <EmptyState
         title={t("steward.settings-kit.not-published", { service: serviceTitle(groups[0]?.group.service ?? "") })}
       />
     </div>
   ) : failure ? (
-    <div className="p-4">
+    <div className={cn("py-4", padX)}>
       <Failure error={failure} />
     </div>
   ) : fill ? (
     <div className="flex min-h-0 flex-1 flex-col">{content}</div>
   ) : embedded ? (
-    <div className="flex flex-col gap-6 p-4">{content}</div>
+    <div className={cn("flex flex-col gap-6 py-4", padX)}>{content}</div>
   ) : (
-    <div className="flex flex-col gap-8 p-4">{content}</div>
+    <div data-slot="settings-scroll" className="min-w-0 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+      <div className={cn("flex w-full max-w-4xl flex-col gap-8 py-4", padX)}>{content}</div>
+    </div>
   )
 
   const conflicted = conflicts.length > 0
@@ -525,18 +527,17 @@ export function SettingsWorkspace({
   const onJumpToSaveErrorTopic =
     saveAllError?.topicId && jumpToTopic ? () => jumpToTopic(saveAllError.topicId!) : undefined
 
-  const metadataBadges = (
-    <>
-      {scopeText !== "" ? (
-        <Badge variant="outline" className="font-normal text-muted-foreground">
-          {t("steward.settings-kit.scope-badge", { scope: scopeText })}
-        </Badge>
-      ) : null}
+  const workspaceOwnerLabel = ownerLabel(resolvedOwner)
+  const hasMetadata = groups.length > 0 || workspaceOwnerLabel !== undefined || scopeText !== ""
+  const metadataLine = hasMetadata ? (
+    <div
+      data-slot="settings-workspace-meta"
+      className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-muted-foreground"
+    >
+      {scopeText !== "" ? <span>{t("steward.settings-kit.scope-badge", { scope: scopeText })}</span> : null}
       {groups.length > 0 ? (
         allReadOnly ? (
-          <Badge variant="outline" className="font-normal text-muted-foreground">
-            {t("steward.settings.read-only")}
-          </Badge>
+          <span>{t("steward.settings.read-only")}</span>
         ) : (
           <>
             <Tip
@@ -547,36 +548,28 @@ export function SettingsWorkspace({
                     ? t("steward.settings-kit.permission-step-up-mixed-tip")
                     : t("steward.settings-kit.permission-admin-tip")
               }
-              className="items-center pointer-coarse:min-h-control pointer-coarse:min-w-control pointer-coarse:justify-center"
+              className="items-center text-caption text-muted-foreground pointer-coarse:min-h-control pointer-coarse:min-w-control pointer-coarse:justify-center"
             >
-              <Badge variant="outline" className="font-normal text-muted-foreground">
+              <span>
                 {badgeAllStepUp
                   ? t("steward.settings-kit.permission-step-up")
                   : badgeMixedStepUp
                     ? t("steward.settings-kit.permission-step-up-mixed")
                     : t("steward.settings-kit.permission-admin")}
-              </Badge>
+              </span>
             </Tip>
-            {partialReadOnly ? (
-              <Badge variant="outline" className="font-normal text-muted-foreground">
-                {t("steward.settings.read-only")}
-              </Badge>
-            ) : null}
+            {partialReadOnly ? <span>{t("steward.settings.read-only")}</span> : null}
           </>
         )
       ) : null}
       {allRestartRequired ? (
-        <Badge variant="outline" className="font-normal text-muted-foreground">
-          {t("steward.settings-kit.restart-badge")}
-        </Badge>
+        <span>{t("steward.settings-kit.restart-badge")}</span>
       ) : allLive ? (
-        <Badge variant="outline" className="font-normal text-muted-foreground">
-          {t("steward.settings-kit.live-badge")}
-        </Badge>
+        <span>{t("steward.settings-kit.live-badge")}</span>
       ) : null}
-      <OwnerBadge owner={resolvedOwner} tip={false} />
-    </>
-  )
+      {workspaceOwnerLabel ? <span>{workspaceOwnerLabel}</span> : null}
+    </div>
+  ) : null
 
   const saveBarElement = (
     <SaveBar
@@ -614,7 +607,11 @@ export function SettingsWorkspace({
       saveLabel={hasCrossTopic ? t("steward.form.save-all") : undefined}
       discardLabel={hasCrossTopic ? t("steward.form.discard-all") : undefined}
       className={
-        saveBarHost ? undefined : embedded ? undefined : fill ? "max-lg:sticky max-lg:bottom-0 max-lg:z-20" : PINNED
+        saveBarHost
+          ? undefined
+          : embedded
+            ? "rounded-lg border border-border"
+            : "max-xl:sticky max-xl:bottom-0 max-xl:z-20"
       }
     />
   )
@@ -626,23 +623,22 @@ export function SettingsWorkspace({
       data-slot="settings-workspace"
       aria-labelledby={hideHeader ? undefined : headingId}
       aria-label={hideHeader ? title : undefined}
-      className={cn(
-        "flex min-w-0 flex-col overflow-clip bg-background outline-none",
-        fill && !embedded && "lg:h-settings-workspace lg:min-h-96",
-      )}
+      className={cn("flex min-w-0 flex-col bg-background outline-none", !embedded && "xl:min-h-0 xl:flex-1")}
     >
       {hideHeader ? (
-        groups.length > 0 || resolvedOwner !== "steward" || scopeText !== "" ? (
-          <div
-            data-slot="settings-workspace-meta"
-            className="flex min-h-control shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2"
-          >
-            {metadataBadges}
+        metadataLine ? (
+          <div className={cn("flex min-h-control shrink-0 items-center border-b border-border py-2", padX)}>
+            {metadataLine}
           </div>
         ) : null
       ) : (
-        <header className="flex min-h-control shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <header
+          className={cn(
+            "flex min-h-page-head shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border py-2",
+            padX,
+          )}
+        >
+          <div className="flex min-w-0 flex-col gap-0.5">
             <h2
               id={headingId}
               data-slot="settings-workspace-title"
@@ -651,13 +647,18 @@ export function SettingsWorkspace({
             >
               {title}
             </h2>
-            {metadataBadges}
+            {metadataLine}
           </div>
           {headerActions ? <div className="flex shrink-0 items-center gap-2">{headerActions}</div> : null}
         </header>
       )}
       {workspaceOwnerTip ? (
-        <div className="border-b border-border bg-card px-4 py-2 text-caption text-muted-foreground">
+        <div
+          className={cn(
+            "border-b border-border bg-card py-2 text-caption text-muted-foreground",
+            embedded || hideHeader ? "rounded-md border px-3 mt-3" : "px-4",
+          )}
+        >
           {workspaceOwnerTip}
         </div>
       ) : null}
@@ -665,7 +666,10 @@ export function SettingsWorkspace({
         <div
           key={`${group.id}-problem`}
           role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 text-body text-destructive-text"
+          className={cn(
+            "flex shrink-0 items-center gap-2 border-b border-border bg-card py-2 text-body text-destructive-text",
+            embedded || hideHeader ? "rounded-md border px-3 mt-3" : "px-4",
+          )}
         >
           {t("steward.settings.refused", { problem: group.document?.problem ?? "" })}
         </div>
@@ -674,7 +678,10 @@ export function SettingsWorkspace({
         <div
           key={service}
           role="status"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2"
+          className={cn(
+            "flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card py-2",
+            embedded || hideHeader ? "rounded-md border px-3 mt-3" : "px-4",
+          )}
         >
           <span className="text-body text-foreground">
             {t("steward.settings-kit.restart-band", { service: serviceTitle(service) })}

@@ -599,8 +599,8 @@ export function SpawnExceptions({
           <SelectSetting group={exceptions} path={at("reset-mode")} disabled={rowDisabled} width="full" />
           {current?.["reset-mode"] === "AUTO_RESET" ? (
             <>
-              <NumberSetting group={exceptions} path={at("reset-minutes")} disabled={rowDisabled} width="full" />
-              <NumberSetting group={exceptions} path={at("reset-seconds")} disabled={rowDisabled} width="full" />
+              <NumberSetting group={exceptions} path={at("reset-minutes")} disabled={rowDisabled} width="xs" />
+              <NumberSetting group={exceptions} path={at("reset-seconds")} disabled={rowDisabled} width="xs" />
             </>
           ) : null}
           {sides ? (

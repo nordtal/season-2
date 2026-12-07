@@ -193,7 +193,9 @@ function ServiceView({
   const services = useServices()
   const absentFromStack = services.data !== undefined && !services.data.services.some((row) => row.service === name)
   const service = useService(name)
-  const missingService = absentFromStack || (service.error instanceof ApiError && service.error.status === 404)
+  const missingService =
+    service.data === undefined &&
+    (absentFromStack || (service.error instanceof ApiError && service.error.status === 404))
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))

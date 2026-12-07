@@ -122,19 +122,21 @@ export function CommandPalette() {
       : []
 
   const configs = useConfigs(open)
-  const services = useServices(open).data?.services ?? NO_SERVICES
+  const servicesQuery = useServices(open)
+  const services = servicesQuery.data?.services ?? NO_SERVICES
   const configuredServices = React.useMemo(
     () => (services.length > 0 ? new Set(services.map((service) => service.service)) : null),
     [services],
   )
   const locations = React.useMemo(() => {
     const all = configs.data ?? NO_CONFIGS
-    if (!configuredServices) return all
     return all.filter((location) => {
       const target = settingHome(location)
-      return target.to !== "/services/$name" || configuredServices.has(target.params.name)
+      if (target.to !== "/services/$name") return true
+      if (servicesQuery.isPending) return false
+      return configuredServices === null || configuredServices.has(target.params.name)
     })
-  }, [configs.data, configuredServices])
+  }, [configs.data, configuredServices, servicesQuery.isPending])
 
   const withPlugins = React.useMemo(
     () => services.filter((service) => service.hasPlugins).map((service) => service.service),
@@ -147,7 +149,10 @@ export function CommandPalette() {
   const reading =
     open &&
     search.trim().length > 0 &&
-    (configs.isPending || translations.isPending || pluginFiles.some((query) => query.isPending))
+    (configs.isPending ||
+      servicesQuery.isPending ||
+      translations.isPending ||
+      pluginFiles.some((query) => query.isPending))
 
   const allDrafts = useAllDrafts()
   const unsaved = React.useMemo(() => draftPlaces(allDrafts), [allDrafts])

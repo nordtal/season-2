@@ -18,7 +18,7 @@ import {
 import { usePeoplePage, usePaymentsPage } from "@/lib/queries-access"
 import { useAnnouncements } from "@/lib/queries-announcements"
 import { useNpcs } from "@/lib/queries-npcs"
-import { NETWORK_MAP, queryResult } from "@/lib/query-fixtures"
+import { NETWORK_MAP, pendingQueryResult, queryResult } from "@/lib/query-fixtures"
 import { locationOf } from "@/lib/setting-fixtures"
 
 const navigateSpy = vi.fn<(options: Record<string, unknown>) => void>()
@@ -113,6 +113,18 @@ describe("CommandPalette configured service filtering", () => {
 
     fireEvent.change(input, { target: { value: "is:changed" } })
     expect(await screen.findByText("View distance")).toBeTruthy()
+    expect(screen.queryByText("Donor role")).toBeNull()
+  })
+
+  it("holds back service settings while /api/services is still loading", async () => {
+    vi.mocked(useServices).mockReturnValue(pendingQueryResult())
+    vi.mocked(useConfigs).mockReturnValue(queryResult([locationOf("discord-bot/access", { "donor-role": "Donor" })]))
+
+    render(<CommandPalette />)
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true })
+    const input = await waitFor(() => screen.getByPlaceholderText("Search pages, runs, settings…"))
+
+    fireEvent.change(input, { target: { value: "is:changed" } })
     expect(screen.queryByText("Donor role")).toBeNull()
   })
 })

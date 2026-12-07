@@ -34,7 +34,6 @@ export function SettingActions<G extends GroupId>({
   const { changed, canReset } = group.fieldState(path)
   const focusAfterMenu = useRef(false)
   const size = compact ? "icon-xs" : "icon"
-  const buttonClass = compact ? "tap-target" : undefined
   const restore = t("steward.settings-kit.reset", { setting: label })
   const discard = t("steward.settings-kit.discard-edit", { setting: label })
   const actions = t("steward.settings-kit.field-actions", { setting: label })
@@ -49,7 +48,6 @@ export function SettingActions<G extends GroupId>({
             type="button"
             variant="ghost"
             size={size}
-            className={buttonClass}
             aria-label={discard}
             onClick={() => {
               focusControl()
@@ -64,7 +62,7 @@ export function SettingActions<G extends GroupId>({
         (changed ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="ghost" size={size} className={buttonClass} aria-label={actions}>
+              <Button type="button" variant="ghost" size={size} aria-label={actions}>
                 <DotsThreeIcon aria-hidden />
               </Button>
             </DropdownMenuTrigger>
@@ -93,7 +91,6 @@ export function SettingActions<G extends GroupId>({
               type="button"
               variant="ghost"
               size={size}
-              className={buttonClass}
               aria-label={restore}
               onClick={() => {
                 focusControl()

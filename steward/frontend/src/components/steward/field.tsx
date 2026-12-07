@@ -121,7 +121,7 @@ export function Field({
         className,
       )}
     >
-      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-3">
         <label htmlFor={fieldId} className="min-w-0 break-words text-body font-medium text-foreground">
           {label}
         </label>

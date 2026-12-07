@@ -1,6 +1,13 @@
 import {
   LABEL_ROOM,
+  PLAN_SAFE_LEFT,
+  PLAN_SAFE_MARGIN,
+  PLAN_SAFE_TOP,
+  boxesOverlap,
+  chromeObstacles,
   widthOf,
+  withinSafeBounds,
+  type PlacedBox,
   type PlanCircle,
   type PlanMarker,
   type PlanPoint,
@@ -11,48 +18,13 @@ import {
   type PlanViewState as View,
 } from "@/components/steward/settings-kit/plan-view-parts"
 
-export type PlacedBox = { left: number; right: number; top: number; bottom: number }
+export { PLAN_SAFE_LEFT, PLAN_SAFE_MARGIN, PLAN_SAFE_TOP, chromeObstacles, type PlacedBox }
 
 export type PolygonLabelPlacement = {
   x: number
   y: number
   anchor: "start" | "middle" | "end"
   baseline: "auto" | "central"
-}
-
-export const PLAN_SAFE_LEFT = 48
-export const PLAN_SAFE_TOP = 22
-export const PLAN_SAFE_MARGIN = 8
-
-/** Screen-space boxes occupied by axis strips, coordinate readout, zoom toolbar and optional border badge. */
-export function chromeObstacles(size: Size, hasSquares = false): PlacedBox[] {
-  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) return []
-  const boxes: PlacedBox[] = [
-    { left: 0, right: size.width, top: 0, bottom: PLAN_SAFE_TOP },
-    { left: 0, right: PLAN_SAFE_LEFT, top: 0, bottom: size.height },
-    { left: 0, right: Math.min(size.width, 152), top: Math.max(0, size.height - 34), bottom: size.height },
-    { left: Math.max(0, size.width - 172), right: size.width, top: Math.max(0, size.height - 48), bottom: size.height },
-  ]
-  if (hasSquares) {
-    boxes.push({ left: Math.max(0, size.width - 236), right: size.width, top: 0, bottom: 48 })
-  }
-  return boxes
-}
-
-function boxesOverlap(a: PlacedBox, b: PlacedBox): boolean {
-  return a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 2 && a.bottom + 2 > b.top
-}
-
-function withinSafeBounds(box: PlacedBox, size: Size): boolean {
-  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) {
-    return box.top >= PLAN_SAFE_TOP && box.bottom <= size.height - PLAN_SAFE_MARGIN
-  }
-  return (
-    box.left >= PLAN_SAFE_LEFT &&
-    box.right <= size.width - PLAN_SAFE_MARGIN &&
-    box.top >= PLAN_SAFE_TOP &&
-    box.bottom <= size.height - PLAN_SAFE_MARGIN
-  )
 }
 
 /** Projects editable polygons to screen coordinates and computes collision-free label placements. */

@@ -625,7 +625,7 @@ export function SettingsWorkspace({
       aria-label={hideHeader ? title : undefined}
       className={cn(
         "flex min-w-0 flex-col outline-none",
-        !(embedded || hideHeader) && "bg-background",
+        !embedded && "bg-background",
         !embedded && "xl:min-h-0 xl:flex-1",
       )}
     >

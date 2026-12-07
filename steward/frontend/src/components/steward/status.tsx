@@ -183,7 +183,7 @@ export function Tip({ content, children, className }: { content: ReactNode; chil
           tabIndex={0}
           data-tip-trigger=""
           className={cn(
-            "inline-flex max-w-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "-mx-1 inline-flex max-w-[calc(100%+(--spacing(2)))] rounded-sm px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
             className,
           )}
         >

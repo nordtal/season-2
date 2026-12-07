@@ -371,7 +371,7 @@ function SkipLink() {
         event.preventDefault()
         focusPageTitle()
       }}
-      className="sr-only rounded-md bg-popover px-3 py-2 text-body text-popover-foreground shadow-md focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+      className="sr-only rounded-md bg-popover px-3 py-2 text-body text-popover-foreground shadow-md outline-none focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus-visible:ring-2 focus-visible:ring-ring"
     >
       {t("steward.shell.skip-to-content")}
     </a>

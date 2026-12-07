@@ -169,24 +169,30 @@ async function checkTabMouseClickVsKeyboardFocus(page: Page) {
   await page.waitForTimeout(100)
   const afterClick = await backupsTab.evaluate((el) => {
     const style = getComputedStyle(el)
+    const before = getComputedStyle(el, "::before")
     return {
       selected: el.getAttribute("aria-selected"),
       boxShadow: style.boxShadow,
       outlineStyle: style.outlineStyle,
+      beforeVisible: before.content !== "none" && Number.parseFloat(before.opacity) > 0 && before.boxShadow !== "none",
     }
   })
   assert.equal(afterClick.selected, "true", "Backups tab should become selected on click")
   assert.equal(afterClick.boxShadow, "none", "mouse click on tab must not render a focus ring shadow")
   assert.equal(afterClick.outlineStyle, "none", "mouse click on tab must not render a focus outline")
+  assert.equal(afterClick.beforeVisible, false, "mouse click on tab must not render a ::before focus ring")
 
   await page.keyboard.press("ArrowRight")
   await page.waitForTimeout(100)
   const afterKey = await runsTab.evaluate((el) => {
     const style = getComputedStyle(el)
+    const before = getComputedStyle(el, "::before")
+    const beforeHasRing =
+      before.content !== "none" && Number.parseFloat(before.opacity) > 0.5 && before.boxShadow !== "none"
     return {
       isActive: document.activeElement === el,
       focusVisible: el.matches(":focus-visible"),
-      hasRing: style.boxShadow !== "none" || style.outlineStyle !== "none",
+      hasRing: style.boxShadow !== "none" || style.outlineStyle !== "none" || beforeHasRing,
     }
   })
   assert.equal(afterKey.isActive, true, "ArrowRight must rove focus to the next tab")
@@ -295,6 +301,154 @@ async function checkTranslationsHeaderAlignment(page: Page) {
       Math.abs(entry.bottom! - first) <= 1.5,
       `translations pane headers must align: ${JSON.stringify(visible)}`,
     )
+  }
+}
+
+async function checkToolbarParityAndFocusRings(page: Page) {
+  // Translations toolbar height parity, top-row clearance, and inset focus ring.
+  await page.goto(`${base}/translations`)
+  await waitForSettled(page, '[data-slot="translations-list-head"]')
+  const translationsCheck = await page.evaluate(() => {
+    const head = document.querySelector('[data-slot="translations-list-head"]')
+    const search = head?.querySelector('[data-slot="input-group"]')?.getBoundingClientRect().height ?? null
+    const filters = head?.querySelector('button[aria-label="Filters"]')?.getBoundingClientRect().height ?? null
+    const segmentedRect = head?.querySelector('[data-slot="segmented"]')?.getBoundingClientRect() ?? null
+    const newBlockRect =
+      [...(head?.querySelectorAll("button") ?? [])]
+        .find((btn) => (btn.textContent ?? "").includes("New block"))
+        ?.getBoundingClientRect() ?? null
+    const previewHead = document.querySelector('[data-slot="workspace-preview-head"]')
+    const previewSeg = previewHead?.querySelector('[data-slot="segmented"]')?.getBoundingClientRect().height ?? null
+    const previewActions = [...(previewHead?.querySelectorAll('button[data-slot="button"]') ?? [])].map((btn) => ({
+      label: `${btn.getAttribute("aria-label") ?? ""} ${btn.textContent ?? ""}`.trim(),
+      height: btn.getBoundingClientRect().height,
+    }))
+    const list = document.querySelector('[data-slot="translations-virtual-list"]')
+    const groupHeader = list?.querySelector('[data-row-index="0"]')?.getBoundingClientRect() ?? null
+    const firstItem = list?.querySelector("[data-row-id]")?.getBoundingClientRect() ?? null
+    return {
+      search,
+      filters,
+      segmented: segmentedRect?.height ?? null,
+      newBlock: newBlockRect?.height ?? null,
+      rowTwoWrapped:
+        segmentedRect !== null && newBlockRect !== null ? Math.abs(segmentedRect.top - newBlockRect.top) > 2 : null,
+      previewSeg,
+      previewActions,
+      gap: groupHeader && firstItem ? firstItem.top - groupHeader.bottom : null,
+    }
+  })
+  assert.ok(
+    translationsCheck.search !== null && Math.abs(translationsCheck.search - 32) <= 1.2,
+    `translations search must be 32px, got ${translationsCheck.search}`,
+  )
+  assert.ok(
+    translationsCheck.filters !== null && Math.abs(translationsCheck.filters - 32) <= 1.2,
+    `translations Filters trigger must be 32px, got ${translationsCheck.filters}`,
+  )
+  assert.ok(
+    translationsCheck.segmented !== null && Math.abs(translationsCheck.segmented - 32) <= 1.2,
+    `translations scope Segmented must be 32px, got ${translationsCheck.segmented}`,
+  )
+  assert.ok(
+    translationsCheck.newBlock !== null && Math.abs(translationsCheck.newBlock - 32) <= 1.2,
+    `translations New block button must be 32px, got ${translationsCheck.newBlock}`,
+  )
+  assert.equal(
+    translationsCheck.rowTwoWrapped,
+    false,
+    "translations scope Segmented and New block button must stay on one row at 1440px",
+  )
+  assert.ok(
+    translationsCheck.previewSeg !== null && Math.abs(translationsCheck.previewSeg - 32) <= 1.2,
+    `translations preview language Segmented must be present and 32px, got ${translationsCheck.previewSeg}`,
+  )
+  for (const action of translationsCheck.previewActions) {
+    assert.ok(
+      Math.abs(action.height - 32) <= 1.2,
+      `translations preview header action "${action.label}" must be 32px, got ${action.height}`,
+    )
+  }
+  assert.ok(
+    translationsCheck.gap !== null && translationsCheck.gap >= 3,
+    `top translations row must keep breathing clearance below section header, got ${translationsCheck.gap}px`,
+  )
+  await page.locator('[data-slot="translations-virtual-list"] [data-row-id] button').first().focus()
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("ArrowUp")
+  await page.waitForTimeout(80)
+  const topRowRing = await page.evaluate(() => {
+    const active = document.activeElement
+    return {
+      slot: active?.getAttribute("data-slot") ?? null,
+      shadow: active ? getComputedStyle(active).boxShadow : "",
+    }
+  })
+  assert.equal(topRowRing.slot, "list-row", "expected keyboard focus on translations list-row")
+  assert.ok(
+    topRowRing.shadow.includes("inset"),
+    `translations list-row must draw an inset focus ring: ${topRowRing.shadow}`,
+  )
+
+  // Announcements search field must hold 32px height inside its flex column header.
+  await page.goto(`${base}/announcements`)
+  await waitForSettled(page, "main h1")
+  const annSearchHeight = await page.evaluate(
+    () => document.querySelector('main [data-slot="input-group"]')?.getBoundingClientRect().height ?? null,
+  )
+  assert.ok(
+    annSearchHeight !== null && Math.abs(annSearchHeight - 32) <= 1.2,
+    `announcements search field must be 32px, got ${annSearchHeight}`,
+  )
+
+  // Settings topic rows must draw an inset focus ring so the scrolling nav never slices it.
+  await page.goto(`${base}/services/smp?tab=settings&file=topic:border`)
+  await waitForSettled(page, '[data-slot="plan-view"]')
+  const firstTopic = page.locator('main nav [data-slot="list-row"]').first()
+  await firstTopic.waitFor({ state: "visible" })
+  await page.keyboard.press("Tab")
+  await firstTopic.focus()
+  await page.waitForTimeout(80)
+  const topicRing = await firstTopic.evaluate((el) => ({
+    focusVisible: el.matches(":focus-visible"),
+    shadow: getComputedStyle(el).boxShadow,
+  }))
+  assert.equal(topicRing.focusVisible, true, "settings topic row must match :focus-visible after keyboard navigation")
+  assert.ok(topicRing.shadow.includes("inset"), `settings topic row must draw an inset focus ring: ${topicRing.shadow}`)
+
+  // Table sort headers across all five sortable tables must be 24px with >= 2px top and bottom ring clearance.
+  for (const url of ["/", "/users", "/npcs", "/operations?tab=runs", "/payments"]) {
+    await page.goto(`${base}${url}`)
+    await waitForSettled(page, "main table thead button")
+    const sortCheck = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll("main table thead button")]
+      return buttons.map((btn) => {
+        const r = btn.getBoundingClientRect()
+        const cell = btn.closest("th")?.getBoundingClientRect() ?? null
+        const container = btn.closest('[data-slot="table-container"]')?.getBoundingClientRect() ?? null
+        return {
+          text: (btn.textContent ?? "").trim(),
+          height: r.height,
+          topClearance: container ? r.top - container.top : null,
+          bottomClearance: cell ? cell.bottom - r.bottom : null,
+        }
+      })
+    })
+    assert.ok(sortCheck.length > 0, `expected sortable headers on ${url}`)
+    for (const entry of sortCheck) {
+      assert.ok(
+        Math.abs(entry.height - 24) <= 1.2,
+        `${url} sort header "${entry.text}" must be 24px, got ${entry.height}px`,
+      )
+      assert.ok(
+        entry.topClearance !== null && entry.topClearance >= 2,
+        `${url} sort header "${entry.text}" needs >= 2px top clearance for focus ring, got ${entry.topClearance}px`,
+      )
+      assert.ok(
+        entry.bottomClearance !== null && entry.bottomClearance >= 2,
+        `${url} sort header "${entry.text}" needs >= 2px bottom clearance for focus ring, got ${entry.bottomClearance}px`,
+      )
+    }
   }
 }
 
@@ -448,26 +602,79 @@ async function runViewport(context: BrowserContext, vp: ViewportSpec, violations
 }
 
 async function runCoarsePointerCheck(browser: Awaited<ReturnType<typeof chromium.launch>>, violations: string[]) {
-  const context = await browser.newContext({
-    storageState: state,
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  })
-  const page = await context.newPage()
-  try {
-    for (const url of ["/", "/operations", "/users", "/services/smp"]) {
-      await page.goto(`${base}${url}`)
-      await waitForSettled(page, "main")
-      const isCoarse = await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)
-      assert.equal(isCoarse, true, `expected (pointer: coarse) media query to match on mobile touch context for ${url}`)
-      const audit = await auditRenderedPage(page, true)
-      for (const item of audit.badControlHeights.slice(0, 5)) {
-        violations.push(`[390x844-coarse ${url}] badControlHeights: ${item}`)
+  const touchViewports = [
+    { name: "768x1024-coarse", width: 768, height: 1024, routes: ["/services/smp", "/operations"] },
+    { name: "390x844-coarse", width: 390, height: 844, routes: ["/", "/operations", "/users", "/services/smp"] },
+  ] as const
+  for (const tv of touchViewports) {
+    const context = await browser.newContext({
+      storageState: state,
+      viewport: { width: tv.width, height: tv.height },
+      hasTouch: true,
+      isMobile: true,
+    })
+    const page = await context.newPage()
+    try {
+      for (const url of tv.routes) {
+        await page.goto(`${base}${url}`)
+        await waitForSettled(page, "main")
+        const isCoarse = await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)
+        assert.equal(
+          isCoarse,
+          true,
+          `expected (pointer: coarse) media query to match on touch context ${tv.name} for ${url}`,
+        )
+        const audit = await auditRenderedPage(page, true)
+        for (const item of audit.badControlHeights.slice(0, 5)) {
+          violations.push(`[${tv.name} ${url}] badControlHeights: ${item}`)
+        }
+        const expectsLineTabs = url === "/services/smp" || url === "/operations"
+        if (expectsLineTabs) {
+          await page
+            .locator('[data-slot="tabs-list"][data-variant="line"]')
+            .waitFor({ state: "visible", timeout: 10_000 })
+        }
+        const tabCheck = await page.evaluate(() => {
+          const list = document.querySelector<HTMLElement>('[data-slot="tabs-list"][data-variant="line"]')
+          if (!list) return null
+          const scroller = list.parentElement
+          const head = list.closest<HTMLElement>('[data-slot="page-head"]')
+          const active = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+          const listRect = list.getBoundingClientRect()
+          const scrollerRect = scroller?.getBoundingClientRect() ?? null
+          const headRect = head?.getBoundingClientRect() ?? null
+          const activeRect = active?.getBoundingClientRect() ?? null
+          return {
+            listHeight: listRect.height,
+            activeHeight: activeRect?.height ?? null,
+            clippedTop: activeRect && scrollerRect ? activeRect.top < scrollerRect.top - 0.5 : false,
+            clippedBottom: activeRect && scrollerRect ? activeRect.bottom > scrollerRect.bottom + 0.5 : false,
+            seamDelta: activeRect && headRect ? Math.abs(activeRect.bottom - headRect.bottom) : null,
+          }
+        })
+        if (expectsLineTabs && tabCheck === null) {
+          violations.push(`[${tv.name} ${url}] expected line TabsList to render on touch viewport`)
+        }
+        if (tabCheck) {
+          if (tabCheck.listHeight < 39.5) {
+            violations.push(`[${tv.name} ${url}] line TabsList height ${tabCheck.listHeight.toFixed(1)}px (< 40px)`)
+          }
+          if (tabCheck.activeHeight === null || tabCheck.activeHeight < 39.5) {
+            violations.push(`[${tv.name} ${url}] active line tab height ${tabCheck.activeHeight}px (< 40px)`)
+          }
+          if (tabCheck.clippedTop || tabCheck.clippedBottom) {
+            violations.push(`[${tv.name} ${url}] active line tab clipped by scroller: ${JSON.stringify(tabCheck)}`)
+          }
+          if (tabCheck.seamDelta === null || tabCheck.seamDelta > 1.5) {
+            violations.push(
+              `[${tv.name} ${url}] active line tab underline not flush with PageHead hairline (delta ${tabCheck.seamDelta}px)`,
+            )
+          }
+        }
       }
+    } finally {
+      await context.close()
     }
-  } finally {
-    await context.close()
   }
 }
 
@@ -484,11 +691,20 @@ try {
       if (vp.width === 1440) {
         const widePage = await context.newPage()
         try {
-          await checkTranslationsHeaderAlignment(widePage)
-        } catch (error) {
-          violations.push(
-            `[1440x900 translationsHeaderAlignment]: ${error instanceof Error ? error.message : String(error)}`,
-          )
+          try {
+            await checkTranslationsHeaderAlignment(widePage)
+          } catch (error) {
+            violations.push(
+              `[1440x900 translationsHeaderAlignment]: ${error instanceof Error ? error.message : String(error)}`,
+            )
+          }
+          try {
+            await checkToolbarParityAndFocusRings(widePage)
+          } catch (error) {
+            violations.push(
+              `[1440x900 toolbarParityAndFocusRings]: ${error instanceof Error ? error.message : String(error)}`,
+            )
+          }
         } finally {
           await widePage.close()
         }

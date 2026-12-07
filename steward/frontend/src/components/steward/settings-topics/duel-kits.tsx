@@ -334,7 +334,7 @@ function LoadoutRowView({
               </span>
             </Hint>
           ) : null}
-          {amountDisabled ? null : <SettingActions group={duels} path={amountPath} label={amountLabel} />}
+          {amountDisabled ? null : <SettingActions group={duels} path={amountPath} label={amountLabel} compact />}
         </div>
 
         <div

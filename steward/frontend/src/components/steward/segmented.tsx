@@ -13,6 +13,18 @@ export type SegmentedOption<T extends string> = {
 
 const COMPACT_THRESHOLD = 4
 
+/** Shared rounded track classes for segmented option switches. */
+export const SEGMENTED_TRACK_CLASS =
+  "relative inline-flex items-center overflow-hidden rounded-md bg-card after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-border"
+
+/** Shared segment button states with rounded outer corners and non-clipping inset focus rings. */
+export function segmentedButtonClass(selected: boolean): string {
+  return cn(
+    "relative inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors first:rounded-l-md last:rounded-r-md focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none active:bg-control-hover disabled:pointer-events-none disabled:opacity-50",
+    selected ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
+  )
+}
+
 /** Compact option switch with an unmistakable selected state, roving keyboard focus, and a narrow-screen select fallback. */
 export function Segmented<T extends string>({
   value,
@@ -72,7 +84,8 @@ export function Segmented<T extends string>({
       aria-label={ariaLabel}
       data-slot="segmented"
       className={cn(
-        "relative inline-flex flex-wrap items-center overflow-hidden rounded-md bg-card after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:ring-1 after:ring-inset after:ring-border",
+        SEGMENTED_TRACK_CLASS,
+        "flex-wrap",
         fullWidth && "flex w-full flex-nowrap",
         collapseOnPhone && "hidden sm:inline-flex",
         className,
@@ -94,9 +107,9 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(index, event)}
             className={cn(
-              "inline-flex h-8 pointer-coarse:min-h-control items-center justify-center gap-1.5 px-2.5 text-body font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+              segmentedButtonClass(selected),
+              "h-8 pointer-coarse:min-h-control px-2 text-body",
               fullWidth && "min-w-0 flex-1",
-              selected ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {option.label}

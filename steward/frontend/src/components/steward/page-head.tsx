@@ -55,7 +55,7 @@ export function PageHead({
       </div>
       {tabs ? (
         <div className="relative -mb-px min-w-0">
-          <div ref={tabsRef} onScroll={updateFade} className="flex min-w-0 items-center overflow-x-auto max-sm:pb-1">
+          <div ref={tabsRef} onScroll={updateFade} className="flex min-w-0 items-center overflow-x-auto">
             {tabs}
           </div>
           {fade.start ? (

@@ -122,7 +122,10 @@ export function MilestonesTrackList({
                     aria-current={isActiveStep ? "step" : undefined}
                     onFocus={() => onFocusRoving(msRoving)}
                     onClick={() => onSelectEditable(mClientId)}
-                    className="flex min-w-0 flex-col items-start gap-1 rounded-sm text-left outline-none pointer-coarse:min-h-control focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(
+                      "-mx-1.5 -my-1 flex min-w-0 flex-col items-start gap-1 rounded-md px-1.5 py-1 text-left outline-none transition-colors pointer-coarse:min-h-control active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                      isSelected ? "hover:bg-control-hover" : "hover:bg-control/60",
+                    )}
                   >
                     <span className="w-full truncate text-body font-semibold text-foreground">{displayName}</span>
                     <span className="text-caption text-muted-foreground">
@@ -174,7 +177,10 @@ export function MilestonesTrackList({
                               tabIndex={activeRovingId === oRoving ? 0 : -1}
                               onFocus={() => onFocusRoving(oRoving)}
                               onClick={() => onSelectEditable(mClientId, objectiveHeadingId(mClientId, oClientId))}
-                              className="flex w-full min-w-0 flex-col gap-1 rounded-sm px-1.5 py-1.5 text-left text-caption outline-none pointer-coarse:min-h-control hover:bg-control focus-visible:ring-2 focus-visible:ring-ring"
+                              className={cn(
+                                "flex min-h-row w-full min-w-0 flex-col justify-center gap-1 rounded-md px-2 py-1.5 text-left text-caption outline-none transition-colors pointer-coarse:min-h-control active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                                isSelected ? "hover:bg-control-hover" : "hover:bg-control/60",
+                              )}
                             >
                               <span className="flex min-w-0 items-center justify-between gap-1.5">
                                 <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -271,7 +277,10 @@ export function MilestonesTrackList({
                       aria-current={isActiveStep ? "step" : undefined}
                       onFocus={() => onFocusRoving(umRoving)}
                       onClick={() => onSelectUnmatched(live.key)}
-                      className="flex min-w-0 flex-col items-start gap-1 rounded-sm text-left outline-none pointer-coarse:min-h-control focus-visible:ring-2 focus-visible:ring-ring"
+                      className={cn(
+                        "-mx-1.5 -my-1 flex min-w-0 flex-col items-start gap-1 rounded-md px-1.5 py-1 text-left outline-none transition-colors pointer-coarse:min-h-control active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                        isSelected ? "hover:bg-control-hover" : "hover:bg-control/60",
+                      )}
                     >
                       <span className="w-full truncate text-body font-semibold text-foreground">{displayName}</span>
                       <span className="text-caption text-muted-foreground">

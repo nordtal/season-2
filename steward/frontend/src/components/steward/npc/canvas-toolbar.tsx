@@ -5,7 +5,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from "react"
 import type { Dialogue, NpcMenu } from "@/lib/api"
 import { type Language, LANGUAGES, NODE_WIDTH, type NodeSize, missingCount, sizeOf, stepOf } from "@/lib/npc"
 import { t } from "@/lib/texts"
-import { cn } from "@/lib/utils"
+import { Segmented } from "@/components/steward/segmented"
 import type { SourcePort, StepFlowEdge, StepFlowNode } from "@/components/steward/npc/step-node"
 import { stepOptionLabel } from "@/components/steward/npc/step-panel"
 import { ShortcutKeys } from "@/components/steward/kbd"
@@ -330,26 +330,16 @@ export function CanvasToolbar({
         </Hint>
       </div>
       <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
-      <div
-        role="group"
-        aria-label={t("steward.npcs.canvas-language")}
-        className="flex shrink-0 items-center rounded-md border border-border bg-card p-0.5"
-      >
-        {LANGUAGES.map((code) => (
-          <button
-            key={code}
-            type="button"
-            aria-pressed={language === code}
-            className={cn(
-              "rounded-sm px-2 py-1 pointer-coarse:min-h-control pointer-coarse:min-w-control text-caption font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-              language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => onLanguage(code)}
-          >
-            {t("steward.npcs.language", { language: code })}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        value={language}
+        onChange={onLanguage}
+        ariaLabel={t("steward.npcs.canvas-language")}
+        className="shrink-0"
+        options={LANGUAGES.map((code) => ({
+          value: code,
+          label: t("steward.npcs.language", { language: code }),
+        }))}
+      />
       <span className="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden />
       <div className="flex shrink-0 items-center">
         <Hint tip={t("steward.npcs.zoom-out")}>

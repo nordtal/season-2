@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router"
 
 import { pathMatches, resolveHref, useNavigation } from "@/app/navigation"
 import { DraftDot } from "@/components/steward/draft-dot"
+import { selectableRowClass } from "@/components/steward/list-row"
 import { draftPlaces } from "@/lib/draft-scope"
 import { useAllDrafts } from "@/lib/drafts"
 import { ShortcutKeys } from "@/components/steward/kbd"
@@ -20,16 +21,6 @@ import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
 export { resolveHref } from "@/app/navigation"
-
-function rowClass(isActive: boolean, collapsed: boolean): string {
-  return isActive
-    ? cn(
-        "bg-control text-foreground",
-        !collapsed &&
-          "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
-      )
-    : "text-muted-foreground hover:bg-control hover:text-foreground"
-}
 
 export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void; collapsed?: boolean }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -102,9 +93,10 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                   aria-label={collapsed ? (alertSummary ? `${entry.label}: ${alertSummary}` : entry.label) : undefined}
                   data-nav-entry={entry.id}
                   className={cn(
-                    "relative flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                    collapsed ? "size-control justify-center" : "gap-2.5 px-2.5",
-                    rowClass(isActive, collapsed),
+                    "flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body duration-150 ease-out",
+                    collapsed ? "size-control justify-center" : "gap-2.5 pr-2.5 pl-3",
+                    selectableRowClass(isActive),
+                    !isActive && "text-muted-foreground",
                   )}
                 >
                   <entry.icon className="size-3 shrink-0" aria-hidden />

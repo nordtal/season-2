@@ -158,7 +158,7 @@ export function VersionsMenu({
 }) {
   const title = t("steward.document-editor.versions")
   const button = (
-    <Button type="button" variant="outline" size="xs" aria-label={title}>
+    <Button type="button" variant="outline" aria-label={title}>
       <ClockCounterClockwiseIcon aria-hidden />
       <span className="max-md:sr-only">{title}</span>
     </Button>

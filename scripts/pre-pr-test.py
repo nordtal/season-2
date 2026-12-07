@@ -167,6 +167,12 @@ class PrePrTest(unittest.TestCase):
         self.assertEqual(status_java, "FAIL")
         self.assertIn("--skip-gradle refused", detail)
 
+        status_resource, _, detail_resource = pre_pr.check_skip_gradle(
+            self.repo, ["steward/src/main/resources/texts.yml"], fix=False, allow_skip=False
+        )
+        self.assertEqual(status_resource, "FAIL")
+        self.assertIn("--skip-gradle refused", detail_resource)
+
         status_override, _, _ = pre_pr.check_skip_gradle(
             self.repo, ["steward/src/main/java/Foo.java"], fix=False, allow_skip=True
         )
@@ -176,6 +182,11 @@ class PrePrTest(unittest.TestCase):
             self.repo, ["steward/frontend/src/App.tsx"], fix=False, allow_skip=False
         )
         self.assertEqual(status_frontend, "SKIP")
+
+        status_readme, _, _ = pre_pr.check_skip_gradle(
+            self.repo, ["steward/README.md"], fix=False, allow_skip=False
+        )
+        self.assertEqual(status_readme, "SKIP")
 
         status_docs, _, _ = pre_pr.check_skip_gradle(
             self.repo, ["README.md"], fix=False, allow_skip=False

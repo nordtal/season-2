@@ -358,12 +358,17 @@ def parse_args(argv):
     return parser.parse_args(argv)
 
 
-def has_jvm_or_build_changes(files):
+def has_jvm_or_build_changes(repo, files):
+    java_modules = {
+        mod for mod in discover_gradle_modules(repo) if module_has_java_conventions(repo, mod)
+    }
     for path in files:
+        top = path.split("/", 1)[0]
         if (
             path.endswith((".java", ".kt", ".kts", ".gradle"))
             or path.startswith(("build-logic/", "config/checkstyle/", "gradle/"))
             or path in ("gradle.properties",)
+            or (top in java_modules and path.startswith(f"{top}/src/"))
         ):
             return True
     return False
@@ -371,16 +376,16 @@ def has_jvm_or_build_changes(files):
 
 def check_skip_gradle(repo, files, fix=False, allow_skip=False):
     tasks = plan_gradle_tasks(repo, files, fix=fix)
-    if tasks and has_jvm_or_build_changes(files) and not allow_skip:
+    if tasks and has_jvm_or_build_changes(repo, files) and not allow_skip:
         return (
             "FAIL",
             "gradle",
-            f"--skip-gradle refused because Java or build files changed ({' '.join(tasks)}); "
+            f"--skip-gradle refused because Java, resource or build files changed ({' '.join(tasks)}); "
             "run without --skip-gradle or pass --allow-skip-gradle",
         )
     if tasks and allow_skip:
         return ("SKIP", "gradle", f"skipped by --skip-gradle --allow-skip-gradle ({' '.join(tasks)})")
-    return ("SKIP", "gradle", "skipped by --skip-gradle (no Java or build-script changes)")
+    return ("SKIP", "gradle", "skipped by --skip-gradle (no Java, resource or build-script changes)")
 
 
 def main(argv=None):

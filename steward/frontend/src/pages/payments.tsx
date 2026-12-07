@@ -386,7 +386,8 @@ export function PaymentsTable({
       head: t("steward.payments.paid"),
       sortKey: "paid",
       phone: (payment) => (payment.settled ? { line: person ? 4 : 3, side: "end", labelled: true } : null),
-      className: "text-caption whitespace-nowrap text-muted-foreground tnum",
+      headClassName: "max-xl:hidden",
+      className: "@rows:max-xl:hidden text-caption whitespace-nowrap text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.settled} />,
     },
     {

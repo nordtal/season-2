@@ -74,7 +74,7 @@ function RunScope({ run, activeService }: { run: Run; activeService: string }) {
       )}
       {extra.length > 0 ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-muted-foreground @rows:flex-nowrap">
-          <span className="truncate @rows:max-w-28">
+          <span className="truncate @rows:max-w-36 xl:max-w-52 2xl:max-w-64">
             {t("steward.operations.includes-services", { services: extraVisible })}
           </span>
           {extraOverflow.length > 0 ? (
@@ -304,7 +304,7 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       phone: { line: 1, side: "end" },
                       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
                       render: (run) => (
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 @rows:flex-nowrap">
                           <Status domain="run" value={run.status} />
                           {run.stage && !ENDINGS.has(run.stage) ? <Status domain="stage" value={run.stage} /> : null}
                         </div>
@@ -328,7 +328,7 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                     {
                       head: t("steward.operations.scope"),
                       phone: { line: 3, side: "start" },
-                      className: "@rows:max-w-44",
+                      className: "@rows:max-w-44 xl:max-w-72 2xl:max-w-96",
                       render: (run) => <RunScope run={run} activeService={service} />,
                     },
                     {
@@ -353,8 +353,9 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                     },
                     {
                       head: t("steward.updates.initiated-by"),
+                      headClassName: "max-xl:hidden",
                       phone: { line: 5, side: "start" },
-                      className: "@rows:max-w-28 text-muted-foreground",
+                      className: "@rows:max-xl:hidden @rows:max-w-36 text-muted-foreground",
                       render: (run) => <Actor kind={run.actorKind} id={run.actorId} name={run.actor?.name} />,
                     },
                     ...(answer?.items.some((run) => cancellable(run, new Date(effectiveNow))) ? [cancelColumn] : []),

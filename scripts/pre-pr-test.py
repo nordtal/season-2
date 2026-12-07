@@ -154,6 +154,34 @@ class PrePrTest(unittest.TestCase):
             [":steward:spotlessApply", ":steward:checkstyleMain", ":steward:generateApiTypes"],
         )
 
+    def test_skip_gradle_refuses_java_changes_but_allows_frontend_only_and_override(self):
+        with open(os.path.join(self.repo, "settings.gradle.kts"), "w", encoding="utf-8") as f:
+            f.write('include("steward")\n')
+        os.makedirs(os.path.join(self.repo, "steward", "src", "main", "java"), exist_ok=True)
+        with open(os.path.join(self.repo, "steward", "build.gradle.kts"), "w", encoding="utf-8") as f:
+            f.write('plugins { id("nordtal.jvm-app") }\n')
+
+        status_java, _, detail = pre_pr.check_skip_gradle(
+            self.repo, ["steward/src/main/java/Foo.java"], fix=False, allow_skip=False
+        )
+        self.assertEqual(status_java, "FAIL")
+        self.assertIn("--skip-gradle refused", detail)
+
+        status_override, _, _ = pre_pr.check_skip_gradle(
+            self.repo, ["steward/src/main/java/Foo.java"], fix=False, allow_skip=True
+        )
+        self.assertEqual(status_override, "SKIP")
+
+        status_frontend, _, _ = pre_pr.check_skip_gradle(
+            self.repo, ["steward/frontend/src/App.tsx"], fix=False, allow_skip=False
+        )
+        self.assertEqual(status_frontend, "SKIP")
+
+        status_docs, _, _ = pre_pr.check_skip_gradle(
+            self.repo, ["README.md"], fix=False, allow_skip=False
+        )
+        self.assertEqual(status_docs, "SKIP")
+
 
 if __name__ == "__main__":
     unittest.main()

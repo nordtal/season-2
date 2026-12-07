@@ -345,12 +345,42 @@ def parse_args(argv):
     parser.add_argument("--fix", action="store_true", help="Apply formatting and regenerate API types")
     parser.add_argument("--skip-gradle", action="store_true", help="Skip Gradle checks")
     parser.add_argument(
+        "--allow-skip-gradle",
+        action="store_true",
+        help="Allow --skip-gradle even when Java or build files changed",
+    )
+    parser.add_argument(
         "--gradle-arg",
         action="append",
         default=[],
         help="Extra argument forwarded to gradlew (repeatable)",
     )
     return parser.parse_args(argv)
+
+
+def has_jvm_or_build_changes(files):
+    for path in files:
+        if (
+            path.endswith((".java", ".kt", ".kts", ".gradle"))
+            or path.startswith(("build-logic/", "config/checkstyle/", "gradle/"))
+            or path in ("gradle.properties",)
+        ):
+            return True
+    return False
+
+
+def check_skip_gradle(repo, files, fix=False, allow_skip=False):
+    tasks = plan_gradle_tasks(repo, files, fix=fix)
+    if tasks and has_jvm_or_build_changes(files) and not allow_skip:
+        return (
+            "FAIL",
+            "gradle",
+            f"--skip-gradle refused because Java or build files changed ({' '.join(tasks)}); "
+            "run without --skip-gradle or pass --allow-skip-gradle",
+        )
+    if tasks and allow_skip:
+        return ("SKIP", "gradle", f"skipped by --skip-gradle --allow-skip-gradle ({' '.join(tasks)})")
+    return ("SKIP", "gradle", "skipped by --skip-gradle (no Java or build-script changes)")
 
 
 def main(argv=None):
@@ -369,7 +399,7 @@ def main(argv=None):
         check_migrations(repo, diff_base),
     ]
     if args.skip_gradle:
-        results.append(("SKIP", "gradle", "skipped by --skip-gradle"))
+        results.append(check_skip_gradle(repo, files, fix=args.fix, allow_skip=args.allow_skip_gradle))
     else:
         results.append(check_gradle(repo, files, fix=args.fix, gradle_args=args.gradle_arg))
     results.append(check_frontend(repo, files, fix=args.fix))

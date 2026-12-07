@@ -34,14 +34,14 @@ export function Inspector({
     >
       <div className="flex min-h-row shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate font-heading text-heading font-semibold tracking-tight">{title}</h2>
+          <h2 className="truncate text-heading text-foreground">{title}</h2>
           {state ? <div className="shrink-0">{state}</div> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {actions}
           {onClose ? (
             <Hint tip={closeLabel}>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={closeLabel} onClick={onClose}>
+              <Button type="button" variant="ghost" size="icon-xs" aria-label={closeLabel} onClick={onClose}>
                 <XIcon aria-hidden />
               </Button>
             </Hint>

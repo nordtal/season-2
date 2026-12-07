@@ -135,7 +135,7 @@ describe("ServiceConsole", () => {
     const line = input.closest("form")
     if (!line) throw new Error("the command line is drawn without its form")
     expect(line.textContent).not.toContain("›")
-    expect(line.querySelector(":scope > svg")?.getAttribute("class")).toContain("size-4")
+    expect(line.querySelector(":scope > svg")?.getAttribute("class")).toContain("size-3")
     const send = screen.getByRole("button", { name: "Send" })
     expect(send.className).toBe(screen.getByRole("button", { name: "Download" }).className)
   })

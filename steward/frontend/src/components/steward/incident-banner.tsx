@@ -55,10 +55,10 @@ function CompactIncidentSummary({
     <section
       aria-label={t("steward.service-page.incident")}
       data-incident-summary="compact"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-card px-3 py-2 text-sm"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-card px-3 py-2 text-body"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <TERM_ICON.warning className="size-4 shrink-0 text-warning" aria-hidden />
+        <TERM_ICON.warning className="size-3 shrink-0 text-warning" aria-hidden />
         <span className="font-semibold">{t("steward.service-page.incident")}</span>
         {first ? <span className="min-w-0 truncate text-muted-foreground">{first}</span> : null}
       </div>
@@ -93,14 +93,14 @@ function FullIncidentBanner({ name, alerts }: { name: string; alerts: Alert[] })
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 font-semibold">
-            <TERM_ICON.warning className="size-4 text-warning" aria-hidden />
+          <h2 className="flex items-center gap-2 text-heading">
+            <TERM_ICON.warning className="size-3 text-warning" aria-hidden />
             {t("steward.service-page.incident")}
           </h2>
           {alerts.map((alert) => {
             const { title, detail } = alertParts(alert)
             return (
-              <div key={`${alert.type}:${alert.subject}:${alert.title.key}`} className="text-sm">
+              <div key={`${alert.type}:${alert.subject}:${alert.title.key}`} className="text-body">
                 <p>{title}</p>
                 {detail ? <p className="text-muted-foreground">{detail}</p> : null}
               </div>
@@ -108,12 +108,12 @@ function FullIncidentBanner({ name, alerts }: { name: string; alerts: Alert[] })
           })}
         </div>
         <div className="flex flex-wrap gap-2">
-          <AskButton kind="START" services={[name]} variant="default" size="sm" />
+          <AskButton kind="START" services={[name]} variant="default" />
           {failed && versions.length > 0 ? (
             <AskThenAct
               trigger={
                 <Hint tip={lock.title}>
-                  <Button size="sm" variant="outline" disabled={lock.locked}>
+                  <Button variant="outline" disabled={lock.locked}>
                     {t("steward.service-page.rollback")}
                   </Button>
                 </Hint>
@@ -126,7 +126,7 @@ function FullIncidentBanner({ name, alerts }: { name: string; alerts: Alert[] })
                 await navigate(runPath(run))
               }}
             >
-              <ul className="text-sm text-muted-foreground">
+              <ul className="text-body text-muted-foreground">
                 {versions.map((change) => (
                   <li key={change.artefact}>
                     {change.artefact} {change.to} → {change.from}
@@ -135,14 +135,14 @@ function FullIncidentBanner({ name, alerts }: { name: string; alerts: Alert[] })
               </ul>
             </AskThenAct>
           ) : incident.isPending ? null : (
-            <RecreateButton service={name} size="sm" />
+            <RecreateButton service={name} />
           )}
         </div>
       </div>
       <QueryState query={incident} rows={1}>
         {({ failed: run }) =>
           run ? (
-            <p className="text-sm">
+            <p className="text-body">
               {t("steward.service-page.last-failed-run")}{" "}
               <Link className="underline underline-offset-2" {...runPath(run)}>
                 {t("steward.operations.run", { id: String(run.id) })}
@@ -152,13 +152,13 @@ function FullIncidentBanner({ name, alerts }: { name: string; alerts: Alert[] })
         }
       </QueryState>
       <div>
-        <h3 className="text-sm font-medium">{t("steward.service-page.diagnostic-tail")}</h3>
+        <h3 className="text-subhead text-foreground">{t("steward.service-page.diagnostic-tail")}</h3>
         {tail.length ? (
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">
+          <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-caption">
             {tail.join("\n")}
           </pre>
         ) : (
-          <p className="text-sm text-muted-foreground">{t("steward.service-page.diagnostic-unavailable")}</p>
+          <p className="text-body text-muted-foreground">{t("steward.service-page.diagnostic-unavailable")}</p>
         )}
       </div>
     </section>

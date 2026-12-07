@@ -148,7 +148,7 @@ export function CodeEditor({
   return (
     <div
       ref={host}
-      className="min-h-64 w-full overflow-hidden rounded-lg border border-input font-mono text-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 max-md:text-base dark:bg-input/30"
+      className="min-h-64 w-full overflow-hidden rounded-lg border border-input font-mono text-caption focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 max-md:text-base dark:bg-input/30"
     />
   )
 }

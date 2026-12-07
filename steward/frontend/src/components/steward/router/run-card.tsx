@@ -81,20 +81,20 @@ function RunHead({ run, state, now }: { run: Run; state: Exclude<SwitchState, "n
   const seconds = secondsBetween(run.started, run.finished, now)
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-heading text-sm font-medium">
+      <span className="text-body font-medium">
         {state === "done" ? t("steward.router.last-switch") : t("steward.router.mode-switch")}
       </span>
-      <Link {...runPath(run)} className="text-sm tnum text-muted-foreground hover:text-foreground hover:underline">
+      <Link {...runPath(run)} className="text-body tnum text-muted-foreground hover:text-foreground hover:underline">
         #{run.id}
       </Link>
       <StatusBadge tone={badge.tone}>{t("steward.router.run", { state: badge.state })}</StatusBadge>
       {state === "running" ? (
-        <span className="text-xs tnum text-muted-foreground">
+        <span className="text-caption tnum text-muted-foreground">
           {t("steward.router.running-for", { length: seconds })}
         </span>
       ) : null}
       {state === "failed" ? (
-        <span className="text-xs tnum text-muted-foreground">
+        <span className="text-caption tnum text-muted-foreground">
           {t("steward.router.failed-after", { length: seconds })}
         </span>
       ) : null}
@@ -109,11 +109,11 @@ function Retry({ router, target, services }: { router: Router; target: SeasonMod
   const busy = lock.locked ? t("steward.router.switch-busy") : undefined
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <KeyedButton size="sm" disabled={lock.locked} tip={busy} onClick={() => setOpen(target)}>
+      <KeyedButton disabled={lock.locked} tip={busy} onClick={() => setOpen(target)}>
         <TERM_ICON.retry aria-hidden />
         {t("steward.router.try-again")}
       </KeyedButton>
-      <KeyedButton variant="outline" size="sm" disabled={lock.locked} tip={busy} onClick={() => setOpen(OTHER[target])}>
+      <KeyedButton variant="outline" disabled={lock.locked} tip={busy} onClick={() => setOpen(OTHER[target])}>
         <TERM_ICON.gameMode aria-hidden />
         {t("steward.router.back-to", { mode: modeName(OTHER[target]) })}
       </KeyedButton>
@@ -144,7 +144,7 @@ function SwitchRail({ run, target, maintenance }: { run: Run; target: SeasonMode
           {stage.verdict === "failed" || stage.verdict === "warning" ? (
             <div className="flex flex-col gap-1">
               <Steps steps={stage.steps} />
-              <Button asChild variant="link" size="sm" className="self-start px-0">
+              <Button asChild variant="link" className="self-start px-0">
                 <Link {...runPath(run)}>{t("steward.router.open-log")}</Link>
               </Button>
             </div>

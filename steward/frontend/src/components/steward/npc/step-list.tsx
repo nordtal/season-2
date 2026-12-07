@@ -75,7 +75,7 @@ export function StepList({
               )}
             >
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="shrink-0 text-xs font-medium font-heading text-muted-foreground tnum">
+                <span className="shrink-0 text-caption font-medium text-muted-foreground tnum">
                   {t("steward.npcs.step-number", { number })}
                 </span>
                 {dialogue.start === step.id ? (
@@ -95,7 +95,7 @@ export function StepList({
               </div>
               <p
                 lang={language}
-                className={cn("line-clamp-3 text-sm leading-snug", body === "" && "text-muted-foreground")}
+                className={cn("line-clamp-3 text-body leading-snug", body === "" && "text-muted-foreground")}
               >
                 {body || t("steward.npcs.no-text")}
               </p>
@@ -107,7 +107,7 @@ export function StepList({
                     return (
                       <div
                         key={index}
-                        className="flex items-center justify-between gap-2 rounded-md bg-secondary px-2 py-1 text-xs text-secondary-foreground"
+                        className="flex items-center justify-between gap-2 rounded-md bg-secondary px-2 py-1 text-caption text-secondary-foreground"
                       >
                         <span className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-badge font-medium text-muted-foreground tnum">
                           {index + 1}
@@ -135,16 +135,16 @@ export function StepList({
                   })}
                 </div>
               ) : step.menu !== undefined ? (
-                <div className="flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                  <ArrowSquareOutIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                <div className="flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-caption font-medium text-accent-foreground">
+                  <ArrowSquareOutIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                   <span className="truncate">{thenLabel}</span>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 border-t border-border/60 pt-2 text-xs text-muted-foreground">
+                <div className="flex items-center gap-1.5 border-t border-border/60 pt-2 text-caption text-muted-foreground">
                   {step.next === undefined ? (
                     <SquareIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
                   ) : (
-                    <ArrowRightIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <ArrowRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                   )}
                   <span className="tnum">{thenLabel}</span>
                 </div>
@@ -196,7 +196,7 @@ export function NarrowDialogueView({
   return (
     <div className="flex flex-col gap-2 pb-8 sm:gap-3 sm:pb-6">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={onAddStep}>
+        <Button type="button" variant="outline" onClick={onAddStep}>
           <PlusIcon aria-hidden />
           {t("steward.npcs.add-step")}
         </Button>
@@ -204,7 +204,7 @@ export function NarrowDialogueView({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={!canUndo}
             aria-label={t("steward.npcs.undo")}
             onClick={onUndo}
@@ -216,7 +216,7 @@ export function NarrowDialogueView({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={!canRedo}
             aria-label={t("steward.npcs.redo")}
             onClick={onRedo}
@@ -235,7 +235,7 @@ export function NarrowDialogueView({
               type="button"
               aria-pressed={language === code}
               className={cn(
-                "rounded-sm px-2 py-1 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "rounded-sm px-2 py-1 text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               onClick={() => onLanguage(code)}

@@ -42,7 +42,7 @@ export function ServiceName({
 }) {
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      <ServiceIcon service={service} className={iconClassName ?? "size-4 shrink-0 text-muted-foreground"} />
+      <ServiceIcon service={service} className={iconClassName ?? "size-3 shrink-0 text-muted-foreground"} />
       <span className="truncate">{serviceTitle(service)}</span>
     </span>
   )

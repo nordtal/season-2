@@ -71,7 +71,7 @@ export function BlockImpactDiff({
   return (
     <section aria-label={t("steward.texts.block-impact")} className="flex min-w-0 flex-col gap-2 rounded-md border p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-label font-medium text-foreground">{t("steward.texts.block-impact")}</h3>
+        <h3 className="text-subhead text-foreground">{t("steward.texts.block-impact")}</h3>
         {data ? <CountBadge count={items.length} muted /> : null}
       </div>
       {impact.error ? <Failure error={impact.error} /> : null}
@@ -124,7 +124,7 @@ export function BlockImpactDiff({
 
 function ImpactIssues({ issues }: { issues: string[] }) {
   return (
-    <ul className="flex flex-col gap-0.5 text-caption text-destructive">
+    <ul className="flex flex-col gap-0.5 text-caption text-destructive-text">
       {issues.map((problem, index) => (
         <li key={index}>{problem}</li>
       ))}
@@ -271,7 +271,7 @@ function VersionRow({
           {t("steward.document-editor.live")}
         </Badge>
       ) : (
-        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={disabled} onClick={onRestore}>
+        <Button type="button" variant="outline" className="shrink-0" disabled={disabled} onClick={onRestore}>
           {t("steward.document-editor.restore")}
         </Button>
       )}
@@ -304,7 +304,7 @@ export function AdminBlockVersions({
       >
         <CaretRightIcon
           aria-hidden
-          className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}
+          className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}
         />
         <span className="text-caption font-medium">{t("steward.document-editor.versions")}</span>
       </button>

@@ -375,7 +375,7 @@ export function AdminBlockEditor({
                     />
                   </div>
                   {showKeyError ? (
-                    <p role="alert" className="text-caption text-destructive">
+                    <p role="alert" className="text-caption text-destructive-text">
                       {keyError}
                     </p>
                   ) : null}
@@ -403,7 +403,7 @@ export function AdminBlockEditor({
                 onChange={(event) => persistDraft({ ...draft, name: event.target.value })}
               />
               {showNameError ? (
-                <p role="alert" className="text-caption text-destructive">
+                <p role="alert" className="text-caption text-destructive-text">
                   {nameError}
                 </p>
               ) : null}
@@ -430,7 +430,7 @@ export function AdminBlockEditor({
                   className="flex min-w-0 flex-col gap-1.5"
                 >
                   <div className="flex items-center gap-1.5">
-                    <span className="text-label font-medium text-foreground">{languageName(lang)}</span>
+                    <span className="text-body font-medium text-foreground">{languageName(lang)}</span>
                     <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
                       {lang.toUpperCase()}
                     </Badge>
@@ -458,7 +458,7 @@ export function AdminBlockEditor({
                     invalid={lang === ENGLISH && showEnglishError}
                   />
                   {lang === ENGLISH && showEnglishError ? (
-                    <p role="alert" className="text-caption text-destructive">
+                    <p role="alert" className="text-caption text-destructive-text">
                       {englishError}
                     </p>
                   ) : null}
@@ -469,7 +469,7 @@ export function AdminBlockEditor({
 
           <section aria-label={t("steward.texts.block-parameters")} className="flex min-w-0 flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-label font-medium text-foreground">{t("steward.texts.block-parameters")}</h3>
+              <h3 className="text-subhead text-foreground">{t("steward.texts.block-parameters")}</h3>
               <Button type="button" variant="outline" size="xs" onClick={addParameter}>
                 <PlusIcon aria-hidden />
                 {t("steward.texts.add-parameter")}
@@ -498,7 +498,7 @@ export function AdminBlockEditor({
                         updateParameter(param.id, { name: param.name, kind, example: param.example })
                       }
                     >
-                      <SelectTrigger size="sm" aria-label={t("steward.texts.parameter-kind")} className="w-32 shrink-0">
+                      <SelectTrigger aria-label={t("steward.texts.parameter-kind")} className="w-32 shrink-0">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -521,7 +521,7 @@ export function AdminBlockEditor({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon"
                       aria-label={t("steward.document-editor.remove")}
                       onClick={() => removeParameter(param.id)}
                     >
@@ -550,7 +550,6 @@ export function AdminBlockEditor({
               <Button
                 type="button"
                 variant="destructive"
-                size="sm"
                 disabled={inUse || remove.isPending}
                 aria-describedby={inUse ? inUseId : undefined}
                 onClick={() => setConfirmDelete(true)}
@@ -590,7 +589,7 @@ export function AdminBlockEditor({
                 </span>
               }
             >
-              <Button type="button" variant="secondary" size="sm" disabled={!canSave} onClick={onSaveAndNext}>
+              <Button type="button" variant="secondary" disabled={!canSave} onClick={onSaveAndNext}>
                 {t("steward.texts.save-and-next")}
               </Button>
             </Hint>

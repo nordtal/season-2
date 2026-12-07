@@ -122,7 +122,6 @@ export function AvailableOperationsActions() {
       <Button
         type="button"
         variant={hasReadyUpdates ? "outline" : "default"}
-        size="sm"
         disabled={check.isPending}
         onClick={() =>
           check.mutate(undefined, {
@@ -138,13 +137,11 @@ export function AvailableOperationsActions() {
         kind="UPDATE"
         variant={hasReadyUpdates ? "default" : "outline"}
         label={t("steward.updates.update-everything")}
-        size="sm"
         disabled={!preview.data || !hasReadyUpdates}
         disabledReason={updateDisabledReason}
       />
       <RowActions
         triggerVariant="outline"
-        size="sm"
         label={t("steward.updates.more-actions")}
         actions={[
           {
@@ -402,7 +399,7 @@ function Jump({ row }: { row: PreviewRow }) {
   if (row.isImage) {
     if (row.blockingReasons.includes("REGISTRY_UNAVAILABLE")) {
       const shown = (
-        <span className="flex flex-col text-xs">
+        <span className="flex flex-col text-caption">
           <span>{t("steward.updates.image-could-not-check")}</span>
           {row.installed ? <span className={TECHNICAL_FACE}>{row.installed}</span> : null}
         </span>
@@ -417,16 +414,16 @@ function Jump({ row }: { row: PreviewRow }) {
     const imageRef = row.version ?? row.installed
     if (fromDigest && toDigest && fromDigest !== toDigest) {
       return (
-        <span className="flex flex-col text-xs">
+        <span className="flex flex-col text-caption">
           {imageRef ? <span className={TECHNICAL_FACE}>{imageRef}</span> : null}
           <Pair from={fromDigest} to={toDigest} exact={false} />
         </span>
       )
     }
     const shown = imageRef ? (
-      <span className={cn(TECHNICAL_FACE, "text-xs")}>{imageRef}</span>
+      <span className={cn(TECHNICAL_FACE, "text-caption")}>{imageRef}</span>
     ) : (
-      <span className="text-xs">{t("steward.updates.image-update-available")}</span>
+      <span className="text-caption">{t("steward.updates.image-update-available")}</span>
     )
     return row.reason ? <Tip content={message(row.reason)}>{shown}</Tip> : shown
   }
@@ -443,14 +440,14 @@ function Jump({ row }: { row: PreviewRow }) {
     : row.status === "UNRESOLVED" || row.status === "MOUNT_MISSING"
       ? t("steward.updates.check-incomplete-badge")
       : t("steward.updates.not-installed")
-  const shown = <span className="text-xs">{fallback}</span>
+  const shown = <span className="text-caption">{fallback}</span>
   return row.reason ? <Tip content={message(row.reason)}>{shown}</Tip> : shown
 }
 
 function Pair({ from, to, exact }: { from: string; to: string; exact: boolean }) {
   const face = exact ? "tnum" : TECHNICAL_FACE
   return (
-    <span className="flex flex-wrap items-baseline gap-1 text-xs md:flex-nowrap md:whitespace-nowrap">
+    <span className="flex flex-wrap items-baseline gap-1 text-caption md:flex-nowrap md:whitespace-nowrap">
       <span className={face}>{from}</span>
       <ArrowRightIcon aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
       <span className={cn(face, "text-foreground")}>{to}</span>
@@ -461,16 +458,16 @@ function Pair({ from, to, exact }: { from: string; to: string; exact: boolean })
 function DiagnosticBanner({ diagnosis }: { diagnosis: PreviewDiagnosis }) {
   if (diagnosis.hasFailures) {
     return (
-      <p className="flex items-start gap-2 text-xs text-destructive">
-        <TERM_ICON.warning className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <p className="flex items-start gap-2 text-caption text-destructive-text">
+        <TERM_ICON.warning className="mt-0.5 size-3 shrink-0" aria-hidden />
         {diagnosis.onlySourceFailures ? t("steward.updates.incomplete") : t("steward.updates.check-incomplete-notice")}
       </p>
     )
   }
   if (diagnosis.hasWarnings) {
     return (
-      <p className="flex items-start gap-2 text-xs text-warning">
-        <TERM_ICON.warning className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+      <p className="flex items-start gap-2 text-caption text-warning">
+        <TERM_ICON.warning className="mt-0.5 size-3 shrink-0" aria-hidden />
         {t("steward.updates.check-warnings-notice")}
       </p>
     )
@@ -503,79 +500,77 @@ function Available() {
           {rows && rows.length === 0 ? (
             <Empty title={t("steward.updates.nothing-to-install")} />
           ) : (
-            <div className="md:overflow-hidden md:rounded-lg md:border md:border-border [&_[data-slot=table-row]]:hover:bg-transparent">
-              <DataTable
-                rows={rows}
-                waiting={4}
-                sort={sort}
-                onSortChange={setSort}
-                rowKey={(row) => row.key}
-                columns={[
-                  {
-                    head: t("steward.updates.service"),
-                    sortKey: "service",
-                    initialDirection: "asc",
-                    phone: { line: 1, side: "start" },
-                    className: "font-medium",
-                    render: (row) =>
-                      row.service ? (
-                        <Link
-                          to="/services/$name"
-                          params={{ name: row.service }}
-                          className="inline-flex min-w-0 underline-offset-4 tap-target hover:text-primary hover:underline"
-                        >
-                          <ServiceName service={row.service} />
-                        </Link>
-                      ) : row.artifact === "resource-pack" ? (
-                        <span className="inline-flex min-w-0 items-center gap-1.5">
-                          <TERM_ICON.pack aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate">{t("steward.updates.resource-pack")}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex min-w-0 items-center gap-1.5">
-                          <TERM_ICON.update aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate">{t("steward.operations.network")}</span>
-                        </span>
-                      ),
-                  },
-                  {
-                    head: t("steward.updates.plugin"),
-                    sortKey: "artifact",
-                    initialDirection: "asc",
-                    grow: true,
-                    phone: { line: 2, side: "start" },
-                    render: (row) => artifactLabel(row.artifact, row.isImage, row.isRelease),
-                  },
-                  {
-                    head: t("steward.updates.change"),
-                    phone: { line: 2, side: "end" },
-                    className: "text-muted-foreground md:whitespace-nowrap",
-                    render: (row) => <Jump row={row} />,
-                  },
-                  {
-                    head: t("steward.updates.state"),
-                    sortKey: "status",
-                    initialDirection: "asc",
-                    end: true,
-                    phone: { line: 1, side: "end" },
-                    waiting: <Skeleton className="ml-auto h-5 w-20 rounded-full" />,
-                    render: (row) => (
-                      <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                        <Status domain="artifact" value={row.status} />
-                        {row.disposition === "HELD" ? (
-                          <StatusBadge tone="idle" tipContent={heldReasonLabel(row.blockingReasons)}>
-                            {t("steward.updates.held-badge")}
-                          </StatusBadge>
-                        ) : null}
-                        {row.disposition === "NEEDS_REPLACEMENT_CONFIRMATION" ? (
-                          <StatusBadge tone="warn">{t("steward.updates.replacement-confirm-badge")}</StatusBadge>
-                        ) : null}
+            <DataTable
+              rows={rows}
+              waiting={4}
+              sort={sort}
+              onSortChange={setSort}
+              rowKey={(row) => row.key}
+              columns={[
+                {
+                  head: t("steward.updates.service"),
+                  sortKey: "service",
+                  initialDirection: "asc",
+                  phone: { line: 1, side: "start" },
+                  className: "font-medium",
+                  render: (row) =>
+                    row.service ? (
+                      <Link
+                        to="/services/$name"
+                        params={{ name: row.service }}
+                        className="inline-flex min-w-0 underline-offset-4 tap-target hover:text-primary hover:underline"
+                      >
+                        <ServiceName service={row.service} />
+                      </Link>
+                    ) : row.artifact === "resource-pack" ? (
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <TERM_ICON.pack aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                        <span className="truncate">{t("steward.updates.resource-pack")}</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <TERM_ICON.update aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                        <span className="truncate">{t("steward.operations.network")}</span>
                       </span>
                     ),
-                  },
-                ]}
-              />
-            </div>
+                },
+                {
+                  head: t("steward.updates.plugin"),
+                  sortKey: "artifact",
+                  initialDirection: "asc",
+                  grow: true,
+                  phone: { line: 2, side: "start" },
+                  render: (row) => artifactLabel(row.artifact, row.isImage, row.isRelease),
+                },
+                {
+                  head: t("steward.updates.change"),
+                  phone: { line: 2, side: "end" },
+                  className: "text-muted-foreground md:whitespace-nowrap",
+                  render: (row) => <Jump row={row} />,
+                },
+                {
+                  head: t("steward.updates.state"),
+                  sortKey: "status",
+                  initialDirection: "asc",
+                  end: true,
+                  phone: { line: 1, side: "end" },
+                  waiting: <Skeleton className="ml-auto h-5 w-20 rounded-full" />,
+                  render: (row) => (
+                    <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                      <Status domain="artifact" value={row.status} />
+                      {row.disposition === "HELD" ? (
+                        <StatusBadge tone="idle" tipContent={heldReasonLabel(row.blockingReasons)}>
+                          {t("steward.updates.held-badge")}
+                        </StatusBadge>
+                      ) : null}
+                      {row.disposition === "NEEDS_REPLACEMENT_CONFIRMATION" ? (
+                        <StatusBadge tone="warn">{t("steward.updates.replacement-confirm-badge")}</StatusBadge>
+                      ) : null}
+                    </span>
+                  ),
+                },
+              ]}
+            />
           )}
         </>
       )}

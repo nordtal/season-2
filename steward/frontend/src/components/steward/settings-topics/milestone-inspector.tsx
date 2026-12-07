@@ -115,7 +115,7 @@ export function MilestoneInspector({
     <div id={inspectorId} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
         <div className="min-w-0 flex-1">
-          <h3 id={headingId} tabIndex={-1} className="truncate font-heading text-heading font-semibold outline-none">
+          <h3 id={headingId} tabIndex={-1} className="truncate text-subhead text-foreground outline-none">
             {displayName}
           </h3>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-caption text-muted-foreground tnum">
@@ -133,11 +133,11 @@ export function MilestoneInspector({
               </Badge>
             ) : null}
             <span className="inline-flex items-center gap-1">
-              <TERM_ICON.aura className="size-3.5" aria-hidden />
+              <TERM_ICON.aura className="size-3" aria-hidden />
               {t("steward.game.aura-awarded", { total: budgets.aura })}
             </span>
             <span className="inline-flex items-center gap-1">
-              <TERM_ICON.spins className="size-3.5" aria-hidden />
+              <TERM_ICON.spins className="size-3" aria-hidden />
               {t("steward.game.spins-awarded", { total: budgets.spins })}
             </span>
           </div>
@@ -147,7 +147,6 @@ export function MilestoneInspector({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() =>
                 onAsk({
                   path: "/api/smp/milestone",
@@ -166,7 +165,7 @@ export function MilestoneInspector({
               id={`${inspectorId}-move-up`}
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               disabled={disabled || milestoneIndex <= 0}
               aria-label={t("steward.game.move-up", { name: displayName })}
               onClick={() => onMove(milestoneIndex, -1)}
@@ -179,7 +178,7 @@ export function MilestoneInspector({
               id={`${inspectorId}-move-down`}
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               disabled={disabled || milestoneIndex >= rows.length - 1}
               aria-label={t("steward.game.move-down", { name: displayName })}
               onClick={() => onMove(milestoneIndex, 1)}
@@ -190,7 +189,7 @@ export function MilestoneInspector({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={removeDisabled}
             aria-label={t("steward.form.remove-named", { name: displayName })}
             aria-describedby={removeReason ? removeReasonId : undefined}
@@ -336,7 +335,7 @@ export function UnmatchedMilestoneInspector({
     <div id={inspectorId} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
         <div className="min-w-0 flex-1">
-          <h3 id={headingId} tabIndex={-1} className="truncate font-heading text-heading font-semibold outline-none">
+          <h3 id={headingId} tabIndex={-1} className="truncate text-subhead text-foreground outline-none">
             {displayName}
           </h3>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
@@ -357,7 +356,6 @@ export function UnmatchedMilestoneInspector({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={() =>
               onAsk({
                 path: "/api/smp/milestone",
@@ -390,7 +388,7 @@ export function UnmatchedMilestoneInspector({
             return (
               <div key={objective.key} className="flex flex-col gap-2 py-3 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-label font-medium">
+                  <span className="inline-flex min-w-0 items-center gap-2 text-body font-medium">
                     {typeIcon ? <GameIcon icons={atlas} item={typeIcon} size={16} /> : null}
                     <span className="truncate">{objective.name || objective.key}</span>
                   </span>
@@ -398,7 +396,6 @@ export function UnmatchedMilestoneInspector({
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
                       onClick={() =>
                         onAsk({
                           path: "/api/smp/objective",
@@ -416,7 +413,7 @@ export function UnmatchedMilestoneInspector({
                     </Button>
                   ) : objective.completed ? (
                     <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
-                      <CheckIcon className="size-3.5" aria-hidden />
+                      <CheckIcon className="size-3" aria-hidden />
                       {t("steward.game.milestones-completed")}
                     </span>
                   ) : null}
@@ -471,7 +468,7 @@ function BorderRegionsPicker({
             return (
               <span
                 key={region}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-control py-0.5 pr-1 pl-2 text-xs"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-control py-0.5 pr-1 pl-2 text-caption"
               >
                 <span>{region}</span>
                 <span className="text-caption text-muted-foreground">{overworldName}</span>
@@ -492,7 +489,7 @@ function BorderRegionsPicker({
                     )
                   }
                 >
-                  <XIcon aria-hidden className="size-3.5" />
+                  <XIcon aria-hidden className="size-3" />
                 </button>
               </span>
             )

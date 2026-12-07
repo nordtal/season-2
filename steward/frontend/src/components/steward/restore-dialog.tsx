@@ -68,7 +68,7 @@ export function RestoreDialog({
       }}
       trigger={
         <Hint tip={lock.title}>
-          <Button type="button" variant="outline" size="sm" {...lockedTriggerProps(lock.locked)}>
+          <Button type="button" variant="outline" {...lockedTriggerProps(lock.locked)}>
             <TERM_ICON.restore aria-hidden />
             {triggerLabel}
           </Button>
@@ -173,7 +173,7 @@ export function RestoreDialog({
           </div>
           {replaces ? (
             <>
-              <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+              <div className="flex flex-col gap-2 text-body text-muted-foreground">
                 <p>{t(database ? "steward.backups.database-outage" : "steward.backups.volume-outage")}</p>
                 {stops?.length ? <p>{stops.map(serviceTitle).join(", ")}</p> : null}
               </div>
@@ -200,7 +200,7 @@ export function RestoreDialog({
                   onChange={(event) => setTyped(event.target.value)}
                 />
               </div>
-              <p className="text-xs text-warning">
+              <p className="text-caption text-warning">
                 {database ? t("steward.backups.database-replaced") : t("steward.backups.volume-replaced")}
               </p>
             </>

@@ -83,7 +83,7 @@ export function ReferenceMark({
         className={cn("inline-flex shrink-0 items-center justify-center text-warning", className)}
         style={{ width: size, height: size }}
       >
-        <TERM_ICON.warning className="size-4/5" />
+        <TERM_ICON.warning className="size-3/5" />
       </span>
     )
   }
@@ -104,7 +104,7 @@ export function ReferenceMark({
       className={cn("inline-flex shrink-0 items-center justify-center text-muted-foreground", className)}
       style={{ width: size, height: size }}
     >
-      <Generic className="size-7/10" />
+      <Generic className="size-3" />
     </span>
   )
 }
@@ -151,7 +151,7 @@ export function ReferenceDetailsBody({
 
       {resolved.status === "unknown" && resolved.warning ? (
         <p className="flex items-start gap-1.5 text-caption text-warning">
-          <TERM_ICON.warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <TERM_ICON.warning aria-hidden className="mt-0.5 size-3 shrink-0" />
           <span className="wrap-anywhere">{resolved.warning}</span>
         </p>
       ) : null}
@@ -265,7 +265,7 @@ export function ReferenceInspectTrigger({
         className,
       )}
     >
-      <InfoIcon aria-hidden className="size-3.5" />
+      <InfoIcon aria-hidden className="size-3" />
     </button>
   )
 

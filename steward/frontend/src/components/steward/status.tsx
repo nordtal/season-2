@@ -17,19 +17,19 @@ import type { ComponentProps, ReactElement, ReactNode } from "react"
 export type Tone = "ok" | "healthy" | "warn" | "down" | "idle"
 
 export const TONES: Record<Tone, string> = {
-  ok: "text-muted-foreground",
-  healthy: "text-muted-foreground",
+  ok: "text-foreground",
+  healthy: "text-foreground",
   warn: "text-warning",
-  down: "text-destructive",
+  down: "text-destructive-text",
   idle: "text-muted-foreground",
 }
 
-const STATUS_DOT: Record<Tone, string> = {
-  ok: "bg-muted-foreground/60",
+const STATUS_DOT: Record<Tone, string | null> = {
+  ok: "bg-success",
   healthy: "bg-healthy",
   warn: "bg-warning",
   down: "bg-destructive",
-  idle: "bg-muted-foreground/45",
+  idle: null,
 }
 
 export function StatusBadge({
@@ -45,6 +45,7 @@ export function StatusBadge({
   tipContent?: ReactNode
   className?: string
 }) {
+  const dot = STATUS_DOT[tone]
   const badge = (
     <span
       data-slot="status-badge"
@@ -59,7 +60,7 @@ export function StatusBadge({
         className,
       )}
     >
-      {icon ?? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />}
+      {icon ?? (dot ? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} /> : null)}
       {typeof children === "string" ? (
         <span data-slot="status-label" className="min-w-0 overflow-hidden text-ellipsis">
           {children}
@@ -139,7 +140,7 @@ export function AlertCue({ alerts, className }: { alerts: readonly Alert[]; clas
       data-alert-cue={level}
       className={cn(
         "inline-flex min-w-0 max-w-full items-center gap-1.5 text-caption font-medium",
-        level === "down" ? "text-destructive" : "text-warning",
+        level === "down" ? "text-destructive-text" : "text-warning",
         className,
       )}
     >
@@ -517,23 +518,23 @@ export function driftTip(drift: ImageState, image?: string, localBuild?: LocalBu
     <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:min-w-64">
       {name ? (
         <>
-          <span className="text-xs font-medium font-heading text-muted-foreground">{t("steward.image.label")}</span>
-          <span className="truncate text-sm">{name}</span>
+          <span className="text-caption font-medium text-muted-foreground">{t("steward.image.label")}</span>
+          <span className="truncate text-body">{name}</span>
         </>
       ) : null}
       {jars.length > 0 ? (
         <>
-          <span className="text-xs font-medium font-heading text-muted-foreground">
-            {t("steward.image.local-jars")}
-          </span>
+          <span className="text-caption font-medium text-muted-foreground">{t("steward.image.local-jars")}</span>
           {jars.map((jar) => (
-            <span key={jar} className="truncate text-sm">
+            <span key={jar} className="truncate text-body">
               {jar}
             </span>
           ))}
         </>
       ) : null}
-      {unchecked ? <span className="text-xs text-muted-foreground">{t("steward.image.unchecked-tip")}</span> : null}
+      {unchecked ? (
+        <span className="text-caption text-muted-foreground">{t("steward.image.unchecked-tip")}</span>
+      ) : null}
     </div>
   )
 }

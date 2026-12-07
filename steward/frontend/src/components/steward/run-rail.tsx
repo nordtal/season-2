@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge"
 
 const VERDICT_COLOUR: Record<Verdict, string> = {
   done: "text-muted-foreground",
-  failed: "text-destructive",
+  failed: "text-destructive-text",
   warning: "text-warning",
   running: "text-warning",
   skipped: "text-muted-foreground",
@@ -37,7 +37,7 @@ function verdictWord(verdict: Verdict): string {
 }
 
 export function Mark({ verdict, className }: { verdict: Verdict; className?: string }) {
-  const classes = cn("size-4 shrink-0", VERDICT_COLOUR[verdict], className)
+  const classes = cn("size-3 shrink-0", VERDICT_COLOUR[verdict], className)
   const word = verdictWord(verdict)
   if (verdict === "done") return <CheckIcon role="img" aria-label={word} className={classes} />
   if (verdict === "failed") return <TERM_ICON.failed role="img" aria-label={word} className={classes} />
@@ -138,20 +138,20 @@ export function RailStage({
             aria-controls={id}
             onClick={() => setOpen(!open)}
             className={cn(
-              "flex min-h-9 items-center gap-2 rounded-md text-left text-sm font-medium tap-target hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex min-h-8 items-center gap-2 rounded-md text-left text-body font-medium tap-target hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               planned && "font-normal text-muted-foreground",
             )}
           >
             {name}
             <CaretDownIcon
               aria-hidden
-              className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+              className={cn("size-3 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
             />
           </button>
         ) : (
           <span
             className={cn(
-              "flex min-h-9 items-center text-sm font-medium",
+              "flex min-h-8 items-center text-body font-medium",
               planned && "font-normal text-muted-foreground",
             )}
           >
@@ -208,9 +208,9 @@ export function Steps({ steps }: { steps: RailStep[] }) {
     <ul className="mt-1 flex flex-col gap-2.5">
       {steps.map((step, index) => (
         <li key={`${step.step}-${step.service ?? ""}-${index}`} className="grid grid-cols-[1rem_1fr] gap-x-2">
-          <Mark verdict={stepVerdict(step)} className="mt-0.5 size-3.5" />
+          <Mark verdict={stepVerdict(step)} className="mt-1" />
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-sm">
+            <span className="text-body">
               {step.service
                 ? t("run.step-on", {
                     kind: choice(step.step),
@@ -220,7 +220,7 @@ export function Steps({ steps }: { steps: RailStep[] }) {
                 : t("run.step-kind", { kind: choice(step.step) })}
             </span>
             {step.lines.map((line, at) => (
-              <span key={at} className="break-words pl-3 text-sm text-muted-foreground">
+              <span key={at} className="break-words pl-3 text-body text-muted-foreground">
                 {message(line)}
               </span>
             ))}

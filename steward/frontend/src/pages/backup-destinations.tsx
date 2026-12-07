@@ -134,7 +134,7 @@ function SeriesCopy({ series, accounts }: { series: BackupSeries; accounts: Back
 function CopyState({ series }: { series: BackupSeries }) {
   if (!series.accountId) return null
   return (
-    <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+    <div className="flex flex-col gap-1 text-caption text-muted-foreground">
       <p>
         {series.lastCopiedAt ? (
           <>
@@ -161,10 +161,9 @@ function Accounts({ destinations }: { destinations: BackupDestinations }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t("steward.backups.accounts")}</h3>
+        <h3 className="text-subhead text-foreground">{t("steward.backups.accounts")}</h3>
         <Button
           variant="outline"
-          size="sm"
           disabled={connect.isPending}
           onClick={() =>
             connect
@@ -177,7 +176,7 @@ function Accounts({ destinations }: { destinations: BackupDestinations }) {
         </Button>
       </div>
       {destinations.accounts.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("steward.backups.no-accounts")}</p>
+        <p className="text-body text-muted-foreground">{t("steward.backups.no-accounts")}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {destinations.accounts.map((account) => (
@@ -185,7 +184,7 @@ function Accounts({ destinations }: { destinations: BackupDestinations }) {
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted-foreground">{t("steward.backups.recovery-note")}</p>
+      <p className="text-caption text-muted-foreground">{t("steward.backups.recovery-note")}</p>
     </div>
   )
 }
@@ -196,15 +195,15 @@ function Account({ account, destinations }: { account: BackupAccount; destinatio
   return (
     <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-sm font-medium break-all">{account.email}</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-body font-medium break-all">{account.email}</p>
+        <p className="text-caption text-muted-foreground">
           {account.connected
             ? t("steward.backups.account-folder", { folder: account.folderName })
             : t("steward.backups.account-disconnected")}
         </p>
         {repositories.map((repository) =>
           repository.recoveryDownloadedAt ? (
-            <p key={repository.id} className="text-xs text-muted-foreground">
+            <p key={repository.id} className="text-caption text-muted-foreground">
               {t("steward.backups.recovery-taken", { series: repository.series })}{" "}
               <When at={repository.recoveryDownloadedAt} />
             </p>
@@ -224,8 +223,7 @@ function RecoveryButton({ accountId, series }: { accountId: string; series: stri
   return (
     <Button
       variant="link"
-      size="sm"
-      className="h-auto justify-start p-0 text-xs"
+      className="h-auto justify-start p-0 text-caption"
       disabled={recovery.isPending}
       onClick={() =>
         recovery
@@ -244,11 +242,7 @@ function Disconnect({ account }: { account: BackupAccount }) {
 
   return (
     <AskThenAct
-      trigger={
-        <Button variant="outline" size="sm">
-          {t("steward.backups.disconnect")}
-        </Button>
-      }
+      trigger={<Button variant="outline">{t("steward.backups.disconnect")}</Button>}
       title={t("steward.backups.disconnect-title", { email: account.email })}
       description={t("steward.backups.disconnect-note")}
       action={t("steward.backups.disconnect")}

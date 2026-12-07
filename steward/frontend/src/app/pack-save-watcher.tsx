@@ -173,9 +173,9 @@ export function PackSaveWatcher() {
             isMobile ? "inset-x-4 mx-auto" : "right-4",
           )}
         >
-          <TERM_ICON.pack aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <TERM_ICON.pack aria-hidden className="size-3 shrink-0 text-muted-foreground" />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-label font-medium text-foreground">{t("steward.game.pack-published")}</span>
+            <span className="text-body font-medium text-foreground">{t("steward.game.pack-published")}</span>
             <code className="font-mono text-caption text-muted-foreground">{state.toast.sha1.slice(0, 8)}</code>
           </div>
           <Button
@@ -194,7 +194,7 @@ export function PackSaveWatcher() {
             aria-label={t("steward.form.cancel")}
             onClick={() => dismissPackToast()}
           >
-            <XIcon aria-hidden className="size-3.5" />
+            <XIcon aria-hidden className="size-3" />
           </Button>
         </div>
       ) : null}

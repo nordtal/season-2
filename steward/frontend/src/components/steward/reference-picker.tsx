@@ -128,16 +128,16 @@ export function Mark({
   size?: number
 }) {
   if (choice.channel === "voice")
-    return <TERM_ICON.voiceChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    return <TERM_ICON.voiceChannel aria-hidden className="size-3 shrink-0 text-muted-foreground" />
   if (choice.channel === "text")
-    return <TERM_ICON.textChannel aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+    return <TERM_ICON.textChannel aria-hidden className="size-3 shrink-0 text-muted-foreground" />
   if (choice.icon !== undefined && icons !== undefined) return <GameIcon icons={icons} item={choice.icon} size={size} />
   // A value of a registry without its own icon, or before the icons load, draws the registry's generic mark.
   if (registry !== undefined) {
     const Generic = GENERIC[registry] ?? TERM_ICON.item
     return (
       <span aria-hidden className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
-        <Generic className="size-7/10 text-muted-foreground" />
+        <Generic className="size-3 text-muted-foreground" />
       </span>
     )
   }
@@ -160,7 +160,7 @@ function GameChip({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border py-0.5 pr-1 pl-1.5 text-sm",
+        "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border py-0.5 pr-1 pl-1.5 text-body",
         unknown ? cn("border-border bg-card", TONES.warn) : "border-border bg-control",
       )}
     >
@@ -174,7 +174,7 @@ function GameChip({
             className="inline-flex min-w-0 items-center gap-1.5 rounded-sm text-left outline-none pointer-coarse:min-h-control focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ReferenceMark resolved={resolved} icons={icons} size={20} />
-            <span className={cn("truncate", unknown && "font-mono text-xs")}>{resolved.label}</span>
+            <span className={cn("truncate", unknown && "font-mono text-caption")}>{resolved.label}</span>
             <NamespaceBadge namespace={resolved.namespace} />
             {unknown && resolved.warning ? <span className="sr-only">{resolved.warning}</span> : null}
           </button>
@@ -188,7 +188,7 @@ function GameChip({
           className="inline-flex shrink-0 items-center justify-center rounded-sm p-0.5 text-muted-foreground outline-none pointer-coarse:min-h-control pointer-coarse:min-w-control hover:bg-control-hover hover:text-foreground disabled:pointer-events-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={onRemove}
         >
-          <XIcon aria-hidden className="size-3.5" />
+          <XIcon aria-hidden className="size-3" />
         </button>
       ) : null}
     </span>
@@ -214,16 +214,16 @@ function Chip({
     <Hint tip={value}>
       <span
         className={cn(
-          "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border py-0.5 pr-1 pl-1.5 text-sm",
+          "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border py-0.5 pr-1 pl-1.5 text-body",
           choice ? "border-border bg-control" : cn("border-border bg-card", TONES.warn),
         )}
       >
         {choice ? (
           <Mark choice={choice} icons={icons} registry={registry} size={20} />
         ) : (
-          <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
+          <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
         )}
-        <span className={cn("truncate", !choice && "font-mono text-xs")}>{choice?.name ?? value}</span>
+        <span className={cn("truncate", !choice && "font-mono text-caption")}>{choice?.name ?? value}</span>
         {onRemove ? (
           <button
             type="button"
@@ -232,7 +232,7 @@ function Chip({
             className="inline-flex shrink-0 items-center justify-center rounded-sm p-0.5 text-muted-foreground outline-none pointer-coarse:min-h-control pointer-coarse:min-w-control hover:bg-control-hover hover:text-foreground disabled:pointer-events-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={onRemove}
           >
-            <XIcon aria-hidden className="size-3.5" />
+            <XIcon aria-hidden className="size-3" />
           </button>
         ) : null}
       </span>
@@ -290,7 +290,7 @@ export function ReferenceValues({
             disabled
           />
         ) : (
-          <span key={`${value}-${index}`} className="font-mono text-xs">
+          <span key={`${value}-${index}`} className="font-mono text-caption">
             {value}
           </span>
         )
@@ -349,7 +349,7 @@ export function ReferenceMarks({
                   >
                     <ReferenceMark resolved={resolved} icons={icons} size={20} />
                     {named ? (
-                      <span className={cn("truncate text-xs", unknown && "font-mono")}>{resolved.label}</span>
+                      <span className={cn("truncate text-caption", unknown && "font-mono")}>{resolved.label}</span>
                     ) : null}
                     {named ? <NamespaceBadge namespace={resolved.namespace} /> : null}
                     {unknown && resolved.warning ? <span className="sr-only">{resolved.warning}</span> : null}
@@ -359,7 +359,7 @@ export function ReferenceMarks({
             )
           })}
           {values.length > max ? (
-            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">+{values.length - max}</span>
+            <span className="shrink-0 text-caption tabular-nums text-muted-foreground">+{values.length - max}</span>
           ) : null}
         </span>
       </InspectFocusScope>
@@ -373,18 +373,18 @@ export function ReferenceMarks({
         if (choices.choices.length > 0 && !choice) {
           return named ? (
             <span key={`${value}-${index}`} className="inline-flex min-w-0 items-center gap-1">
-              <TERM_ICON.warning aria-hidden className="size-4 shrink-0 text-warning" />
-              <span className="truncate text-xs">{value}</span>
+              <TERM_ICON.warning aria-hidden className="size-3 shrink-0 text-warning" />
+              <span className="truncate text-caption">{value}</span>
             </span>
           ) : (
-            <TERM_ICON.warning key={`${value}-${index}`} aria-label={value} className="size-5 shrink-0 text-warning" />
+            <TERM_ICON.warning key={`${value}-${index}`} aria-label={value} className="size-3 shrink-0 text-warning" />
           )
         }
         return icons && choice?.icon ? (
           named ? (
             <span key={`${value}-${index}`} className="inline-flex min-w-0 items-center gap-1">
               <GameIcon icons={icons} item={choice.icon} size={20} />
-              <span className="truncate text-xs">{name}</span>
+              <span className="truncate text-caption">{name}</span>
             </span>
           ) : (
             <Hint key={`${value}-${index}`} tip={name}>
@@ -394,13 +394,13 @@ export function ReferenceMarks({
             </Hint>
           )
         ) : (
-          <span key={`${value}-${index}`} className="truncate text-xs">
+          <span key={`${value}-${index}`} className="truncate text-caption">
             {name}
           </span>
         )
       })}
       {values.length > max ? (
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">+{values.length - max}</span>
+        <span className="shrink-0 text-caption tabular-nums text-muted-foreground">+{values.length - max}</span>
       ) : null}
     </span>
   )
@@ -471,7 +471,7 @@ export function ReferencePicker({
   }
 
   if (pending && isRoleName) return typed
-  if (pending) return <Skeleton className={multi ? "h-8 w-24" : "h-9 w-full"} />
+  if (pending) return <Skeleton className={multi ? "h-8 w-24" : "h-8 w-full"} />
 
   if (!isRole && choices.unavailable !== undefined && choices.choices.length === 0) {
     if (compact) {
@@ -485,7 +485,7 @@ export function ReferencePicker({
               aria-label={choices.unavailable}
               className="inline-flex shrink-0 items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <InfoIcon className="size-3.5" aria-hidden />
+              <InfoIcon className="size-3" aria-hidden />
             </span>
           </Hint>
         </div>
@@ -501,7 +501,7 @@ export function ReferencePicker({
             {action}
           </div>
         )}
-        <p className="text-xs text-muted-foreground">{choices.unavailable}</p>
+        <p className="text-caption text-muted-foreground">{choices.unavailable}</p>
       </div>
     )
   }
@@ -621,7 +621,6 @@ export function ReferencePicker({
             id={isRoleName ? undefined : id}
             type="button"
             variant="outline"
-            size="sm"
             disabled={disabled}
             aria-label={t("steward.settings.add-to", { what: label })}
             onClick={() => setOpen(true)}
@@ -686,7 +685,7 @@ export function ReferencePicker({
       type="button"
       variant="outline"
       disabled={disabled || (isRole && choices.choices.length === 0)}
-      className={cn("h-auto min-h-9 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
+      className={cn("h-auto min-h-8 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
       onClick={() => setOpen(true)}
     >
       {face ??
@@ -695,8 +694,8 @@ export function ReferencePicker({
         ) : resolved ? (
           resolved.status === "unknown" ? (
             <span className="flex min-w-0 flex-1 items-center gap-1.5 text-warning">
-              <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
-              <span className="truncate font-mono text-xs">{resolved.raw}</span>
+              <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
+              <span className="truncate font-mono text-caption">{resolved.raw}</span>
               <NamespaceBadge namespace={resolved.namespace} />
               {resolved.warning ? <span className="sr-only">{resolved.warning}</span> : null}
             </span>
@@ -712,15 +711,15 @@ export function ReferencePicker({
             <Mark choice={choice} icons={icons} registry={choices.registry} />
             <span className="truncate">{choice.name}</span>
             {compact || isSnowflakeRef || isRole || choice.id === choice.name ? null : (
-              <span className="ml-auto truncate font-mono text-xs text-muted-foreground max-xl:hidden">
+              <span className="ml-auto truncate font-mono text-caption text-muted-foreground max-xl:hidden">
                 {choice.id}
               </span>
             )}
           </>
         ) : (
           <span className="flex min-w-0 items-center gap-1.5 text-warning">
-            <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
-            <span className="truncate font-mono text-xs">{roleName}</span>
+            <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
+            <span className="truncate font-mono text-caption">{roleName}</span>
           </span>
         ))}
       {face === undefined ? <CaretDownIcon aria-hidden className="ml-auto shrink-0 text-muted-foreground" /> : null}

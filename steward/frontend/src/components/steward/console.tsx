@@ -64,7 +64,7 @@ export function ServiceConsole({
   return (
     <section
       aria-label={t("steward.service-page.console")}
-      className="relative flex min-h-80 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card font-mono text-caption leading-5 text-card-foreground sm:text-xs"
+      className="relative flex min-h-80 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card font-mono text-caption leading-5 text-card-foreground"
     >
       <div data-slot="console-controls" className="flex shrink-0 items-center gap-1 border-b border-border p-1">
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-field-lg">
@@ -136,16 +136,16 @@ export function ServiceConsole({
           role="status"
           className="flex flex-1 flex-col items-center justify-center gap-1 px-6 text-center font-sans"
         >
-          <TERM_ICON.down className="mb-1 size-5 text-muted-foreground" aria-hidden />
-          <p className="text-sm text-foreground">
+          <TERM_ICON.down className="mb-1 size-6 text-muted-foreground" aria-hidden />
+          <p className="text-body text-foreground">
             {offline === "going" ? t("steward.service-page.going-offline") : t("steward.service-page.offline")}
           </p>
         </div>
       ) : stream.failure ? (
         <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-1 px-6 text-center font-sans">
-          <TERM_ICON.warning className="mb-1 size-5 text-muted-foreground" aria-hidden />
-          <p className="text-sm text-foreground">{t("steward.service-page.log-unreachable")}</p>
-          <p className="text-xs text-muted-foreground">{stream.failure}</p>
+          <TERM_ICON.warning className="mb-1 size-6 text-muted-foreground" aria-hidden />
+          <p className="text-body text-foreground">{t("steward.service-page.log-unreachable")}</p>
+          <p className="text-caption text-muted-foreground">{stream.failure}</p>
         </div>
       ) : offline === "gone" && !stream.entries.some((entry) => entry.kind === "line") ? (
         /** A stopped container that never wrote a line has no log to wait for. */
@@ -153,8 +153,8 @@ export function ServiceConsole({
           role="status"
           className="flex flex-1 flex-col items-center justify-center gap-1 px-6 text-center font-sans"
         >
-          <TERM_ICON.down className="mb-1 size-5 text-muted-foreground" aria-hidden />
-          <p className="text-sm text-foreground">{t("steward.service-page.offline")}</p>
+          <TERM_ICON.down className="mb-1 size-6 text-muted-foreground" aria-hidden />
+          <p className="text-body text-foreground">{t("steward.service-page.offline")}</p>
         </div>
       ) : (
         <LogLines rows={shownRows} allSeqs={allSeqs} liveFrom={stream.liveFrom} filtering={filtering} query={query} />
@@ -199,7 +199,7 @@ const LEVEL_TEXT: Record<Level, string> = {
   DEBUG: "text-muted-foreground",
   INFO: "text-foreground",
   WARN: "text-warning",
-  ERROR: "text-destructive",
+  ERROR: "text-destructive-text",
 }
 
 /**
@@ -434,7 +434,7 @@ function LogLines({
     return (
       <div
         data-slot={filtering ? "console-no-matches" : "console-waiting"}
-        className="flex flex-1 items-center justify-center font-sans text-xs text-muted-foreground"
+        className="flex flex-1 items-center justify-center font-sans text-caption text-muted-foreground"
       >
         {filtering ? t("steward.service-page.no-log-matches") : t("steward.service-page.waiting-for-log")}
       </div>
@@ -447,7 +447,7 @@ function LogLines({
         <div
           role="status"
           data-slot="console-anchor-evicted"
-          className="shrink-0 border-b border-border bg-muted/40 px-3 py-1 font-sans text-caption text-muted-foreground"
+          className="shrink-0 border-b border-border bg-card px-3 py-1 font-sans text-caption text-muted-foreground"
         >
           {t("steward.service-page.anchor-evicted")}
         </div>
@@ -620,7 +620,7 @@ function ConsoleLine({
         )
       }}
     >
-      <CaretRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <CaretRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
       <input
         ref={field}
         id="console-command"
@@ -719,7 +719,7 @@ function ConsoleSuggestions({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onTake(word)}
           className={cn(
-            "flex h-9 cursor-pointer items-center truncate px-3 sm:h-7 pointer-coarse:min-h-control",
+            "flex h-8 cursor-pointer items-center truncate px-3 pointer-coarse:min-h-control",
             index === chosen ? "bg-accent text-accent-foreground" : "hover:bg-control",
           )}
         >
@@ -732,7 +732,7 @@ function ConsoleSuggestions({
           role="option"
           aria-selected={false}
           aria-disabled
-          className="flex h-9 items-center truncate px-3 text-muted-foreground sm:h-7 pointer-coarse:min-h-control"
+          className="flex h-8 items-center truncate px-3 text-muted-foreground pointer-coarse:min-h-control"
         >
           {`<${argument}>`}
         </li>

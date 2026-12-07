@@ -158,7 +158,7 @@ function AlertLines({ alert, meters }: { alert: Alert; meters: boolean }) {
     <>
       <JournalServices services={services} />
       {lines.map((line, index) => (
-        <p key={index} className="text-sm break-words whitespace-pre-line text-muted-foreground">
+        <p key={index} className="text-body break-words whitespace-pre-line text-muted-foreground">
           <MessageText text={line} />
         </p>
       ))}
@@ -257,8 +257,8 @@ function OpenNow() {
         {(data) => {
           const open = deduplicateAlerts(data.alerts)
           return open.length === 0 && !data.unreadable ? (
-            <p className="flex items-center gap-2 text-sm">
-              <CheckIcon aria-hidden className="size-4 text-muted-foreground" />
+            <p className="flex items-center gap-2 text-body">
+              <CheckIcon aria-hidden className="size-3 text-muted-foreground" />
               <span className="font-medium">{t("steward.journal.nothing-open")}</span>
               {data.checkedAt ? (
                 <span className="text-muted-foreground">
@@ -272,9 +272,9 @@ function OpenNow() {
                 <li className="flex flex-col gap-2 py-3">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <StatusBadge tone="warn">{t("alert.level", { level: "warn" })}</StatusBadge>
-                    <span className="text-sm font-medium">{t("steward.journal.unreadable")}</span>
+                    <span className="text-body font-medium">{t("steward.journal.unreadable")}</span>
                   </div>
-                  <p className="text-sm break-words text-muted-foreground">{data.unreadable}</p>
+                  <p className="text-body break-words text-muted-foreground">{data.unreadable}</p>
                 </li>
               ) : null}
               {open.map((alert) => {
@@ -288,13 +288,13 @@ function OpenNow() {
                     <div className="flex min-w-0 flex-1 flex-col gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge>
-                        <span className="min-w-0 text-sm font-medium break-words">
+                        <span className="min-w-0 text-body font-medium break-words">
                           {formatAlertMessage(alert.title)}
                         </span>
                       </div>
                       <AlertLines alert={alert} meters />
                     </div>
-                    <Button asChild variant="outline" size="sm" className="shrink-0 self-start">
+                    <Button asChild variant="outline" className="shrink-0 self-start">
                       <Link to={action.to} search={action.search}>
                         {action.label}
                       </Link>
@@ -340,7 +340,7 @@ function TermBadge({ term }: { term: JournalTerm }) {
   const icons = { Icon: icon }
   return (
     <Badge variant="outline" className="gap-1 font-normal">
-      {icons.Icon ? <icons.Icon aria-hidden className="size-3.5" /> : null}
+      {icons.Icon ? <icons.Icon aria-hidden className="size-3" /> : null}
       {label}
     </Badge>
   )
@@ -363,12 +363,12 @@ function ItemTitle({ item, returning }: { item: JournalItem; returning?: ReturnT
       data-list-row={item.key}
       state={returning?.state}
       onClick={(event) => returning?.onLink(item.key, event)}
-      className="min-w-0 text-sm font-medium break-words underline-offset-4 tap-target hover:underline"
+      className="min-w-0 text-body font-medium break-words underline-offset-4 tap-target hover:underline"
     >
       {title}
     </Link>
   ) : (
-    <span className="min-w-0 text-sm font-medium break-words">{title}</span>
+    <span className="min-w-0 text-body font-medium break-words">{title}</span>
   )
 }
 
@@ -483,9 +483,9 @@ function JournalRow({
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <div className="flex max-w-full min-w-0 items-start gap-x-2">
           {/* The icon sits on the title's first line, also when the title wraps. */}
-          <icons.Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <icons.Icon aria-hidden className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
           {entry?.inventoryRemoval ? (
-            <span className="text-sm font-medium">{t("steward.people.inventory-removal")}</span>
+            <span className="text-body font-medium">{t("steward.people.inventory-removal")}</span>
           ) : (
             <ItemTitle item={item} returning={returning} />
           )}
@@ -497,11 +497,11 @@ function JournalRow({
         {run?.stage && !ENDINGS.has(run.stage) ? <Status domain="stage" value={run.stage} /> : null}
         {alert ? <StatusBadge tone={alert.level}>{t("alert.level", { level: alert.level })}</StatusBadge> : null}
         {alert?.level === "ok" && item.opened ? (
-          <span className="text-xs text-muted-foreground tnum">{lasted(item.opened, item.occurred)}</span>
+          <span className="text-caption text-muted-foreground tnum">{lasted(item.opened, item.occurred)}</span>
         ) : null}
       </div>
       {run ? <JournalServices services={run.services} /> : null}
-      {run ? <RunResult run={run} className="text-sm text-muted-foreground" /> : null}
+      {run ? <RunResult run={run} className="text-body text-muted-foreground" /> : null}
       {item.packOffer ? <PackOfferDetails offer={item.packOffer} /> : null}
       {alert && alert.level !== "ok" ? <AlertLines alert={alert} meters={false} /> : null}
       {entry && (concerns || entry.mcUuid || Object.keys(entry.line.args ?? {}).length > 0) ? (
@@ -509,7 +509,7 @@ function JournalRow({
           {concerns ? <Entity id={concerns} kind="discord" /> : null}
           {!concerns && entry.mcUuid ? <Entity id={entry.mcUuid} kind="minecraft" /> : null}
           {Object.keys(entry.line.args ?? {}).length > 0 ? (
-            <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+            <span className="min-w-0 text-body wrap-anywhere text-muted-foreground">
               <JournalLine line={entry.line} people={people} />
             </span>
           ) : null}
@@ -526,7 +526,7 @@ function JournalRow({
         </Link>
       ) : null}
       {item.actor ? (
-        <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
           {concerns ? <span>{t("steward.journal.actor-by")}</span> : null}
           <Actor
             kind={item.actor.kind}
@@ -547,9 +547,9 @@ function WaitingRows({ count }: { count: number }) {
         <li key={index} className="flex items-center gap-3 border-b border-border/60 py-2.5 pl-2.5 last:border-b-0">
           <div className="flex grow items-center gap-2">
             <Skeleton className="size-4 rounded-full" />
-            <SkeletonText className="w-48 text-sm" />
+            <SkeletonText className="w-48 text-body" />
           </div>
-          <SkeletonText className="w-10 text-sm" />
+          <SkeletonText className="w-10 text-body" />
         </li>
       ))}
     </ul>
@@ -636,7 +636,6 @@ export function JournalStream({
     paged && journal.hasNextPage ? (
       <Button
         variant="outline"
-        size="sm"
         className="w-fit"
         disabled={journal.isFetchingNextPage}
         onClick={() => void journal.fetchNextPage()}

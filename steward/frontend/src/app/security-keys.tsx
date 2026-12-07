@@ -85,8 +85,8 @@ export function SecurityKeyList({ state }: { state: SecurityKeyActions }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-label font-medium text-foreground">{t("steward.keys.heading")}</h3>
-        <Button type="button" variant="ghost" size="sm" onClick={() => state.startAdding()}>
+        <h3 className="text-subhead text-foreground">{t("steward.keys.heading")}</h3>
+        <Button type="button" variant="ghost" onClick={() => state.startAdding()}>
           <PlusIcon aria-hidden />
           {t("steward.keys.add")}
         </Button>
@@ -98,22 +98,22 @@ export function SecurityKeyList({ state }: { state: SecurityKeyActions }) {
             <li key={index} className="flex items-center gap-2 py-1">
               <Skeleton className="size-4 shrink-0 rounded-sm" />
               <div className="flex min-w-0 flex-1 flex-col">
-                <SkeletonText width="long" className="max-w-40 text-sm" />
-                <SkeletonText width="medium" className="max-w-32 text-xs" />
+                <SkeletonText width="long" className="max-w-40 text-body" />
+                <SkeletonText width="medium" className="max-w-32 text-caption" />
               </div>
             </li>
           ))}
         </ul>
       ) : keys.length === 0 ? (
-        <p className="px-1 py-2 text-sm text-muted-foreground">{t("steward.keys.no-key")}</p>
+        <p className="px-1 py-2 text-body text-muted-foreground">{t("steward.keys.no-key")}</p>
       ) : (
         <ul className="flex flex-col">
           {keys.map((key) => (
             <li key={key.id} className="flex items-center gap-2 py-1">
-              <TERM_ICON.securityKey className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <TERM_ICON.securityKey className="size-3 shrink-0 text-muted-foreground" aria-hidden />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm">{key.label}</span>
-                <span className="truncate text-xs text-muted-foreground">
+                <span className="truncate text-body">{key.label}</span>
+                <span className="truncate text-caption text-muted-foreground">
                   {key.lastUsedAt
                     ? t("steward.keys.last-used", { at: key.lastUsedAt })
                     : t("steward.keys.registered", { at: key.registeredAt })}
@@ -123,7 +123,7 @@ export function SecurityKeyList({ state }: { state: SecurityKeyActions }) {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   aria-label={t("steward.keys.rename", { key: key.label })}
                   onClick={() => state.startRenaming(key)}
                 >
@@ -136,7 +136,7 @@ export function SecurityKeyList({ state }: { state: SecurityKeyActions }) {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   aria-label={t("steward.keys.remove", { key: key.label })}
                   disabled={state.onlyFactor}
                   onClick={() => state.startRemoving(key)}
@@ -150,13 +150,13 @@ export function SecurityKeyList({ state }: { state: SecurityKeyActions }) {
       )}
 
       {failure ? (
-        <p role="alert" className="px-1 text-xs text-destructive">
+        <p role="alert" className="px-1 text-caption text-destructive-text">
           {failure.message}
         </p>
       ) : null}
 
       {onlyOneAndItIsPhysical ? (
-        <p className="px-1 text-xs text-muted-foreground">{t("steward.keys.not-backed-up")}</p>
+        <p className="px-1 text-caption text-muted-foreground">{t("steward.keys.not-backed-up")}</p>
       ) : null}
     </div>
   )
@@ -202,7 +202,7 @@ export function SecurityKeyDialogs({ state }: { state: SecurityKeyActions }) {
             </div>
 
             {add.error ? (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-body text-destructive-text">
                 {add.error.message}
               </p>
             ) : null}
@@ -245,7 +245,7 @@ export function SecurityKeyDialogs({ state }: { state: SecurityKeyActions }) {
             />
 
             {rename.error ? (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-body text-destructive-text">
                 {rename.error.message}
               </p>
             ) : null}

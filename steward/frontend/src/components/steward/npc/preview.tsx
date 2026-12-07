@@ -668,7 +668,7 @@ export function PlateSketch({ npc }: { npc: Npc }) {
       style={{ boxShadow: `0 0 0 2px ${OUTLINE}`, background: PLATE_RGB[npc.plate.colour] }}
     >
       {icon === undefined ? null : <PlateSymbol icon={icon} colour="#ffffff" size={SKETCH_SYMBOL} />}
-      <span className="truncate px-2 font-game text-sm text-white">
+      <span className="truncate px-2 font-game text-body text-white">
         {npc.name.en.trim() || t("steward.npcs.unnamed")}
       </span>
     </div>

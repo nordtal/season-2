@@ -374,7 +374,6 @@ function AnnouncementsView({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="flex-1"
             disabled={!template || create.isPending}
             onClick={() => {
@@ -425,10 +424,10 @@ function AnnouncementsView({
                           current={resolved?.kind === "announcement" && resolved.id === draft.id}
                           onClick={() => selectItem({ kind: "announcement", id: draft.id })}
                         >
-                          <TERM_ICON.announcement aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <TERM_ICON.announcement aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="flex items-center gap-1.5">
-                              <span className="truncate text-label">
+                              <span className="truncate text-body">
                                 <Highlighted words={title(draft)} query={query} />
                               </span>
                               {isDirty ? <AnnouncementDraftDot /> : null}
@@ -472,10 +471,10 @@ function AnnouncementsView({
                   {showBaseTemplate && template ? (
                     <li>
                       <ListButton current={resolved?.kind === "base"} onClick={() => selectItem({ kind: "base" })}>
-                        <LayoutIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                        <LayoutIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="flex items-center gap-1.5">
-                            <span className="truncate text-label">
+                            <span className="truncate text-body">
                               <Highlighted words={t("steward.announcements.base-template")} query={query} />
                             </span>
                             {baseTemplateDraft !== undefined ? <AnnouncementDraftDot /> : null}
@@ -495,10 +494,10 @@ function AnnouncementsView({
                           current={resolved?.kind === "template" && resolved.id === entry.id}
                           onClick={() => selectItem({ kind: "template", id: entry.id })}
                         >
-                          <LayoutIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                          <LayoutIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="flex items-center gap-1.5">
-                              <span className="truncate text-label">
+                              <span className="truncate text-body">
                                 <Highlighted words={entry.name} query={query} />
                               </span>
                               {isDirty ? <AnnouncementDraftDot /> : null}
@@ -540,7 +539,7 @@ function AnnouncementsView({
                           >
                             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                               <span className="flex items-center gap-1.5">
-                                <span className="truncate text-label">
+                                <span className="truncate text-body">
                                   <Highlighted words={title(each)} query={query} />
                                 </span>
                                 {isDirty ? <AnnouncementDraftDot /> : null}

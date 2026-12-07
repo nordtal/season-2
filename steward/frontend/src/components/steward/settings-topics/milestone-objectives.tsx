@@ -161,14 +161,14 @@ export function ObjectivesEditor({
   return (
     <div id={fieldId(milestones.id, base)} tabIndex={-1} className="flex flex-col gap-3 border-t border-border pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-label font-medium">{milestones.node("milestones.objectives").label}</span>
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onAddObjective}>
+        <span className="text-body font-medium">{milestones.node("milestones.objectives").label}</span>
+        <Button type="button" variant="outline" disabled={disabled} onClick={onAddObjective}>
           <PlusIcon aria-hidden />
           {t("steward.game.milestones-add-objective")}
         </Button>
       </div>
       {groupError ? (
-        <p role="alert" className="text-caption text-destructive">
+        <p role="alert" className="text-caption text-destructive-text">
           {groupError}
         </p>
       ) : null}
@@ -225,7 +225,7 @@ export function ObjectivesEditor({
                 <h4
                   id={objectiveHeadingId(milestoneClientId, objClientId)}
                   tabIndex={-1}
-                  className="truncate text-label font-medium outline-none"
+                  className="truncate text-body font-medium outline-none"
                 >
                   {objDisplay}
                 </h4>
@@ -255,7 +255,6 @@ export function ObjectivesEditor({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={() =>
                       onAsk({
                         path: "/api/smp/objective",
@@ -275,7 +274,7 @@ export function ObjectivesEditor({
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   disabled={removeLocked}
                   aria-label={t("steward.form.remove-named", { name: objDisplay })}
                   aria-describedby={removeLocked && hasStoredObjectives ? removeReasonId : undefined}
@@ -413,7 +412,6 @@ export function ObjectivesEditor({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     disabled={disabled}
                     onClick={() =>
                       milestones.write(`${prefix}.reward-item`, [{ item: "", amount: 1, data: "", structure: "" }])
@@ -426,7 +424,6 @@ export function ObjectivesEditor({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
                     disabled={disabled}
                     onClick={() => milestones.write(`${prefix}.reward-item`, [])}
                   >

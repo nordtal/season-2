@@ -139,10 +139,10 @@ export function TerrainStatusBar({
   if (error) {
     return (
       <div className="flex items-center gap-2 text-caption text-warning">
-        <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+        <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
         <span>{t("steward.settings-kit.plan-terrain-unavailable")}</span>
         {onRetry ? (
-          <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-caption" onClick={onRetry}>
+          <Button type="button" variant="ghost" className="h-6 px-2 text-caption" onClick={onRetry}>
             {t("steward.settings-kit.plan-terrain-retry")}
           </Button>
         ) : null}
@@ -159,7 +159,7 @@ export function TerrainStatusBar({
   if (hasNewerFailedTerrainAttempt(terrain)) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-caption text-warning">
-        <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+        <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
         <span>{t("steward.settings-kit.plan-terrain-from", { date: dateText })}</span>
         <span>{t("steward.settings-kit.plan-terrain-failed")}</span>
       </div>
@@ -552,7 +552,7 @@ export function PlanChrome({
                   type="button"
                   role="menuitem"
                   className={cn(
-                    "flex min-h-row items-center justify-between gap-2 rounded-sm px-2 text-left text-label text-foreground outline-none hover:bg-control focus-visible:bg-control focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex min-h-row items-center justify-between gap-2 rounded-sm px-2 text-left text-body text-foreground outline-none hover:bg-control focus-visible:bg-control focus-visible:ring-2 focus-visible:ring-ring",
                     item.selected && "bg-control font-medium",
                   )}
                   onClick={() => {
@@ -581,9 +581,9 @@ export function PlanChrome({
 
       {backdropError ? (
         <div className="pointer-events-auto absolute top-7 left-2 flex items-center gap-2 rounded-md border border-border bg-popover px-2.5 py-1 text-caption text-warning shadow-sm">
-          <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+          <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
           <span>{t("steward.settings-kit.plan-terrain-unavailable")}</span>
-          <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-caption" onClick={onRetryBackdrop}>
+          <Button type="button" variant="ghost" className="h-6 px-2 text-caption" onClick={onRetryBackdrop}>
             {t("steward.settings-kit.plan-terrain-retry")}
           </Button>
         </div>
@@ -604,7 +604,7 @@ export function PlanChrome({
       >
         <ToolbarButton
           label={t("steward.settings-kit.plan-zoom-out")}
-          size="icon-sm"
+          size="icon-xs"
           variant="ghost"
           className="tap-target"
           onClick={() => onZoom(1 / 1.5)}
@@ -613,7 +613,7 @@ export function PlanChrome({
         </ToolbarButton>
         <ToolbarButton
           label={t("steward.settings-kit.plan-zoom-in")}
-          size="icon-sm"
+          size="icon-xs"
           variant="ghost"
           className="tap-target"
           onClick={() => onZoom(1.5)}
@@ -622,7 +622,7 @@ export function PlanChrome({
         </ToolbarButton>
         <ToolbarButton
           label={t("steward.settings-kit.plan-fit")}
-          size="icon-sm"
+          size="icon-xs"
           variant="ghost"
           className="tap-target"
           onClick={onFit}
@@ -633,7 +633,7 @@ export function PlanChrome({
           <ToolbarButton
             ref={expandButtonRef}
             label={t("steward.settings-kit.plan-expand")}
-            size="icon-sm"
+            size="icon-xs"
             variant="ghost"
             className="tap-target"
             onClick={onRequestExpand}

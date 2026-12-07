@@ -240,17 +240,19 @@ export function NpcVersions({
                     <div className="flex min-h-8 min-w-0 items-center gap-3">
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium tabular-nums">
+                          <span className="text-body font-medium tabular-nums">
                             {t("steward.npcs.version", { number: version.number })}
                           </span>
                           {isInitial ? (
-                            <span className="text-xs text-muted-foreground">{t("steward.npcs.version-initial")}</span>
+                            <span className="text-caption text-muted-foreground">
+                              {t("steward.npcs.version-initial")}
+                            </span>
                           ) : !version.removal ? (
                             <button
                               type="button"
                               aria-expanded={isOpen}
                               onClick={() => setExpanded(isOpen ? null : version.number)}
-                              className="inline-flex items-center gap-1 rounded-sm px-1 py-0.5 text-xs text-muted-foreground outline-none hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                              className="inline-flex items-center gap-1 rounded-sm px-1 py-0.5 text-caption text-muted-foreground outline-none hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               <CaretRightIcon
                                 aria-hidden
@@ -261,7 +263,7 @@ export function NpcVersions({
                             </button>
                           ) : null}
                         </div>
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-caption text-muted-foreground">
                           <span className="shrink-0 tabular-nums">{dateTime(version.saved)}</span>
                           <span className="min-w-0 truncate">
                             <Actor kind={version.actor.kind} id={version.actor.person ?? ""} name={version.actorName} />
@@ -277,19 +279,13 @@ export function NpcVersions({
                           {t("steward.npcs.is-live")}
                         </Badge>
                       ) : (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="shrink-0"
-                          onClick={() => onLoad(version)}
-                        >
+                        <Button type="button" variant="outline" className="shrink-0" onClick={() => onLoad(version)}>
                           {t("steward.npcs.load")}
                         </Button>
                       )}
                     </div>
                     {isOpen ? (
-                      <div className="rounded-md border bg-card p-2.5 text-xs">
+                      <div className="border-t border-border pt-2 text-caption">
                         {diffs.length === 0 ? (
                           <p className="text-muted-foreground">{t("steward.npcs.version-no-changes")}</p>
                         ) : (
@@ -315,7 +311,7 @@ export function NpcVersions({
                                       {entry.after}
                                     </span>
                                   ) : (
-                                    <span className="text-destructive">{t("steward.npcs.removed")}</span>
+                                    <span className="text-destructive-text">{t("steward.npcs.removed")}</span>
                                   )}
                                 </div>
                               </li>

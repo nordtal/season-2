@@ -109,7 +109,7 @@ export function DocumentPreview({
     }
     if (current && !currentValid) {
       return (
-        <p role="status" className="text-caption text-destructive">
+        <p role="status" className="text-caption text-destructive-text">
           {parseError ?? t("steward.document-editor.preview-paused")}
         </p>
       )
@@ -453,7 +453,7 @@ function ComponentView({ component, language }: { component: Component; language
       return (
         <DiscordButton link={component.url !== undefined}>
           {component.label}
-          {component.url !== undefined ? <ArrowSquareOutIcon aria-hidden className="size-4" /> : null}
+          {component.url !== undefined ? <ArrowSquareOutIcon aria-hidden className="size-3" /> : null}
         </DiscordButton>
       )
     case STRING_SELECT:

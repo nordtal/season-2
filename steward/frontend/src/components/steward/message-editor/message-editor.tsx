@@ -163,12 +163,9 @@ export function MessageEditor({
           <>
             {variants.length > 1 ? (
               <Tabs value={String(at)} onValueChange={(next) => setVariant(Number(next))}>
-                <TabsList
-                  aria-label={t("steward.message-editor.variant")}
-                  className="group-data-horizontal/tabs:h-7 p-0.5"
-                >
+                <TabsList aria-label={t("steward.message-editor.variant")}>
                   {variants.map((_, index) => (
-                    <TabsTrigger key={index} value={String(index)} className="px-2 text-xs tabular-nums">
+                    <TabsTrigger key={index} value={String(index)} className="px-2 text-caption tabular-nums">
                       {index + 1}
                     </TabsTrigger>
                   ))}
@@ -208,8 +205,8 @@ export function MessageEditor({
             {entry.limit > 0 ? (
               <span
                 className={cn(
-                  "text-xs tabular-nums",
-                  length > entry.limit ? "text-destructive" : "text-muted-foreground",
+                  "text-caption tabular-nums",
+                  length > entry.limit ? "text-destructive-text" : "text-muted-foreground",
                 )}
               >
                 {length}/{entry.limit}
@@ -241,9 +238,9 @@ export function MessageEditor({
         }
       />
       {problems.length > 0 ? (
-        <ul className="flex flex-col gap-0.5 text-xs">
+        <ul className="flex flex-col gap-0.5 text-caption">
           {problems.map((problem, index) => (
-            <li key={index} className={problem.error ? "text-destructive" : "text-warning"}>
+            <li key={index} className={problem.error ? "text-destructive-text" : "text-warning"}>
               {message(problem.text)}
             </li>
           ))}
@@ -270,7 +267,7 @@ export function MessageEditor({
             previewsIn,
           )
         : null}
-      {entry.description ? <p className="text-xs text-muted-foreground">{entry.description}</p> : null}
+      {entry.description ? <p className="text-caption text-muted-foreground">{entry.description}</p> : null}
     </div>
   )
 }
@@ -296,7 +293,7 @@ export function FallbackPanel({
       <TERM_ICON.warning aria-hidden />
       <AlertTitle>{t("steward.message-editor.fallen-back")}</AlertTitle>
       <AlertDescription className="flex min-w-0 flex-col items-start gap-2 text-foreground">
-        <dl className="grid w-full grid-cols-1 gap-x-3 gap-y-1 text-xs md:grid-cols-[auto_1fr]">
+        <dl className="grid w-full grid-cols-1 gap-x-3 gap-y-1 text-caption md:grid-cols-[auto_1fr]">
           {rows.map(([name, texts]) =>
             texts === undefined ? null : (
               <div key={name} className="contents">
@@ -309,14 +306,14 @@ export function FallbackPanel({
           )}
         </dl>
         {fallback.problems.length > 0 ? (
-          <ul className="flex flex-col gap-0.5 text-xs text-destructive">
+          <ul className="flex flex-col gap-0.5 text-caption text-destructive-text">
             {fallback.problems.map((problem, index) => (
               <li key={index}>{message(problem)}</li>
             ))}
           </ul>
         ) : null}
         {fallback.reason === "STALE" ? (
-          <Button type="button" size="sm" disabled={busy} onClick={onTakeOver}>
+          <Button type="button" disabled={busy} onClick={onTakeOver}>
             {t("steward.message-editor.take-over")}
           </Button>
         ) : null}
@@ -356,7 +353,7 @@ export function PlacePreview({
   return (
     <figure aria-label={label} className="flex min-w-0 flex-col gap-1">
       {label ? (
-        <figcaption className="flex min-h-6 items-center gap-2 text-xs text-muted-foreground">
+        <figcaption className="flex min-h-6 items-center gap-2 text-caption text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{label}</span>
           {target ? (
             <Hint tip={sendLabel}>

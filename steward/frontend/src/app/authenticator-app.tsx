@@ -113,7 +113,7 @@ export function CodeInput({
 
 export function OrDivider() {
   return (
-    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+    <div className="flex items-center gap-3 text-caption text-muted-foreground">
       <span className="h-px flex-1 bg-border" aria-hidden />
       {t("steward.keys.or")}
       <span className="h-px flex-1 bg-border" aria-hidden />
@@ -169,9 +169,9 @@ export function AuthenticatorAppRow({ state }: { state: AuthenticatorActions }) 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-label font-medium text-foreground">{t("steward.keys.app-heading")}</h3>
+        <h3 className="text-subhead text-foreground">{t("steward.keys.app-heading")}</h3>
         {state.app ? null : (
-          <Button type="button" variant="ghost" size="sm" onClick={state.startEnrolling}>
+          <Button type="button" variant="ghost" onClick={state.startEnrolling}>
             <PlusIcon aria-hidden />
             {t("steward.keys.add-app")}
           </Button>
@@ -179,8 +179,8 @@ export function AuthenticatorAppRow({ state }: { state: AuthenticatorActions }) 
       </div>
       {state.app ? (
         <div className="flex items-center gap-2 py-1">
-          <TERM_ICON.authenticatorApp className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          <TERM_ICON.authenticatorApp className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">
             {state.app.lastUsedAt
               ? t("steward.keys.last-used", { at: state.app.lastUsedAt })
               : t("steward.keys.registered", { at: state.app.addedAt })}
@@ -189,7 +189,7 @@ export function AuthenticatorAppRow({ state }: { state: AuthenticatorActions }) 
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               aria-label={t("steward.keys.remove-app")}
               disabled={state.onlyFactor}
               onClick={state.startRemoving}
@@ -199,7 +199,7 @@ export function AuthenticatorAppRow({ state }: { state: AuthenticatorActions }) 
           </Hint>
         </div>
       ) : (
-        <p className="px-1 py-1 text-sm text-muted-foreground">{t("steward.keys.no-app")}</p>
+        <p className="px-1 py-1 text-body text-muted-foreground">{t("steward.keys.no-app")}</p>
       )}
     </div>
   )
@@ -253,19 +253,19 @@ export function EnrolDialog({ state }: { state: AuthenticatorActions }) {
             <div className="flex flex-col items-center gap-3">
               <QrCode qr={enrolment.qr} label={t("steward.keys.app-qr")} />
               <div className="flex w-full flex-col gap-1">
-                <span className="text-xs text-muted-foreground">{t("steward.keys.app-secret")}</span>
+                <span className="text-caption text-muted-foreground">{t("steward.keys.app-secret")}</span>
                 <code
                   translate="no"
-                  className="rounded-md bg-muted px-2 py-1.5 font-mono text-sm break-words select-all"
+                  className="rounded-md bg-control px-2 py-1.5 font-mono text-body break-words select-all"
                 >
                   {grouped(enrolment.secret)}
                 </code>
               </div>
               <a
                 href={enrolment.uri}
-                className="inline-flex items-center gap-1 self-start text-sm text-primary-text underline-offset-4 hover:underline"
+                className="inline-flex items-center gap-1 self-start text-body text-primary-text underline-offset-4 hover:underline"
               >
-                <ArrowSquareOutIcon aria-hidden className="size-4" />
+                <ArrowSquareOutIcon aria-hidden className="size-3" />
                 {t("steward.keys.open-in-app")}
               </a>
             </div>
@@ -276,7 +276,7 @@ export function EnrolDialog({ state }: { state: AuthenticatorActions }) {
           <CodeInput id="enrol-code" value={code} onChange={setCode} />
 
           {failure ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-body text-destructive-text">
               {failure.message}
             </p>
           ) : null}

@@ -113,9 +113,7 @@ export function AskThenAct({
       >
         <ResponsiveAlertDialogHeader>
           {step ? (
-            <p className="font-heading text-xs font-medium text-muted-foreground tnum">
-              {t("steward.router.step", { step })}
-            </p>
+            <p className="text-caption font-medium text-muted-foreground tnum">{t("steward.router.step", { step })}</p>
           ) : null}
           <ResponsiveAlertDialogTitle>{title}</ResponsiveAlertDialogTitle>
           {description ? <ResponsiveAlertDialogDescription>{description}</ResponsiveAlertDialogDescription> : null}

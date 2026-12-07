@@ -130,7 +130,7 @@ function SurfaceIcon({ surface }: { surface: TextGroup }) {
         : surface === "STEWARD"
           ? SERVICE_ICON.steward
           : TERM_ICON.item
-  return <Icon aria-hidden className="size-3.5 text-muted-foreground" />
+  return <Icon aria-hidden className="size-3 text-muted-foreground" />
 }
 
 function StatusDots({ flags }: { flags: ItemStatusFlags }) {
@@ -672,7 +672,6 @@ export function TranslationsList({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={() => onFilters({ ...filters, includeSteward: true })}
                   >
                     {t("steward.texts.steward-scope")} ({stewardCount})
@@ -683,7 +682,6 @@ export function TranslationsList({
                       <Button
                         type="button"
                         variant="outline"
-                        size="sm"
                         onClick={() => {
                           onQuery("")
                           searchInputRef.current?.focus()
@@ -693,12 +691,12 @@ export function TranslationsList({
                       </Button>
                     ) : null}
                     {hasActiveFilter ? (
-                      <Button type="button" variant="outline" size="sm" onClick={clearAllFilters}>
+                      <Button type="button" variant="outline" onClick={clearAllFilters}>
                         {t("steward.texts.clear-filters")}
                       </Button>
                     ) : null}
                     {filters.scope !== "ALL" ? (
-                      <Button type="button" variant="outline" size="sm" onClick={clearScope}>
+                      <Button type="button" variant="outline" onClick={clearScope}>
                         {t("steward.texts.show-all")}
                       </Button>
                     ) : null}
@@ -738,7 +736,7 @@ export function TranslationsList({
                       onClick={() => toggleGroup(group.id, top, closed)}
                       className="flex h-full w-full items-center gap-1.5 border-y border-border px-2 text-start text-caption font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                     >
-                      <CaretRightIcon aria-hidden className={cn("size-3.5 shrink-0", !closed && "rotate-90")} />
+                      <CaretRightIcon aria-hidden className={cn("size-3 shrink-0", !closed && "rotate-90")} />
                       {group.surface ? (
                         <>
                           <SurfaceIcon surface={group.surface} />
@@ -783,7 +781,7 @@ export function TranslationsList({
                     onClick={() => onSelect(item)}
                     leading={row.mixed ? <SurfaceIcon surface={item.surface} /> : undefined}
                     trailing={<StatusDots flags={item.status} />}
-                    className="h-row min-h-row py-0 text-label pointer-coarse:h-10"
+                    className="h-row min-h-row py-0 text-body pointer-coarse:h-10"
                   >
                     <Highlighted text={item.name} query={query} />
                   </ListRow>

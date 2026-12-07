@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 export function PlaceTrail({ places, className }: { places: ReadonlyArray<string | undefined>; className?: string }) {
   const shown = placesOf(places)
   return (
-    <ol data-slot="place-trail" className={cn("flex min-w-0 gap-x-2 overflow-hidden text-xs", className)}>
+    <ol data-slot="place-trail" className={cn("flex min-w-0 gap-x-2 overflow-hidden text-caption", className)}>
       {shown.map((place, index) => (
         <li
           key={`${index}-${place}`}

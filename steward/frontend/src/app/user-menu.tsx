@@ -33,7 +33,7 @@ export function UserAvatar({ me, url, className }: { me: Me | undefined; url?: s
   return (
     <span
       aria-hidden
-      className={`${size} flex shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-medium text-foreground`}
+      className={`${size} flex shrink-0 items-center justify-center rounded-full bg-secondary text-caption font-medium text-foreground`}
     >
       {initials(me?.name)}
     </span>
@@ -55,10 +55,10 @@ export function StepUpHolding({ until }: { until: string | undefined }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
-        <LockOpenIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="text-sm">{t("steward.keys.step-up-holds", { until })}</span>
+        <LockOpenIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+        <span className="text-body">{t("steward.keys.step-up-holds", { until })}</span>
       </div>
-      <Button type="button" variant="outline" size="sm" disabled={end.isPending} onClick={() => end.mutate()}>
+      <Button type="button" variant="outline" disabled={end.isPending} onClick={() => end.mutate()}>
         {t("steward.keys.end-step-up")}
       </Button>
     </div>
@@ -83,15 +83,13 @@ export function UserMenu({
           type="button"
           aria-label={me?.name ? t("steward.shell.account-of", { name: me.name }) : t("steward.shell.account")}
           className={cn(
-            "flex min-h-control shrink-0 items-center rounded-md transition-colors duration-150 ease-out hover:bg-control focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-            showName ? "w-full min-w-0 gap-2 px-1.5 py-1 text-left" : "size-control justify-center",
+            "flex h-control shrink-0 items-center rounded-md transition-colors duration-150 ease-out hover:bg-control focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+            showName ? "w-full min-w-0 gap-2 px-1.5 text-left" : "size-control justify-center",
           )}
         >
-          <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
+          <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-6" />
           {showName ? (
-            <span className="min-w-0 truncate text-label text-foreground">
-              {me?.name ?? t("steward.shell.account")}
-            </span>
+            <span className="min-w-0 truncate text-body text-foreground">{me?.name ?? t("steward.shell.account")}</span>
           ) : null}
         </button>
       </PopoverTrigger>
@@ -99,26 +97,20 @@ export function UserMenu({
       <PopoverContent align={align} className="flex w-72 flex-col gap-3">
         <div className="flex items-center gap-2">
           <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-8" />
-          <span className="min-w-0 truncate text-sm font-medium">{me?.name ?? t("steward.shell.account")}</span>
+          <span className="min-w-0 truncate text-body font-medium">{me?.name ?? t("steward.shell.account")}</span>
         </div>
 
         <StepUpHolding until={me?.stepUpUntil} />
 
         <div className="flex flex-col gap-1">
-          <Button asChild variant="ghost" size="sm" className="justify-start" onClick={() => setOpen(false)}>
+          <Button asChild variant="ghost" className="justify-start" onClick={() => setOpen(false)}>
             <Link to="/account">
               <GearIcon aria-hidden />
               {t("steward.account.open")}
             </Link>
           </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="justify-start"
-            onClick={() => void signOutSession()}
-          >
+          <Button type="button" variant="ghost" className="justify-start" onClick={() => void signOutSession()}>
             <SignOutIcon aria-hidden />
             {t("steward.shell.sign-out")}
           </Button>

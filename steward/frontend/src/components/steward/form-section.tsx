@@ -77,9 +77,7 @@ export function FormSection({
       {title || actions || showRestart || showLive || showStepUp ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
           <div className="flex flex-wrap items-center gap-2">
-            {title ? (
-              <h3 className="font-heading text-heading font-semibold tracking-tight text-foreground">{title}</h3>
-            ) : null}
+            {title ? <h3 className="text-subhead text-foreground">{title}</h3> : null}
             {showStepUp ? (
               <Tip
                 content={t("steward.settings-kit.permission-step-up-tip")}

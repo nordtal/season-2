@@ -69,7 +69,7 @@ export function ImageField({ address, onAddress }: { address: string; onAddress:
           aria-label={t("steward.document-editor.image")}
           value={address}
           inputMode="url"
-          className="min-w-0 flex-1 font-mono text-xs max-md:text-base"
+          className="min-w-0 flex-1 font-mono text-caption max-md:text-base"
           onChange={(event) => onAddress(event.target.value)}
         />
         <IconButton
@@ -537,7 +537,7 @@ export function WhenField({
 
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1" aria-label={label}>
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-caption text-muted-foreground">{label}</span>
       <Select
         value={read.mode}
         onValueChange={(mode) =>
@@ -554,7 +554,7 @@ export function WhenField({
           )
         }
       >
-        <SelectTrigger ref={modeTriggerRef} size="sm" aria-label={label}>
+        <SelectTrigger ref={modeTriggerRef} aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -566,12 +566,12 @@ export function WhenField({
         </SelectContent>
       </Select>
       <Select value={read.value} onValueChange={handleKeyChange}>
-        <SelectTrigger size="sm" aria-label={label} className="w-36 font-mono text-xs">
+        <SelectTrigger aria-label={label} className="w-36 font-mono text-caption">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {entries.map(([name]) => (
-            <SelectItem key={name} value={name} className="font-mono text-xs">
+            <SelectItem key={name} value={name} className="font-mono text-caption">
               {name}
             </SelectItem>
           ))}
@@ -580,17 +580,13 @@ export function WhenField({
       {read.mode === "EQUALS" ? (
         choices.length > 0 ? (
           <Select value={read.constant} onValueChange={(constant) => choose({ ...read, constant })}>
-            <SelectTrigger
-              size="sm"
-              aria-label={t("steward.document-editor.constant")}
-              className="w-32 font-mono text-xs"
-            >
+            <SelectTrigger aria-label={t("steward.document-editor.constant")} className="w-32 font-mono text-caption">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {(read.constant && !choices.includes(read.constant) ? [read.constant, ...choices] : choices).map(
                 (option) => (
-                  <SelectItem key={option} value={option} className="font-mono text-xs">
+                  <SelectItem key={option} value={option} className="font-mono text-caption">
                     {option}
                   </SelectItem>
                 ),
@@ -601,7 +597,7 @@ export function WhenField({
           <Input
             aria-label={t("steward.document-editor.constant")}
             value={read.constant}
-            className="h-7 w-24 font-mono text-xs max-md:text-base"
+            className="h-8 w-24 font-mono text-caption max-md:text-base"
             onChange={(event) => choose({ ...read, constant: event.target.value })}
           />
         )
@@ -620,7 +616,7 @@ export function AccentField({
   const id = useId()
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className="text-xs text-muted-foreground">
+      <label htmlFor={id} className="text-caption text-muted-foreground">
         {t("steward.document-editor.accent")}
       </label>
       <ColourControl
@@ -649,7 +645,7 @@ export function CodeMark({ slot }: { slot: string }) {
 export function Labelled({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-caption text-muted-foreground">{label}</span>
       {children}
     </div>
   )
@@ -667,7 +663,7 @@ export function IconButton({
   children: ReactNode
 }) {
   return (
-    <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onPress}>
+    <Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onPress}>
       {children}
     </Button>
   )
@@ -685,8 +681,8 @@ export function AddButton({ label, onPress }: { label: string; onPress: () => vo
 /** The lock of a part or button the code needs, which stays. */
 export function Required() {
   return (
-    <Tip content={t("steward.document-editor.required")} className="size-7 shrink-0 items-center justify-center">
-      <LockSimpleIcon aria-label={t("steward.document-editor.required")} className="size-4 text-muted-foreground" />
+    <Tip content={t("steward.document-editor.required")} className="size-8 shrink-0 items-center justify-center">
+      <LockSimpleIcon aria-label={t("steward.document-editor.required")} className="size-3 text-muted-foreground" />
     </Tip>
   )
 }

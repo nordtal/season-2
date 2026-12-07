@@ -30,25 +30,23 @@ export function InspectorHeader({
   onClose?: () => void
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
-      <h2 className="truncate text-heading font-semibold font-heading text-foreground tnum">
-        {t("steward.npcs.step-number", { number })}
-      </h2>
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+      <h2 className="truncate text-heading text-foreground tnum">{t("steward.npcs.step-number", { number })}</h2>
       <div className="flex shrink-0 items-center gap-1">
         {npc.dialogue.start === step.id ? null : (
-          <Button type="button" variant="ghost" size="sm" onClick={() => edit((draft) => setStart(draft, step.id))}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => edit((draft) => setStart(draft, step.id))}>
             {t("steward.npcs.start-here")}
           </Button>
         )}
         {npc.dialogue.steps.length <= 1 ? null : (
-          <Button type="button" variant="ghost" size="sm" onClick={() => onDeleteStep(step.id)}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onDeleteStep(step.id)}>
             <TrashIcon aria-hidden />
             {t("steward.npcs.delete-step")}
           </Button>
         )}
         {onClose ? (
           <Hint tip={t("steward.form.close")}>
-            <Button type="button" variant="ghost" size="sm" aria-label={t("steward.form.close")} onClick={onClose}>
+            <Button type="button" variant="ghost" size="xs" aria-label={t("steward.form.close")} onClick={onClose}>
               <XIcon aria-hidden />
               {t("steward.form.close")}
             </Button>
@@ -66,21 +64,21 @@ export function InspectorEmpty({ npc }: { npc: Npc }) {
   const unlinked = entries.filter((entry) => !entry.linked).length
   return (
     <div className="flex flex-col">
-      <div className="flex shrink-0 items-center border-b px-3 py-2.5">
-        <h2 className="text-heading font-semibold font-heading text-foreground">{t("steward.npcs.graph")}</h2>
+      <div className="flex shrink-0 items-center border-b border-border px-3 py-2.5">
+        <h2 className="text-heading text-foreground">{t("steward.npcs.graph")}</h2>
       </div>
       <dl className="grid grid-cols-3 gap-3 p-3">
-        <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
-          <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.steps")}</dt>
-          <dd className="text-title font-semibold tnum">{entries.length}</dd>
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-muted-foreground">{t("steward.npcs.steps")}</dt>
+          <dd className="text-figure tnum">{entries.length}</dd>
         </div>
-        <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
-          <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.summary-missing")}</dt>
-          <dd className={cn("text-title font-semibold tnum", missing > 0 && "text-destructive")}>{missing}</dd>
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-muted-foreground">{t("steward.npcs.summary-missing")}</dt>
+          <dd className={cn("text-figure tnum", missing > 0 && "text-destructive-text")}>{missing}</dd>
         </div>
-        <div className="flex flex-col gap-1 rounded-md bg-secondary/50 p-3">
-          <dt className="text-xs font-heading text-muted-foreground">{t("steward.npcs.summary-unlinked")}</dt>
-          <dd className={cn("text-title font-semibold tnum", unlinked > 0 && "text-warning")}>{unlinked}</dd>
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-muted-foreground">{t("steward.npcs.summary-unlinked")}</dt>
+          <dd className={cn("text-figure tnum", unlinked > 0 && "text-warning")}>{unlinked}</dd>
         </div>
       </dl>
     </div>
@@ -110,7 +108,7 @@ export function InspectorPreview({
   const Caret = open ? CaretDownIcon : CaretUpIcon
   const clampedPage = Math.min(pageIndex, step.pages.length - 1)
   return (
-    <section className="shrink-0 border-t bg-popover px-3 py-1">
+    <section className="shrink-0 border-t border-border bg-card px-3 py-1">
       <div className="flex items-center justify-between gap-2">
         <Button
           type="button"
@@ -138,7 +136,7 @@ export function InspectorPreview({
                   <CaretLeftIcon aria-hidden />
                 </Button>
               </Hint>
-              <span className="min-w-10 text-center text-xs text-muted-foreground tnum">
+              <span className="min-w-10 text-center text-caption text-muted-foreground tnum">
                 {t("steward.npcs.page-of", { current: clampedPage + 1, total: step.pages.length })}
               </span>
               <Hint tip={t("steward.npcs.next-page")}>
@@ -158,7 +156,7 @@ export function InspectorPreview({
             <Tabs value={String(clampedPage)} onValueChange={(value) => onSelectPage(Number(value))}>
               <TabsList>
                 {step.pages.map((_, index) => (
-                  <TabsTrigger key={index} value={String(index)} className="px-2 text-xs tnum">
+                  <TabsTrigger key={index} value={String(index)} className="px-2 text-caption tnum">
                     {index + 1}
                   </TabsTrigger>
                 ))}

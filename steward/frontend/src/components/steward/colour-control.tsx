@@ -51,10 +51,10 @@ export function ColourControl({
           disabled={disabled}
           value={valid ?? optional?.seed ?? "#000000"}
           onChange={(event) => onChange(event.target.value)}
-          className={`h-9 w-9 shrink-0 cursor-pointer rounded border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${empty ? "[&::-webkit-color-swatch]:opacity-0 [&::-moz-color-swatch]:opacity-0" : ""}`}
+          className={`size-8 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${empty ? "[&::-webkit-color-swatch]:opacity-0 [&::-moz-color-swatch]:opacity-0" : ""}`}
         />
-        {/* `h-9` matches the swatch's height. The eye button stays enabled while the field is disabled, because it writes nothing. */}
-        <InputGroup className="h-9 min-w-0 flex-1">
+        {/* `h-8` matches the swatch's height. The eye button stays enabled while the field is disabled, because it writes nothing. */}
+        <InputGroup className="h-8 min-w-0 flex-1">
           <InputGroupInput
             id={id}
             disabled={disabled}
@@ -63,7 +63,7 @@ export function ColourControl({
             placeholder="#rrggbb"
             aria-invalid={invalid || undefined}
             aria-describedby={ariaDescribedBy}
-            className="font-mono text-sm"
+            className="font-mono text-body"
             onChange={(event) => onChange(event.target.value)}
           />
           <InputGroupAddon align="inline-end">
@@ -98,11 +98,11 @@ export function ColourControl({
           role="img"
           aria-label={valid ? t("steward.settings.preview-on") : t("steward.settings.no-colour")}
           style={{ backgroundColor: MINECRAFT_CHAT_BACKGROUND }}
-          className="w-full rounded px-2 py-1"
+          className="w-full rounded-md px-2 py-1"
         >
           <span
             style={valid ? { color: valid } : undefined}
-            className={`block truncate font-mono text-sm ${valid ? "" : "text-muted-foreground"}`}
+            className={`block truncate font-mono text-body ${valid ? "" : "text-muted-foreground"}`}
           >
             {SAMPLE_TEXT}
           </span>

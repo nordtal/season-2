@@ -79,12 +79,12 @@ export function Failure({ error, onRetry, write }: { error: unknown; onRetry?: (
           /**
            * `whitespace-pre-wrap` is set because a server's detail is one long line that a phone would cut off.
            */
-          <pre className="max-h-32 w-full overflow-auto rounded-sm border border-border bg-muted px-2 py-1 text-xs break-words whitespace-pre-wrap text-muted-foreground">
+          <pre className="max-h-32 w-full overflow-auto rounded-sm border border-border bg-muted px-2 py-1 text-caption break-words whitespace-pre-wrap text-muted-foreground">
             {api.detail}
           </pre>
         ) : null}
         {onRetry ? (
-          <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          <Button type="button" variant="outline" onClick={onRetry}>
             {t("steward.failure.try-again")}
           </Button>
         ) : null}

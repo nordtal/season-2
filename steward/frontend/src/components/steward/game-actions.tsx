@@ -45,7 +45,7 @@ export function HungerGamesActions() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <TERM_ICON.round className="size-4 text-muted-foreground" aria-hidden />
+          <TERM_ICON.round className="size-3 text-muted-foreground" aria-hidden />
           {t("steward.game.round")}
         </CardTitle>
       </CardHeader>
@@ -53,7 +53,7 @@ export function HungerGamesActions() {
         <QueryState query={round}>
           {(data) =>
             data ? (
-              <span className="text-sm text-muted-foreground">
+              <span className="text-body text-muted-foreground">
                 {data.state === undefined
                   ? t("steward.game.no-round")
                   : data.state === "REGISTRATION"
@@ -67,7 +67,7 @@ export function HungerGamesActions() {
             )
           }
         </QueryState>
-        <Button type="button" size="sm" disabled={state !== "REGISTRATION"} onClick={() => start(false)}>
+        <Button type="button" disabled={state !== "REGISTRATION"} onClick={() => start(false)}>
           {t("steward.game.start-round")}
         </Button>
       </CardContent>

@@ -84,12 +84,11 @@ function InitialInventory({ person, answer }: { person: Person; answer: PlayerIn
   const target = firstRefresh(answer)
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <span className="text-sm text-muted-foreground">{t("steward.people.no-inventory")}</span>
+      <span className="text-body text-muted-foreground">{t("steward.people.no-inventory")}</span>
       {target ? (
         <Button
           type="button"
           variant="outline"
-          size="sm"
           disabled={refresh.isPending}
           onClick={() => refresh.mutate(target, { onError: refreshFailed })}
         >
@@ -213,7 +212,6 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
     state.editable ? (
       <Button
         variant="outline"
-        size="sm"
         className="self-start"
         disabled={opening.isPending || !answer.operatorLinked}
         onClick={() =>
@@ -285,7 +283,6 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           <Button
             type="button"
             variant="outline"
-            size="sm"
             disabled={refresh.isPending}
             onClick={() => {
               if (refreshable !== state) {
@@ -313,7 +310,6 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           <Button
             type="button"
             variant="outline"
-            size="sm"
             disabled={refresh.isPending}
             onClick={() =>
               refresh.mutate(initialTarget, {
@@ -349,7 +345,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
       {receipts.length > 0 ? (
         <ul className="flex flex-col gap-2 border-y border-border py-2" aria-live="polite">
           {receipts.map((receipt) => (
-            <li key={receipt.entry} className="flex flex-wrap items-center gap-2 text-sm">
+            <li key={receipt.entry} className="flex flex-wrap items-center gap-2 text-body">
               <span>
                 {t("steward.people.stack-removed", { item: stackTitle(receipt.stack), amount: receipt.stack.amount })}
               </span>
@@ -386,7 +382,7 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
           />
         </div>
         {tier === "phone" ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => setOccupied(!occupied)}>
+          <Button type="button" variant="outline" onClick={() => setOccupied(!occupied)}>
             {t(occupied ? "steward.people.inventory-grid" : "steward.people.occupied-slots")}
           </Button>
         ) : null}
@@ -561,7 +557,7 @@ function StackSlot({
       {!list && stack.amount > 1 ? (
         <span
           aria-hidden
-          className="absolute right-0.5 bottom-0.5 rounded-xs bg-secondary px-0.5 text-badge leading-none font-semibold tnum"
+          className="absolute right-0.5 bottom-0.5 rounded-sm bg-secondary px-0.5 text-badge leading-none font-semibold tnum"
         >
           {stack.amount}
         </span>
@@ -576,8 +572,7 @@ function StackSlot({
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            className="w-full text-destructive hover:text-destructive"
+            className="w-full text-destructive-text hover:text-destructive-text"
             onClick={() => onRemove(stack)}
           >
             <TrashIcon aria-hidden />
@@ -722,7 +717,7 @@ function SlotGrid({
   const bySlot = new Map(stacks.map((stack) => [stack.slot, stack]))
   return (
     <section className="flex flex-col gap-1.5">
-      <h3 className="text-xs text-muted-foreground">{label}</h3>
+      <h3 className="text-caption text-muted-foreground">{label}</h3>
       <div
         onKeyDown={move}
         className={cn(

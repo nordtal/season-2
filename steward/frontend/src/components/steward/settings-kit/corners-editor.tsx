@@ -263,7 +263,7 @@ export function CornersEditor({
       error={corners.error ?? countError ?? undefined}
       action={
         active.imported && active.saved.length > 0 && !corners.disabled ? (
-          <Button type="button" variant="ghost" size="sm" onClick={revertArea}>
+          <Button type="button" variant="ghost" onClick={revertArea}>
             <ArrowCounterClockwiseIcon aria-hidden />
             {t("steward.settings-kit.corner-revert-area")}
           </Button>
@@ -275,7 +275,7 @@ export function CornersEditor({
           <EmptyState
             title={t("steward.settings-kit.border-no-corners")}
             action={
-              <Button type="button" variant="outline" size="sm" disabled={corners.disabled} onClick={corners.onStart}>
+              <Button type="button" variant="outline" disabled={corners.disabled} onClick={corners.onStart}>
                 <PlusIcon aria-hidden />
                 {t("steward.settings-kit.border-add-corners")}
               </Button>
@@ -294,10 +294,10 @@ export function CornersEditor({
               className="max-sm:sr-only border-b border-border pb-1.5 sm:grid sm:grid-cols-corners sm:items-center sm:gap-x-2"
             >
               <span role="columnheader" aria-label={t("steward.settings-kit.position")} />
-              <span role="columnheader" className="truncate text-label font-medium text-muted-foreground">
+              <span role="columnheader" className="truncate text-body font-medium text-muted-foreground">
                 {xHeader}
               </span>
-              <span role="columnheader" className="truncate text-label font-medium text-muted-foreground">
+              <span role="columnheader" className="truncate text-body font-medium text-muted-foreground">
                 {zHeader}
               </span>
               <span role="columnheader" aria-label={t("steward.settings-kit.row-actions")} />
@@ -389,7 +389,7 @@ export function CornersEditor({
                           <Button
                             type="button"
                             variant="ghost"
-                            size="icon-sm"
+                            size="icon"
                             aria-label={revertTip}
                             className="shrink-0 tap-target"
                             onClick={() => corners.onCornerChange(index, axis, savedVal)}
@@ -452,7 +452,6 @@ export function CornersEditor({
                     <RowActions
                       label={t("steward.settings-kit.row-actions")}
                       disabled={corners.disabled}
-                      size="sm"
                       actions={menuActions}
                     />
                   </div>
@@ -479,7 +478,6 @@ export function CornersEditor({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
                     onClick={() => {
                       const { nextState, nextRows, insertedAt } = restoreCorner(active, corners.rows, removed)
                       updateBaseline(nextState)
@@ -500,7 +498,6 @@ export function CornersEditor({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="self-start"
             disabled={corners.disabled}
             onClick={addCorner}

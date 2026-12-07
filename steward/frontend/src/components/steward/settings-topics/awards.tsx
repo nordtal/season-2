@@ -96,21 +96,21 @@ function Awards({ group }: { group: SettingGroupState<"smp/advancement-awards"> 
         <Pill tip={t("steward.game.awarded", { count: awards.length })}>
           <TERM_ICON.advancement
             aria-label={t("steward.game.awarded", { count: awards.length })}
-            className="size-3.5 shrink-0"
+            className="size-3 shrink-0"
           />
           {awards.length.toLocaleString("en")}
         </Pill>
         <Pill tip={t("steward.game.aura-awarded", { total: total("aura") })}>
           <TERM_ICON.aura
             aria-label={t("steward.game.aura-awarded", { total: total("aura") })}
-            className="size-3.5 shrink-0"
+            className="size-3 shrink-0"
           />
           {total("aura").toLocaleString("en")}
         </Pill>
         <Pill tip={t("steward.game.spins-awarded", { total: total("spins") })}>
           <TERM_ICON.spins
             aria-label={t("steward.game.spins-awarded", { total: total("spins") })}
-            className="size-3.5 shrink-0"
+            className="size-3 shrink-0"
           />
           {total("spins").toLocaleString("en")}
         </Pill>
@@ -227,7 +227,7 @@ function Amount({
         onProblem={(problem) => group.unread(path, problem)}
       />
       {error ? (
-        <p role="alert" className="text-caption text-destructive">
+        <p role="alert" className="text-caption text-destructive-text">
           {error}
         </p>
       ) : null}

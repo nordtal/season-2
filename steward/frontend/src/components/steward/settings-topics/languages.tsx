@@ -55,7 +55,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
   return (
     <SettingsWorkspace title={title} groups={[group]} focus={focus}>
       <FormSection columns={2}>
-        <div className="space-y-1 text-label">
+        <div className="space-y-1 text-body">
           <p>{t("steward.settings-kit.english-default")}</p>
           <p className="text-muted-foreground">{t("steward.settings-kit.onboarding-language-choice")}</p>
         </div>
@@ -93,7 +93,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
               return (
                 <div
                   key={tag}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-label"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-body"
                 >
                   <div className="flex min-w-0 flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -116,13 +116,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
                       </div>
                     ) : null}
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={disabled}
-                    onClick={() => setConfirmRemove(tag)}
-                  >
+                  <Button type="button" variant="outline" disabled={disabled} onClick={() => setConfirmRemove(tag)}>
                     <TrashIcon aria-hidden />
                     {t("steward.form.remove-named", { name })}
                   </Button>
@@ -133,7 +127,7 @@ export function LanguagesSettings({ title, focus }: TopicViewProps) {
         </FormSection>
       ) : null}
       {unbound.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-label">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-body">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge tone="warn">{t("steward.settings-kit.languages-unbound")}</StatusBadge>
             <span className="text-muted-foreground">

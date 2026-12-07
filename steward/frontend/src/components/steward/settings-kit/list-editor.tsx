@@ -133,7 +133,7 @@ export function ListEditor<R>({
       >
         {onMove ? <span role="columnheader" aria-label={t("steward.settings-kit.position")} /> : null}
         {columns.map((column) => (
-          <span key={column.key} role="columnheader" className="truncate text-label font-medium text-muted-foreground">
+          <span key={column.key} role="columnheader" className="truncate text-body font-medium text-muted-foreground">
             {column.header}
           </span>
         ))}
@@ -221,7 +221,6 @@ export function ListEditor<R>({
                     <RowActions
                       label={t("steward.settings-kit.row-actions")}
                       disabled={disabled}
-                      size="sm"
                       actions={
                         [
                           ...(onMove
@@ -352,7 +351,7 @@ function RowAction({
 }) {
   return (
     <Hint tip={label}>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+      <Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick}>
         {children}
       </Button>
     </Hint>

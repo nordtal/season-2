@@ -48,7 +48,7 @@ export type SourceEditorProps = {
   trailing?: ReactNode
 }
 
-const MONO = "font-mono text-sm leading-6 max-md:text-base"
+const MONO = "font-mono text-body leading-6 max-md:text-base"
 
 /**
  * The browser keeps caret, selection, undo and the phone keyboard. The colours are drawn underneath, from the marks that the one parser leaves where it read syntax, and from where it stopped reading.
@@ -305,7 +305,7 @@ export function highlight(text: string, markup: boolean, tones: Tones): ReactNod
   if (at < end) out.push(text.slice(at, end))
   if (error !== null) {
     out.push(
-      <span key="error" className="text-destructive underline decoration-wavy">
+      <span key="error" className="text-destructive-text underline decoration-wavy">
         {text.slice(error) || " "}
       </span>,
     )

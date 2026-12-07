@@ -121,7 +121,7 @@ function DiscordOnboardingCountries({
         onSelect={choose}
         empty={t("steward.settings-kit.discord-no-countries")}
         actions={
-          <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={add}>
+          <Button type="button" variant="outline" disabled={disabled} onClick={add}>
             <PlusIcon aria-hidden />
             {t("steward.settings.add-country")}
           </Button>
@@ -135,7 +135,7 @@ function DiscordOnboardingCountries({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 disabled={disabled}
                 aria-label={t("steward.form.remove-named", { name: current?.name || String(selected + 1) })}
                 onClick={() =>

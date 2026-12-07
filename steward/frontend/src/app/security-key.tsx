@@ -36,9 +36,9 @@ export function SecurityKeyPage({ me }: { me: Me }) {
             <div className="flex items-center gap-3">
               <StewardMark className="size-8" />
               <div className="flex flex-col">
-                <span className="text-sm font-semibold tracking-tight">{t("steward.keys.brand")}</span>
-                <span className="text-sm text-muted-foreground">{t("steward.keys.season")}</span>
-                <span className="text-sm text-muted-foreground">
+                <span className="text-body font-semibold tracking-tight">{t("steward.keys.brand")}</span>
+                <span className="text-body text-muted-foreground">{t("steward.keys.season")}</span>
+                <span className="text-body text-muted-foreground">
                   {t("steward.keys.signed-in-as", { name: me.name ?? t("steward.people.some-admin") })}
                 </span>
               </div>
@@ -67,7 +67,7 @@ export function SecurityKeyPage({ me }: { me: Me }) {
                 />
               </div>
 
-              <Button type="submit" size="lg" disabled={!supported || register.isPending}>
+              <Button type="submit" disabled={!supported || register.isPending}>
                 <FingerprintIcon aria-hidden />
                 {register.isPending ? t("steward.keys.waiting") : t("steward.keys.register-this")}
               </Button>
@@ -76,7 +76,7 @@ export function SecurityKeyPage({ me }: { me: Me }) {
             {app.offered ? (
               <>
                 <OrDivider />
-                <Button type="button" variant="outline" size="lg" onClick={app.startEnrolling}>
+                <Button type="button" variant="outline" onClick={app.startEnrolling}>
                   <TERM_ICON.authenticatorApp aria-hidden />
                   {t("steward.keys.app-instead")}
                 </Button>
@@ -92,13 +92,7 @@ export function SecurityKeyPage({ me }: { me: Me }) {
               </Alert>
             ) : null}
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="self-start"
-              onClick={() => void signOutSession()}
-            >
+            <Button type="button" variant="ghost" className="self-start" onClick={() => void signOutSession()}>
               <SignOutIcon aria-hidden />
               {t("steward.keys.sign-out-instead")}
             </Button>

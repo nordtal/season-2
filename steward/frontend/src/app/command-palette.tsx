@@ -251,7 +251,7 @@ export function CommandPalette() {
                     }}
                     className="min-h-control gap-2.5"
                   >
-                    <Icon aria-hidden className="size-4 text-muted-foreground" />
+                    <Icon aria-hidden className="size-3 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                   </CommandItem>
                 )
@@ -266,7 +266,7 @@ export function CommandPalette() {
                   }}
                   className="min-h-control gap-2.5"
                 >
-                  <TERM_ICON.season aria-hidden className="size-4 text-muted-foreground" />
+                  <TERM_ICON.season aria-hidden className="size-3 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate">{t("steward.shell.gate")}</span>
                   <CommandShortcut className="truncate text-muted-foreground/70">
                     {t("steward.shell.page", { page: "network" })}
@@ -293,7 +293,7 @@ export function CommandPalette() {
             }}
             className="min-h-control gap-2.5"
           >
-            <GearIcon aria-hidden className="size-4 text-muted-foreground" />
+            <GearIcon aria-hidden className="size-3 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{t("steward.shell.page", { page: "account" })}</span>
           </CommandItem>
         </CommandGroup>
@@ -314,7 +314,7 @@ export function CommandPalette() {
                   void navigate({ to: "/users/$id", params: { id: person.discordId } })
                 }}
               >
-                <TERM_ICON.people aria-hidden className="size-4 text-muted-foreground" />
+                <TERM_ICON.people aria-hidden className="size-3 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">{personName(person)}</span>
                 {person.mcName ? <HitDetail text={person.mcName} /> : null}
               </CommandItem>
@@ -346,18 +346,18 @@ export function CommandPalette() {
                     }}
                     className="min-h-control items-start gap-2.5 py-1.5 sm:items-center"
                   >
-                    <TERM_ICON.payments aria-hidden className="mt-0.5 size-4 text-muted-foreground sm:mt-0" />
+                    <TERM_ICON.payments aria-hidden className="mt-0.5 size-3 text-muted-foreground sm:mt-0" />
                     <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                       <div className="flex min-w-0 flex-col">
                         <div className="font-medium">{payment.reference}</div>
                         {personLabel ? (
-                          <div className="text-xs wrap-anywhere text-muted-foreground group-data-selected/command-item:text-foreground">
+                          <div className="text-caption wrap-anywhere text-muted-foreground group-data-selected/command-item:text-foreground">
                             {personLabel}
                           </div>
                         ) : null}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <div className="text-xs whitespace-nowrap tabular-nums">{amountLabel}</div>
+                        <div className="text-caption whitespace-nowrap tabular-nums">{amountLabel}</div>
                         <Status domain="payment" value={payment.status} />
                       </div>
                     </div>
@@ -380,7 +380,7 @@ export function CommandPalette() {
                     void navigate({ to: "/announcements", search: { announcement: announcement.id } })
                   }}
                 >
-                  <TERM_ICON.announcement aria-hidden className="size-4 text-muted-foreground" />
+                  <TERM_ICON.announcement aria-hidden className="size-3 text-muted-foreground" />
                   <span className="min-w-0 truncate">{title}</span>
                 </CommandItem>
               )
@@ -397,7 +397,7 @@ export function CommandPalette() {
               onSelect={() => setSearch(`${filter.token} `)}
               className="min-h-control gap-2.5"
             >
-              <TERM_ICON.settings aria-hidden className="size-4 text-muted-foreground" />
+              <TERM_ICON.settings aria-hidden className="size-3 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{t(filter.label)}</span>
               <CommandShortcut className="text-muted-foreground/70">{filter.token}</CommandShortcut>
             </CommandItem>
@@ -424,7 +424,7 @@ export function CommandPalette() {
                     }}
                     className="min-h-control gap-2.5"
                   >
-                    <TERM_ICON.npc aria-hidden className="size-4 text-muted-foreground" />
+                    <TERM_ICON.npc aria-hidden className="size-3 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{name}</span>
                     {world !== "" ? <HitDetail text={world} /> : null}
                   </CommandItem>
@@ -465,7 +465,9 @@ export function CommandPalette() {
           <>
             <CommandSeparator />
             <div className="p-1">
-              <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{t("steward.shell.settings")}</div>
+              <div className="px-2 py-1.5 text-caption font-medium text-muted-foreground">
+                {t("steward.shell.settings")}
+              </div>
               {WAITING_HITS.map((index) => (
                 <div key={index} className="flex min-h-control items-center gap-2.5 px-2">
                   <Skeleton className="size-4 shrink-0 rounded-sm" />
@@ -549,7 +551,7 @@ function HitDetail({ where, text }: { where?: string; text: string | null | unde
   const flat = (text ?? "").replace(/\s+/g, " ").trim()
   const short = flat.length > 40 ? `${flat.slice(0, 39)}…` : flat
   return (
-    <CommandShortcut className="max-w-9/20 truncate text-xs tracking-normal text-muted-foreground max-sm:hidden">
+    <CommandShortcut className="max-w-9/20 truncate text-caption tracking-normal text-muted-foreground max-sm:hidden">
       {[where, short].filter(Boolean).join(" ")}
     </CommandShortcut>
   )

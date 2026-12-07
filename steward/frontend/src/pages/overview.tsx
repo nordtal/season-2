@@ -453,7 +453,7 @@ function MetricStatCard({
   const curve =
     points === undefined && !metricsFailed ? (
       <div className="w-full">
-        <Skeleton className="h-7 w-full" />
+        <Skeleton className="h-8 w-full" />
       </div>
     ) : hasPoints ? (
       <div className="w-full">

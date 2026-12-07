@@ -99,7 +99,7 @@ export function ColourMenu({
                 aria-pressed={style.tone === tone}
                 onClick={() => onChange({ tone, colour: undefined, gradient: undefined })}
                 className={cn(
-                  "flex min-h-control min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs hover:bg-accent",
+                  "flex min-h-control min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-caption hover:bg-accent",
                   style.tone === tone && "bg-accent",
                 )}
               >
@@ -147,7 +147,7 @@ export function ColourMenu({
                 />
                 <Button
                   type="button"
-                  size="icon-sm"
+                  size="icon"
                   variant="ghost"
                   aria-label={t("steward.message-editor.remove-colour")}
                   disabled={stops.length <= 2}
@@ -159,7 +159,7 @@ export function ColourMenu({
             ))}
             <Button
               type="button"
-              size="icon-sm"
+              size="icon"
               variant="ghost"
               aria-label={t("steward.message-editor.add-colour")}
               className="self-start"
@@ -171,7 +171,6 @@ export function ColourMenu({
         )}
         <Button
           type="button"
-          size="sm"
           variant="outline"
           disabled={!coloured}
           onClick={() => onChange({ tone: undefined, colour: undefined, gradient: undefined })}

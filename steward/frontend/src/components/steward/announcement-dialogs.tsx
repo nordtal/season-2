@@ -98,15 +98,15 @@ export function ScheduleDialog({
             disabled={pending}
           />
           {valid ? (
-            <Parts className="text-xs text-muted-foreground tnum">
+            <Parts className="text-caption text-muted-foreground tnum">
               <span className="whitespace-nowrap">{dateTime(parsed)}</span>
               {past ? null : <span className="whitespace-nowrap">{relative(parsed, now)}</span>}
               <span className="whitespace-nowrap">{zone()}</span>
             </Parts>
           ) : null}
           {past ? (
-            <p id={errorId} role="alert" className="flex items-center gap-1.5 text-xs text-destructive">
-              <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+            <p id={errorId} role="alert" className="flex items-center gap-1.5 text-caption text-destructive-text">
+              <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
               {t("steward.router.not-in-past", { earliest: new Date(now) })}
             </p>
           ) : null}
@@ -303,12 +303,12 @@ export function RemoveAnnouncementDialog({
             </p>
           ) : null}
           {plan.scheduledAt ? (
-            <p className="text-label text-foreground">
+            <p className="text-body text-foreground">
               {t("steward.announcements.remove-scheduled", { time: dateTime(plan.scheduledAt) })}
             </p>
           ) : null}
           {plan.consequences.length > 0 ? (
-            <ul className="flex flex-col gap-1.5 text-label text-muted-foreground">
+            <ul className="flex flex-col gap-1.5 text-body text-muted-foreground">
               {plan.consequences.map((item) => (
                 <li key={item.language}>
                   {t("steward.announcements.remove-consequence", {
@@ -460,7 +460,7 @@ export function UpdateDiscordDialog({
             </p>
           ) : null}
           {plan.targets.length > 0 ? (
-            <ul className="flex flex-col gap-1.5 text-label text-foreground">
+            <ul className="flex flex-col gap-1.5 text-body text-foreground">
               {plan.targets.map((target) => (
                 <li key={target.language} className="min-w-0 break-words">
                   {t("steward.announcements.update-target-id", {
@@ -477,7 +477,7 @@ export function UpdateDiscordDialog({
             </p>
           )}
           {needsAck ? (
-            <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
               <p role="alert" className="text-caption text-warning">
                 {t("steward.announcements.update-unresolved-warning")}
               </p>
@@ -495,7 +495,7 @@ export function UpdateDiscordDialog({
                   </li>
                 ))}
               </ul>
-              <label htmlFor={ackId} className="flex min-h-control cursor-pointer items-center gap-2 text-label">
+              <label htmlFor={ackId} className="flex min-h-control cursor-pointer items-center gap-2 text-body">
                 <input
                   id={ackId}
                   type="checkbox"

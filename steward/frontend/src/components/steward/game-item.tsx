@@ -87,7 +87,7 @@ export function EnchantmentBadges({
 export function ItemLines({ lines, className }: { lines: ItemLine[]; className?: string }) {
   if (lines.length === 0) return null
   return (
-    <ul className={cn("flex flex-col gap-0.5 text-left text-xs", className)}>
+    <ul className={cn("flex flex-col gap-0.5 text-left text-caption", className)}>
       {lines.map((line, index) => (
         <li key={index} className={cn("break-words", line.lore && "italic")}>
           {line.text}

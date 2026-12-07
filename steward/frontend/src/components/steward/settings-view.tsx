@@ -108,10 +108,10 @@ export function TreeView<L>({
       <FilterBar ref={search}>
         <SearchField value={query} onValueChange={setQuery} label={searchLabel} />
       </FilterBar>
-      {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
+      {notice ? <p className="text-body text-muted-foreground">{notice}</p> : null}
       {above}
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("steward.settings.no-match")}</p>
+        <p className="text-body text-muted-foreground">{t("steward.settings.no-match")}</p>
       ) : (
         <NodeList
           nodes={shown}
@@ -150,7 +150,7 @@ export function BackToTop({ at }: { at: RefObject<HTMLElement | null> }) {
         className={CONTROL}
         onClick={() => scrollPageToTop(at.current)}
       >
-        <ArrowUpIcon className="size-4" aria-hidden />
+        <ArrowUpIcon className="size-3" aria-hidden />
       </button>,
       phoneBar,
     )
@@ -243,7 +243,7 @@ export function NodeList<L>({
           <CaretRightIcon
             aria-hidden
             data-caret
-            className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")}
+            className={cn("size-3 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")}
           />
         )
         return (
@@ -252,7 +252,7 @@ export function NodeList<L>({
               type="button"
               aria-expanded={open}
               onClick={() => onToggle(group.id)}
-              className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium transition-colors hover:bg-popover"
+              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body font-medium transition-colors hover:bg-popover"
             >
               {branchIcon ? null : caret}
               {branchIcon?.(group)}
@@ -270,7 +270,7 @@ export function NodeList<L>({
               {branchIcon ? (
                 <span className="ml-auto flex shrink-0 items-center gap-1.5">
                   {count > 0 ? (
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                    <span className="flex items-center gap-1.5 text-caption text-muted-foreground tabular-nums">
                       <DraftDot />
                       {count}
                     </span>
@@ -278,7 +278,7 @@ export function NodeList<L>({
                   {caret}
                 </span>
               ) : count > 0 ? (
-                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-caption text-muted-foreground tabular-nums">
                   <DraftDot />
                   {count}
                 </span>

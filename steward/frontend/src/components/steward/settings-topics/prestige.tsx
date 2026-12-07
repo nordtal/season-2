@@ -101,7 +101,7 @@ export function PrestigeSettings({ title, focus }: TopicViewProps) {
                   (prestige.differs(hoursPath) && !prestige.environmentOverridden(hoursPath)) ||
                   (prestige.differs(colourPath) && !prestige.environmentOverridden(colourPath))
                 return (
-                  <span className="flex items-center gap-1.5 text-label font-medium text-foreground">
+                  <span className="flex items-center gap-1.5 text-body font-medium text-foreground">
                     <span>{prestige.node(hoursPath).label}</span>
                     {changed ? (
                       <span

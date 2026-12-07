@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { standsAlone, UsageBar } from "@/components/steward/stat"
+import { standsAlone, SummaryCard, UsageBar } from "@/components/steward/stat"
 import { asElement } from "@/lib/test-elements"
 
 afterEach(cleanup)
@@ -80,4 +80,22 @@ describe("standsAlone - which value takes the mono face", () => {
       expect(standsAlone(value)).toBe(false)
     },
   )
+})
+
+describe("SummaryCard figure role", () => {
+  it("applies text-figure to numeric KPIs and text-heading to relative dates and prose", () => {
+    const { container } = render(
+      <div>
+        <SummaryCard label="CPU" value="42%" curve={null} />
+        <SummaryCard label="Next" value="Not scheduled" curve={null} />
+        <SummaryCard label="Checked" value="3 hours ago" curve={null} />
+      </div>,
+    )
+    const figures = [...container.querySelectorAll("[data-stat-figure]")]
+    expect(figures[0]?.className).toContain("text-figure")
+    expect(figures[1]?.className).toContain("text-heading")
+    expect(figures[1]?.className).not.toContain("text-figure")
+    expect(figures[2]?.className).toContain("text-heading")
+    expect(figures[2]?.className).not.toContain("text-figure")
+  })
 })

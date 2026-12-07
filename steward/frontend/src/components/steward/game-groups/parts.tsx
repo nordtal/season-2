@@ -13,7 +13,7 @@ export function Pill({ tip, className, children }: { tip?: string; className?: s
   const pill = (
     <span
       className={cn(
-        "inline-flex h-6 max-w-full min-w-0 shrink-0 items-center gap-1 rounded-full border border-border bg-control px-2 text-xs text-foreground/80 tabular-nums",
+        "inline-flex h-6 max-w-full min-w-0 shrink-0 items-center gap-1 rounded-full border border-border bg-control px-2 text-caption text-foreground/80 tabular-nums",
         className,
       )}
     >
@@ -79,7 +79,7 @@ export function AddPicker({
             placeholder={label}
             value={draft}
             disabled={disabled}
-            className="h-8 w-40 min-w-0 text-sm"
+            className="h-8 w-40 min-w-0 text-body"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -91,7 +91,6 @@ export function AddPicker({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="h-8 shrink-0"
             disabled={disabled || blocked}
             onClick={commit}

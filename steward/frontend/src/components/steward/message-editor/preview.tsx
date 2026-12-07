@@ -582,7 +582,7 @@ export function DiscordSelect({ children, className }: { children: ReactNode; cl
       style={{ background: "#1e1f22", color: "#949ba4" }}
     >
       <span className="truncate">{children}</span>
-      <CaretDownIcon aria-hidden className="size-4 shrink-0" />
+      <CaretDownIcon aria-hidden className="size-3 shrink-0" />
     </div>
   )
 }
@@ -673,7 +673,7 @@ function DiscordPreview({
             className="flex items-center gap-1.5 rounded-[4px] px-2 py-1.5"
             style={{ background: "#404249", color: "#ffffff" }}
           >
-            <TERM_ICON.textChannel aria-hidden className="size-5 shrink-0" style={{ color: "#80848e" }} />
+            <TERM_ICON.textChannel aria-hidden className="size-3 shrink-0" style={{ color: "#80848e" }} />
             <span className="truncate">{plainText(runs, fill).toLowerCase().replace(/\s+/g, "-")}</span>
           </div>
         </div>,
@@ -740,7 +740,7 @@ function PagePreview({
           className="flex size-8 shrink-0 items-center justify-center rounded-md text-white"
           style={{ background: "var(--brand)" }}
         >
-          <TERM_ICON.alert aria-hidden className="size-4" />
+          <TERM_ICON.alert aria-hidden className="size-3" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-xs text-muted-foreground">Nordtal Steward</div>

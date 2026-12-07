@@ -30,7 +30,7 @@ const STATE_COLOUR = {
   ok: "text-foreground",
   healthy: "text-foreground",
   warn: "text-warning",
-  down: "text-destructive",
+  down: "text-destructive-text",
   idle: "text-foreground",
 }
 
@@ -81,15 +81,15 @@ export function GateBar({
       <div className="flex flex-col gap-1 md:flex-row md:items-center md:gap-6">
         <p
           className={cn(
-            "flex items-center gap-2.5 text-figure/8 font-semibold tracking-tight",
+            "flex items-center gap-2.5 text-title text-foreground",
             held && gate.tone === "warn" && "text-warning",
-            held && gate.tone === "down" && "text-destructive",
+            held && gate.tone === "down" && "text-destructive-text",
           )}
         >
           <NowIcon now={gate.now} className={cn("size-6 shrink-0", !held && "text-muted-foreground")} />
           {word}
         </p>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-medium">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-body font-medium">
           {gate.state ? (
             <span className={STATE_COLOUR[gate.tone]}>{t("steward.router.gate", { gate: gate.state })}</span>
           ) : null}
@@ -189,7 +189,7 @@ function GateSection({
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
           {icon}
-          <h3 className="font-heading text-label font-medium text-foreground">{heading}</h3>
+          <h3 className="text-subhead text-foreground">{heading}</h3>
           {state}
         </div>
         {facts ? <div className="text-caption text-muted-foreground tnum">{facts}</div> : null}
@@ -208,7 +208,7 @@ function LaunchPanel({ router, now }: { router: Router; now: number }) {
       <GateSection
         ref={dialog.panel}
         onBlur={dialog.leave}
-        icon={<TERM_ICON.season className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+        icon={<TERM_ICON.season className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
         heading={title}
         state={<StatusBadge tone="idle">{t("steward.router.opening", { opening: choice(opening) })}</StatusBadge>}
         facts={
@@ -223,23 +223,23 @@ function LaunchPanel({ router, now }: { router: Router; now: number }) {
         }
         actions={
           opening === "CLOSED" ? (
-            <KeyedButton key="set" variant="outline" size="sm" onClick={dialog.show("date")}>
+            <KeyedButton key="set" variant="outline" onClick={dialog.show("date")}>
               <CalendarPlusIcon aria-hidden />
               {t("steward.router.set-launch-date")}
             </KeyedButton>
           ) : (
             <>
-              <KeyedButton key="change" variant="ghost" size="sm" onClick={dialog.show("date")}>
+              <KeyedButton key="change" variant="ghost" onClick={dialog.show("date")}>
                 <PencilSimpleIcon aria-hidden />
                 {t("steward.router.change")}
               </KeyedButton>
               {opening === "COUNTDOWN" ? (
-                <KeyedButton key="launch-now" variant="outline" size="sm" onClick={dialog.show("launch-now")}>
+                <KeyedButton key="launch-now" variant="outline" onClick={dialog.show("launch-now")}>
                   <TERM_ICON.launchNow aria-hidden />
                   {t("steward.router.launch-now")}
                 </KeyedButton>
               ) : (
-                <KeyedButton key="close" variant="outline" size="sm" onClick={dialog.show("close")}>
+                <KeyedButton key="close" variant="outline" onClick={dialog.show("close")}>
                   <TERM_ICON.closed aria-hidden />
                   {t("steward.router.close-season")}
                 </KeyedButton>
@@ -287,7 +287,7 @@ function MaintenancePanel({
       <GateSection
         ref={dialog.panel}
         onBlur={dialog.leave}
-        icon={<TERM_ICON.maintenance className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+        icon={<TERM_ICON.maintenance className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
         heading={title}
         state={<StatusBadge tone={badgeTone}>{t("steward.router.maintenance-state", { state })}</StatusBadge>}
         facts={
@@ -317,7 +317,6 @@ function MaintenancePanel({
           <Button
             key={state === "off" ? "start" : "end"}
             type="button"
-            size="sm"
             variant={state === "off" ? "outline" : "default"}
             onClick={dialog.show("maintenance")}
           >
@@ -387,7 +386,7 @@ function GateDetailsPopover({ gateStatus, now }: { gateStatus: GateStatus; now: 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" data-gate-details="" className="h-7 px-2 text-caption">
+        <Button type="button" variant="ghost" size="xs" data-gate-details="">
           {t("steward.router.gate-details")}
         </Button>
       </PopoverTrigger>

@@ -121,7 +121,7 @@ export function StepUp() {
         ) : null}
 
         {standard ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-body text-muted-foreground">
             {t("steward.keys.step-up-lasts", { length: standard.minutes * 60 })}
           </p>
         ) : null}

@@ -144,8 +144,8 @@ export function ServiceSettings({
             {failure ? <Failure error={failure} /> : null}
             {loading ? (
               [0, 1, 2].map((index) => (
-                <div key={index} className="flex h-9 items-center gap-2 px-2">
-                  <SkeletonText className="text-sm" width="medium" />
+                <div key={index} className="flex h-8 items-center gap-2 px-2">
+                  <SkeletonText className="text-body" width="medium" />
                 </div>
               ))
             ) : topics.length === 0 && plugins.length === 0 && !failure ? (
@@ -158,7 +158,7 @@ export function ServiceSettings({
                   const heading = t(sectionTitle)
                   return (
                     <section key={sectionId} className="flex flex-col gap-0.5 not-first:mt-3">
-                      <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{heading}</h2>
+                      <h2 className="px-2 py-1.5 text-caption font-medium text-muted-foreground">{heading}</h2>
                       {rows.map((row) => (
                         <FileRow
                           key={row.id}
@@ -178,7 +178,7 @@ export function ServiceSettings({
             )}
             {plugins.length > 0 ? (
               <section className="flex flex-col gap-0.5 not-first:mt-3">
-                <h2 className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                <h2 className="px-2 py-1.5 text-caption font-medium text-muted-foreground">
                   {t("steward.settings.plugin-files")}
                 </h2>
                 <NodeList<PluginFileLeaf>
@@ -202,7 +202,7 @@ export function ServiceSettings({
                         leaf.value.alone ? (
                           <PluginIcon file={leaf.value.file} />
                         ) : (
-                          <GearSixIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                          <GearSixIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
                         )
                       }
                       onSelect={() => onFile(leaf.id)}
@@ -261,11 +261,11 @@ export function ServiceSettings({
 
 function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | undefined) => void }) {
   return (
-    <div className="-ml-2 mb-2 flex h-9 items-center gap-1 lg:hidden">
+    <div className="-ml-2 mb-2 flex h-8 items-center gap-1 lg:hidden">
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         aria-label={t("steward.settings.back-to-files")}
         onClick={(event) => {
           const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
@@ -276,7 +276,7 @@ function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | 
       >
         <ArrowLeftIcon aria-hidden />
       </Button>
-      <span className="flex min-w-0 items-baseline gap-2 truncate text-sm font-medium">{label}</span>
+      <span className="flex min-w-0 items-baseline gap-2 truncate text-body font-medium">{label}</span>
     </div>
   )
 }
@@ -295,14 +295,14 @@ function pluginLeaf(file: PluginFile): { id: string; label: string; file: Plugin
 
 function PluginIcon({ file }: { file: PluginFile }) {
   if (file.iconUrl) return <Thumbnail url={file.iconUrl} alt="" className="size-4 rounded-sm" />
-  if (file.name === undefined) return <FolderIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-  return <TERM_ICON.plugins className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+  if (file.name === undefined) return <FolderIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+  return <TERM_ICON.plugins className="size-3 shrink-0 text-muted-foreground" aria-hidden />
 }
 
 function branchIcon(branch: TreeBranch<PluginFileLeaf>): ReactNode {
   const first = firstLeaf(branch)
   if (first && branch.id === `plugin:${first.value.file.plugin}`) return <PluginIcon file={first.value.file} />
-  return <FolderIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+  return <FolderIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
 }
 
 function firstLeaf(branch: TreeBranch<PluginFileLeaf>): TreeLeaf<PluginFileLeaf> | undefined {
@@ -396,7 +396,7 @@ function FileRow({
       disabled={!item.readable}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm pointer-coarse:min-h-control transition-colors disabled:cursor-not-allowed disabled:text-destructive disabled:hover:bg-transparent",
+        "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-body pointer-coarse:min-h-control transition-colors disabled:cursor-not-allowed disabled:text-destructive-text disabled:hover:bg-transparent",
         selected
           ? "bg-control text-foreground ring-1 ring-border"
           : "text-foreground/85 hover:bg-popover hover:text-foreground",
@@ -423,11 +423,11 @@ function FileRow({
       ) : null}
       {dirty ? <DraftDot /> : null}
       {!item.readable ? (
-        <LockIcon className="size-3.5 shrink-0" aria-label={t("steward.settings.not-readable")} />
+        <LockIcon className="size-3 shrink-0" aria-label={t("steward.settings.not-readable")} />
       ) : !item.writable ? (
-        <LockIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("steward.settings.read-only")} />
+        <LockIcon className="size-3 shrink-0 text-muted-foreground" aria-label={t("steward.settings.read-only")} />
       ) : null}
-      <CaretRightIcon className="size-4 shrink-0 text-muted-foreground lg:hidden" aria-hidden />
+      <CaretRightIcon className="size-3 shrink-0 text-muted-foreground lg:hidden" aria-hidden />
     </button>
   )
 }

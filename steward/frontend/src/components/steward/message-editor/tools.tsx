@@ -36,7 +36,7 @@ export function ToolButton({
         type="button"
         tabIndex={inToolbar ? -1 : undefined}
         data-toolbar-item={inToolbar ? "" : undefined}
-        size={inToolbar ? "icon-xs" : "icon-sm"}
+        size={inToolbar ? "icon-xs" : "icon"}
         variant={pressed ? "secondary" : "ghost"}
         aria-label={label}
         aria-pressed={pressed}
@@ -71,7 +71,7 @@ export function MenuTrigger({
         type="button"
         tabIndex={inToolbar ? -1 : undefined}
         data-toolbar-item={inToolbar ? "" : undefined}
-        size={inToolbar ? "icon-xs" : "icon-sm"}
+        size={inToolbar ? "icon-xs" : "icon"}
         variant={pressed ? "secondary" : "ghost"}
         aria-label={label}
         disabled={disabled}

@@ -115,7 +115,7 @@ export function SaveBar({
               </span>
             ) : null}
             {changes > 0 || summaryLabel !== undefined ? (
-              <span className="min-w-0 break-words text-label font-medium text-foreground tnum">
+              <span className="min-w-0 break-words text-body font-medium text-foreground tnum">
                 {summaryLabel ?? t("steward.form.changed", { count: changes })}
               </span>
             ) : null}
@@ -124,24 +124,24 @@ export function SaveBar({
                 <button
                   type="button"
                   onClick={onJumpToError}
-                  className="min-w-0 break-words rounded-sm text-left text-label text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  className="min-w-0 break-words rounded-sm text-left text-body text-destructive-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
                   {error}
                 </button>
               ) : (
-                <span role="alert" className="min-w-0 break-words text-label text-destructive">
+                <span role="alert" className="min-w-0 break-words text-body text-destructive-text">
                   {error}
                 </span>
               )
             ) : null}
             {saveError ? (
-              <div role="alert" className="min-w-0 break-words text-label text-destructive">
+              <div role="alert" className="min-w-0 break-words text-body text-destructive-text">
                 {saveErrorTopic ? (
                   onJumpToSaveErrorTopic ? (
                     <button
                       type="button"
                       onClick={onJumpToSaveErrorTopic}
-                      className="block rounded-sm text-left font-medium underline underline-offset-4 hover:text-destructive/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="block rounded-sm text-left font-medium underline underline-offset-4 hover:text-destructive-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       {saveErrorTopic}
                     </button>
@@ -156,25 +156,23 @@ export function SaveBar({
         ) : undefined
       }
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        disabled={saving || (alwaysVisible && changes === 0)}
-        onClick={onDiscard}
-      >
+      <Button type="button" variant="ghost" disabled={saving || (alwaysVisible && changes === 0)} onClick={onDiscard}>
         {discardLabel}
       </Button>
       {extraActions}
       <Hint
         tip={
-          <span className="inline-flex items-center gap-1.5">
-            <span>{saveLabel}</span>
-            <ShortcutKeys keys="Mod+S" />
-          </span>
+          error ? (
+            error
+          ) : (
+            <span className="inline-flex items-center gap-1.5">
+              <span>{saveLabel}</span>
+              <ShortcutKeys keys="Mod+S" />
+            </span>
+          )
         }
       >
-        <Button type="button" variant="default" size="sm" disabled={!canSave} onClick={onSave}>
+        <Button type="button" variant="default" disabled={!canSave} onClick={onSave}>
           {saving ? <SpinnerIcon aria-hidden className="animate-spin" /> : null}
           {saving ? savingLabel : saveLabel}
         </Button>

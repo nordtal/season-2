@@ -95,7 +95,7 @@ function PersonView({ detail }: { detail: PersonDetail }) {
       <PageHead
         title={personName(person)}
         back={
-          <Button asChild variant="ghost" size="icon-sm">
+          <Button asChild variant="ghost" size="icon">
             <Link
               to={backPath}
               search={back.search}
@@ -150,7 +150,7 @@ function PersonView({ detail }: { detail: PersonDetail }) {
 
       <TabsContent value="journal" className="mt-0">
         {entry ? (
-          <Button asChild size="sm" variant="ghost">
+          <Button asChild variant="ghost">
             <Link
               to="/users/$id"
               params={{ id: person.discordId }}
@@ -186,7 +186,7 @@ function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: str
           onClick={onEdit}
           className="tap-target text-muted-foreground hover:text-foreground"
         >
-          <PencilSimpleIcon aria-hidden className="size-3.5" />
+          <PencilSimpleIcon aria-hidden className="size-3" />
         </Button>
       </Hint>
     </span>
@@ -205,7 +205,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
     <div className="flex flex-col gap-3 border-t border-border py-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <section className="min-w-0">
-          <h2 className="text-caption text-muted-foreground">{t("steward.people.discord")}</h2>
+          <h2 className="text-heading text-foreground">{t("steward.people.discord")}</h2>
           {person ? (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Entity id={person.discordId} kind="discord" person={person} interactive={false} />
@@ -230,7 +230,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
           )}
         </section>
         <section className="min-w-0">
-          <h2 className="text-caption text-muted-foreground">{t("steward.people.minecraft")}</h2>
+          <h2 className="text-heading text-foreground">{t("steward.people.minecraft")}</h2>
           {person?.minecraftUuid ? (
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Entity id={person.minecraftUuid} kind="minecraft" person={person} interactive={false} />
@@ -401,7 +401,7 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
               phone: { line: 3, side: "start", labelled: true },
               render: (row) =>
                 row.paymentReference || row.paymentRequestId ? (
-                  <span className="font-mono text-xs">
+                  <span className="font-mono text-caption">
                     {row.paymentReference ? (
                       <Link
                         to="/payments"
@@ -416,7 +416,7 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
                   </span>
                 ) : (
                   <Hint tip={t("steward.people.request-gone", { source: choice(row.source) })}>
-                    <span className="text-xs text-muted-foreground">{NO_VALUE}</span>
+                    <span className="text-caption text-muted-foreground">{NO_VALUE}</span>
                   </Hint>
                 ),
             },

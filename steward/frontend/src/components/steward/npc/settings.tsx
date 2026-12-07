@@ -56,7 +56,7 @@ const PITCH = { min: 0.5, max: 2, step: 0.05 }
 function Field({ id, label, children }: { id?: string; label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
+      <Label htmlFor={id} className="text-caption font-normal text-muted-foreground">
         {label}
       </Label>
       {children}
@@ -153,8 +153,8 @@ function EquipmentSlotCard({
       <div className="flex min-w-0 items-center gap-2">
         {resolved === undefined ? null : <ReferenceMark resolved={resolved} icons={game?.icons} size={32} />}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-xs text-muted-foreground">{slotLabel}</span>
-          <span className="flex min-w-0 items-center gap-1.5 text-sm">
+          <span className="text-caption text-muted-foreground">{slotLabel}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-body">
             <span className="truncate">{resolved === undefined ? t("steward.npcs.empty-slot") : resolved.label}</span>
             {resolved ? <NamespaceBadge namespace={resolved.namespace} /> : null}
           </span>
@@ -194,9 +194,9 @@ function EquipmentSlotCard({
             multi={false}
             disabled={false}
             compact
-            className="h-8 min-h-8 text-xs"
+            className="h-8 min-h-8 text-caption"
             face={
-              <span className="truncate text-xs">
+              <span className="truncate text-caption">
                 {resolved === undefined ? t("steward.npcs.pick-item") : resolved.label}
               </span>
             }
@@ -206,7 +206,7 @@ function EquipmentSlotCard({
                 aria-label={slotLabel}
                 value={held?.item ?? ""}
                 placeholder={t("steward.npcs.pick-item")}
-                className="h-8 font-mono text-xs"
+                className="h-8 font-mono text-caption"
                 onChange={(event) => {
                   const nextItem = event.target.value.trim()
                   edit((draft) => {
@@ -312,7 +312,7 @@ function Skin({ npc, published, edit }: { npc: Npc; published: Npc | undefined; 
       <div className="flex items-start gap-4">
         <FigureCard npc={npc} className="h-40 shrink-0 rounded-lg border border-border bg-card p-2" />
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p className="text-sm">
+          <p className="text-body">
             {npc.skin === undefined
               ? t("steward.npcs.default-skin")
               : t("steward.npcs.skin-model", { model: choice(npc.skinModel) })}
@@ -383,7 +383,7 @@ function Skin({ npc, published, edit }: { npc: Npc; published: Npc | undefined; 
         </div>
       </div>
       {npc.skin !== undefined && npc.skin !== published?.skin ? (
-        <p className="text-xs text-muted-foreground">{t("steward.npcs.skin-pending")}</p>
+        <p className="text-caption text-muted-foreground">{t("steward.npcs.skin-pending")}</p>
       ) : null}
     </section>
   )
@@ -450,7 +450,7 @@ function Plate({ npc, edit }: { npc: Npc; edit: Edit }) {
           swatches.current.get(next)?.focus()
         }}
       >
-        <span id={colour} className="text-xs text-muted-foreground">
+        <span id={colour} className="text-caption text-muted-foreground">
           {t("steward.npcs.plate-colour")}
         </span>
         <div className="flex flex-wrap gap-1">
@@ -483,7 +483,7 @@ function Plate({ npc, edit }: { npc: Npc; edit: Edit }) {
           })}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">{t("steward.npcs.plate-note")}</p>
+      <p className="text-caption text-muted-foreground">{t("steward.npcs.plate-note")}</p>
     </section>
   )
 }
@@ -543,7 +543,7 @@ function Portrait({ npc, published, edit }: { npc: Npc; published: Npc | undefin
           />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p className="text-sm">
+          <p className="text-body">
             {npc.artwork === undefined ? t("steward.npcs.skin-portrait") : t("steward.npcs.own-portrait")}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -590,7 +590,7 @@ function Portrait({ npc, published, edit }: { npc: Npc; published: Npc | undefin
         </div>
       </div>
       {npc.artwork !== undefined && npc.artwork !== published?.artwork ? (
-        <p className="text-xs text-muted-foreground">{t("steward.npcs.portrait-pending")}</p>
+        <p className="text-caption text-muted-foreground">{t("steward.npcs.portrait-pending")}</p>
       ) : null}
     </section>
   )
@@ -615,7 +615,7 @@ function Pitch({ npc, edit }: { npc: Npc; edit: Edit }) {
             edit((draft) => ({ ...draft, pitch }))
           }}
         />
-        <span className="w-10 text-right text-sm tabular-nums">{npc.pitch.toFixed(2)}</span>
+        <span className="w-10 text-right text-body tabular-nums">{npc.pitch.toFixed(2)}</span>
       </div>
     </Field>
   )

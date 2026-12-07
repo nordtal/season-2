@@ -99,7 +99,7 @@ export function Field({
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <label htmlFor={fieldId} className="min-w-0 break-words text-label font-medium text-foreground">
+        <label htmlFor={fieldId} className="min-w-0 break-words text-body font-medium text-foreground">
           {label}
         </label>
         {changed ? <DraftDot label={changeLabel} /> : null}
@@ -114,7 +114,7 @@ export function Field({
               tabIndex={0}
               className="inline-flex shrink-0 items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <InfoIcon className="size-3.5" aria-hidden />
+              <InfoIcon className="size-3" aria-hidden />
             </span>
           </Hint>
         ) : null}
@@ -150,7 +150,7 @@ export function Field({
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} role="alert" className="wrap-anywhere text-caption text-destructive">
+        <p id={errorId} role="alert" className="wrap-anywhere text-caption text-destructive-text">
           {error}
         </p>
       ) : null}
@@ -172,9 +172,9 @@ function FieldHelp({ setting, children }: { setting: string; children: ReactNode
           <button
             type="button"
             aria-label={name}
-            className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-control"
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:size-control"
           >
-            <QuestionIcon className="size-3.5" aria-hidden />
+            <QuestionIcon className="size-3" aria-hidden />
           </button>
         </PopoverTrigger>
       </Hint>

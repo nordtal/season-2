@@ -112,7 +112,7 @@ export function NotificationsDialog({ state }: { state: NotificationActions }) {
             <ThisDevice state={state} />
           ) : (
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">{t("steward.notifications.this-device")}</span>
+              <span className="text-body font-medium">{t("steward.notifications.this-device")}</span>
               <Empty title={t("steward.notifications.no-push")} />
             </div>
           )}
@@ -123,10 +123,10 @@ export function NotificationsDialog({ state }: { state: NotificationActions }) {
               to="/journal"
               hash="alert-thresholds"
               onClick={() => state.setOpen(false)}
-              className="inline-flex items-center gap-1.5 rounded-sm text-sm text-primary-text outline-none tap-target hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-1.5 rounded-sm text-body text-primary-text outline-none tap-target hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span>{t("steward.notifications.open-thresholds")}</span>
-              <ArrowRightIcon aria-hidden className="size-3.5 shrink-0" />
+              <ArrowRightIcon aria-hidden className="size-3 shrink-0" />
             </Link>
           </div>
         </div>
@@ -148,8 +148,8 @@ function ThisDevice({ state }: { state: NotificationActions }) {
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col">
-          <span className="text-sm font-medium">{t("steward.notifications.this-device")}</span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-body font-medium">{t("steward.notifications.this-device")}</span>
+          <span className="text-caption text-muted-foreground">
             {subscribed
               ? t("steward.notifications.on")
               : unavailable
@@ -160,7 +160,6 @@ function ThisDevice({ state }: { state: NotificationActions }) {
         <Button
           type="button"
           variant={subscribed ? "outline" : "secondary"}
-          size="sm"
           className="shrink-0"
           disabled={busy || (!subscribed && !state.publicKey.data?.publicKey)}
           onClick={() => {
@@ -176,7 +175,7 @@ function ThisDevice({ state }: { state: NotificationActions }) {
         </Button>
       </div>
       {failure ? (
-        <p role="alert" className="text-xs break-words text-destructive">
+        <p role="alert" className="text-caption break-words text-destructive-text">
           {failure.message}
         </p>
       ) : null}
@@ -190,9 +189,11 @@ function Types({ state }: { state: NotificationActions }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 text-xs text-muted-foreground">{t("steward.notifications.notify-about")}</span>
+        <span className="min-w-0 flex-1 text-caption text-muted-foreground">
+          {t("steward.notifications.notify-about")}
+        </span>
         {CHANNELS.map((channel) => (
-          <span key={channel.key} className="w-14 shrink-0 text-center text-xs text-muted-foreground">
+          <span key={channel.key} className="w-14 shrink-0 text-center text-caption text-muted-foreground">
             {channel.label()}
           </span>
         ))}
@@ -200,7 +201,7 @@ function Types({ state }: { state: NotificationActions }) {
       <ul className="flex flex-col">
         {TYPES.map((type) => (
           <li key={type.key} className="flex items-center gap-2 py-1">
-            <span className="min-w-0 flex-1 truncate text-sm">{typeName(type.key)}</span>
+            <span className="min-w-0 flex-1 truncate text-body">{typeName(type.key)}</span>
             {CHANNELS.map((channel) => (
               <span key={channel.key} className="flex w-14 shrink-0 justify-center">
                 <Switch
@@ -218,7 +219,7 @@ function Types({ state }: { state: NotificationActions }) {
         ))}
       </ul>
       {state.choose.error ? (
-        <p role="alert" className="text-xs break-words text-destructive">
+        <p role="alert" className="text-caption break-words text-destructive-text">
           {state.choose.error.message}
         </p>
       ) : null}
@@ -233,15 +234,15 @@ function Devices({ state }: { state: NotificationActions }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs text-muted-foreground">{t("steward.notifications.devices")}</span>
+      <span className="text-caption text-muted-foreground">{t("steward.notifications.devices")}</span>
 
       {state.devices.isPending ? (
         <ul className="flex flex-col">
           {WAITING_DEVICES.map((index) => (
             <li key={index} className="flex items-center gap-2 py-1">
               <div className="flex min-w-0 flex-1 flex-col">
-                <SkeletonText width="long" className="max-w-48 text-sm" />
-                <SkeletonText width="medium" className="max-w-36 text-xs" />
+                <SkeletonText width="long" className="max-w-48 text-body" />
+                <SkeletonText width="medium" className="max-w-36 text-caption" />
               </div>
               <Skeleton className="size-8 shrink-0 rounded-md" />
               <Skeleton className="size-8 shrink-0 rounded-md" />
@@ -259,7 +260,7 @@ function Devices({ state }: { state: NotificationActions }) {
       )}
 
       {failure ? (
-        <p role="alert" className="text-xs break-words text-destructive">
+        <p role="alert" className="text-caption break-words text-destructive-text">
           {failure.message}
         </p>
       ) : null}
@@ -285,8 +286,8 @@ function DeviceRow({
   return (
     <li className="flex items-center gap-2 py-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm">{name}</span>
-        <span className="truncate text-xs text-muted-foreground">
+        <span className="truncate text-body">{name}</span>
+        <span className="truncate text-caption text-muted-foreground">
           {isThisOne
             ? t("steward.notifications.this-one")
             : device.lastSentAt
@@ -300,7 +301,7 @@ function DeviceRow({
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               className="shrink-0"
               disabled={busy}
               aria-label={t("steward.notifications.send-test", { name })}
@@ -310,14 +311,15 @@ function DeviceRow({
           </PopoverTrigger>
         </Hint>
         <PopoverContent align="end" className="w-60 p-1">
-          <p className="px-2 py-1.5 text-xs text-muted-foreground">{t("steward.notifications.test-notifications")}</p>
+          <p className="px-2 py-1.5 text-caption text-muted-foreground">
+            {t("steward.notifications.test-notifications")}
+          </p>
           <ul className="flex flex-col">
             {TYPES.map((type) => (
               <li key={type.key}>
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
                   className="w-full justify-start gap-2 font-normal"
                   onClick={() => {
                     setTesting(false)
@@ -325,7 +327,7 @@ function DeviceRow({
                   }}
                 >
                   {type.tone === "down" ? (
-                    <TERM_ICON.failed aria-hidden className="text-destructive" />
+                    <TERM_ICON.failed aria-hidden className="text-destructive-text" />
                   ) : (
                     <TERM_ICON.warning aria-hidden className="text-warning" />
                   )}
@@ -340,7 +342,7 @@ function DeviceRow({
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           className="shrink-0"
           disabled={busy}
           aria-label={t("steward.notifications.remove-device", { name })}

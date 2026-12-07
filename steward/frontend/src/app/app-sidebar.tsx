@@ -103,7 +103,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                     rowClass(isActive),
                   )}
                 >
-                  <entry.icon className="size-4 shrink-0" aria-hidden />
+                  <entry.icon className="size-3 shrink-0" aria-hidden />
                   {collapsed ? null : <span className="min-w-0 flex-1 truncate">{entry.label}</span>}
                   {unsaved > 0 ? (
                     <DraftDot

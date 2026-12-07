@@ -23,13 +23,12 @@ export function ListPagination({
       {summary ? <span className="text-caption text-muted-foreground tnum">{summary}</span> : null}
       {hasControls ? (
         <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={list.pageIndex === 0} onClick={list.previousPage}>
+          <Button type="button" variant="outline" disabled={list.pageIndex === 0} onClick={list.previousPage}>
             {t("steward.people.previous")}
           </Button>
           <Button
             type="button"
             variant="outline"
-            size="sm"
             disabled={waiting || next === undefined}
             onClick={() => {
               if (next !== undefined) list.nextPage(next)

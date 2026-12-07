@@ -30,14 +30,14 @@ export function RowActions({
   actions,
   label,
   triggerVariant = "ghost",
-  size = "row",
+  size = "default",
   disabled = false,
   modal,
 }: {
   actions: readonly RowAction[]
   label: string
   triggerVariant?: "ghost" | "outline"
-  size?: "row" | "sm"
+  size?: "default" | "compact"
   disabled?: boolean
   modal?: boolean
 }) {
@@ -52,14 +52,14 @@ export function RowActions({
       <DropdownMenu open={open} onOpenChange={setOpen} modal={modal}>
         <DropdownMenuTrigger asChild>
           <Hint tip={open ? undefined : label}>
-            {/* In row size, a square of the row's height fits its column and leaves the row as high as the others. */}
+            {/* Default matches row height (32 px); compact uses 24 px for dense inline controls. */}
             <Button
               type="button"
               variant={triggerVariant}
-              size={size === "row" ? "icon" : "icon-sm"}
+              size={size === "compact" ? "icon-xs" : "icon"}
               aria-label={label}
               disabled={disabled}
-              className={size === "row" ? "size-row min-h-0" : undefined}
+              className={size === "default" ? "size-row min-h-0" : undefined}
             >
               <DotsThreeIcon aria-hidden />
             </Button>
@@ -104,7 +104,9 @@ function ActionItem({ action, destructive }: { action: RowAction; destructive?: 
           ) : null}
         </span>
       </span>
-      {showReason ? <span className="text-xs font-normal text-muted-foreground">{action.disabledReason}</span> : null}
+      {showReason ? (
+        <span className="text-caption font-normal text-muted-foreground">{action.disabledReason}</span>
+      ) : null}
     </DropdownMenuItem>
   )
 }

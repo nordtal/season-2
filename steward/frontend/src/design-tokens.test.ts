@@ -107,7 +107,7 @@ function hasStepOffTheScale(value: string): boolean {
 function isOffTheScale(utility: string, value: string): boolean {
   if (value.startsWith("(--")) return false
   const isSpacing = SPACING_UTILITY.test(utility)
-  if (value.startsWith("[")) return isRaw(value.slice(1, -1)) || (isSpacing && hasStepOffTheScale(value))
+  if (value.startsWith("[")) return isRaw(value.slice(1, -1)) || hasStepOffTheScale(value)
   return isSpacing && !SPACING_STEPS.has(value)
 }
 
@@ -157,6 +157,7 @@ describe("design tokens", () => {
       "max-w-[calc(100%-2rem)]",
       "rounded-[min(var(--radius),12px)]",
       "p-[--spacing(7)]",
+      "h-[calc(100%-(--spacing(0.25)))]",
       "shadow-[0_4px_12px_var(--shadow)]",
       "[padding:13px]",
     ]
@@ -184,8 +185,11 @@ const SUCCESS_STATUS_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-succ
 const HEALTHY_CLASS = /(?<![\w-])(?:bg|text|border|ring|fill|stroke)-healthy(?:\/\d+)?\b/g
 const HEALTHY_PLACES = new Set(["components/steward/status.tsx"])
 
-/** Transient action-confirmation toasts that are not status surfaces. */
-const CALM_EXEMPT = new Set<string>(["components/ui/sonner.tsx: text-success"])
+/** Allowed non-fill positive marks: the status dot in status.tsx and transient confirmation toast icons in sonner.tsx. */
+const CALM_EXEMPT = new Set<string>([
+  "components/steward/status.tsx: bg-success",
+  "components/ui/sonner.tsx: text-success",
+])
 
 function findCalmOffenders(file: string): string[] {
   const relative = path.relative(SOURCE, file).split(path.sep).join("/")
@@ -226,18 +230,32 @@ describe("calm status look", () => {
   })
 })
 
-/** Hover, selection, expanded and pressed states must not paint muted or card fills because both alias the page tone. */
+/** Hover, selection, expanded and pressed states must not paint muted or card fills because both are quiet container tones. */
 const PAGE_TONE_INTERACTIVE_STATE =
   /(?<![\w-])(?:[\w[\]-]+:)*(?:hover|aria-(?:current|selected|pressed|expanded)|aria-\[(?:current|selected|pressed|expanded)=[^\]]+\]|data-selected|data-\[state=selected\]|has-aria-expanded):bg-(?:muted|card)(?:\/\d+)?(?![\w-])/g
 
-/** Skeleton primitives must not paint muted or card fills because placeholders would merge into the page tone. */
+/** Skeleton primitives must not paint muted or card fills because placeholders blend into card containers. */
 const PAGE_TONE_FILL = /(?<![\w-])bg-(?:muted|card)(?:\/\d+)?(?![\w-])/g
+
+/** Secondary controls sit on the control tone, so hovering back to control or secondary produces zero contrast change. */
+const SECONDARY_HOVER_NOOP =
+  /(?<![\w-])bg-secondary\b[^\n"']*hover:bg-(?:control|secondary)(?![\w-])|(?<![\w-])hover:bg-(?:control|secondary)(?![\w-])[^\n"']*\bbg-secondary\b/g
+
+/** Intermediate heights outside Steward's two-size control scale (24 px compact and 32 px default). */
+const INTERMEDIATE_CONTROL_HEIGHT = /(?<![\w-])(?:[a-z0-9-]+:)*(?:min-)?(?:h|size)-(?:7|9|11)(?![\w./-])/g
+
+/** Radii outside Steward's nested radius scale (none, sm, md, lg, xl, full, inherit). */
+const OFF_SCALE_RADIUS = /(?<![\w-])(?:[a-z0-9-]+:)*rounded(?:-[trblse]{1,2})?-(?:xs|[2-9]xl)(?![\w-])/g
+
+/** Shadows outside Steward's elevation scale (none, sm, md, lg, xl). */
+const OFF_SCALE_SHADOW = /(?<![\w-])(?:[a-z0-9-]+:)*shadow-(?:2xs|xs|2xl|inner)(?![\w-])/g
 
 function findSurfaceStateOffenders(file: string): string[] {
   const relative = path.relative(SOURCE, file).split(path.sep).join("/")
   if (THEME.has(relative)) return []
   const text = readFileSync(file, "utf8")
   const interactive = [...text.matchAll(PAGE_TONE_INTERACTIVE_STATE)].map((match) => `${relative}: ${match[0]}`)
+  const secondaryNoops = [...text.matchAll(SECONDARY_HOVER_NOOP)].map((match) => `${relative}: ${match[0]}`)
   const skeleton =
     relative === "components/ui/skeleton.tsx"
       ? [...text.matchAll(PAGE_TONE_FILL)].map((match) => `${relative}: ${match[0]}`)
@@ -245,21 +263,47 @@ function findSurfaceStateOffenders(file: string): string[] {
           .split("\n")
           .filter((line) => line.includes("skeleton-shimmer"))
           .flatMap((line) => [...line.matchAll(PAGE_TONE_FILL)].map((match) => `${relative}: ${match[0]}`))
-  return [...interactive, ...skeleton]
+  return [...interactive, ...secondaryNoops, ...skeleton]
+}
+
+function findScaleAllowlistOffenders(file: string): string[] {
+  const relative = path.relative(SOURCE, file).split(path.sep).join("/")
+  if (THEME.has(relative)) return []
+  const stripped = readFileSync(file, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+    .replace(/^\s*\/\/.*$/gm, " ")
+  const found: string[] = []
+  stripped.split("\n").forEach((line, index) => {
+    for (const pattern of [INTERMEDIATE_CONTROL_HEIGHT, OFF_SCALE_RADIUS, OFF_SCALE_SHADOW]) {
+      for (const match of line.matchAll(pattern)) {
+        found.push(`${relative}:${index + 1}: ${match[0]}`)
+      }
+    }
+  })
+  return found
 }
 
 const surfaceStateOffenders = listSourceFiles(SOURCE).flatMap(findSurfaceStateOffenders)
+const scaleAllowlistOffenders = listSourceFiles(SOURCE).flatMap(findScaleAllowlistOffenders)
 
 describe("surface state contrast", () => {
-  it("keeps muted and card fills off hover, selection and skeleton states", () => {
+  it("keeps muted and card fills off hover, selection and skeleton states and avoids secondary hover no-ops", () => {
     assert.deepEqual(
       surfaceStateOffenders,
       [],
-      "Muted and card alias the page tone under the neutral palette. Use solid control or accent fills for hover, selection and skeleton states (DESIGN.md).",
+      "Use control or control-hover fills for hover, selection and skeleton states, and hover:bg-control-hover on bg-secondary controls (DESIGN.md).",
     )
   })
 
-  it("recognises muted and card fills on hover, selection and skeleton states", () => {
+  it("forbids intermediate control heights, off-scale radii and off-scale shadows", () => {
+    assert.deepEqual(
+      scaleAllowlistOffenders,
+      [],
+      "Use only Steward's two fine-pointer control heights (h-6/size-6 compact, h-8/size-8 default), nested radii (none, sm, md, lg, xl, full, inherit) and shadows (none, sm, md, lg, xl).",
+    )
+  })
+
+  it("recognises muted and card fills on hover, selection, skeleton states and secondary hover no-ops", () => {
     const sample =
       "hover:bg-muted/50 [a]:hover:bg-card aria-[current=true]:bg-muted aria-pressed:bg-muted data-selected:bg-muted data-[state=selected]:bg-muted has-aria-expanded:bg-muted/50 aria-expanded:bg-card"
     expect([...sample.matchAll(PAGE_TONE_INTERACTIVE_STATE)].map((match) => match[0])).toEqual([
@@ -276,6 +320,10 @@ describe("surface state contrast", () => {
       "bg-muted",
       "bg-card/50",
     ])
+    expect([..."bg-secondary px-2 hover:bg-control".matchAll(SECONDARY_HOVER_NOOP)].length).toBe(1)
+    expect([..."h-7 size-9 rounded-xs rounded-2xl shadow-2xl".matchAll(INTERMEDIATE_CONTROL_HEIGHT)].length).toBe(2)
+    expect([..."h-7 size-9 rounded-xs rounded-2xl shadow-2xl".matchAll(OFF_SCALE_RADIUS)].length).toBe(2)
+    expect([..."h-7 size-9 rounded-xs rounded-2xl shadow-2xl".matchAll(OFF_SCALE_SHADOW)].length).toBe(1)
   })
 })
 

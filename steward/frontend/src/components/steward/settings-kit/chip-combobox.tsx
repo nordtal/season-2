@@ -241,7 +241,7 @@ export function ChipCombobox({
                   {warning === null ? null : (
                     <Hint tip={warning}>
                       <span className="inline-flex shrink-0">
-                        <TERM_ICON.warning role="img" aria-label={warning} className="size-3.5 text-warning" />
+                        <TERM_ICON.warning role="img" aria-label={warning} className="size-3 text-warning" />
                       </span>
                     </Hint>
                   )}
@@ -257,7 +257,7 @@ export function ChipCombobox({
                         removeAt(index)
                       }}
                     >
-                      <XIcon aria-hidden className="size-3.5" />
+                      <XIcon aria-hidden className="size-3" />
                     </button>
                   </Hint>
                 </li>
@@ -303,7 +303,7 @@ export function ChipCombobox({
         >
           {catalogueState === "loading" ? (
             <div className="flex items-center gap-2 px-2 py-1.5 text-caption text-muted-foreground">
-              <SpinnerIcon aria-hidden className="size-3.5 animate-spin" />
+              <SpinnerIcon aria-hidden className="size-3 animate-spin" />
               <span>{t("steward.settings-kit.loading-options")}</span>
             </div>
           ) : null}
@@ -344,7 +344,7 @@ export function ChipCombobox({
               >
                 {item.kind === "add" ? (
                   <>
-                    <PlusIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <PlusIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                     <span>{t("steward.settings-kit.add-suggestion", { name: item.value })}</span>
                   </>
                 ) : (
@@ -364,7 +364,7 @@ export function ChipCombobox({
       </p>
 
       {problem === null ? null : (
-        <p id={problemId} role="alert" className="mt-1 text-caption text-destructive">
+        <p id={problemId} role="alert" className="mt-1 text-caption text-destructive-text">
           {problem}
         </p>
       )}

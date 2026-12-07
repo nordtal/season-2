@@ -199,7 +199,7 @@ function PackApplyDialogOpen({
               role="status"
               aria-live="polite"
               tabIndex={-1}
-              className="rounded-md border border-border bg-control px-3 py-2 text-label text-warning outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-md border border-border bg-control px-3 py-2 text-body text-warning outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t("steward.game.pack-swap-changed")}
             </p>
@@ -213,7 +213,7 @@ function PackApplyDialogOpen({
           ) : null}
 
           {status?.map ? (
-            <div className="flex flex-col gap-0.5 text-label text-muted-foreground">
+            <div className="flex flex-col gap-0.5 text-body text-muted-foreground">
               <p>{t("steward.game.pack-swap-map")}</p>
               <span className="inline-flex items-baseline gap-1.5 text-caption">
                 <span>{t("steward.game.pack-map")}</span>
@@ -222,7 +222,7 @@ function PackApplyDialogOpen({
             </div>
           ) : null}
 
-          <p className="text-label text-muted-foreground">{t("steward.game.pack-swap-hold")}</p>
+          <p className="text-body text-muted-foreground">{t("steward.game.pack-swap-hold")}</p>
         </div>
 
         {failure ? <Failure error={failure} write /> : null}

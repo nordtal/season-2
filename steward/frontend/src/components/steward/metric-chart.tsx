@@ -24,9 +24,8 @@ export function RangeSelect({ minutes, onChange }: { minutes: Range; onChange: (
       }}
     >
       <SelectTrigger
-        size="sm"
         aria-label={t("steward.service-page.range")}
-        className="-ml-1.5 h-6 border-transparent bg-transparent px-1.5 text-xs text-muted-foreground tnum hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
+        className="-ml-1.5 h-6 border-transparent bg-transparent px-1.5 text-caption text-muted-foreground tnum hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
       >
         <SelectValue />
       </SelectTrigger>
@@ -131,7 +130,7 @@ function Curve({
     if (collapse) return null
     if (empty) {
       return (
-        <div style={{ height }} className="flex items-center text-xs text-muted-foreground">
+        <div style={{ height }} className="flex items-center text-caption text-muted-foreground">
           {empty}
         </div>
       )

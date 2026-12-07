@@ -559,14 +559,7 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
       onJumpToErrorField={handleErrorJump}
       headerActions={
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            ref={addButtonRef}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={editDisabled}
-            onClick={addMilestone}
-          >
+          <Button ref={addButtonRef} type="button" variant="outline" disabled={editDisabled} onClick={addMilestone}>
             <PlusIcon aria-hidden />
             {t("steward.game.milestones-add-milestone")}
           </Button>
@@ -579,11 +572,11 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
           <div className="flex flex-wrap items-center gap-3">
             <span>{t("steward.game.milestones-configured-totals")}</span>
             <span className="inline-flex items-center gap-1 text-foreground">
-              <TERM_ICON.aura className="size-3.5 text-muted-foreground" aria-hidden />
+              <TERM_ICON.aura className="size-3 text-muted-foreground" aria-hidden />
               {t("steward.game.aura-awarded", { total: seasonBudgets.aura })}
             </span>
             <span className="inline-flex items-center gap-1 text-foreground">
-              <TERM_ICON.spins className="size-3.5 text-muted-foreground" aria-hidden />
+              <TERM_ICON.spins className="size-3 text-muted-foreground" aria-hidden />
               {t("steward.game.spins-awarded", { total: seasonBudgets.spins })}
             </span>
           </div>
@@ -597,14 +590,14 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
         {liveUnavailable ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-label text-destructive"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-body text-destructive-text"
           >
             <span>
               {liveReadDetail
                 ? `${t("steward.game.milestones-live-unavailable")} ${liveReadDetail}`
                 : t("steward.game.milestones-live-unavailable")}
             </span>
-            <Button type="button" variant="outline" size="sm" onClick={() => void editor.refetch()}>
+            <Button type="button" variant="outline" onClick={() => void editor.refetch()}>
               {t("steward.game.milestones-live-retry")}
             </Button>
           </div>
@@ -613,7 +606,7 @@ export function MilestonesSettings({ title, focus }: TopicViewProps) {
         {liveAvailable && liveData?.refusedReason ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-label text-destructive"
+            className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-body text-destructive-text"
           >
             <span className="font-medium">{t("steward.game.milestones-reload-refused")}:</span>
             <span>{liveData.refusedReason}</span>

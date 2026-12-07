@@ -75,21 +75,21 @@ export type StepFlowEdge = Edge<StepEdgeData, "step">
 export function StepBadge({ missing, tooLong, linked }: { missing: number; tooLong: boolean; linked: boolean }) {
   if (missing > 0) {
     return (
-      <StatusBadge tone="down" className="shrink-0 whitespace-nowrap text-sm">
+      <StatusBadge tone="down" className="shrink-0 whitespace-nowrap text-body">
         {t("steward.npcs.missing-count", { count: missing })}
       </StatusBadge>
     )
   }
   if (tooLong) {
     return (
-      <StatusBadge tone="warn" className="shrink-0 whitespace-nowrap text-sm">
+      <StatusBadge tone="warn" className="shrink-0 whitespace-nowrap text-body">
         {t("steward.npcs.too-long-short")}
       </StatusBadge>
     )
   }
   if (!linked) {
     return (
-      <StatusBadge tone="idle" className="shrink-0 whitespace-nowrap text-sm">
+      <StatusBadge tone="idle" className="shrink-0 whitespace-nowrap text-body">
         {t("steward.npcs.unlinked")}
       </StatusBadge>
     )
@@ -115,7 +115,7 @@ function OutputPort({ id, open, onAdd }: { id: string; open: boolean; onAdd?: ()
               onAdd()
             }}
           >
-            <PlusIcon aria-hidden className="size-3.5" />
+            <PlusIcon aria-hidden className="size-3" />
           </button>
         </Hint>
       ) : null}
@@ -225,7 +225,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
         )}
       />
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 pt-3 pb-1.5">
-        <span className="shrink-0 text-npc-body font-medium font-heading text-muted-foreground tnum">
+        <span className="shrink-0 text-npc-body font-medium text-muted-foreground tnum">
           {t("steward.npcs.step-number", { number })}
         </span>
         {isStart ? (
@@ -236,15 +236,15 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               onPointerDown={(event) => onStartDrag(step.id, event)}
               className="nodrag -mx-1 -my-2 inline-flex min-h-8 min-w-8 cursor-grab items-center justify-center px-1 py-2 active:cursor-grabbing"
             >
-              <span className="inline-flex items-center gap-1 rounded-sm bg-secondary px-1.5 py-0.5 text-sm font-medium text-secondary-foreground">
-                <TERM_ICON.start aria-hidden className="size-3.5 shrink-0 text-primary" />
+              <span className="inline-flex items-center gap-1 rounded-sm bg-secondary px-1.5 py-0.5 text-body font-medium text-secondary-foreground">
+                <TERM_ICON.start aria-hidden className="size-3 shrink-0 text-primary" />
                 {t("steward.npcs.start")}
               </span>
             </div>
           </Hint>
         ) : null}
         {step.pages.length > 1 ? (
-          <Badge variant="outline" className="shrink-0 px-1.5 text-sm tnum">
+          <Badge variant="outline" className="shrink-0 px-1.5 text-body tnum">
             {t("steward.npcs.page-count", { count: step.pages.length })}
           </Badge>
         ) : null}
@@ -274,7 +274,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
                 data-row-kind={hasMenu ? "action" : "answer"}
                 className="flex min-h-8 items-center justify-between gap-1.5 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
               >
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-sm font-medium text-muted-foreground tnum">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-body font-medium text-muted-foreground tnum">
                   {index + 1}
                 </span>
                 <TruncatedLabel
@@ -285,14 +285,14 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
                   className={cn(text === "" && "text-muted-foreground")}
                 />
                 {hasMenu ? (
-                  <span className="inline-flex max-w-28 shrink-0 items-center gap-1 rounded-sm bg-control px-1.5 py-0.5 text-xs font-medium text-foreground">
+                  <span className="inline-flex max-w-28 shrink-0 items-center gap-1 rounded-sm bg-control px-1.5 py-0.5 text-caption font-medium text-foreground">
                     <ArrowSquareOutIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
                     <span className="truncate">{menuName(menus, answer.menu!, language)}</span>
                   </span>
                 ) : open ? (
                   <>
                     <span className="sr-only">, </span>
-                    <span className="shrink-0 text-sm text-muted-foreground">{t("steward.npcs.end")}</span>
+                    <span className="shrink-0 text-body text-muted-foreground">{t("steward.npcs.end")}</span>
                   </>
                 ) : null}
                 <OutputPort
@@ -308,7 +308,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
             data-row-kind="action"
             className="flex min-h-8 items-center justify-between gap-2 rounded-md bg-accent pr-1 pl-2 text-npc-body font-medium text-accent-foreground"
           >
-            <ArrowSquareOutIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <ArrowSquareOutIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             <TruncatedLabel text={thenLabel} tip={thenLabel} />
             <OutputPort id="then" open />
           </div>
@@ -318,9 +318,9 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
             className="flex min-h-8 items-center justify-between gap-2 pr-1 pl-1 text-npc-body text-muted-foreground"
           >
             {thenOpen ? (
-              <SquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70" />
+              <SquareIcon aria-hidden className="size-3 shrink-0 text-muted-foreground/70" />
             ) : (
-              <ArrowRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <ArrowRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             )}
             <TruncatedLabel text={thenLabel} tip={thenLabel} className="tnum" />
             <OutputPort id="then" open={thenOpen} onAdd={() => onAddLinked(step.id, "then")} />

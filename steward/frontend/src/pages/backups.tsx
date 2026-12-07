@@ -88,7 +88,7 @@ export function BackupArchivesActions({
         onChosenChange={onRestoreTargetChange}
         onOpenChange={onRestoreOpenChange}
       />
-      <AskButton kind="BACKUP" variant="default" label={t("steward.backups.back-up-now")} size="sm" />
+      <AskButton kind="BACKUP" variant="default" label={t("steward.backups.back-up-now")} />
     </div>
   )
 }
@@ -450,7 +450,6 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
               onClick={() => {
                 list.clearFilters()
                 filterButtonRef.current?.focus()
@@ -472,7 +471,6 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={() => {
                       list.clearFilters()
                       filterButtonRef.current?.focus()
@@ -503,7 +501,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
               {visibleGroups.map(({ group, visible }) => (
                 <section key={group.key} className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2 text-body">
                       {group.runId !== undefined ? (
                         <Link
                           to="/runs/$id"
@@ -522,9 +520,9 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
                             : t("steward.backups.archive-group-uncatalogued")}
                         </span>
                       )}
-                      <span className="text-xs text-muted-foreground">{dateTime(group.modified)}</span>
+                      <span className="text-caption text-muted-foreground">{dateTime(group.modified)}</span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground tnum">
+                    <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">
                       {visible.length !== group.archives.length ? (
                         <span>
                           {t("steward.backups.showing-of-archives", {
@@ -549,7 +547,7 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
               ))}
               {groups.length > INITIAL_ARCHIVE_GROUPS ? (
                 <div className="flex justify-center">
-                  <Button type="button" variant="outline" size="sm" onClick={toggleGroups}>
+                  <Button type="button" variant="outline" onClick={toggleGroups}>
                     {showAll
                       ? t("steward.backups.show-fewer-runs")
                       : t("steward.backups.show-all-runs", { count: groups.length })}
@@ -627,8 +625,8 @@ export function RunArchives({ run }: { run?: Run }) {
               head: t("steward.backups.archive"),
               grow: true,
               phone: { line: 1, side: "wide" },
-              waiting: <SkeletonText className="text-xs" width="long" />,
-              render: (file) => <code className="text-xs break-all">{file.file}</code>,
+              waiting: <SkeletonText className="text-caption" width="long" />,
+              render: (file) => <code className="text-caption break-all">{file.file}</code>,
             },
             {
               head: t("steward.backups.holds-column"),
@@ -684,7 +682,7 @@ function BackupDownload({ file }: { file: string }) {
       className="inline-flex min-h-0 text-muted-foreground tap-target hover:text-foreground disabled:opacity-50"
       onClick={() => void download()}
     >
-      <DownloadIcon className="size-4" aria-hidden />
+      <DownloadIcon className="size-3" aria-hidden />
     </button>
   )
 }

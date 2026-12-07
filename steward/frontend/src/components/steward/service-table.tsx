@@ -109,10 +109,7 @@ export function ServiceTable({
             <Fragment key={group.id}>
               {group.label && groups.length > 1 ? (
                 <TableRow data-service-group={group.id} className="h-8 hover:bg-transparent">
-                  <TableCell
-                    colSpan={5}
-                    className="px-2.5 py-0 font-heading text-caption font-medium text-muted-foreground"
-                  >
+                  <TableCell colSpan={5} className="px-2.5 py-0 text-caption font-medium text-muted-foreground">
                     {group.label}
                   </TableCell>
                 </TableRow>
@@ -136,7 +133,7 @@ export function ServiceTable({
                           <Link
                             to="/network"
                             onClick={(event) => event.stopPropagation()}
-                            className="inline-flex min-w-0 items-center rounded-sm text-label font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
+                            className="inline-flex min-w-0 items-center rounded-sm text-body font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <ServiceName service={row.service} />
                           </Link>
@@ -145,7 +142,7 @@ export function ServiceTable({
                             to="/services/$name"
                             params={{ name: row.service }}
                             onClick={(event) => event.stopPropagation()}
-                            className="inline-flex min-w-0 items-center rounded-sm text-label font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
+                            className="inline-flex min-w-0 items-center rounded-sm text-body font-medium text-foreground outline-none hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <ServiceName service={row.service} />
                           </Link>
@@ -166,10 +163,10 @@ export function ServiceTable({
                         {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
                       </span>
                     </TableCell>
-                    <TableCell className="hidden px-2.5 py-0 text-right text-label text-muted-foreground tnum md:table-cell">
+                    <TableCell className="hidden px-2.5 py-0 text-right text-body text-muted-foreground tnum md:table-cell">
                       {row.state === "running" ? percent(row.cpuPercent) : NO_VALUE}
                     </TableCell>
-                    <TableCell className="hidden px-2.5 py-0 text-right text-label text-muted-foreground tnum sm:table-cell">
+                    <TableCell className="hidden px-2.5 py-0 text-right text-body text-muted-foreground tnum sm:table-cell">
                       {row.state === "running" ? bytes(row.memoryBytes) : NO_VALUE}
                     </TableCell>
                     <TableCell className="hidden px-2.5 py-0 text-right text-caption text-muted-foreground tnum md:table-cell">

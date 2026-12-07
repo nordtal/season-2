@@ -234,7 +234,7 @@ export function useTextsModel(texts: MessageTexts, documents: DocumentList | und
     <>
       {failure ? <Failure error={failure} write /> : null}
       {warnings.length > 0 ? (
-        <ul className="flex flex-col gap-1 text-xs text-warning">
+        <ul className="flex flex-col gap-1 text-caption text-warning">
           {warnings.map((warning, index) => (
             <li key={`${warning.bundle}/${warning.key}/${warning.language}/${index}`}>
               <span className="font-mono">{warning.key}</span> {message(warning.text)}
@@ -318,7 +318,7 @@ export type Shared = {
 
 export function FallenBack() {
   return (
-    <TERM_ICON.warning aria-label={t("steward.message-editor.fallen-back")} className="size-4 shrink-0 text-warning" />
+    <TERM_ICON.warning aria-label={t("steward.message-editor.fallen-back")} className="size-3 shrink-0 text-warning" />
   )
 }
 

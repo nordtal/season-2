@@ -82,7 +82,7 @@ function ModeRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 first:pt-0 last:pb-0">
       <div className="flex min-w-0 items-center gap-3">
-        <ServiceIcon service={name} className={cn("size-5 shrink-0", !active && "text-muted-foreground")} />
+        <ServiceIcon service={name} className={cn("size-3 shrink-0", !active && "text-muted-foreground")} />
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-2">
             <Link
@@ -91,11 +91,11 @@ function ModeRow({
               className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground underline-offset-4 hover:text-primary-text hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <span>{modeName(mode)}</span>
-              <CaretRightIcon aria-hidden className="size-3.5 text-muted-foreground" />
+              <CaretRightIcon aria-hidden className="size-3 text-muted-foreground" />
             </Link>
             {active ? <Badge variant="secondary">{t("steward.router.active")}</Badge> : null}
           </div>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-muted-foreground">
             <ServerBadge router={router} state={state} alerts={stateAlerts} />
             {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
             <span>{mode === "SMP" ? t("steward.router.access-needed") : t("steward.router.every-member")}</span>
@@ -107,10 +107,10 @@ function ModeRow({
       </div>
       {active ? (
         <span
-          className="ml-auto flex shrink-0 items-center gap-1 text-sm tnum"
+          className="ml-auto flex shrink-0 items-center gap-1 text-body tnum"
           aria-label={t("steward.router.players-on", { count: players })}
         >
-          <TERM_ICON.people aria-hidden className="size-3.5 text-muted-foreground" />
+          <TERM_ICON.people aria-hidden className="size-3 text-muted-foreground" />
           {players}
         </span>
       ) : free ? (
@@ -195,7 +195,7 @@ function RowActions({
                 : t("steward.router.stop-tip", { server, mode: stays }))
             }
           >
-            <Button type="button" variant="ghost" size="sm" disabled={lock.locked} onClick={() => setAsk(true)}>
+            <Button type="button" variant="ghost" disabled={lock.locked} onClick={() => setAsk(true)}>
               {quiet === "START" ? <TERM_ICON.start aria-hidden /> : <TERM_ICON.down aria-hidden />}
               {quiet === "START" ? t("steward.router.start") : t("steward.router.stop")}
             </Button>
@@ -205,7 +205,6 @@ function RowActions({
       ) : null}
       <KeyedButton
         variant="outline"
-        size="sm"
         disabled={lock.locked}
         tip={lock.locked ? t("steward.router.switch-busy") : undefined}
         onClick={() => setSwitching(true)}

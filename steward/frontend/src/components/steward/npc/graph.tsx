@@ -775,7 +775,7 @@ function StepCanvasInner({
             <div
               data-start-ghost
               aria-hidden="true"
-              className="pointer-events-none absolute z-20 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-sm border border-primary bg-popover px-2 py-1 text-xs font-medium text-popover-foreground shadow-md"
+              className="pointer-events-none absolute z-20 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 rounded-sm border border-primary bg-popover px-2 py-1 text-caption font-medium text-popover-foreground shadow-md"
               style={{ left: startGhost.x, top: startGhost.y }}
             >
               <TERM_ICON.start aria-hidden className="size-3 shrink-0 text-primary" />

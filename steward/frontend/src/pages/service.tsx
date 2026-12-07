@@ -322,7 +322,6 @@ function ServiceView({
                 services={[name]}
                 label={t("steward.operations.ask", { kind: "update" })}
                 variant="default"
-                size="sm"
               />
             ) : undefined
           }
@@ -362,7 +361,7 @@ function ServiceActions({
 
   /** The inactive mode's server only starts while it rests, for admins. */
   if (service && restingMode(service)) {
-    return <AskButton kind="START" services={[name]} variant="default" size="sm" />
+    return <AskButton kind="START" services={[name]} variant="default" />
   }
   /** A one-shot and a standby are started by runs alone. */
   if (service && resting(service)) return null
@@ -370,8 +369,8 @@ function ServiceActions({
   if (service === undefined) {
     return (
       <div className="flex items-center gap-2" aria-hidden>
-        <Skeleton data-testid="action-skeleton" className="h-7 w-7 sm:w-18" />
-        <Skeleton data-testid="action-skeleton" className="size-7" />
+        <Skeleton data-testid="action-skeleton" className="h-8 w-8 sm:w-18" />
+        <Skeleton data-testid="action-skeleton" className="size-8" />
       </div>
     )
   }
@@ -384,7 +383,6 @@ function ServiceActions({
           services={[name]}
           label={holdLabel}
           variant="default"
-          size="sm"
           open={dialog === "hold"}
           onOpenChange={(open) => setDialog(open ? "hold" : null)}
         />
@@ -395,7 +393,6 @@ function ServiceActions({
         services={[name]}
         label={t("steward.operations.ask", { kind: "update" })}
         variant={hasUpdate && hold !== "START" ? "default" : "outline"}
-        size="sm"
       />
       {hold === "DOWN" ? (
         <AskButton
@@ -419,7 +416,6 @@ function ServiceActions({
         <RowActions
           label={t("steward.service-page.more-actions")}
           triggerVariant="outline"
-          size="sm"
           modal={false}
           actions={
             [
@@ -494,7 +490,7 @@ export function ServiceHead({
   return (
     <section data-service-metrics="" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label tnum">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body tnum">
           {showState ? <StateBadges service={service} className="items-center" /> : null}
           <span className="font-medium text-foreground">
             {service ? service.startedAt ? since(service.startedAt) : NO_VALUE : <SkeletonText width="short" />}
@@ -534,7 +530,7 @@ export function ServiceHead({
       </div>
       {chartsOpen ? (
         bothEmpty ? (
-          <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+          <div className="rounded-lg border border-border bg-card px-3 py-2 text-caption text-muted-foreground">
             {t("steward.service-page.no-readings")}
           </div>
         ) : (
@@ -637,7 +633,7 @@ function RestingHead({
           <div className="grid grid-cols-3 gap-x-4 sm:flex sm:gap-x-10">
             <div className="flex min-w-0 flex-col">
               <span className={cn(VALUE_LINE, "font-semibold")}>{relative(lastRun.finishedAt)}</span>
-              <span className="text-xs text-muted-foreground">{dateTime(lastRun.finishedAt)}</span>
+              <span className="text-caption text-muted-foreground">{dateTime(lastRun.finishedAt)}</span>
             </div>
             <Stat label={t("steward.service-page.exit-code")} value={String(lastRun.exitCode)} {...INLINE} />
           </div>
@@ -648,15 +644,15 @@ function RestingHead({
 }
 
 /** The name line of the head, as tall as the range select that shares it. */
-const NAME_LINE = "flex h-6 items-center text-xs font-medium font-heading text-muted-foreground"
+const NAME_LINE = "flex h-6 items-center text-caption font-medium text-muted-foreground"
 
 /** The value line of the head. Every value on it has one size, so all of them share a baseline. */
-const VALUE_LINE = "flex h-8 items-baseline text-title whitespace-nowrap tnum max-sm:text-sm"
+const VALUE_LINE = "flex h-8 items-baseline text-title whitespace-nowrap tnum max-sm:text-body"
 
 /** A `Stat` on the value line, its name before its value. */
 const INLINE = {
   className: "h-8 flex-row items-baseline gap-1.5 whitespace-nowrap",
-  valueClassName: "max-sm:text-sm",
+  valueClassName: "max-sm:text-body",
 }
 
 function diskAge(measuredAt: string | undefined, now = Date.now()): string | undefined {

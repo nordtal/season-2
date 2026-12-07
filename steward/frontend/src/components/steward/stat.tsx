@@ -41,13 +41,13 @@ export function Stat({
   const figure = value === undefined || isFigure(value)
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
-      <span className="text-caption font-medium font-heading text-muted-foreground">{label}</span>
+      <span className="text-caption font-medium text-muted-foreground">{label}</span>
       <span
         className={cn(
           "truncate font-semibold tnum",
           figure ? "text-figure" : "text-heading",
           tone === "warn" && "text-warning",
-          tone === "down" && "text-destructive",
+          tone === "down" && "text-destructive-text",
           valueClassName,
         )}
       >
@@ -113,6 +113,7 @@ export function SummaryCard({
   interactive?: boolean
 }) {
   const hasAlerts = Boolean(alerts && alerts.length > 0)
+  const figure = value === undefined || isFigure(value)
   return (
     <div
       data-stat-card=""
@@ -122,21 +123,22 @@ export function SummaryCard({
       )}
     >
       <div className="flex h-4 items-center justify-between gap-2">
-        <span className="truncate font-heading text-caption leading-4 font-medium text-muted-foreground">{label}</span>
+        <span className="truncate text-caption font-medium text-muted-foreground">{label}</span>
         {hasAlerts && alerts ? <AlertDot alerts={alerts} tip /> : null}
       </div>
       <span
         data-stat-figure=""
         className={cn(
-          "mt-1 h-8 truncate text-figure leading-8 font-semibold tnum",
+          "mt-1 flex min-h-8 items-baseline truncate font-semibold tnum",
+          figure ? "text-figure" : "text-heading",
           tone === "warn" && "text-warning",
-          tone === "down" && "text-destructive",
+          tone === "down" && "text-destructive-text",
         )}
       >
         {value === undefined ? <SkeletonText width="short" className="h-6" /> : value}
       </span>
-      <span className="mt-0.5 min-h-4 text-caption leading-4 text-muted-foreground">{detail ?? "\u00A0"}</span>
-      {curve ? <div className="mt-2 flex min-h-7 w-full items-end">{curve}</div> : null}
+      <span className="mt-0.5 min-h-4 text-caption text-muted-foreground">{detail ?? "\u00A0"}</span>
+      {curve ? <div className="mt-2 flex min-h-8 w-full items-end">{curve}</div> : null}
     </div>
   )
 }

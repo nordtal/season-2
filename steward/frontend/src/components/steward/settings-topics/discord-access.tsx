@@ -155,7 +155,7 @@ function DiscordAccessLanguages({
               tabIndex={-1}
               data-slot="field"
               data-field-ids={extraOmittedIds.length > 0 ? extraOmittedIds.join(" ") : undefined}
-              className={`flex flex-col gap-3 border border-border p-3 text-label ${HIGHLIGHT_CLASS}`}
+              className={`flex flex-col gap-3 border border-border p-3 text-body ${HIGHLIGHT_CLASS}`}
             >
               <span className="text-muted-foreground">
                 {t("steward.settings-kit.discord-extra-language", { language: languageName(current) })}
@@ -194,7 +194,6 @@ function DiscordAccessLanguages({
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 className="self-start"
                 disabled={disabled}
                 onClick={() =>
@@ -209,11 +208,11 @@ function DiscordAccessLanguages({
               </Button>
             </div>
           ) : index === -1 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-label">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-body">
               <span className="text-muted-foreground">
                 {t("steward.settings-kit.discord-not-set-up-note", { language: languageName(current) })}
               </span>
-              <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => bind(current)}>
+              <Button type="button" variant="outline" disabled={disabled} onClick={() => bind(current)}>
                 <PlusIcon aria-hidden />
                 {t("steward.settings-kit.discord-bind", { language: languageName(current) })}
               </Button>

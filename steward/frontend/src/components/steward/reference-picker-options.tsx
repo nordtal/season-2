@@ -148,17 +148,13 @@ export function PickerOptions({
                 setDetailId(null)
               }}
             >
-              <SelectTrigger
-                size="sm"
-                aria-label={t("steward.settings.tag")}
-                className="min-w-0 flex-1 font-mono text-xs"
-              >
+              <SelectTrigger aria-label={t("steward.settings.tag")} className="min-w-0 flex-1 font-mono text-caption">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL}>{t("steward.settings.every-tag")}</SelectItem>
                 {choices.tags.map((candidate) => (
-                  <SelectItem key={candidate.id} value={candidate.id} className="font-mono text-xs">
+                  <SelectItem key={candidate.id} value={candidate.id} className="font-mono text-caption">
                     #{candidate.id}
                   </SelectItem>
                 ))}
@@ -210,7 +206,7 @@ export function PickerOptions({
                 data-picker-select={CLEAR_ROW}
                 tabIndex={activeRowId === CLEAR_ROW ? 0 : -1}
                 onFocus={() => setActiveId(CLEAR_ROW)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none pointer-coarse:min-h-control hover:bg-control focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body text-muted-foreground outline-none pointer-coarse:min-h-control hover:bg-control focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={onClear}
               >
                 {t("steward.settings.clear-choice")}
@@ -240,7 +236,7 @@ export function PickerOptions({
                   tabIndex={tabbable ? 0 : -1}
                   onFocus={() => setActiveId(choice.id)}
                   className={cn(
-                    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none pointer-coarse:min-h-control focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-body outline-none pointer-coarse:min-h-control focus-visible:ring-2 focus-visible:ring-ring",
                     on ? "bg-control-hover font-medium text-foreground" : "hover:bg-control",
                   )}
                   style={asTree && choice.depth ? { paddingLeft: `${0.5 + choice.depth * 1.25}rem` } : undefined}
@@ -253,10 +249,10 @@ export function PickerOptions({
                       <NamespaceBadge namespace={namespaceOf(choice.id)} />
                     </span>
                     {choice.description ? (
-                      <span className="truncate text-xs text-muted-foreground">{choice.description}</span>
+                      <span className="truncate text-caption text-muted-foreground">{choice.description}</span>
                     ) : null}
                   </span>
-                  <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
+                  <CheckIcon aria-hidden className={cn("size-3 shrink-0", on ? "opacity-100" : "opacity-0")} />
                 </button>
                 <Popover
                   open={detailsOpen}
@@ -275,7 +271,7 @@ export function PickerOptions({
                       onFocus={() => setActiveId(choice.id)}
                       className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none pointer-coarse:min-h-control pointer-coarse:min-w-control hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <InfoIcon aria-hidden className="size-4" />
+                      <InfoIcon aria-hidden className="size-3" />
                     </button>
                   </PopoverTrigger>
                   <PopoverContent
@@ -304,10 +300,10 @@ export function PickerOptions({
             )
           })}
           {filtered.length === 0 ? (
-            <li className="px-2 py-3 text-center text-sm text-muted-foreground">{t("steward.settings.no-match")}</li>
+            <li className="px-2 py-3 text-center text-body text-muted-foreground">{t("steward.settings.no-match")}</li>
           ) : null}
           {filtered.length > SHOWN ? (
-            <li className="px-2 py-2 text-center text-xs text-muted-foreground">+{filtered.length - SHOWN}</li>
+            <li className="px-2 py-2 text-center text-caption text-muted-foreground">+{filtered.length - SHOWN}</li>
           ) : null}
         </ol>
       ) : (
@@ -333,7 +329,7 @@ export function PickerOptions({
               type="button"
               role="option"
               aria-selected={false}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-control"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-body text-muted-foreground hover:bg-control"
               onClick={onClear}
             >
               {t("steward.settings.none")}
@@ -348,7 +344,7 @@ export function PickerOptions({
                 role="option"
                 aria-selected={on}
                 className={cn(
-                  "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                  "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-body",
                   on ? "bg-control-hover font-medium text-foreground" : "hover:bg-control",
                 )}
                 style={asTree && choice.depth ? { paddingLeft: `${0.5 + choice.depth * 1.25}rem` } : undefined}
@@ -358,15 +354,15 @@ export function PickerOptions({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{choice.name}</span>
                   {choice.description ? (
-                    <span className="truncate text-xs text-muted-foreground">{choice.description}</span>
+                    <span className="truncate text-caption text-muted-foreground">{choice.description}</span>
                   ) : null}
                 </span>
                 {hideInlineId || choice.id === choice.name ? null : (
-                  <span className="max-w-9/20 min-w-0 truncate font-mono text-xs text-muted-foreground max-sm:max-w-2/5">
+                  <span className="max-w-9/20 min-w-0 truncate font-mono text-caption text-muted-foreground max-sm:max-w-2/5">
                     {choice.id}
                   </span>
                 )}
-                <CheckIcon aria-hidden className={cn("size-4 shrink-0", on ? "opacity-100" : "opacity-0")} />
+                <CheckIcon aria-hidden className={cn("size-3 shrink-0", on ? "opacity-100" : "opacity-0")} />
               </button>
             )
             return hideInlineId ? (
@@ -378,10 +374,10 @@ export function PickerOptions({
             )
           })}
           {filtered.length === 0 ? (
-            <p className="px-2 py-3 text-center text-sm text-muted-foreground">{t("steward.settings.no-match")}</p>
+            <p className="px-2 py-3 text-center text-body text-muted-foreground">{t("steward.settings.no-match")}</p>
           ) : null}
           {filtered.length > SHOWN ? (
-            <p className="px-2 py-2 text-center text-xs text-muted-foreground">+{filtered.length - SHOWN}</p>
+            <p className="px-2 py-2 text-center text-caption text-muted-foreground">+{filtered.length - SHOWN}</p>
           ) : null}
         </div>
       )}

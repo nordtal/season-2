@@ -221,7 +221,7 @@ export function FilterChoice({
 }) {
   return (
     <div role="group" aria-label={label} className="flex flex-col">
-      <span className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="px-2.5 pb-1 text-caption font-medium text-muted-foreground">{label}</span>
       {options.map((option) => (
         <FilterOption
           key={option.value}
@@ -251,7 +251,7 @@ export function FilterField({
   const [typed, setTyped] = useState(value)
   return (
     <div className="flex flex-col">
-      <span className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="px-2.5 pb-1 text-caption font-medium text-muted-foreground">{label}</span>
       {/* A row, so the field's flex basis is a width and not a height. */}
       <div className="flex">
         <SearchField
@@ -293,11 +293,11 @@ export function FilterChip({
       type="button"
       onClick={onRemove}
       aria-label={t("steward.operations.remove-filter", { label: value })}
-      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 text-xs outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
+      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 text-caption outline-none hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-control"
     >
       <span className="text-muted-foreground">{label}</span>
       <span className="font-medium text-foreground">{value}</span>
-      <XIcon aria-hidden className="size-3.5 text-muted-foreground" />
+      <XIcon aria-hidden className="size-3 text-muted-foreground" />
     </button>
   )
 }

@@ -469,7 +469,6 @@ export function SpawnExceptions({
                 <Button
                   type="button"
                   variant="secondary"
-                  size="sm"
                   disabled={captureOff}
                   onClick={() => void retryPendingClose(pendingClose)}
                 >
@@ -478,13 +477,7 @@ export function SpawnExceptions({
               </div>
             ) : areasChanged ? (
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={captureOff}
-                  onClick={() => void cancelCapture()}
-                >
+                <Button type="button" variant="secondary" disabled={captureOff} onClick={() => void cancelCapture()}>
                   {t("steward.game.discard-capture")}
                 </Button>
               </div>
@@ -509,20 +502,14 @@ export function SpawnExceptions({
             role={captureNotice.tone === "error" ? "alert" : "status"}
             className={
               captureNotice.tone === "error"
-                ? "flex flex-wrap items-center gap-2 text-caption text-destructive"
+                ? "flex flex-wrap items-center gap-2 text-caption text-destructive-text"
                 : "flex flex-wrap items-center gap-2 text-caption text-warning"
             }
           >
-            <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+            <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
             <span>{captureNotice.text}</span>
             {captureNotice.retry ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-caption"
-                onClick={captureNotice.retry}
-              >
+              <Button type="button" variant="ghost" className="h-6 px-2 text-caption" onClick={captureNotice.retry}>
                 {t("steward.game.game-draft-retry")}
               </Button>
             ) : null}
@@ -553,7 +540,7 @@ export function SpawnExceptions({
         onSelect={onSelectControlled}
         empty={t("steward.game.no-spawn-exceptions")}
         actions={
-          <Button type="button" variant="outline" size="sm" disabled={rowDisabled} onClick={add}>
+          <Button type="button" variant="outline" disabled={rowDisabled} onClick={add}>
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}
           </Button>
@@ -565,7 +552,7 @@ export function SpawnExceptions({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 disabled={rowDisabled}
                 aria-label={t("steward.form.remove-named", { name: current?.label || String(selected + 1) })}
                 onClick={() => {

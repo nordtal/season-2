@@ -60,7 +60,7 @@ export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab; field
 function Coordinate({ axis, value }: { axis: string; value: number }) {
   return (
     <span className="inline-flex items-baseline gap-1">
-      <span className="text-xs text-muted-foreground">{axis}</span>
+      <span className="text-caption text-muted-foreground">{axis}</span>
       <span className="tnum">{Math.floor(value)}</span>
     </span>
   )
@@ -126,7 +126,7 @@ function NpcNameCell({ row }: { row: Row }) {
           </Link>
         </Hint>
         {showGerman ? (
-          <span lang="de" className="truncate text-xs text-muted-foreground">
+          <span lang="de" className="truncate text-caption text-muted-foreground">
             {de}
           </span>
         ) : de === "" ? (
@@ -184,7 +184,7 @@ function NpcRowActions({
       destructive: true,
     },
   ]
-  return <SharedRowActions label={t("steward.npcs.actions-of", { name: title })} actions={actions} size="sm" />
+  return <SharedRowActions label={t("steward.npcs.actions-of", { name: title })} actions={actions} />
 }
 
 /** The NPCs route with its dialogue defaults drawer and NPC list. */
@@ -212,12 +212,12 @@ export function NpcsPage() {
           actions={
             <>
               <ResponsiveDialogTrigger asChild>
-                <Button type="button" variant="outline" size="sm">
+                <Button type="button" variant="outline">
                   <TERM_ICON.settings aria-hidden />
                   {t("steward.npcs.dialogue-defaults")}
                 </Button>
               </ResponsiveDialogTrigger>
-              <Button type="button" size="sm" onClick={create}>
+              <Button type="button" onClick={create}>
                 <PlusIcon aria-hidden />
                 {t("steward.npcs.create")}
               </Button>

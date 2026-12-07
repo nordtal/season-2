@@ -94,7 +94,7 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
   return (
     <AskThenAct
       trigger={
-        <Button type="button" variant="outline" size="sm" disabled={settle.isPending}>
+        <Button type="button" variant="outline" disabled={settle.isPending}>
           <TERM_ICON.settle aria-hidden />
           {t("steward.payments.settle")}
         </Button>
@@ -132,14 +132,14 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
         })
       }
     >
-      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-md border border-border bg-card px-3 py-2 text-sm">
-        <dt className="text-xs text-muted-foreground">{t("steward.payments.person")}</dt>
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-md border border-border bg-card px-3 py-2 text-body">
+        <dt className="text-caption text-muted-foreground">{t("steward.payments.person")}</dt>
         <dd className="min-w-0">
           <Entity id={payment.discordId} kind="discord" person={personOf(payment)} interactive={false} />
         </dd>
-        <dt className="text-xs text-muted-foreground">{t("steward.payments.days")}</dt>
+        <dt className="text-caption text-muted-foreground">{t("steward.payments.days")}</dt>
         <dd className="tnum">{t("steward.payments.settle-days", { days: payment.days })}</dd>
-        <dt className="text-xs text-muted-foreground">{t("steward.payments.amount")}</dt>
+        <dt className="text-caption text-muted-foreground">{t("steward.payments.amount")}</dt>
         <dd className="tnum">
           {payment.donationCents > 0
             ? t("steward.payments.settle-amount-with-donation", {
@@ -162,7 +162,7 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
           onProblem={setAmountProblem}
         />
         {amountProblem ? (
-          <p id={problemId} role="alert" className="text-xs text-destructive">
+          <p id={problemId} role="alert" className="text-caption text-destructive-text">
             {amountProblem}
           </p>
         ) : null}
@@ -181,7 +181,7 @@ function CancelPaymentAction({ reference }: { reference: string }) {
   return (
     <AskThenAct
       trigger={
-        <Button type="button" variant="ghost" size="sm">
+        <Button type="button" variant="ghost">
           <TERM_ICON.cancel aria-hidden />
           {label}
         </Button>
@@ -215,7 +215,7 @@ function Moment({ at }: { at?: string }) {
       <span className="@rows:hidden">{dateTime(at)}</span>
       <span className="hidden @rows:flex @rows:flex-col @rows:py-1.5">
         <span>{date(at)}</span>
-        <span className="text-xs">{time(at)}</span>
+        <span className="text-caption">{time(at)}</span>
       </span>
     </time>
   )
@@ -252,7 +252,7 @@ export function PersonPayments({ payments = [], now }: { payments?: PaymentRow[]
       ) : null}
       {history.length > 0 ? (
         <details className="flex flex-col gap-3">
-          <summary className="cursor-pointer text-sm font-medium">{t("steward.payments.history")}</summary>
+          <summary className="cursor-pointer text-body font-medium">{t("steward.payments.history")}</summary>
           <PaymentsTable payments={history} now={now} person={false} />
         </details>
       ) : null}
@@ -347,7 +347,7 @@ export function PaymentsTable({
           <div className={cn("flex flex-col items-end", payment.donationCents > 0 && "py-1.5")}>
             <span>{euros(payment.amountCents)}</span>
             {payment.donationCents > 0 ? (
-              <Tip content={t("steward.payments.donation")} className="text-xs text-muted-foreground">
+              <Tip content={t("steward.payments.donation")} className="text-caption text-muted-foreground">
                 +{euros(payment.donationCents)}
               </Tip>
             ) : null}
@@ -395,7 +395,7 @@ export function PaymentsTable({
         <div className="flex items-center justify-end gap-2">
           {current(payment, now) && payment.shareUrl ? (
             <Hint tip={t("steward.payments.tab")}>
-              <Button asChild variant="ghost" size="icon-sm">
+              <Button asChild variant="ghost" size="icon">
                 <a href={payment.shareUrl} target="_blank" rel="noreferrer" aria-label={t("steward.payments.tab")}>
                   <ArrowSquareOutIcon aria-hidden />
                 </a>
@@ -403,7 +403,7 @@ export function PaymentsTable({
             </Hint>
           ) : payment.status !== "OPEN" ? (
             <Hint tip={t("steward.payments.no-tab")}>
-              <span className="text-xs text-muted-foreground">{NO_VALUE}</span>
+              <span className="text-caption text-muted-foreground">{NO_VALUE}</span>
             </Hint>
           ) : null}
           {payment.status === "OPEN" ? (
@@ -614,7 +614,7 @@ function PaymentRequests({ view }: { view: "active" | "paid" | "history" }) {
                     />
                     {page ? (
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs text-muted-foreground tnum">
+                        <p className="text-caption text-muted-foreground tnum">
                           {paged
                             ? t("steward.payments.range", { from, to, total: page.total })
                             : t("steward.payments.count", { count: page.total })}

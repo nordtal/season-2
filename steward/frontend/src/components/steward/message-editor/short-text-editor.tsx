@@ -225,7 +225,7 @@ function LanguageSection({
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <h3 className="text-label font-medium text-foreground">{languageName(language)}</h3>
+          <h3 className="text-subhead text-foreground">{languageName(language)}</h3>
           <Badge variant="outline" className="h-4 px-1.5 text-badge text-muted-foreground">
             {language.toUpperCase()}
           </Badge>
@@ -246,7 +246,7 @@ function LanguageSection({
           <span
             className={cn(
               "text-caption tabular-nums",
-              entry.limit > 0 && length > entry.limit ? "text-destructive" : "text-muted-foreground",
+              entry.limit > 0 && length > entry.limit ? "text-destructive-text" : "text-muted-foreground",
             )}
           >
             {entry.limit > 0 ? `${length}/${entry.limit}` : length}
@@ -338,7 +338,7 @@ function LanguageSection({
       {problems.length > 0 ? (
         <ul className="flex flex-col gap-0.5 text-caption">
           {problems.map((problem, index) => (
-            <li key={index} className={problem.error ? "text-destructive" : "text-warning"}>
+            <li key={index} className={problem.error ? "text-destructive-text" : "text-warning"}>
               {message(problem.text)}
             </li>
           ))}

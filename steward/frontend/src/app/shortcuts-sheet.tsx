@@ -48,12 +48,12 @@ export function ShortcutsSheet() {
             if (items.length === 0) return null
             return (
               <section key={scope} className="flex flex-col gap-1.5">
-                <h2 className="text-label font-medium text-muted-foreground">
+                <h2 className="text-subhead text-muted-foreground">
                   {t("steward.shortcuts.scope", { scope: scope.toLowerCase() })}
                 </h2>
-                <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
+                <ul className="flex flex-col divide-y divide-border border-y border-border">
                   {items.map((item) => (
-                    <li key={item.id} className="flex min-h-row items-center justify-between gap-4 px-3 py-1.5">
+                    <li key={item.id} className="flex min-h-row items-center justify-between gap-4 py-1.5">
                       <span className="min-w-0 truncate text-body text-foreground">{item.label}</span>
                       <ShortcutKeys keys={item.keys} className="shrink-0" />
                     </li>

@@ -17,9 +17,8 @@ and on a spacing step off the scale. A token of Tailwind's default theme counts 
   view may hide a secondary column or docked preview, and never drops a function. _(reflow rules checked in
   `reflows-to-a-phone.test.ts`)_
 - **Frame and sheet**: the shell frame holds the sidebar in the darkest tone. The workspace sits on it as one
-  sheet in the page tone, with a hairline border and a radius, inset by 8 px on desktop and flush on a phone.
-- **Depth**: hairlines separate cards and sections on the page tone. Floating surfaces and controls stand out
-  as lighter neutral tones, with shadows on floating surfaces and stronger edges on controls.
+  sheet in the page tone, with a 1 px hairline border (`border-border`) and `rounded-xl`, inset by 8 px on desktop and flush on a phone.
+- **Depth**: cards and subtle containers sit on the quiet `card` tone with a 1 px `border-border` hairline and `rounded-lg`. Floating surfaces (`popover`) stand above cards with a 1 px `border-border` and shadows (`shadow-xl` on modals and drawers, `shadow-md` on popovers and menus). Modals dim the backdrop with `bg-overlay/50` and use no backdrop blur. Controls sit on `control` with `rounded-md` and `border-input`.
 - **Steward shows data, not explanatory text.** Its texts follow Wording in `CONVENTIONS.md`. A sentence
   stays only when it keeps a state honest ("Some of the readings could not be fetched") or reports an error.
   A confirmation keeps the one sentence that names what is lost.
@@ -36,7 +35,7 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - Parts that belong together are closer to each other than to the padding around them.
 - Groups that do not belong together are further apart than that padding.
 - One component keeps to few steps: one for its padding, one between its parts.
-- `row` and `control` are 32 px with a fine pointer, raised to 40 px for a coarse pointer. `cell` is the
+- `row` and `control` are 32 px with a fine pointer, raised to 40 px for a coarse pointer. `control-compact` is 24 px for inline and table actions on a fine pointer and raises to 40 px on a coarse pointer. Interactive controls use only these two fine-pointer heights (32 px default, 24 px compact). `cell` is the
   horizontal padding of a table cell.
 - `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. On Translations, the sidebar collapses to the icon rail below 1600 px (`app/frames.tsx`, `ui/sidebar.tsx`) so the three panes keep room on 1280 to 1440 px screens.
 - Field widths follow the value they hold: `field-xs` (6 rem), `field-sm` (10 rem), `field-md` (16 rem),
@@ -57,29 +56,25 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 
 ## Surfaces
 
-Surfaces stack in four levels. Page and cards share one tone, separated by hairlines. Contrast ratios between
-levels, hairlines, control edges and text are enforced in `surface-contrast.test.ts`:
+Surfaces stack in five neutral near-black levels. Contrast ratios between levels, hairlines, control edges and text are enforced in `surface-contrast.test.ts`:
 
-| Level    | What                                                                                  | Tokens                                                                  |
-| -------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| frame    | the outer shell background and the sidebar                                            | `frame`, `sidebar`, `sidebar-border`                                    |
-| page     | the workspace sheet, cards, sections, table rows on a phone and the console           | `background`, `foreground`, `card`, `card-foreground`, `muted`          |
-| floating | a popover, a menu, a select, a tooltip, a dialog, a drawer, a toast                   | `popover`, `popover-foreground`                                         |
-| control  | an input, a select, a secondary button, a pill, a keycap, a highlighted floating item | `control`, `control-foreground`, `control-hover`, `secondary`, `accent` |
+| Level    | What                                                                                      | Tokens                                                                  |
+| -------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| frame    | the outer shell background and the sidebar                                                | `frame`, `sidebar`, `sidebar-border`                                    |
+| page     | the workspace sheet and full-bleed editors                                                | `background`, `foreground`                                              |
+| card     | cards, summary cards, inspector panels, consoles, table cards on a phone and subtle wells | `card`, `card-foreground`, `muted`                                      |
+| floating | a popover, a menu, a select, a tooltip, a dialog, a drawer, a toast                       | `popover`, `popover-foreground`                                         |
+| control  | an input, a select trigger, a secondary button, a pill, a keycap, a highlighted item      | `control`, `control-foreground`, `control-hover`, `secondary`, `accent` |
 
-- `frame` to `page`, `page` to `floating` and `floating` to `control` each measure at least 1.10:1. `control`
-  measures at least 1.25:1 on `page`, and `control-hover` measures at least 1.10:1 on `control`.
-- `sidebar` aliases `frame`, `card` and `muted` alias `background`, and `secondary` and `accent` alias
-  `control`. No fifth surface tone exists. Cards separate from the page and each other by a 1 px `border`.
-- Every hairline (`border` on page and cards, and `sidebar-border` on the frame) measures at least 1.5:1.
-  `border-strong` draws high-contrast map outlines over terrain tiles.
-- A control edge (`input`) measures at least 1.8:1 on `control` and 2.2:1 on page and cards.
-- A nested surface's radius is the outer radius less the space between them, never more. `rounded-inherit`
-  gives a scrolling viewport its box's radius.
-- A modal surface has a backdrop in `overlay`. A non-modal surface has none.
+- `frame` to `page` measures at least 1.10:1, `page` to `card` at least 1.04:1, `card` to `floating` at least 1.05:1, `page` to `floating` at least 1.10:1, `floating` to `control` at least 1.10:1, `control` to `page` at least 1.25:1, and `control-hover` to `control` at least 1.10:1.
+- `sidebar` aliases `frame`, `muted` aliases `card`, `secondary` aliases `control`, and `secondary-hover` and `accent` alias `control-hover`. Every interactive hover on a `secondary` control moves to `control-hover` or `accent`.
+- Hairlines stay quiet and legible: `sidebar-border` measures at least 1.25:1 on `sidebar`, and `border` measures at least 1.25:1 on `background` and at least 1.20:1 on `card`. `border-strong` draws high-contrast map outlines over terrain tiles.
+- Control edges (`input`) measure at least 1.30:1 on `control` and at least 1.50:1 on `background` and `card`, strictly stronger than `border` without wireframe noise.
+- One nested radius scale holds across containers: `rounded-xl` for the outer shell sheet, `rounded-lg` for cards, containers, workspaces, consoles and dialogs, `rounded-md` for controls, and `rounded-sm` for inner chips and keycaps. `rounded-inherit` gives a scrolling viewport its box's radius.
+- A modal surface has a `bg-overlay/50` backdrop with no blur and `shadow-xl`. A non-modal surface has no backdrop. Floating modals never embed darker `background` or `card` boxes inside `popover`.
 - Every control shows focus as the same ring in `ring`.
 - **Bordered elements are not nested.** Cards lie flat on the page, side by side. An inner card becomes a
-  heading. _(a table inside a card checked in `no-card-around-a-table.test.ts`)_
+  heading or a hairline divider. _(a table inside a card checked in `no-card-around-a-table.test.ts`)_
 
 ## Colour
 
@@ -87,21 +82,15 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
   Content keeps its own colours: Minecraft chat colours, game and Discord preview surfaces, and user-picked
   colours. _(checked in `only-theme-colours.test.ts` and `design-tokens.test.ts`)_
 - `primary` is the brand blue. It marks the one primary action of a view, links, the focus ring and
-  selections. The active sidebar row uses a neutral control surface with `foreground` text, not blue.
-- `primary-text` is a lighter tint of the brand blue with at least 4.5:1 contrast on every surface level. It
-  sets links and selected text while `primary` fills buttons.
-- **Calm status colour**: colour marks only states that need action (`destructive` red for broken,
-  `warning` amber for look at it). Normal and idle states render in muted grey (`muted-foreground`).
-  The one green is `healthy`: the dot of a running service whose latest health check passed, and of a
-  checked network without alerts. A running service without a passing check, a current version, a
-  completed run and an intended stop stay grey.
-  Status elements use no translucent tinted fills and no coloured side borders. `destructive` and
-  `destructive-hover` fill destructive buttons with at least 4.5:1 contrast against `destructive-foreground`.
-  _(checked in `design-tokens.test.ts`)_
+  selections. A disabled primary button switches to the neutral `control` surface with `muted-foreground` text and a `border-border` hairline, carrying a `Hint` explaining why it is blocked. The active sidebar row uses a neutral control surface with `foreground` text, not blue.
+- `primary-text` is a lighter tint of the brand blue with at least 4.5:1 contrast on every surface level including `control-hover`. It sets links and selected text while `primary` fills buttons.
+- `destructive-text` is a lighter red with at least 4.5:1 contrast on every surface level including `control-hover`. Every destructive text, error message, alert cue, failed status label and destructive menu item uses `destructive-text`. `destructive` and `destructive-hover` fill destructive buttons with at least 4.5:1 contrast against `destructive-foreground`.
+- **Calm status colour**: colour marks states that need action (`destructive` red dot and `destructive-text` for broken, `warning` amber for look at it) and active positive states (`success` / `healthy` green dot with crisp `foreground` text for verified health, Active, Configured, Done, Paid and Up to date). Inactive, expired, revoked, optional unset and nothing-to-do states (`idle`) stay in `muted-foreground` without a coloured dot.
+  Status elements use no translucent tinted fills and no coloured side borders. _(checked in `design-tokens.test.ts`)_
 - **Problem cues**: open alerts from `/api/alerts` mark their navigation entry with a red or amber dot whose
   tooltip and accessible name state the cause, and the affected row, card or page head on the target page
   shows the same dot and cause. Steward keeps no separate Needs attention list.
-- `muted-foreground` is secondary text (labels, dates, details) with at least 4.5:1 on every surface level.
+- `muted-foreground` is secondary text (labels, dates, details) with at least 4.5:1 on every surface level including `control-hover`.
 - `mark` and `mark-wash` draw a placeholder in a text and the mark of hover text.
 - `chart-1` to `chart-5` draw chart series. None is blue.
 - `enchantment` draws an item's enchantment badges.
@@ -109,27 +98,26 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 
 ## Type
 
-- `font-sans` (Inter) sets the interface, labels, body text, stats and numeric inputs.
-- `font-heading` (Outfit) sets page titles, section headings and stat labels.
-- `font-mono` uses the system monospace stack for console lines, commands, identifiers, keycaps, hex
+- `font-sans` (Inter Variable with system symbol and emoji fallbacks) sets all interface chrome, headings, labels, body text, stats and numeric inputs.
+- `font-mono` (bundled JetBrains Mono Variable) sets console lines, commands, identifiers, keycaps, hex
   values and source files.
-- `font-game` uses the bundled Monocraft face for rendered Minecraft text, including game previews,
-  NPC dialogue and nametags. Figures and coordinates use Inter with tabular figures (`tnum`).
+- `font-game` uses the bundled Monocraft face strictly for rendered Minecraft previews, including game previews,
+  NPC dialogue and nametags, never for text editing fields. Figures and coordinates use Inter with tabular figures (`tnum`).
   Addresses, invites and time zones use Inter. _(checked in `font-roles.test.ts` and
   `faces-and-icons.test.ts`)_
-- Seven type roles plus the badge floor at 11 px _(checked in `one-type-scale.test.ts`)_:
-  - `text-title`: 20 px, page title in `PageHead`.
-  - `text-topic`: 18 px, open settings topic heading (`h2`) below the page title.
-  - `text-heading`: 15 px, section heading (`h3` inside a settings topic).
-  - `text-body` (or `text-sm`): 14 px, body text and controls.
-  - `text-label`: 13 px, form labels and compact rows.
-  - `text-caption` (or `text-xs`): 12 px, metadata, timestamps and secondary hints.
-  - `text-figure`: 24 px, prominent figures and stats.
-  - `text-badge`: 11 px, compact badges and icon counts (the minimum text size).
-  - `text-npc-title` (18 px) and `text-npc-body` (16 px): zoomed NPC dialogue canvas step cards.
-  - `text-inline`: 0.75em, inline placeholder chip inside running text.
+- Seven type roles with explicit integer-grid line heights and weights, zero duplicate aliases (`text-sm` and `text-xs` are forbidden) and zero 1 px micro-steps _(checked in `one-type-scale.test.ts`)_:
+  - `text-figure`: 24 px / 32 px semibold, restricted strictly to numeric KPIs and counts, never dates or prose.
+  - `text-title`: 20 px / 28 px semibold, page title (`h1`) in `PageHead`.
+  - `text-heading`: 16 px / 24 px semibold, section heading (`h2`) for `Panel` titles, settings topics, cards, inspectors and dialogs.
+  - `text-subhead`: 14 px / 20 px semibold, subhead (`h3`) for `FormSection` titles and subsection headings.
+  - `text-body`: 14 px / 20 px regular, body text, controls and table cells.
+  - `text-caption`: 12 px / 16 px regular, muted table headers (`TableHead`), metadata, timestamps, secondary hints and compact labels.
+  - `text-badge`: 11 px / 16 px medium, compact badges and icon counts (the minimum text size).
+  - `text-npc-title` (18 px / 28 px) and `text-npc-body` (16 px / 24 px): zoomed NPC dialogue canvas step cards.
+  - `text-inline`: 0.75em / 1, inline placeholder chip inside running text.
 - Numbers in tables, inputs and `.tnum` elements use tabular figures.
 - No class draws text in all capitals. _(checked in `no-uppercase-text.test.ts`)_
+- **Icons**: every Pixelarticon renders with `shape-rendering="crispEdges"` strictly at integer grid multiples of its 24x24 pixel matrix: `size-3` (12 px) for inline, button, table, toolbar and navigation icons, and `size-6` (24 px) for empty states and hero marks. _(checked in `faces-and-icons.test.ts`)_
 
 ## Components
 
@@ -167,8 +155,8 @@ levels, hairlines, control edges and text are enforced in `surface-contrast.test
 - **EmptyState** (`components/steward/empty-state.tsx`): one line of text and an optional action, with no
   dashed box. _(checked in `one-empty-state.test.ts`)_
 - **Badge** (`components/ui/badge.tsx`) and **StatusBadge** (`components/steward/status.tsx`): `StatusBadge`
-  renders a small dot plus the word across five tones (`down` red, `warn` amber, `healthy` with a green dot
-  and grey text, `ok` and `idle` muted grey)
+  renders across five tones (`down` red dot and `destructive-text`, `warn` amber dot and text, `healthy` and `ok`
+  green dot and `foreground` text, `idle` muted grey text with no coloured dot)
   with no translucent tinted fill or coloured border. `AlertDot` and `AlertCue` share the same red and amber
   dots for navigation and target-page problem cues. A run, a run stage, an artefact resolve status or a payment
   status renders as `<Status domain value>`, whose tone comes from `statusOf(domain, value)`. An unknown value is
@@ -236,11 +224,14 @@ Discord, not this file.
 
 ## Decisions
 
-| Decision                                                   | Why                                                                                |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Four surface levels with ratio tests                       | Flat cards use hairlines while floating surfaces and controls keep distinct tones. |
-| Separate `primary-text` token                              | Brand blue fills buttons while a lighter tint meets 4.5:1 on every surface.        |
-| Desktop first with explicit reflow                         | Admin work happens at a desk; narrow screens reflow cleanly without compromise.    |
-| `cn` comes from `lib/utils.ts`, configured with the tokens | Prevents `tailwind-merge` from reading custom `text-*` sizes as colours.           |
-| Separate technical and game monospace                      | Keeps stat rows in one readable tabular face while preserving game identity.       |
-| Central shortcut registry                                  | Prevents conflicting listeners and keeps the `?` sheet accurate by construction.   |
+| Decision                                                   | Why                                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Five surface levels with ratio tests                       | Cards sit on a quiet surface tier while floating surfaces and controls stay distinct.   |
+| Separate `primary-text` and `destructive-text` tokens      | Brand blue and destructive red fill buttons while lighter tints meet 4.5:1 on surfaces. |
+| Inter for all chrome, bundled JetBrains Mono for code      | Keeps headings, labels and technical strings crisp without font switching or fallback.  |
+| Integer-grid Pixelarticons with `crispEdges`               | Rendering 24x24 pixel glyphs at 12 px or 24 px prevents subpixel blur.                  |
+| Two fine-pointer control heights (32 px and 24 px)         | Eliminates height drift across buttons, inputs, selects, tabs and compact actions.      |
+| Desktop first with explicit reflow                         | Admin work happens at a desk; narrow screens reflow cleanly without compromise.         |
+| `cn` comes from `lib/utils.ts`, configured with the tokens | Prevents `tailwind-merge` from reading custom `text-*` sizes as colours.                |
+| Separate technical and game monospace                      | Keeps stat rows in one readable tabular face while reserving Monocraft for previews.    |
+| Central shortcut registry                                  | Prevents conflicting listeners and keeps the `?` sheet accurate by construction.        |

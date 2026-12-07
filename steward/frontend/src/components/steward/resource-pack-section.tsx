@@ -87,15 +87,15 @@ function ResourcePackContent({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="inline-flex items-center gap-1.5 font-heading text-label font-medium text-foreground">
-            <TERM_ICON.pack aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <h2 className="inline-flex items-center gap-1.5 text-heading text-foreground">
+            <TERM_ICON.pack aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             {t("steward.game.pack")}
           </h2>
 
           {status.main ? (
             <ShaCode sha1={status.main.sha1} />
           ) : (
-            <span id={`${reasonsId}-NO_PUBLISHED_PACK`} className="text-label text-muted-foreground">
+            <span id={`${reasonsId}-NO_PUBLISHED_PACK`} className="text-body text-muted-foreground">
               {t("steward.game.pack-none")}
             </span>
           )}
@@ -111,7 +111,7 @@ function ResourcePackContent({
 
           {building && attempt ? (
             <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground tnum">
-              <SpinnerIcon aria-hidden className="size-3.5 animate-spin" />
+              <SpinnerIcon aria-hidden className="size-3 animate-spin" />
               {t("steward.game.pack-building", { at: time(attempt.startedAt) })}
             </span>
           ) : null}
@@ -134,7 +134,7 @@ function ResourcePackContent({
                 })
               }
             >
-              <TERM_ICON.retry aria-hidden className="size-3.5" />
+              <TERM_ICON.retry aria-hidden className="size-3" />
               {t("steward.game.pack-again")}
             </Button>
           ) : null}
@@ -148,7 +148,7 @@ function ResourcePackContent({
             aria-describedby={describeIds(applyReasons)}
             onClick={() => setApplyOpen(true)}
           >
-            <TERM_ICON.pack aria-hidden className="size-3.5" />
+            <TERM_ICON.pack aria-hidden className="size-3" />
             {t("steward.game.pack-swap")}
           </Button>
           <PackApplyDialog open={applyOpen} onOpenChange={setApplyOpen} returnFocusRef={applyButtonRef} />
@@ -166,15 +166,15 @@ function ResourcePackContent({
       ) : null}
 
       {failedAttempt ? (
-        <p className="flex items-start gap-1.5 text-caption wrap-anywhere text-destructive">
-          <TERM_ICON.warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <p className="flex items-start gap-1.5 text-caption wrap-anywhere text-destructive-text">
+          <TERM_ICON.warning aria-hidden className="mt-0.5 size-3 shrink-0" />
           <span>{t("steward.game.pack-failed", { reason: failedAttempt.error ?? "" })}</span>
         </p>
       ) : null}
 
       {status.inputError ? (
         <p className="flex items-start gap-1.5 text-caption wrap-anywhere text-warning">
-          <TERM_ICON.warning aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          <TERM_ICON.warning aria-hidden className="mt-0.5 size-3 shrink-0" />
           <span>{t("steward.game.pack-input-error", { reason: status.inputError.message })}</span>
         </p>
       ) : null}

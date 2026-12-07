@@ -65,13 +65,13 @@ export function BlockBindingFields({
             aria-label={key}
             value={bindings[key] ?? ""}
             spellCheck={false}
-            className="h-8 font-mono text-xs max-md:text-base"
+            className="h-8 font-mono text-caption max-md:text-base"
             onChange={(event) => setBinding(key, event.target.value)}
           />
         </div>
       ))}
       {showCapital ? (
-        <label className="flex min-h-control cursor-pointer items-center gap-2 text-label text-foreground">
+        <label className="flex min-h-control cursor-pointer items-center gap-2 text-body text-foreground">
           <input
             type="checkbox"
             checked={bindings.capital === "first"}
@@ -116,25 +116,25 @@ function ParameterControl({
           else onChange(next)
         }}
       >
-        <SelectTrigger size="sm" aria-label={param.name} className="w-full font-mono text-xs">
+        <SelectTrigger aria-label={param.name} className="w-full font-mono text-caption">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={DEFAULT_SENTINEL} className="text-xs text-muted-foreground">
+          <SelectItem value={DEFAULT_SENTINEL} className="text-caption text-muted-foreground">
             {t("steward.message-editor.default-style")}
           </SelectItem>
           {choices.map((choiceValue) => (
-            <SelectItem key={`choice:${choiceValue}`} value={choiceValue} className="font-mono text-xs">
+            <SelectItem key={`choice:${choiceValue}`} value={choiceValue} className="font-mono text-caption">
               {choiceValue}
             </SelectItem>
           ))}
           {candidates.map((arg) => (
-            <SelectItem key={`arg:${arg.name}`} value={arg.name} className="font-mono text-xs">
+            <SelectItem key={`arg:${arg.name}`} value={arg.name} className="font-mono text-caption">
               {`{${arg.name}}`}
             </SelectItem>
           ))}
           {param.kind === "number" || choices.length === 0 ? (
-            <SelectItem value={LITERAL_SENTINEL} className="text-xs">
+            <SelectItem value={LITERAL_SENTINEL} className="text-caption">
               {t("steward.message-editor.custom-value")}
             </SelectItem>
           ) : null}
@@ -146,7 +146,7 @@ function ParameterControl({
           value={value}
           inputMode={param.kind === "number" ? "decimal" : undefined}
           spellCheck={false}
-          className="h-8 font-mono text-xs max-md:text-base"
+          className="h-8 font-mono text-caption max-md:text-base"
           onChange={(event) => onChange(event.target.value)}
         />
       ) : null}
@@ -280,7 +280,7 @@ export function BlockChip({
       <PopoverContent align="start" className="flex w-80 flex-col gap-3 p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-label font-medium text-foreground">{block?.name ?? parsed.key}</span>
+            <span className="truncate text-body font-medium text-foreground">{block?.name ?? parsed.key}</span>
             <span className="truncate font-mono text-caption text-muted-foreground">{`@${parsed.key}`}</span>
           </div>
           {openBlock ? (
@@ -311,7 +311,7 @@ export function BlockChip({
                   aria-label={key}
                   value={value}
                   spellCheck={false}
-                  className="h-8 flex-1 font-mono text-xs max-md:text-base"
+                  className="h-8 flex-1 font-mono text-caption max-md:text-base"
                   onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
                 />
               </div>
@@ -321,7 +321,6 @@ export function BlockChip({
         <div className="flex items-center gap-2">
           <Button
             type="button"
-            size="sm"
             className="flex-1"
             onClick={() => {
               onUpdate(formatBlockRef(parsed.key, draft))
@@ -332,7 +331,6 @@ export function BlockChip({
           </Button>
           <Button
             type="button"
-            size="sm"
             variant="outline"
             onClick={() => {
               closePopover()

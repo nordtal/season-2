@@ -286,7 +286,7 @@ function CardSortBar<T>({
           })
         }}
       >
-        <SelectTrigger aria-label={t("steward.table.sort-by")} size="sm" className="w-40">
+        <SelectTrigger aria-label={t("steward.table.sort-by")} className="w-40">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -301,7 +301,7 @@ function CardSortBar<T>({
         <Button
           type="button"
           variant="outline"
-          size="icon-sm"
+          size="icon"
           aria-label={directionLabel}
           onClick={() => onSortChange({ key: activeKey, descending: !descending })}
         >
@@ -354,7 +354,7 @@ export function SortButton({
     <icons.Arrow
       aria-hidden
       className={cn(
-        "size-3.5 shrink-0",
+        "size-3 shrink-0",
         descending === undefined && "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60",
       )}
     />

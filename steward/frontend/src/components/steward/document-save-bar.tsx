@@ -273,13 +273,7 @@ export function DocumentSaveBar({
               </span>
             }
           >
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!changed || refused || saving}
-              onClick={onSaveAndNext}
-            >
+            <Button type="button" variant="secondary" disabled={!changed || refused || saving} onClick={onSaveAndNext}>
               {t("steward.texts.save-and-next")}
             </Button>
           </Hint>

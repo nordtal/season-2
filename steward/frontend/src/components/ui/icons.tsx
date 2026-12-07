@@ -42,17 +42,17 @@ export const PIXELARTICONS = {
   CheckIcon: "check",
   CheckCircleIcon: "checkbox-on",
   CircleIcon: "circle",
-  CircleDashedIcon: "circle-pile",
+  CircleDashedIcon: "frame", // the set has no dashed circle; frame marks bounded regions
   CircleNotchIcon: "loading",
   ClockIcon: "clock",
   ClockCountdownIcon: "hourglass",
-  ClockCounterClockwiseIcon: "calendar-sort-ascending", // no history icon; calendar-sort-ascending approximates
+  ClockCounterClockwiseIcon: "timeline",
   CodeIcon: "code",
   CompassIcon: "compass",
   CopyIcon: "copy",
   CreditCardIcon: "credit-card",
   CrownIcon: "crown",
-  CrownCrossIcon: "crown-sharp", // no crossed crown; sharp variant of crown
+  CrownCrossIcon: "user-minus", // the set has no crossed crown; user-minus marks revoking admin
   CubeIcon: "box",
   CursorClickIcon: "pointer",
   DatabaseIcon: "database",
@@ -60,11 +60,11 @@ export const PIXELARTICONS = {
   DotsThreeIcon: "more-horizontal",
   DownloadIcon: "download",
   DownloadSimpleIcon: "cloud-download", // cloud-download to stay distinct
-  ElevatorIcon: "arrow-down-diamond", // no elevator; arrow-down-diamond
+  ElevatorIcon: "pause", // the set has no elevator; pause marks the holding limbo server
   EraserIcon: "eraser",
   EyeIcon: "eye",
   EyeSlashIcon: "eye-off",
-  FingerprintIcon: "scan-barcode", // no fingerprint
+  FingerprintIcon: "key-solid",
   FlagBannerIcon: "flag",
   FlagCheckeredIcon: "goal",
   FolderIcon: "folder",
@@ -77,7 +77,7 @@ export const PIXELARTICONS = {
   HandCoinsIcon: "coins",
   HardDrivesIcon: "server",
   HashIcon: "hash",
-  HashStraightIcon: "hd", // no second hash; hd shape approximates
+  HashStraightIcon: "sort-numeric", // the set has no second hash; sort-numeric marks the numeric tool
   HeartIcon: "heart",
   HourglassIcon: "hourglass-glyph", // hourglass-glyph vs hourglass for clock-countdown
   InfoIcon: "circle-info",
@@ -99,12 +99,12 @@ export const PIXELARTICONS = {
   PackageIcon: "package",
   PaletteIcon: "paint-bucket",
   PaperPlaneTiltIcon: "send",
-  PasswordIcon: "text-cursor-input", // text-cursor-input
+  PasswordIcon: "smartphone", // the set has no OTP badge; smartphone marks the authenticator app
   PencilIcon: "edit",
   PencilSimpleIcon: "pencil", // pencil vs edit
   PlayIcon: "play",
   PlugIcon: "plug",
-  PlugsIcon: "plug-solid", // plug-solid as variant of plug
+  PlugsIcon: "zap-off",
   PlusIcon: "plus",
   PowerIcon: "power",
   ProhibitIcon: "cancel",
@@ -114,7 +114,7 @@ export const PIXELARTICONS = {
   QuestionIcon: "circle-question",
   RepeatIcon: "repeat",
   RobotIcon: "robot",
-  RocketLaunchIcon: "ship",
+  RocketLaunchIcon: "arrow-big-up-dash",
   ShieldCheckIcon: "shield",
   ShieldSlashIcon: "shield-off",
   ShieldWarningIcon: "warning-diamond",
@@ -170,12 +170,13 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
     "M13 1h-2v2H9v2H7v2H5v2H3v2H1v2h2v2h2v2h2v2h2v2h2v2h2v-2h2v-2h2v-2h2v-2h2v-2h2v-2h-2V9h-2V7h-2V5h-2V3h-2zm0 2v2h2v2h2v2h2v2h2v2h-2v2h-2v2h-2v2h-2v2h-2v-2H9v-2H7v-2H5v-2H3v-2h2V9h2V7h2V5h2V3zm0 4h-2v6h2zm0 8h-2v2h2z",
   ],
   archive: ["M3 2h18v2H3zm0 5h18v2H3zM1 4h2v3H1zm20 0h2v3h-2zm-2 5h2v11h-2zM3 9h2v11H3zm2 11h14v2H5zm4-9h6v2H9z"],
+  "arrow-big-up-dash": [
+    "M8 21h8v-2H8zm0-4h8v-2H8z",
+    "M8 17h2v-4H8zm-5-4h5v-2H3zm0-2h2V9H3zm2-2h2V7H5zm2-2h2V5H7zm2-2h2V3H9zm2-2h2V1h-2zm2 2h2V3h-2zm2 2h2V5h-2zm2 2h2V7h-2zm2 4h2V9h-2zm-3 0h3v-2h-3zm-2 4h2v-4h-2z",
+  ],
   "arrow-down": ["M13 12h6v2h-2v2h-2v2h-2v2h-2v-2H9v-2H7v-2H5v-2h6V4h2z"],
   "arrow-down-box": [
     "M4 2h16v2H4zm0 18h16v2H4zM2 4h2v16H2zm18 0h2v16h-2zm-9 12h2v2h-2zm0-10h2v6h-2zm-2 8h6v2H9zm-2-2h10v2H7z",
-  ],
-  "arrow-down-diamond": [
-    "M11 16h2v2h-2zm0-10h2v6h-2zm-2 8h6v2H9zm-2-2h10v2H7zm4-11h2v2h-2zm2 2h2v2h-2zm-2 0H9v2h2zm4 2h2v2h-2zM9 5H7v2h2zm8 2h2v2h-2zM7 7H5v2h2zm12 2h2v2h-2zM5 9H3v2h2zm16 2h2v2h-2zM3 11H1v2h2zm16 2h2v2h-2zM5 13H3v2h2zm12 2h2v2h-2zM7 15H5v2h2zm8 2h2v2h-2zm-6 0H7v2h2zm4 2h2v2h-2zm-2 0H9v2h2zm0 2h2v2h-2z",
   ],
   "arrow-left": ["M20 11v2H4v-2zM8 13v2H6v-2zm2 2v2H8v-2zm2 2v2h-2v-2zm-4-6V9H6v2z", "M10 15V7H8v8zm2 2V5h-2v12z"],
   "arrow-right": ["M4 11v2h16v-2zm12 2v2h2v-2zm-2 2v2h2v-2zm-2 2v2h2v-2zm4-6V9h2v2z", "M14 15V7h2v8zm-2 2V5h2v12z"],
@@ -225,9 +226,6 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   "calendar-remove": [
     "M17 2h-2v2H9V2H7v2H3v18h18V4h-4zM7 6h12v2H5V6zM5 20V10h14v10zm6-4H9v2h2zm0-2v-2H9v2zm2 0h-2v2h2v2h2v-2h-2zm0 0v-2h2v2z",
   ],
-  "calendar-sort-ascending": [
-    "M10 5H8v2H4V5H2v2H0v12h12V7h-2zM2 9h8v2H2zm0 8v-4h8v4zM20 7h-2v8h-2v-2h-2v2h2v2h2v2h2v-2h2v-2h2v-2h-2v2h-2z",
-  ],
   "calendar-today": ["M17 2h-2v2H9V2H7v2H3v18h18V4h-4zM7 6h12v2H5V6zM5 20V10h14v10zm6-4v-4H7v4z"],
   cancel: [
     "M6 2h12v2H6zm0 18h12v2H6zM2 6h2v12H2zm18 0h2v12h-2zm-2-2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2H8zm-2 2h2v2H6zm12 2h2v2h-2zM4 4h2v2H4zm0 14h2v2H4z",
@@ -244,9 +242,6 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   circle: ["M6 2h12v2H6zm0 18h12v2H6zM2 6h2v12H2zm18 0h2v12h-2zm-2-2h2v2h-2zm0 14h2v2h-2zM4 4h2v2H4zm0 14h2v2H4z"],
   "circle-info": [
     "M18 22H6v-2h12zM6 20H4v-2h2zm14 0h-2v-2h2zM4 18H2V6h2zm18 0h-2V6h2zm-9-1h-2v-6h2zm0-8h-2V7h2zM6 6H4V4h2zm14 0h-2V4h2zm-2-2H6V2h12z",
-  ],
-  "circle-pile": [
-    "M11 2h2v2h-2zM7 9h2v2H7zm8 0h2v2h-2zM3 16h2v2H3zm8 0h2v2h-2zm8 0h2v2h-2zM9 4h2v2H9zm-4 7h2v2H5zm8 0h2v2h-2zM1 18h2v2H1zm8 0h2v2H9zm8 0h2v2h-2zM11 6h2v2h-2zm-4 7h2v2H7zm8 0h2v2h-2zM3 20h2v2H3zm8 0h2v2h-2zm8 0h2v2h-2zM13 4h2v2h-2zm-4 7h2v2H9zm8 0h2v2h-2zM5 18h2v2H5zm8 0h2v2h-2zm8 0h2v2h-2z",
   ],
   "circle-question": [
     "M18 22H6v-2h12zM6 20H4v-2h2zm14 0h-2v-2h2zM4 18H2V6h2zm9 0h-2v-2h2zm9 0h-2V6h2zm-7-5h-2v2h-2v-4h4zm2-2h-2V8h2zm-8-1H7V8h2zm6-2H9V6h6zM6 6H4V4h2zm14 0h-2V4h2zm-2-2H6V2h12z",
@@ -288,10 +283,6 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
     "M3 3h2v12H3zm16 0h2v12h-2zm-8 0h2v2h-2zM9 5h2v2H9zM5 5h2v2H5z",
     "M3 3h2v2H3zm4 4h2v2H7zm6-2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zM5 15h14v2H5zm-2 4h18v2H3z",
   ],
-  "crown-sharp": [
-    "M3 3h2v12H3zm16 0h2v12h-2zm-8 0h2v2h-2zM9 5h2v2H9zM5 5h2v2H5z",
-    "M3 3h2v2H3zm4 4h2v2H7zm6-2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zM3 15h18v2H3zm0 4h18v2H3z",
-  ],
   database: [
     "M2 6h2v4H2zm0 4h2v4H2zm0 4h2v4H2zm18-8h2v4h-2zm0 4h2v4h-2zm0 4h2v4h-2zM4 4h4v2H4zm0 8h4v-2H4zm0 4h4v-2H4zm0 4h4v-2H4zM16 4h4v2h-4zm0 8h4v-2h-4zm0 4h4v-2h-4zm0 4h4v-2h-4zM8 2h8v2H8zm0 12h8v-2H8zm0 4h8v-2H8zm0 4h8v-2H8z",
   ],
@@ -326,6 +317,7 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   filter: ["M11 20h2v2H9V12h2zm4 0h-2v-8h2zm-6-8H7v-2h2zm8 0h-2v-2h2zM7 10H5V8h2zm12 0h-2V8h2zm2-2h-2V4H5v4H3V2h18z"],
   flag: ["M4 2h2v20H4z", "M4 4h16v2H4zm12 2h2v2h-2zm-2 2h2v2h-2zm2 2h2v2h-2zM4 12h16v2H4z"],
   folder: ["M4 4h6v2H4zm0 14h16v2H4zM20 8h2v10h-2zM2 6h2v12H2zm8 0h10v2H10z"],
+  frame: ["M7 5h10V2h2v3h3v2h-3v10h3v2h-3v3h-2v-3H7v3H5v-3H2v-2h3V7H2V5h3V2h2zm0 12h10V7H7z"],
   gamepad: ["M4 4h16v2H4zm0 14h16v2H4zM2 6h2v12H2zm18 0h2v12h-2zM8 9h2v6H8z", "M6 11h6v2H6zm8-2h2v2h-2zm2 4h2v2h-2z"],
   gear: [
     "M18 22h-5v2h-2v-2H6v-2h12zM4 22H2v-2h2zm18 0h-2v-2h2zM6 20H4v-2h2zm14 0h-2v-2h2zM4 18H2v-5H0v-2h2V6h2zm4 0H6v-2h2zm14-7h2v2h-2v5h-2v-5h-4v3H8V8h8v3h4V6h2zm-12-1v4h4v-4zM8 8H6V6h2zM6 6H4V4h2zm14 0h-2V4h2zM4 4H2V2h2zm9-2h5v2H6V2h5V0h2zm9 2h-2V2h2z",
@@ -345,7 +337,6 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
     "M21 7h2v5h-2zm-4-2h2v7h-2zm-4-2h2v8h-2zM9 3h2v8H9zM5 5h2v8H5zm14 0h2v2h-2zm-4-2h2v2h-2zm-4-2h2v2h-2zM7 3h2v2H7zm-4 8h2v2H3zm-2 2h2v2H1zm0 2h2v2H1zm2 2h2v2H3zm2 2h2v2H5zm2 2h12v2H7zm12-2h2v2h-2zm2-7h2v7h-2zM5 13h2v2H5zm2 2h2v2H7z",
   ],
   hash: ["M9 3h2v5H9zm6 0h2v5h-2zm-7 7h2v4H8zm6 0h2v4h-2zm-7 6h2v5H7zm6 0h2v5h-2zM3 8h18v2H3zm0 6h18v2H3z"],
-  hd: ["M3 7h2v4h4V7h2v10H9v-4H5v4H3zm10 8V7h6v2h-4v6h4v2h-6zm6 0V9h2v6z"],
   heart: [
     "M13 22h-2v-2h2zm-2-2H9v-2h2zm4 0h-2v-2h2zm-6-2H7v-2h2zm8 0h-2v-2h2zM7 16H5v-2h2zm12 0h-2v-2h2zM5 14H3v-2h2zm16 0h-2v-2h2zM3 12H1V6h2zm20 0h-2V6h2zM13 8h-2V6h2zM5 6H3V4h2zm6 0H9V4h2zm4 0h-2V4h2zm6 0h-2V4h2zM9 4H5V2h4zm10 0h-4V2h4z",
   ],
@@ -353,13 +344,16 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
     "M16 22H8v-2h8zm-8-2H6v-4h2zm10 0h-2v-4h2zm-8-4H8v-2h2zm6 0h-2v-2h2zm-6-6h4v4h-4zm0 0H8V8h2zm6 0h-2V8h2zM8 8H6V4h2zm10 0h-2V4h2zm-2-4H8V2h8z",
   ],
   "hourglass-glyph": ["M16 16h2v6H6v-6h2v-2h2v-4H8V8H6V2h12v6h-2v2h-2v4h2z"],
+  human: ["M10 2h4v4h-4zM3 7h18v2H3zm6 2h2v7H9zm4 0h2v7h-2zm-4 7h2v6H9zm4 0h2v6h-2zm-2-2h2v2h-2z"],
   inbox: ["M2 4h2v16H2zm2 16h16v2H4zM20 4h2v16h-2zM4 2h16v2H4zm0 12h4v2H4zm4 2h8v2H8zm8-2h4v2h-4z"],
   key: [
     "M11 18H3v-2h8zm12-3h-2v3h-4v-2h2v-3h2v-2H11V8h2v1h10zM3 16H1V8h2zm14 0h-2v-1h-2v1h-2v-3h6zm-8-2H5v-4h4zm2-6H3V6h8z",
   ],
+  "key-solid": ["M11 8h2v1h10v5h-2v4h-2v-4h-2v2h-2v-2h-2v2h-2v2H3v-2H1V8h2V6h8zm-6 6h4v-4H5z"],
   languages: [
     "M7 2h4v2H7zM2 5h14v2H2zm9 2h2v2h-2zM9 9h2v2H9zm-2 2h2v2H7zM5 9h2v2H5zm4 4h2v2H9zm-4 0h2v2H5zm8 2h2v7h-2zm2-2h5v2h-5zm5 2h2v7h-2zm-5 2h5v2h-5z",
   ],
+  layout: ["M20 20H4v-2h4v-8H4v8H2V6h2v2h16V6h2v12h-2v-8H10v8h10zm0-14H4V4h16z"],
   "layout-sidebar-left": ["M2 5h20v14H2zm2 2v10h2V7zm4 0v10h12V7z"],
   "letter-b": ["M16 5H8v6h8v2H8v6h8v2H6V3h10zm2 14h-2v-6h2zm0-8h-2V5h2z"],
   "letter-i": ["M16 5h-3v14h3v2H8v-2h3V5H8V3h8z"],
@@ -399,12 +393,12 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
     "M2 6h2v12H2zm18 0h2v12h-2zm-8 6h2v8h-2zm-2-6h4v2h-4z",
   ],
   "paint-bucket": ["M8 3h8v2H8zm0 2H6v4H4v12h16V9h-2V5h-2v4H8zm8 6h2v8H6v-8h2v6h2v-4h2v2h2v-2h2z"],
+  pause: ["M10 20H4V4h6zm8-16v16h-6V4zm-4 2v12h2V6zM6 18h2V6H6z"],
   pencil: [
     "M4 16h2v2h2v2h2v2H2v-8h2zm8 4h-2v-2h2zm2-2h-2v-2h2zm-4-2H8v-2h2zm6 0h-2v-2h2zM6 14H4v-2h2zm6 0h-2v-2h2zm6 0h-2v-2h2zM8 12H6v-2h2zm6 0h-2v-2h2zm6 0h-2v-2h2zm-10-2H8V8h2zm8 0h-2V8h2zm4 0h-2V8h2zM12 8h-2V6h2zm4 0h-2V6h2zm4 0h-2V6h2zm-6-2h-2V4h2zm4 0h-2V4h2zm-2-2h-2V2h2z",
   ],
   play: ["M15 11h-2V9h2zm0 4h-2v-2h2zm-2 2h-2v-2h2zm0-8h-2V7h2zm-2-2H9V5h2zM9 21H7V3h2zm6-8h2v-2h-2zm-6 4h2v2H9z"],
   plug: ["M16 18h-3v4h-2v-4H8v-2h8zm-8-2H6v-2h2zm10 0h-2v-2h2zm-8-9h4V2h2v5h5v2h-1v5h-2V9H6v5H4V9H3V7h5V2h2z"],
-  "plug-solid": ["M10 7h4V2h2v5h5v2h-1v5h-2v2h-2v2h-3v4h-2v-4H8v-2H6v-2H4V9H3V7h5V2h2z"],
   plus: ["M13 11h7v2h-7v7h-2v-7H4v-2h7V4h2z"],
   pointer: [
     "M17 9h2v3h-2zm-4-2h2v4h-2zM9 3h2v8H9zM5 3h2v10H5zm14 6h2v2h-2zm-4-2h2v2h-2zm-4 0h2v2h-2zM7 1h2v2H7zM3 11h2v2H3zm-2 2h2v2H1zm0 2h2v2H1zm2 2h2v2H3zm2 2h2v2H5zm2 2h12v2H7zm12-2h2v2h-2zm2-8h2v8h-2zM5 13h2v2H5zm2 2h2v2H7z",
@@ -432,9 +426,6 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   robot: [
     "M5 7h14v2H5zm0 12h14v2H5zM3 9h2v10H3zm16 0h2v10h-2zM1 13h2v2H1zm20 0h2v2h-2zM11 5h2v2h-2zM7 3h4v2H7zm1 9h2v4H8zm6 0h2v4h-2z",
   ],
-  "scan-barcode": [
-    "M16 2h4v2h-4zm4 2h2v4h-2zm0 12h2v4h-2zm-4 4h4v2h-4zM4 20h4v2H4zm-2-4h2v4H2zM2 4h2v4H2zm2-2h4v2H4zm3 6h2v8H7zm4 0h2v8h-2zm5 0h2v8h-2z",
-  ],
   search: [
     "M22 22h-2v-2h2zm-2-2h-2v-2h2zm-6-2H6v-2h8zm4 0h-2v-2h2zM6 16H4v-2h2zm10 0h-2v-2h2zM4 14H2V6h2zm14 0h-2V6h2zM6 6H4V4h2zm10 0h-2V4h2zm-2-2H6V2h8z",
   ],
@@ -451,36 +442,34 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   "shield-off": [
     "M8 2h14v12h-2V4H8zM2 8h2v6H2zm2 6h2v2H4zm4 2H6v2h2v2h2v2h4v-2h-4v-2H8zm10 0h-2v2h2v2h2v2h2v-2h-2v-2h-2zM4 2H2v2h2v2h2v2h2v2h2v2h2v2h2v2h2v-2h-2v-2h-2v-2h-2V8H8V6H6V4H4z",
   ],
-  ship: [
-    "M14 8h2v2h-2zm4 8h2v2h-2zM8 4h2v4H8z",
-    "M6 6h8v2H6zm-4 4h20v2H2zm18 2h2v4h-2zM2 12h2v6H2zm4-4h2v2H6z",
-    "M0 16h4v2H0zm4 2h4v2H4zm4-2h4v2H8zm4 2h4v2h-4zm4-2h4v2h-4zm4 2h4v2h-4z",
-  ],
   shuffle: ["M10 19H2v-2h8zm12 0h-8v-2h8zm-10-2h-2v-6h2zm6-10h2v2h2v2h-2v2h-2v2h-2v-4h-4V9h4V5h2zM8 11H2V9h6z"],
   "sliders-horizontal": [
     "M17 18h5v2h-5v2h-2v-6h2zm-4 2H2v-2h11zm-4-5H7v-2H2v-2h5V9h2zm13-2H11v-2h11zm-7-9h7v2h-7v2h-2V2h2zm-4 2H2V4h9z",
   ],
+  smartphone: ["M6 2h12v2H6zm0 18h12v2H6zM4 4h2v16H4zm14 0h2v16h-2zm-7 13h2v2h-2z"],
   smile: [
     "M6 20h12v2H6zM6 2h12v2H6zm12 2h2v2h-2zM4 4h2v2H4zm0 14h2v2H4zm14 0h2v2h-2zM2 6h2v12H2zm18 0h2v12h-2zM7 13h2v2H7zm2 2h6v2H9zm6-2h2v2h-2zM8 8h2v2H8zm6 0h2v2h-2z",
   ],
   "sort-horizontal": [
     "M20 16v2H4v-2zm-10-2v2H6v-2zm0-2v2H8v-2zm0 6v2H6v-2zm0 2v2H8v-2zM4 6v2h16V6zm10-2v2h4V4zm0-2v2h2V2zm0 6v2h4V8zm0 2v2h2v-2z",
   ],
+  "sort-numeric": [
+    "M13 2h-2v2H9v2h2V4h2v2h2V4h-2zM2 8h4v8H4v-6H2zm6 0h6v5h-4v1h4v2H8v-5h4v-1H8zm12 0h-4v2h4v1h-4v2h4v1h-4v2h6V8zm-9 10v2H9v-2zm2 2h-2v2h2zm0 0v-2h2v2z",
+  ],
   sparkle: [
     "M11 1h2v4h-2zm0 22h2v-4h-2zM9 5h2v4H9zm0 14h2v-4H9zm4-14h2v4h-2zm0 14h2v-4h-2zM5 9h4v2H5zm14 0h-4v2h4zM1 11h4v2H1zm22 0h-4v2h4zM5 13h4v2H5zm14 0h-4v2h4z",
   ],
+  square: ["M2 4h2v16H2zm2 16h16v2H4zM20 4h2v16h-2zM4 2h16v2H4z"],
   stop: ["M20 20H4V4h16zM6 18h12V6H6zm8-4h-4v-4h4z"],
   sword: ["M11 2h2v2h-2zM9 4h2v12H9zm4 0h2v12h-2zM7 16h10v2H7zm4 2h2v4h-2z"],
   terminal: ["M4 2h16v2H4zm0 18h16v2H4zM2 4h2v16H2zm18 0h2v16h-2zM6 16h2v2H6zm2-2h2v2H8zm-2-2h2v2H6z"],
-  "text-cursor-input": [
-    "M5 3h4v2H5zm4 2h2v14H9zm2-2h4v2h-4zM4 7h3v2H4zM2 9h2v6H2zm2 6h3v2H4zm9 0h7v2h-7zm7-6h2v6h-2zm-7-2h7v2h-7zM6 19h3v2H6zm5 0h3v2h-3z",
-  ],
   "text-search": ["M20 4H4v2h16zm0 4H4v2h16zm-8 4H4v2h8zm8 0h-6v6h6v2h2v-2h-2zm-4 4v-2h2v2zm-4 0H4v2h8z"],
   "text-start-a": ["M12 6h10v2H12zm0 4h10v2H12zM2 14h20v2H2zm0 4h20v2H2zM2 6h2v6H2zm6 0h2v6H8zM4 4h4v2H4zm0 4h4v2H4z"],
   "text-start-t": [
     "M12 6h10v2H12zm0 4h10v2H12zM2 14h20v2H2zm0 4h20v2H2zM2 4h8v2H2zm3 2h2v6H5z",
     "M3 10h6v2H3zM2 6h2v2H2zm6 0h2v2H8z",
   ],
+  timeline: ["M7 7h4v4H7zm-2 6v-2h2v2zm0 0v4H1v-4zm8 0h-2v-2h2zm4 0h-4v4h4zm2-2v2h-2v-2zm0 0h4V7h-4z"],
   tools: [
     "M9 22H7v-2h2zm12-6h2v6h-6v-6h2v-6h2zm-2 2v2h2v-2zM7 20H5v-8h2zm4 0H9v-8h2zm-6-8H3v-2h2zm8 0h-2v-2h2zM3 10H1V4h2zm12 0h-2V4h2zm4 0h-2V4h2zm4 0h-2V4h2zM7 6h2V2h4v2h-2v4H5V4H3V2h4zm14-2h-2V2h2z",
   ],
@@ -493,6 +482,7 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   unlink: ["M4 6h5v2H4zm11 0h5v2h-5zm0 10h5v2h-5zM4 16h5v2H4zm16-8h2v8h-2zM2 8h2v8H2zm9-4h2v16h-2z"],
   upload: ["M19 21H5v-2h14zM5 19H3v-4h2zm16 0h-2v-4h2zM13 5h2v2h2v2h-4v8h-2V9H7V7h2V5h2V3h2z"],
   user: ["M9 2h6v2H9zm0 8h6v2H9zm6-6h2v6h-2zM7 4h2v6H7zM4 18h2v4H4zm14 0h2v4h-2zM8 14h8v2H8zm-2 2h2v2H6zm10 0h2v2h-2z"],
+  "user-minus": ["M9 2h6v2H9zm0 8h6v2H9zm6-6h2v6h-2zM7 4h2v6H7zM4 18h2v4H4zm4-4h8v2H8zm-2 2h2v2H6zm10 2h6v2h-6z"],
   users: [
     "M5 2h6v2H5zm10 0h4v2h-4zM5 10h6v2H5zm10 0h4v2h-4zm4-6h2v6h-2zm-8 0h2v6h-2zM3 4h2v6H3zM0 18h2v4H0zm14 0h2v4h-2zm8 0h2v4h-2zM4 14h8v2H4zm12 0h4v2h-4zM2 16h2v2H2zm10 0h2v2h-2zm8 0h2v2h-2z",
   ],
@@ -505,13 +495,15 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   zap: [
     "M4 13h8v6h2v2h-2v2h-2v-8H2v-4h2zm12 6h-2v-2h2zm2-2h-2v-2h2zm2-2h-2v-2h2zm-6-6h8v4h-2v-2h-8V5h-2V3h2V1h2zm-8 2H4V9h2zm2-2H6V7h2zm2-2H8V5h2z",
   ],
-  square: ["M2 4h2v16H2zm2 16h16v2H4zM20 4h2v16h-2zM4 2h16v2H4z"],
-  human: ["M10 2h4v4h-4zM3 7h18v2H3zm6 2h2v7H9zm4 0h2v7h-2zm-4 7h2v6H9zm4 0h2v6h-2zm-2-2h2v2h-2z"],
-  layout: ["M20 20H4v-2h4v-8H4v8H2V6h2v2h16V6h2v12h-2v-8H10v8h10zm0-14H4V4h16z"],
+  "zap-off": [
+    "M10 13h2v10h-2z",
+    "M2 13h10v2H2zM12 1h2v6h-2zm4 8h6v2h-6zm4 2h2v2h-2zm-4 4h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zM2 11h2v2H2zm2-2h2v2H4zm2-2h2v2H6zm4-4h2v2h-2zM2 1h2v2H2zm2 2h2v2H4zm2 2h2v2H6zm2 2h2v2H8zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2z",
+    "M16 15h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2z",
+  ],
 }
 
 export type IconProps = SVGProps<SVGSVGElement> & {
-  /** Width and height; one line of text by default, like a glyph. */
+  /** Width and height in CSS pixels; defaults to 12 px, an exact integer divisor of the 24x24 pixel matrix. */
   size?: number | string
 }
 
@@ -519,7 +511,7 @@ export type Icon = (props: IconProps) => JSX.Element
 
 function pixel(name: IconName): Icon {
   const paths = PIXELARTICON_PATHS[PIXELARTICONS[name]]
-  function PixelIcon({ size = "1em", ...props }: IconProps) {
+  function PixelIcon({ size = 12, ...props }: IconProps) {
     return (
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -527,6 +519,7 @@ function pixel(name: IconName): Icon {
         width={size}
         height={size}
         fill="currentColor"
+        shapeRendering="crispEdges"
         {...props}
       >
         {paths.map((d) => (

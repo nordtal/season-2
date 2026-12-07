@@ -93,7 +93,7 @@ export function LaunchNowDialog({ router, open, onOpenChange, now }: DialogProps
         </DFact>
         <DFact term={t("steward.router.land-in")}>
           <span className="inline-flex items-center gap-1.5">
-            <ServiceIcon service={serverOf(router.mode)} className="size-4 text-muted-foreground" />
+            <ServiceIcon service={serverOf(router.mode)} className="size-3 text-muted-foreground" />
             {modeName(router.mode)}
           </span>
         </DFact>
@@ -234,7 +234,7 @@ export function MaintenanceDialog({ router, open, onOpenChange, waiting }: Dialo
           </DFact>
           <DFact term={t("steward.router.after-switch")}>
             <span className="inline-flex items-center gap-1.5">
-              <ServiceIcon service={LIMBO} className="size-4 text-muted-foreground" />
+              <ServiceIcon service={LIMBO} className="size-3 text-muted-foreground" />
               {t("steward.router.waiting-room")}
             </span>
           </DFact>
@@ -314,7 +314,7 @@ export function DateDialog({ router, open, onOpenChange, now }: DialogProps & { 
           <DFact term={t("steward.router.opens")}>
             <span className="flex flex-col">
               <span>{dateTime(at)}</span>
-              <Parts className="text-xs text-muted-foreground">
+              <Parts className="text-caption text-muted-foreground">
                 <span>{relative(at, now)}</span>
                 <span>{zone()}</span>
               </Parts>
@@ -409,13 +409,13 @@ function DateField({
           if (!Number.isNaN(next.getTime())) onChange(next)
         }}
       />
-      <Parts className="text-xs text-muted-foreground tnum">
+      <Parts className="text-caption text-muted-foreground tnum">
         {past ? null : <span className="whitespace-nowrap">{relative(at, now)}</span>}
         <span className="whitespace-nowrap">{zone()}</span>
       </Parts>
       {past ? (
-        <p id={error} className="flex items-center gap-1.5 text-xs text-destructive">
-          <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+        <p id={error} className="flex items-center gap-1.5 text-caption text-destructive-text">
+          <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
           {t("steward.router.not-in-past", { earliest: new Date(now) })}
         </p>
       ) : null}

@@ -60,7 +60,7 @@ export function PublishAsk({
               {entry.after !== undefined ? (
                 <span className="truncate text-muted-foreground">{entry.after.split("\n")[0]}</span>
               ) : (
-                <span className="text-destructive">{t("steward.npcs.removed")}</span>
+                <span className="text-destructive-text">{t("steward.npcs.removed")}</span>
               )}
             </li>
           ))}

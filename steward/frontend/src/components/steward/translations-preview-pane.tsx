@@ -217,7 +217,6 @@ export function TranslationsSaveBar({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
               disabled={openDraftCount === 0 || model.save.isPending || Boolean(shortTextError)}
               onClick={onSaveAndNext}
             >

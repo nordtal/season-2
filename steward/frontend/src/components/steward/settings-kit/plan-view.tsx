@@ -212,7 +212,6 @@ export function PlanView(props: PlanViewProps) {
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   aria-label={t("steward.settings-kit.plan-close")}
                   onClick={() => setExpanded(false)}
                 >

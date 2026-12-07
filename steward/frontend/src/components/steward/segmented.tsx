@@ -72,7 +72,7 @@ export function Segmented<T extends string>({
       aria-label={ariaLabel}
       data-slot="segmented"
       className={cn(
-        "inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-card p-0.5",
+        "inline-flex flex-wrap items-center overflow-hidden rounded-md border border-border bg-card",
         fullWidth && "flex w-full flex-nowrap",
         collapseOnPhone && "hidden sm:inline-flex",
         className,
@@ -94,9 +94,9 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(index, event)}
             className={cn(
-              "inline-flex min-h-7 pointer-coarse:min-h-control items-center justify-center gap-1.5 rounded-md px-2.5 text-label font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+              "inline-flex h-8 pointer-coarse:min-h-control items-center justify-center gap-1.5 px-2.5 text-body font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
               fullWidth && "min-w-0 flex-1",
-              selected ? "bg-control text-foreground ring-1 ring-input" : "text-muted-foreground hover:text-foreground",
+              selected ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {option.label}

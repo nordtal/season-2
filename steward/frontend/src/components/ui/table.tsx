@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div data-slot="table-container" className="@container relative w-full overflow-x-auto">
-      <table data-slot="table" className={cn("w-full caption-bottom text-sm", className)} {...props} />
+      <table data-slot="table" className={cn("w-full caption-bottom text-body", className)} {...props} />
     </div>
   )
 }
@@ -38,7 +38,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors [&_[data-slot=button]]:min-h-(--control-min-height) hover:bg-control has-aria-expanded:bg-control data-[state=selected]:bg-control",
+        "border-b transition-colors [&_[data-slot=button]:not([data-size=xs]):not([data-size=icon-xs])]:min-h-(--control-min-height) hover:bg-control has-aria-expanded:bg-control data-[state=selected]:bg-control",
         className,
       )}
       {...props}
@@ -51,7 +51,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-(--row-height) px-(--cell-padding) py-0 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-0.5",
+        "h-(--row-height) px-(--cell-padding) py-0 text-left align-middle text-caption font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-0.5",
         className,
       )}
       {...props}
@@ -74,7 +74,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
 
 function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
   return (
-    <caption data-slot="table-caption" className={cn("mt-4 text-sm text-muted-foreground", className)} {...props} />
+    <caption data-slot="table-caption" className={cn("mt-4 text-body text-muted-foreground", className)} {...props} />
   )
 }
 

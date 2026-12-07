@@ -63,12 +63,12 @@ export function ServicePlugins({
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
+        <Button type="button" variant="outline" onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden />
           {t("steward.service-page.add-plugin")}
         </Button>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={check.isPending} onClick={() => check.mutate()}>
+          <Button type="button" variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
             {check.isPending ? (
               <SpinnerIcon className="motion-safe:animate-spin" aria-hidden />
             ) : (
@@ -81,10 +81,10 @@ export function ServicePlugins({
       </div>
 
       {checkError ? (
-        <div className="flex flex-col gap-0.5 text-sm text-muted-foreground">
+        <div className="flex flex-col gap-0.5 text-body text-muted-foreground">
           <p>{t("steward.service-page.uncheckable", { error: errorMessage(checkError) })}</p>
           {priorPreview?.resolvedAt ? (
-            <p className="text-xs">
+            <p className="text-caption">
               {t("steward.service-page.last-checked", { when: relative(priorPreview.resolvedAt) })}
             </p>
           ) : null}
@@ -101,7 +101,7 @@ export function ServicePlugins({
             <div className="flex flex-col gap-4">
               {groupPlugins(answer.plugins).map(([group, rows]) => (
                 <section key={group} className="flex flex-col">
-                  <h3 className="text-xs text-muted-foreground">
+                  <h3 className="text-caption text-muted-foreground">
                     {t("steward.service-page.group", { group: choice(group) })}
                   </h3>
                   <ul className="flex flex-col">
@@ -264,9 +264,9 @@ function PluginRow({
       <div className="flex min-w-0 flex-1 flex-col">
         {plugin ? (
           <>
-            <span className="truncate text-sm font-medium">{plugin.name}</span>
+            <span className="truncate text-body font-medium">{plugin.name}</span>
             {versions.length > 0 || plugin.addedBy ? (
-              <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground tnum">
+              <span className="flex min-w-0 items-center gap-2 text-caption text-muted-foreground tnum">
                 {versions.map((piece) => (
                   <Hint key={piece.text} tip={piece.title}>
                     <span className="truncate">{piece.text}</span>
@@ -280,8 +280,8 @@ function PluginRow({
           </>
         ) : (
           <>
-            <SkeletonText className="text-sm" width="short" />
-            <SkeletonText className="text-xs" width="short" />
+            <SkeletonText className="text-body" width="short" />
+            <SkeletonText className="text-caption" width="short" />
           </>
         )}
       </div>
@@ -290,7 +290,9 @@ function PluginRow({
       ) : status ? (
         <span
           className={
-            status.tone === "warn" ? "shrink-0 text-xs text-warning tnum" : "shrink-0 text-xs text-muted-foreground"
+            status.tone === "warn"
+              ? "shrink-0 text-caption text-warning tnum"
+              : "shrink-0 text-caption text-muted-foreground"
           }
         >
           {status.text}
@@ -336,7 +338,6 @@ function ConfigFilesButton({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           aria-label={singleLabel}
           onClick={() => onOpenFile(pluginFileId({ service, plugin: folder, path: file }))}
         >
@@ -350,11 +351,11 @@ function ConfigFilesButton({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Hint tip={open ? undefined : label}>
-          <Button type="button" variant="outline" size="sm" aria-label={label}>
+          <Button type="button" variant="outline" aria-label={label}>
             <CodeIcon aria-hidden />
             <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">{files.length}</span>
-            <CaretDownIcon className="size-3.5 text-muted-foreground" aria-hidden />
+            <span className="text-caption text-muted-foreground tabular-nums">{files.length}</span>
+            <CaretDownIcon className="size-3 text-muted-foreground" aria-hidden />
           </Button>
         </Hint>
       </DropdownMenuTrigger>
@@ -364,7 +365,7 @@ function ConfigFilesButton({
             key={file}
             onSelect={() => onOpenFile(pluginFileId({ service, plugin: folder, path: file }))}
           >
-            <span className="truncate text-xs">{file}</span>
+            <span className="truncate text-caption">{file}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -373,9 +374,9 @@ function ConfigFilesButton({
 }
 
 function Tile({ plugin }: { plugin?: ServicePlugin }) {
-  if (!plugin) return <Skeleton className="size-9 shrink-0 rounded-md" />
-  if (plugin.group === "nordtal") return <StewardMark className="size-9 shrink-0" />
-  return <Thumbnail url={plugin.iconUrl} alt={plugin.name} className="size-9 rounded-md" />
+  if (!plugin) return <Skeleton className="size-8 shrink-0 rounded-md" />
+  if (plugin.group === "nordtal") return <StewardMark className="size-8 shrink-0" />
+  return <Thumbnail url={plugin.iconUrl} alt={plugin.name} className="size-8 rounded-md" />
 }
 
 function RemoveButton({ service, plugin, artifact }: { service: string; plugin: ServicePlugin; artifact: string }) {
@@ -481,15 +482,15 @@ function Search({ service, loader, version }: { service: string; loader?: string
                   <div className="flex min-w-0 flex-1 flex-col">
                     {hit ? (
                       <>
-                        <span className="truncate text-sm">{hit.title}</span>
-                        <span className="truncate text-xs text-muted-foreground">{hit.description}</span>
-                        <span className="text-xs text-muted-foreground tnum">{count(hit.downloads)}</span>
+                        <span className="truncate text-body">{hit.title}</span>
+                        <span className="truncate text-caption text-muted-foreground">{hit.description}</span>
+                        <span className="text-caption text-muted-foreground tnum">{count(hit.downloads)}</span>
                       </>
                     ) : (
                       <>
-                        <SkeletonText className="text-sm" width="short" />
-                        <SkeletonText className="text-xs" width="long" />
-                        <SkeletonText className="text-xs" width="short" />
+                        <SkeletonText className="text-body" width="short" />
+                        <SkeletonText className="text-caption" width="long" />
+                        <SkeletonText className="text-caption" width="short" />
                       </>
                     )}
                   </div>
@@ -568,7 +569,7 @@ export function Thumbnail({
         className={`${className} flex shrink-0 items-center justify-center border border-border bg-control text-muted-foreground`}
         aria-hidden
       >
-        <TERM_ICON.plugins className="size-4" />
+        <TERM_ICON.plugins className="size-3" />
       </div>
     )
   }

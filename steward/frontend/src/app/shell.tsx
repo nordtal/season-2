@@ -88,12 +88,12 @@ function DoorIsStuck({ error, onRetry }: { error: unknown; onRetry: () => void }
         <div className="flex items-center gap-3">
           <StewardMark className="size-8" />
           <div className="flex flex-col">
-            <span className="text-sm font-semibold tracking-tight">{t("steward.keys.brand")}</span>
-            <span className="text-sm text-muted-foreground">{t("steward.keys.season")}</span>
+            <span className="text-body font-semibold tracking-tight">{t("steward.keys.brand")}</span>
+            <span className="text-body text-muted-foreground">{t("steward.keys.season")}</span>
           </div>
         </div>
         <Failure error={error} onRetry={onRetry} />
-        <p className="text-center text-sm text-muted-foreground">{t("steward.shell.stuck")}</p>
+        <p className="text-center text-body text-muted-foreground">{t("steward.shell.stuck")}</p>
       </div>
     </div>
   )

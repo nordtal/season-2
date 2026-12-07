@@ -32,7 +32,7 @@ function DrawerOverlay({ className, ...props }: React.ComponentProps<typeof Draw
   return (
     <DrawerPrimitive.Overlay
       data-slot="drawer-overlay"
-      className={cn("fixed inset-0 z-50 bg-overlay/10 supports-backdrop-filter:backdrop-blur-xs", className)}
+      className={cn("fixed inset-0 z-50 bg-overlay/50", className)}
       {...props}
     />
   )
@@ -74,7 +74,7 @@ function DrawerContent({
            *
            * A sheet with a search takes that whole height, so its field sits high and never moves under the keyboard, where iOS would pan the page to show it. `--sheet-gutter` is the side padding that a sheet's own rows read.
            */
-          "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex [--sheet-height:min(90svh,calc(var(--visible-height,100svh)-env(safe-area-inset-top)-0.5rem))] max-h-(--sheet-height) has-[input[type=search]]:h-(--sheet-height) flex-col gap-4 rounded-t-xl bg-popover px-(--sheet-gutter) pt-4 [--sheet-gutter:1.5rem] pb-[max(--spacing(4),env(safe-area-inset-bottom))] text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none",
+          "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex [--sheet-height:min(90svh,calc(var(--visible-height,100svh)-env(safe-area-inset-top)-0.5rem))] max-h-(--sheet-height) has-[input[type=search]]:h-(--sheet-height) flex-col gap-4 rounded-t-lg border-t border-border bg-popover px-(--sheet-gutter) pt-4 [--sheet-gutter:1.5rem] pb-[max(--spacing(4),env(safe-area-inset-bottom))] text-body text-popover-foreground shadow-xl outline-none",
           className,
         )}
         {...props}
@@ -83,7 +83,7 @@ function DrawerContent({
         <div aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-muted-foreground/30" />
         {showCloseButton && (
           <DrawerPrimitive.Close data-slot="drawer-close" asChild>
-            <Button variant="ghost" className="absolute top-3 right-3" size="icon-sm">
+            <Button variant="ghost" className="absolute top-3 right-3" size="icon-xs">
               <XIcon />
               <span className="sr-only">{t("steward.form.close")}</span>
             </Button>
@@ -104,7 +104,7 @@ function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="drawer-footer"
       className={cn(
-        "-mx-(--sheet-gutter) -mb-4 mt-auto flex flex-col-reverse gap-2 border-t bg-popover px-(--sheet-gutter) pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]",
+        "-mx-(--sheet-gutter) -mb-4 mt-auto flex flex-col-reverse gap-2 border-t border-border bg-popover px-(--sheet-gutter) pt-4 pb-[max(--spacing(4),env(safe-area-inset-bottom))]",
         className,
       )}
       {...props}
@@ -116,7 +116,7 @@ function DrawerTitle({ className, ...props }: React.ComponentProps<typeof Drawer
   return (
     <DrawerPrimitive.Title
       data-slot="drawer-title"
-      className={cn("font-heading text-heading leading-none font-medium", className)}
+      className={cn("text-heading text-foreground", className)}
       {...props}
     />
   )
@@ -127,7 +127,7 @@ function DrawerDescription({ className, ...props }: React.ComponentProps<typeof 
     <DrawerPrimitive.Description
       data-slot="drawer-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-body text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className,
       )}
       {...props}

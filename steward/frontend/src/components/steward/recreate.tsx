@@ -34,7 +34,7 @@ export function RecreateButton({
    * The icon alone, for a network card too narrow for the word. `aria-label` still says "Recreate <service>".
    */
   compact?: boolean
-  size?: "default" | "sm"
+  size?: "default" | "xs"
   labelClassName?: string
   className?: string
   /** Lets the caller open and close the dialog, for the service page's ⋯ menu. */
@@ -85,7 +85,7 @@ export function RecreateButton({
             aria-label={labelClassName ? label : undefined}
             onClick={() => setOpen(true)}
           >
-            <TERM_ICON.recreate className="size-3.5" aria-hidden />
+            <TERM_ICON.recreate className="size-3" aria-hidden />
             <span className={labelClassName}>{label}</span>
           </Button>
         </Hint>
@@ -151,7 +151,7 @@ export function RestartPendingCue({ service, startedAt }: { service: string; sta
       >
         {t("steward.service-page.restart-pending")}
       </StatusBadge>
-      <RecreateButton service={service} size="sm" label={t("steward.service-page.apply-and-restart")} />
+      <RecreateButton service={service} label={t("steward.service-page.apply-and-restart")} />
     </span>
   )
 }

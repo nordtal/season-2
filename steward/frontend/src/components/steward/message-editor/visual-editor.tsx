@@ -487,8 +487,8 @@ export function VisualEditor({
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
             canInlineFormat && "pointer-coarse:leading-10",
-            format === "MINIMESSAGE" && "font-game",
-            format === "PLAIN" && "text-sm max-md:text-base",
+            format === "PLAIN" && "text-body max-md:text-base",
+            format === "MINIMESSAGE" && "text-body max-md:text-base",
             format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
           )}
           style={surfaceStyle(format)}
@@ -764,7 +764,6 @@ function HoverMenu({
         <div className="flex gap-2">
           <Button
             type="button"
-            size="sm"
             className="flex-1"
             onClick={() => {
               onChange(draft)
@@ -776,7 +775,6 @@ function HoverMenu({
           {hover.length > 0 ? (
             <Button
               type="button"
-              size="sm"
               variant="outline"
               onClick={() => {
                 onChange([])

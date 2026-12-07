@@ -78,13 +78,12 @@ export function ProblemsPopover({
         <Button
           type="button"
           variant="outline"
-          size="sm"
           className={cn(
             "gap-1.5 tnum",
-            hasBlocking ? "text-destructive hover:text-destructive" : "text-warning hover:text-warning",
+            hasBlocking ? "text-destructive-text hover:text-destructive-text" : "text-warning hover:text-warning",
           )}
         >
-          <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+          <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
           {!hasBlocking
             ? t("steward.npcs.warnings", { count: warnings.length })
             : warnings.length === 0
@@ -97,7 +96,7 @@ export function ProblemsPopover({
           <div className="flex flex-col gap-3 p-3">
             {problems.length > 0 ? (
               <section className="flex flex-col gap-1">
-                <h3 className="px-2 text-xs font-medium font-heading text-destructive">
+                <h3 className="px-2 text-caption font-medium text-destructive-text">
                   {t("steward.npcs.problems-heading")}
                 </h3>
                 <ul className="flex flex-col gap-0.5">
@@ -105,7 +104,7 @@ export function ProblemsPopover({
                     <li key={index}>
                       <button
                         type="button"
-                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-body outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => {
                           onOpenChange(false)
                           onSelect({ kind: "problem", item })
@@ -121,15 +120,13 @@ export function ProblemsPopover({
             ) : null}
             {warnings.length > 0 ? (
               <section className="flex flex-col gap-1">
-                <h3 className="px-2 text-xs font-medium font-heading text-warning">
-                  {t("steward.npcs.warnings-heading")}
-                </h3>
+                <h3 className="px-2 text-caption font-medium text-warning">{t("steward.npcs.warnings-heading")}</h3>
                 <ul className="flex flex-col gap-0.5">
                   {warnings.map((item, index) => (
                     <li key={index}>
                       <button
                         type="button"
-                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-body outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => {
                           onOpenChange(false)
                           onSelect({ kind: "warning", item })

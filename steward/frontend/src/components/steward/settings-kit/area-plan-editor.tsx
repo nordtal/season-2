@@ -253,7 +253,7 @@ export function AreaPlanEditor({
     layers.length > 0 ? (
       <Popover>
         <PopoverTrigger asChild>
-          <Button type="button" variant="outline" size="sm">
+          <Button type="button" variant="outline">
             <LayoutIcon aria-hidden />
             {t("steward.settings-kit.plan-layers")}
           </Button>
@@ -262,7 +262,7 @@ export function AreaPlanEditor({
           <div className="flex flex-col gap-2.5">
             {layers.map((layer) => (
               <div key={layer.id} className="flex flex-col gap-1">
-                <label className="flex cursor-pointer items-center justify-between gap-2 text-label">
+                <label className="flex cursor-pointer items-center justify-between gap-2 text-body">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate">{layer.label}</span>
                     {layer.saved ? (
@@ -281,17 +281,11 @@ export function AreaPlanEditor({
                 {layer.error ? (
                   <div className="flex items-center justify-between gap-2 text-caption text-warning">
                     <span className="inline-flex items-center gap-1">
-                      <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+                      <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
                       {t("steward.settings-kit.plan-layer-failed", { layer: layer.label })}
                     </span>
                     {layer.onRetry ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-2 text-caption"
-                        onClick={layer.onRetry}
-                      >
+                      <Button type="button" variant="ghost" className="h-6 px-2 text-caption" onClick={layer.onRetry}>
                         {t("steward.settings-kit.plan-terrain-retry")}
                       </Button>
                     ) : null}
@@ -314,10 +308,10 @@ export function AreaPlanEditor({
         <TerrainStatusBar terrain={terrain} loading={terrainLoading} error={terrainError} onRetry={onRetryTerrain} />
         {failedLayers.map((layer) => (
           <div key={layer.id} className="inline-flex items-center gap-1.5 text-caption text-warning">
-            <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" />
+            <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
             <span>{t("steward.settings-kit.plan-layer-failed", { layer: layer.label })}</span>
             {layer.onRetry ? (
-              <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-caption" onClick={layer.onRetry}>
+              <Button type="button" variant="ghost" className="h-6 px-2 text-caption" onClick={layer.onRetry}>
                 {t("steward.settings-kit.plan-terrain-retry")}
               </Button>
             ) : null}
@@ -404,7 +398,7 @@ export function AreaPlanEditor({
     ) : (
       <div className="flex flex-col gap-3 border-t border-border pt-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-label font-medium">{selectedArea.title}</span>
+          <span className="truncate text-body font-medium">{selectedArea.title}</span>
           <RemoveButton
             label={selectedArea.removeLabel}
             disabled={selectedArea.disabled}
@@ -439,7 +433,6 @@ export function AreaPlanEditor({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="mt-2 self-start"
             disabled={group.disabled}
             onClick={group.onAdd}
@@ -478,8 +471,8 @@ export function AreaPlanEditor({
     return (
       <div key={group.id} className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-label font-medium">{group.title}</span>
-          <Button type="button" variant="outline" size="sm" disabled={group.disabled} onClick={group.onAdd}>
+          <span className="text-body font-medium">{group.title}</span>
+          <Button type="button" variant="outline" disabled={group.disabled} onClick={group.onAdd}>
             <PlusIcon aria-hidden />
             {group.addLabel ?? t("steward.settings.add")}
           </Button>
@@ -565,7 +558,7 @@ export function AreaPlanEditor({
 function RemoveButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
     <Hint tip={label}>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+      <Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick}>
         <TrashIcon aria-hidden />
       </Button>
     </Hint>

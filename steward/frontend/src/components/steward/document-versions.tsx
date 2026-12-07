@@ -31,7 +31,7 @@ export function ComponentCount({ view, draft, language }: { view: DocumentView; 
   return (
     <Badge
       variant="outline"
-      className={cn("shrink-0 tabular-nums", drawing.data.components > drawing.data.most && "text-destructive")}
+      className={cn("shrink-0 tabular-nums", drawing.data.components > drawing.data.most && "text-destructive-text")}
     >
       {t("steward.document-editor.components", {
         count: drawing.data.components,
@@ -137,9 +137,9 @@ export function Outdated({
 export function ProblemList({ problems, className }: { problems: readonly DocumentProblem[]; className?: string }) {
   if (problems.length === 0) return null
   return (
-    <ul className={cn("flex flex-col gap-1 text-xs", className)}>
+    <ul className={cn("flex flex-col gap-1 text-caption", className)}>
       {problems.map((problem, index) => (
-        <li key={index} className={problem.error ? "text-destructive" : "text-warning"}>
+        <li key={index} className={problem.error ? "text-destructive-text" : "text-warning"}>
           {problem.text}
         </li>
       ))}
@@ -223,8 +223,8 @@ export function DocumentVersions({
                 disabled={disabled || (!version.document && !view.written)}
                 onRestore={() => choose(version.document ?? null)}
               >
-                <span className="shrink-0 text-xs tabular-nums">{dateTime(version.saved)}</span>
-                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                <span className="shrink-0 text-caption tabular-nums">{dateTime(version.saved)}</span>
+                <span className="min-w-0 truncate text-caption text-muted-foreground">
                   <Actor kind={version.actor.kind} id={version.actor.person ?? ""} />
                 </span>
                 {version.document ? null : (
@@ -239,7 +239,7 @@ export function DocumentVersions({
               disabled={disabled || !view.written}
               onRestore={() => choose(null)}
             >
-              <span className="text-xs">{t("steward.document-editor.version", { version: "packaged" })}</span>
+              <span className="text-caption">{t("steward.document-editor.version", { version: "packaged" })}</span>
             </VersionRow>
           </ol>
         )}
@@ -280,7 +280,7 @@ function VersionRow({
           {t("steward.document-editor.live")}
         </Badge>
       ) : (
-        <Button type="button" variant="outline" size="sm" className="shrink-0" disabled={disabled} onClick={onRestore}>
+        <Button type="button" variant="outline" className="shrink-0" disabled={disabled} onClick={onRestore}>
           {t("steward.document-editor.restore")}
         </Button>
       )}

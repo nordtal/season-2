@@ -213,16 +213,10 @@ export function DocumentEditor({
         </Hint>
       ) : null}
       <span className="ml-auto flex items-center gap-1 md:gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!changed || save.isPending}
-          onClick={() => onDraft(undefined)}
-        >
+        <Button type="button" variant="ghost" disabled={!changed || save.isPending} onClick={() => onDraft(undefined)}>
           {t("steward.document-editor.discard")}
         </Button>
-        <Button type="button" size="sm" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
+        <Button type="button" disabled={!changed || refused || save.isPending} onClick={() => submit()}>
           {t("steward.document-editor.save")}
         </Button>
       </span>
@@ -372,18 +366,15 @@ function PartEditor({
           {empty ? null : (
             <CaretRightIcon
               aria-hidden
-              className={cn(
-                "size-3.5 shrink-0 transition-transform motion-reduce:transition-none",
-                open && "rotate-90",
-              )}
+              className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-90")}
             />
           )}
-          <span className="min-w-0 truncate text-xs font-medium">
+          <span className="min-w-0 truncate text-caption font-medium">
             {t("steward.document-editor.part", { part: choice(part.type) })}
           </span>
           {part.slot ? <CodeMark slot={part.slot} /> : null}
           {open || !words ? null : (
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{words}</span>
+            <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground">{words}</span>
           )}
         </button>
         {hasError ? (
@@ -582,7 +573,6 @@ function LineEditor({
             onValueChange={(next) => onLine({ ...line, style: STYLES.find((style) => style === next) })}
           >
             <SelectTrigger
-              size="sm"
               aria-label={t("steward.document-editor.style", { style: choice(line.style ?? "PLAIN") })}
               className="w-24"
             >
@@ -641,7 +631,7 @@ function ItemEditor({
         {item.slot ? (
           <CodeMark slot={item.slot} />
         ) : (
-          <span className="text-xs">{t("steward.document-editor.link")}</span>
+          <span className="text-caption">{t("steward.document-editor.link")}</span>
         )}
         <span className="flex-1" />
         <WhenField
@@ -718,11 +708,7 @@ function SectionBeside({
           )
         }
       >
-        <SelectTrigger
-          size="sm"
-          aria-label={t("steward.document-editor.beside", { part: choice(beside) })}
-          className="w-36"
-        >
+        <SelectTrigger aria-label={t("steward.document-editor.beside", { part: choice(beside) })} className="w-36">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -771,7 +757,7 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="self-start">
+        <Button type="button" variant="outline" className="self-start">
           <PlusIcon aria-hidden />
           {addLabel}
         </Button>
@@ -786,7 +772,7 @@ function AddPart({ parts, path, context }: { parts: DocumentPart[]; path: PartPa
           <DropdownMenuItem
             key={slot.id}
             onSelect={() => onAdd(slotPart(slot, languages))}
-            className="font-mono text-xs"
+            className="font-mono text-caption"
           >
             {t("steward.document-editor.slot", { slot: slot.id })}
           </DropdownMenuItem>

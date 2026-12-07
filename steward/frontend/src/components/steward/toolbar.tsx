@@ -39,10 +39,10 @@ export function ToolbarButton({
       <Button
         type="button"
         variant={active ? "secondary" : "ghost"}
-        size="icon-sm"
+        size="icon-xs"
         aria-label={label}
         aria-pressed={active || undefined}
-        className={cn(active && "ring-1 ring-input", className)}
+        className={cn(active && "border-input", className)}
         {...props}
       >
         {children}

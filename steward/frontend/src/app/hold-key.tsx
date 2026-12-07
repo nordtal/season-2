@@ -31,9 +31,9 @@ export function HoldKeyPage({ me }: { me: Me }) {
             <div className="flex items-center gap-3">
               <StewardMark className="size-8" />
               <div className="flex flex-col">
-                <span className="text-sm font-semibold tracking-tight">{t("steward.keys.brand")}</span>
-                <span className="text-sm text-muted-foreground">{t("steward.keys.season")}</span>
-                <span className="text-sm text-muted-foreground">
+                <span className="text-body font-semibold tracking-tight">{t("steward.keys.brand")}</span>
+                <span className="text-body text-muted-foreground">{t("steward.keys.season")}</span>
+                <span className="text-body text-muted-foreground">
                   {t("steward.keys.signed-in-as", { name: me.name ?? t("steward.people.some-admin") })}
                 </span>
               </div>
@@ -52,7 +52,6 @@ export function HoldKeyPage({ me }: { me: Me }) {
             {hasKeys ? (
               <Button
                 type="button"
-                size="lg"
                 disabled={!supported || hold.isPending || enter.isPending}
                 onClick={() => {
                   enter.reset()
@@ -79,7 +78,6 @@ export function HoldKeyPage({ me }: { me: Me }) {
                 <CodeInput id="door-code" value={code} onChange={setCode} autoFocus={!hasKeys} />
                 <Button
                   type="submit"
-                  size="lg"
                   variant={hasKeys ? "outline" : "default"}
                   disabled={enter.isPending || hold.isPending || !looksLikeACode(code)}
                 >
@@ -97,13 +95,7 @@ export function HoldKeyPage({ me }: { me: Me }) {
               </Alert>
             ) : null}
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="self-start"
-              onClick={() => void signOutSession()}
-            >
+            <Button type="button" variant="ghost" className="self-start" onClick={() => void signOutSession()}>
               <SignOutIcon aria-hidden />
               {t("steward.keys.sign-out-instead")}
             </Button>

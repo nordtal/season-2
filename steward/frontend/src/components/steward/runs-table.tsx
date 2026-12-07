@@ -61,7 +61,7 @@ function RunScope({ run, activeService }: { run: Run; activeService: string }) {
       ) : (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {primaryVisible.map((service) => (
-            <ServiceName key={service} service={service} iconClassName="size-3.5 shrink-0 text-muted-foreground" />
+            <ServiceName key={service} service={service} />
           ))}
           {primaryOverflow.length > 0 ? (
             <Tip content={primaryOverflow.map(serviceTitle).join(", ")}>
@@ -206,7 +206,6 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
               onClick={() => {
                 list.clearFilters()
                 filterButtonRef.current?.focus()
@@ -235,7 +234,6 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
                       onClick={() => {
                         const searchOnly = list.active === 0
                         list.clearFilters({ includeSearch: true })

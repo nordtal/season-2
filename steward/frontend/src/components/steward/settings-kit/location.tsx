@@ -189,7 +189,7 @@ export function LocationSummaryRow({
     >
       <div className={cn("flex items-center justify-between gap-2", aligned && "@location:contents")}>
         <span className={cn("flex min-w-0 items-center gap-1.5", aligned && "@location:order-1")}>
-          {labelled ? <span className="truncate text-label font-medium text-foreground">{name}</span> : null}
+          {labelled ? <span className="truncate text-body font-medium text-foreground">{name}</span> : null}
           {changed ? <DraftDot /> : null}
         </span>
         <span className={cn("flex items-center justify-end gap-1", aligned && "@location:order-3")}>
@@ -198,7 +198,7 @@ export function LocationSummaryRow({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 aria-label={t("steward.location.revert-named", { name })}
                 disabled={disabled}
                 onClick={revert}
@@ -212,7 +212,7 @@ export function LocationSummaryRow({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 aria-label={t("steward.form.remove-named", { name })}
                 disabled={disabled}
                 onClick={onRemove}
@@ -230,7 +230,6 @@ export function LocationSummaryRow({
             data-field-ids={editDisabled ? undefined : fieldIdsAttr}
             type="button"
             variant="outline"
-            size="sm"
             data-focus-field={focusKey}
             aria-label={value === undefined && setLabel !== undefined ? setLabel : title}
             disabled={editDisabled}
@@ -260,7 +259,7 @@ export function LocationSummaryRow({
       {error ? (
         <p
           role="alert"
-          className={cn("text-caption text-destructive", aligned && "@location:order-4 @location:col-span-full")}
+          className={cn("text-caption text-destructive-text", aligned && "@location:order-4 @location:col-span-full")}
         >
           {error}
         </p>
@@ -432,7 +431,7 @@ export function LocationEditorDialog({
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           aria-label={label}
           onClick={() => change(key, String(saved[key] ?? ""))}
         >
@@ -460,7 +459,7 @@ export function LocationEditorDialog({
     return (
       <div key={key} className="flex min-w-0 flex-col gap-1">
         <span className="flex min-h-6 items-center gap-1.5">
-          <label htmlFor={idOf(key)} className="text-label font-medium text-foreground">
+          <label htmlFor={idOf(key)} className="text-body font-medium text-foreground">
             {labelOf(key)}
           </label>
           {saved !== undefined && !pinnedHere && revertButton(key) !== null ? <DraftDot /> : null}
@@ -474,7 +473,7 @@ export function LocationEditorDialog({
           input
         )}
         {shownProblem !== null ? (
-          <p id={`${idOf(key)}-error`} className="text-caption text-destructive">
+          <p id={`${idOf(key)}-error`} className="text-caption text-destructive-text">
             {shownProblem}
           </p>
         ) : warning ? (
@@ -632,7 +631,6 @@ export function LocationAddButton({
         ref={button}
         type="button"
         variant="outline"
-        size="sm"
         disabled={disabled}
         onClick={() => {
           added.current = false

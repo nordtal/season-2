@@ -277,11 +277,11 @@ export function CanvasToolbar({
       className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-(--spacing(6)))] flex-wrap items-center gap-0.5 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
     >
       <div className="flex shrink-0 items-center gap-0.5">
-        <Button type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={onAddStep}>
+        <Button type="button" variant="ghost" className="gap-1 px-1.5" onClick={onAddStep}>
           <PlusIcon aria-hidden />
           {t("steward.npcs.add-step")}
         </Button>
-        <Button type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={onArrange}>
+        <Button type="button" variant="ghost" className="gap-1 px-1.5" onClick={onArrange}>
           <LayoutIcon aria-hidden />
           {t("steward.npcs.arrange")}
         </Button>
@@ -299,7 +299,7 @@ export function CanvasToolbar({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={!canUndo}
             aria-label={t("steward.npcs.undo")}
             onClick={onUndo}
@@ -319,7 +319,7 @@ export function CanvasToolbar({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={!canRedo}
             aria-label={t("steward.npcs.redo")}
             onClick={onRedo}
@@ -340,7 +340,7 @@ export function CanvasToolbar({
             type="button"
             aria-pressed={language === code}
             className={cn(
-              "rounded-sm px-1.5 py-1 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              "rounded-sm px-1.5 py-1 text-caption font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
             onClick={() => onLanguage(code)}
@@ -355,7 +355,7 @@ export function CanvasToolbar({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={zoom <= leastZoom + 0.01}
             aria-label={t("steward.npcs.zoom-out")}
             onClick={() => void zoomOut({ duration })}
@@ -363,12 +363,12 @@ export function CanvasToolbar({
             <MinusIcon aria-hidden />
           </Button>
         </Hint>
-        <span className="w-8 text-center text-xs text-muted-foreground tnum">{Math.round(zoom * 100)}%</span>
+        <span className="w-8 text-center text-caption text-muted-foreground tnum">{Math.round(zoom * 100)}%</span>
         <Hint tip={t("steward.npcs.zoom-in")}>
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             disabled={zoom >= MAX_ZOOM - 0.01}
             aria-label={t("steward.npcs.zoom-in")}
             onClick={() => void zoomIn({ duration })}
@@ -376,7 +376,7 @@ export function CanvasToolbar({
             <PlusIcon aria-hidden />
           </Button>
         </Hint>
-        <Button type="button" variant="ghost" size="sm" className="px-1.5" onClick={onFit}>
+        <Button type="button" variant="ghost" className="px-1.5" onClick={onFit}>
           {t("steward.npcs.fit")}
         </Button>
       </div>

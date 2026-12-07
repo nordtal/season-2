@@ -222,7 +222,7 @@ export function WorldsSettings({ title, focus }: TopicViewProps) {
                 data-slot="field"
                 className="flex min-w-0 flex-col gap-1 rounded-md outline-none transition-shadow data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary data-[field-highlight=true]:ring-offset-2 data-[field-highlight=true]:ring-offset-background"
               >
-                <dt className="flex min-w-0 items-center gap-1.5 text-label font-medium text-foreground">
+                <dt className="flex min-w-0 items-center gap-1.5 text-body font-medium text-foreground">
                   <WorldIcon role={role} />
                   <span className="truncate">{node.label}</span>
                   <Hint tip={tip}>
@@ -231,7 +231,7 @@ export function WorldsSettings({ title, focus }: TopicViewProps) {
                       aria-label={tip}
                       className="inline-flex shrink-0 items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
-                      <InfoIcon className="size-3.5" aria-hidden />
+                      <InfoIcon className="size-3" aria-hidden />
                     </span>
                   </Hint>
                 </dt>

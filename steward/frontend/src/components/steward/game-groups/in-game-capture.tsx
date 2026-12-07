@@ -110,7 +110,7 @@ export function CaptureSessionControls({
           </Button>
         ) : null}
       </div>
-      <p className="text-xs text-muted-foreground">{notice}</p>
+      <p className="text-caption text-muted-foreground">{notice}</p>
     </div>
   )
 }
@@ -141,5 +141,5 @@ export function CaptureNoticeScope({ children }: { children: ReactNode }) {
 export function CaptureBlockedNote({ blocked, disabled }: { blocked: string | null; disabled: boolean }) {
   const hoisted = use(CaptureNoticeHoistedContext)
   if (hoisted) return null
-  return blocked !== null && !disabled ? <p className="text-xs text-muted-foreground">{blocked}</p> : null
+  return blocked !== null && !disabled ? <p className="text-caption text-muted-foreground">{blocked}</p> : null
 }

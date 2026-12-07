@@ -123,7 +123,7 @@ function Boards({ boards }: { boards: SettingGroupState<"smp/boards"> }) {
       onSelect={choose}
       empty={t("steward.settings-kit.gameplay-no-boards")}
       actions={
-        <Button type="button" variant="outline" size="sm" disabled={!boards.writable} onClick={() => add(undefined)}>
+        <Button type="button" variant="outline" disabled={!boards.writable} onClick={() => add(undefined)}>
           <PlusIcon aria-hidden />
           {t("steward.settings-kit.gameplay-add-board")}
         </Button>
@@ -136,7 +136,7 @@ function Boards({ boards }: { boards: SettingGroupState<"smp/boards"> }) {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 aria-label={t("steward.settings-kit.duplicate", { name: rows[selected]?.kind ?? "" })}
                 disabled={!boards.writable}
                 onClick={() => add(rows[selected])}
@@ -182,7 +182,7 @@ function Boards({ boards }: { boards: SettingGroupState<"smp/boards"> }) {
 function RemoveAction({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
     <Hint tip={label}>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+      <Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick}>
         <TrashIcon aria-hidden />
       </Button>
     </Hint>

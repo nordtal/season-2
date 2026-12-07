@@ -79,7 +79,7 @@ export function PersonIdentity(props: PersonIdentityProps) {
     return (
       <span className={"inline-flex min-w-0 items-center gap-2 " + (props.className ?? "")}>
         <StewardMark className="size-5 shrink-0" />
-        <span className="truncate text-sm text-foreground">{t("steward.shell.steward")}</span>
+        <span className="truncate text-body text-foreground">{t("steward.shell.steward")}</span>
       </span>
     )
   }
@@ -88,7 +88,7 @@ export function PersonIdentity(props: PersonIdentityProps) {
   const discordFace = (
     <>
       <DiscordAvatar url={props.discordAvatarUrl} name={name.text} />
-      <span className={"truncate text-sm " + (name.text ? "text-foreground" : "text-muted-foreground italic")}>
+      <span className={"truncate text-body " + (name.text ? "text-foreground" : "text-muted-foreground italic")}>
         {name.text ?? t("steward.identity.no-discord-name")}
       </span>
     </>
@@ -96,7 +96,7 @@ export function PersonIdentity(props: PersonIdentityProps) {
   const minecraftFace = (
     <>
       <MinecraftHead mcUuid={props.mcUuid ?? ""} baseUrl={props.avatarBaseUrl} />
-      <span className={"truncate text-sm " + (props.mcName ? "text-foreground" : "text-muted-foreground italic")}>
+      <span className={"truncate text-body " + (props.mcName ? "text-foreground" : "text-muted-foreground italic")}>
         {props.mcName ?? t("steward.identity.no-name")}
       </span>
     </>
@@ -126,7 +126,7 @@ export function PersonIdentity(props: PersonIdentityProps) {
           </span>
           {/* The account in the game is the second of the two, so it is quieter than the person's name. */}
           {props.mcUuid ? (
-            <span className="truncate text-xs text-muted-foreground">
+            <span className="truncate text-caption text-muted-foreground">
               {props.mcName ?? t("steward.identity.no-name")}
             </span>
           ) : null}
@@ -163,7 +163,7 @@ export function PersonIdentity(props: PersonIdentityProps) {
         <div className="flex items-center gap-2">
           <DiscordAvatar url={props.discordAvatarUrl} name={name.text} size="size-8" />
           <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-medium">{name.text ?? t("steward.identity.no-discord-name")}</span>
+            <span className="truncate text-body font-medium">{name.text ?? t("steward.identity.no-discord-name")}</span>
           </div>
         </div>
 
@@ -173,7 +173,7 @@ export function PersonIdentity(props: PersonIdentityProps) {
             <PersonPageLink discordId={props.discordId} />
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">{t("steward.identity.no-discord")}</p>
+          <p className="text-caption text-muted-foreground">{t("steward.identity.no-discord")}</p>
         )}
 
         {props.mcUuid ? (
@@ -181,18 +181,18 @@ export function PersonIdentity(props: PersonIdentityProps) {
             <div className="flex items-center gap-2 border-t border-border pt-3">
               <MinecraftHead mcUuid={props.mcUuid} baseUrl={props.avatarBaseUrl} size="size-8" rounded="rounded-md" />
               <div className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-medium">
+                <span className="truncate text-body font-medium">
                   {props.mcName ?? t("steward.identity.no-minecraft-name")}
                 </span>
                 {props.mcName ? null : (
-                  <span className="text-xs text-muted-foreground">{t("steward.identity.never-joined")}</span>
+                  <span className="text-caption text-muted-foreground">{t("steward.identity.never-joined")}</span>
                 )}
               </div>
             </div>
             <CopyableId label={t("steward.identity.minecraft-uuid")} value={props.mcUuid} />
           </>
         ) : (
-          <p className="border-t border-border pt-3 text-xs text-muted-foreground">
+          <p className="border-t border-border pt-3 text-caption text-muted-foreground">
             {t("steward.identity.no-minecraft")}
           </p>
         )}
@@ -210,9 +210,9 @@ function PersonPageLink({ discordId }: { discordId: string }) {
     <Link
       to="/users/$id"
       params={{ id: discordId }}
-      className="inline-flex items-center gap-1.5 self-start text-sm underline-offset-4 outline-none tap-target hover:text-primary hover:underline focus-visible:underline"
+      className="inline-flex items-center gap-1.5 self-start text-body underline-offset-4 outline-none tap-target hover:text-primary hover:underline focus-visible:underline"
     >
-      <TERM_ICON.person aria-hidden className="size-4" />
+      <TERM_ICON.person aria-hidden className="size-3" />
       {t("steward.identity.open-person")}
     </Link>
   )
@@ -228,7 +228,6 @@ export function CopyIdentity({ label, value, copied }: { label: string; value: s
         <Button
           ref={button}
           type="button"
-          size="sm"
           variant="ghost"
           className="tap-target"
           aria-haspopup="dialog"
@@ -266,14 +265,14 @@ function CopyableId({ label, value }: { label: string; value: string }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-caption text-muted-foreground">{label}</span>
       <div className="flex items-center gap-1.5">
         <input
           readOnly
           value={value}
           aria-label={label}
           onFocus={(event) => event.currentTarget.select()}
-          className="min-w-0 flex-1 truncate rounded-sm border border-border bg-muted px-2 py-1 font-mono text-xs select-all max-md:text-base"
+          className="min-w-0 flex-1 truncate rounded-sm border border-border bg-muted px-2 py-1 font-mono text-caption select-all max-md:text-base"
         />
         <Button
           type="button"
@@ -313,7 +312,7 @@ function DiscordAvatar({ url, name, size = "size-5" }: { url?: string; name: str
         aria-label={name ? undefined : t("steward.identity.no-avatar")}
         className={`${size} inline-flex shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground`}
       >
-        <TERM_ICON.person aria-hidden className="size-3.5" />
+        <TERM_ICON.person aria-hidden className="size-3" />
       </span>
     </Hint>
   )

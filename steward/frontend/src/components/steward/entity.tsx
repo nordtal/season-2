@@ -89,7 +89,7 @@ export function Entity({
    * While the map loads, the question mark would claim "no such service". So the component waits.
    */
   if (byName && topology.isPending) {
-    return <SkeletonText width="medium" className={"text-sm " + (className ?? "")} />
+    return <SkeletonText width="medium" className={"text-body " + (className ?? "")} />
   }
 
   if (resolved === "discord" || resolved === "minecraft") {
@@ -100,7 +100,7 @@ export function Entity({
       return (
         <span className={"inline-flex min-w-0 items-center gap-2 " + (className ?? "")}>
           <Skeleton className="size-5 shrink-0 rounded-full" />
-          <SkeletonText width="medium" className="text-sm" />
+          <SkeletonText width="medium" className="text-body" />
         </span>
       )
     }
@@ -125,8 +125,8 @@ export function Entity({
   if (resolved === "service") {
     const closed = (
       <>
-        <ServiceIcon service={value} className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate text-sm text-foreground">{serviceTitle(value)}</span>
+        <ServiceIcon service={value} className="size-3 shrink-0 text-muted-foreground" />
+        <span className="truncate text-body text-foreground">{serviceTitle(value)}</span>
       </>
     )
     const box = "inline-flex min-w-0 max-w-full items-center gap-1.5 " + (className ?? "")
@@ -147,7 +147,7 @@ export function Entity({
       <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground">
         <QuestionIcon aria-hidden className="size-3" />
       </span>
-      <span className="truncate text-sm text-muted-foreground">{value || "unknown"}</span>
+      <span className="truncate text-body text-muted-foreground">{value || "unknown"}</span>
     </span>
   )
 }
@@ -165,7 +165,7 @@ export function Actor({
 }) {
   if (kind === "PERSON" && id) return <Entity id={id} kind="discord" fallbackName={name} className={className} />
   // Someone at the host's terminal, whom no record names.
-  if (kind === "HOST") return <span className={cn("text-sm", className)}>{t("steward.identity.host")}</span>
+  if (kind === "HOST") return <span className={cn("text-body", className)}>{t("steward.identity.host")}</span>
   if (kind === "BOT") return <Entity id="discord-bot" kind="service" className={className} />
   return <Entity system className={className} />
 }

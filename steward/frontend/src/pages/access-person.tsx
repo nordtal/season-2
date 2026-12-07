@@ -114,12 +114,12 @@ export function GrantDialog({
           />
         </div>
         {preview.data ? (
-          <p aria-live="polite" className="text-sm text-muted-foreground">
+          <p aria-live="polite" className="text-body text-muted-foreground">
             {t("steward.people.grant-window", preview.data)}
           </p>
         ) : null}
         {Number.isFinite(parsedDays) && parsedDays > MOST_DAYS ? (
-          <p className="text-sm text-destructive">{t("steward.people.most-days", { most: MOST_DAYS })}</p>
+          <p className="text-body text-destructive-text">{t("steward.people.most-days", { most: MOST_DAYS })}</p>
         ) : null}
       </div>
     </AskThenAct>
@@ -206,7 +206,7 @@ export function PlaytimeDialog({
             />
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-caption text-muted-foreground">
           {t("steward.people.counted", {
             counted: person.playtimeSeconds ?? 0,
             becoming: seconds,
@@ -385,8 +385,8 @@ export function RevokeDialog({
         })
       }}
     >
-      <p className="flex items-center gap-2 text-sm text-warning">
-        <TERM_ICON.warning aria-hidden className="size-4 shrink-0" />
+      <p className="flex items-center gap-2 text-body text-warning">
+        <TERM_ICON.warning aria-hidden className="size-3 shrink-0" />
         <span>{t("steward.people.thrown-out")}</span>
       </p>
     </AskThenAct>
@@ -406,7 +406,10 @@ export function AccessBadge({ person }: { person: Person }) {
       }[person.accessStatus]
     : t("steward.people.no-access")
   return (
-    <StatusBadge tone="idle" tipContent={when && t("steward.people.exact-tip", { at: when })}>
+    <StatusBadge
+      tone={person.accessStatus === "ACTIVE" ? "ok" : "idle"}
+      tipContent={when && t("steward.people.exact-tip", { at: when })}
+    >
       {label}
     </StatusBadge>
   )
@@ -460,7 +463,7 @@ export function RoleBadges({
           {t("steward.people.no-pack")}
         </StatusBadge>
       ) : null}
-      {!hasAny ? <span className="text-xs text-muted-foreground">{NO_VALUE}</span> : null}
+      {!hasAny ? <span className="text-caption text-muted-foreground">{NO_VALUE}</span> : null}
     </div>
   )
 }
@@ -523,7 +526,7 @@ export function PersonActions({
         <RowActions label={t("steward.people.actions-for", { name: personName(person) })} actions={actions} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => setDialog("grant")}>
+          <Button type="button" variant="outline" onClick={() => setDialog("grant")}>
             <TERM_ICON.grantAccess aria-hidden />
             {t("steward.people.grant-access")}
           </Button>

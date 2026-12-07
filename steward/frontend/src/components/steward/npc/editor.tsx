@@ -572,7 +572,7 @@ function Editor({
           title={title}
           state={<NpcStatus live={live} dirty={dirty} />}
           back={
-            <Button asChild variant="ghost" size="icon-sm">
+            <Button asChild variant="ghost" size="icon">
               <Link {...NPCS_PATH} aria-label={t("steward.npcs.back")}>
                 <ArrowLeftIcon aria-hidden />
               </Link>
@@ -657,7 +657,7 @@ function Editor({
                 aria-label={
                   selectedStep ? t("steward.npcs.step-number", { number: selectedNumber }) : t("steward.npcs.graph")
                 }
-                className="flex w-72 shrink-0 flex-col border-l bg-popover text-popover-foreground xl:w-npc-inspector"
+                className="flex w-72 shrink-0 flex-col border-l border-border bg-card text-card-foreground xl:w-npc-inspector"
               >
                 {inspectorBody}
               </aside>

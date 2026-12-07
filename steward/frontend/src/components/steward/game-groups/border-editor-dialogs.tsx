@@ -63,7 +63,7 @@ export function AreaEditorDialogs({
           </ResponsiveDialogHeader>
           <form className="flex flex-col gap-4" onSubmit={onSubmitName}>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor={`new-area-name-${purpose}`} className="text-label font-medium">
+              <label htmlFor={`new-area-name-${purpose}`} className="text-body font-medium">
                 {t("steward.game.polygon-name")}
               </label>
               <Input
@@ -74,7 +74,7 @@ export function AreaEditorDialogs({
                 onChange={(event) => onNewNameChange(event.target.value)}
               />
               {dialogError ? (
-                <p role="alert" className="text-caption text-destructive">
+                <p role="alert" className="text-caption text-destructive-text">
                   {dialogError}
                 </p>
               ) : null}
@@ -138,17 +138,17 @@ export function ForeignDraftBanner({
         ? t("steward.game.game-draft-unidentified", { world })
         : t("steward.game.game-draft-other-tab", { world })
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
-      <p className="text-label text-muted-foreground">{messageText}</p>
+    <div className="flex flex-col gap-2 border-t border-border pt-3">
+      <p className="text-body text-muted-foreground">{messageText}</p>
       <div className="flex flex-wrap items-center gap-2">
         {kind === "foreign-purpose" && purpose && jumpToTopic ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => jumpToTopic(topicForPurpose(purpose))}>
+          <Button type="button" variant="outline" onClick={() => jumpToTopic(topicForPurpose(purpose))}>
             {t("steward.game.game-draft-open-topic", {
               topic: t("steward.game.area-purpose", { purpose: purposeMessageKey(purpose) }),
             })}
           </Button>
         ) : null}
-        <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={onRequestClose}>
+        <Button type="button" variant="secondary" disabled={disabled} onClick={onRequestClose}>
           {t("steward.game.close-game-draft")}
         </Button>
       </div>

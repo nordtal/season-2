@@ -165,18 +165,18 @@ export function ConflictReview({
               >
                 <div className="flex min-w-0 flex-col">
                   {topic ? <span className="text-caption text-muted-foreground">{t(topic.title)}</span> : null}
-                  <h3 id={labelId} className="text-label font-medium text-foreground">
+                  <h3 id={labelId} className="text-subhead text-foreground">
                     {label}
                   </h3>
                 </div>
                 <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.conflict-latest")}</dt>
-                    <dd className="wrap-anywhere text-label">{shown(item.latest)}</dd>
+                    <dd className="wrap-anywhere text-body">{shown(item.latest)}</dd>
                   </div>
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.conflict-draft")}</dt>
-                    <dd className="wrap-anywhere text-label">
+                    <dd className="wrap-anywhere text-body">
                       {isSettingReset(item.draft)
                         ? `${t("steward.settings-kit.default-on-save")}: ${shown(settingEditValue(item.draft))}`
                         : shown(item.draft)}
@@ -189,11 +189,11 @@ export function ConflictReview({
                   </p>
                 ) : null}
                 <div className="flex flex-wrap justify-end gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={() => keepLatest(item)}>
+                  <Button type="button" variant="outline" onClick={() => keepLatest(item)}>
                     {t("steward.settings-kit.use-latest")}
                   </Button>
                   {done ? null : (
-                    <Button type="button" size="sm" onClick={() => applyDraft(item)}>
+                    <Button type="button" onClick={() => applyDraft(item)}>
                       {t("steward.settings-kit.apply-draft")}
                     </Button>
                   )}

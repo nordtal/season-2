@@ -413,7 +413,7 @@ function Border({
       }}
       belowPlan={
         warnings.length > 0 ? (
-          <ul className="flex shrink-0 flex-col gap-1 border-t border-border px-4 py-2 text-label text-warning">
+          <ul className="flex shrink-0 flex-col gap-1 border-t border-border px-4 py-2 text-body text-warning">
             {warnings.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
@@ -618,7 +618,7 @@ function Border({
 function RemoveAction({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
     <Hint tip={label}>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
+      <Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick}>
         <TrashIcon aria-hidden />
       </Button>
     </Hint>

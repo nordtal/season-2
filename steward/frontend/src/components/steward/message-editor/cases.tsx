@@ -95,15 +95,15 @@ function ChoiceCases({
   // One case at a time: a tab per case, named with the numbers it stands for, and the open case's text under them.
   return (
     <section aria-label={`${heading} ${choice.name}`} className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-caption text-muted-foreground">
         {heading}
-        <PlaceholderChip name={choice.name} className="text-xs" />
+        <PlaceholderChip name={choice.name} className="text-caption" />
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-1">
         <Tabs value={name} onValueChange={setPicked} className="min-w-0">
           <TabsList className="group-data-horizontal/tabs:h-auto flex-wrap justify-start p-0.5">
             {keys.map((key) => (
-              <TabsTrigger key={key} value={key} className="flex-none gap-1.5 px-2 text-xs">
+              <TabsTrigger key={key} value={key} className="flex-none gap-1.5 px-2 text-caption">
                 <CaseName name={key} numbers={numbersOf(key, choice.plural, context.language)} />
               </TabsTrigger>
             ))}
@@ -199,7 +199,7 @@ function AddCase({
     <Popover open={open} onOpenChange={setOpen}>
       <Hint tip={label}>
         <PopoverTrigger asChild>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label={label}>
+          <Button type="button" variant="ghost" size="icon" aria-label={label}>
             <PlusIcon aria-hidden />
           </Button>
         </PopoverTrigger>
@@ -210,7 +210,6 @@ function AddCase({
             key={category}
             type="button"
             variant="ghost"
-            size="sm"
             className="justify-start gap-2"
             onClick={() => pick(category)}
           >
@@ -233,10 +232,10 @@ function AddCase({
             placeholder={field}
             autoComplete="off"
             spellCheck={false}
-            className="h-8 min-w-0 flex-1 font-mono text-sm max-md:text-base"
+            className="h-8 min-w-0 flex-1 font-mono text-body max-md:text-base"
           />
           <Hint tip={label}>
-            <Button type="submit" variant="ghost" size="icon-sm" aria-label={label} disabled={!valid}>
+            <Button type="submit" variant="ghost" size="icon" aria-label={label} disabled={!valid}>
               <PlusIcon aria-hidden />
             </Button>
           </Hint>

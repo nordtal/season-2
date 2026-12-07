@@ -34,8 +34,8 @@ function ActiveRunHeader({ run, className }: { run: Run; className: string }) {
       )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <icons.Icon aria-hidden className="size-4 shrink-0 text-warning" />
-        <span className="text-label font-medium text-foreground">{runKind(run.kind)}</span>
+        <icons.Icon aria-hidden className="size-3 shrink-0 text-warning" />
+        <span className="text-body font-medium text-foreground">{runKind(run.kind)}</span>
         <RunState run={run} />
         <span className="text-caption text-muted-foreground tnum">
           {t("steward.operations.run", { id: String(run.id) })}

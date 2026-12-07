@@ -22,8 +22,8 @@ export function SignInPage({ me, loading }: { me?: Me; loading?: boolean }) {
             <div className="flex items-center gap-3">
               <StewardMark className="size-8" />
               <div className="flex flex-col">
-                <span className="text-sm font-semibold tracking-tight">{t("steward.keys.brand")}</span>
-                <span className="text-sm text-muted-foreground">{t("steward.keys.season")}</span>
+                <span className="text-body font-semibold tracking-tight">{t("steward.keys.brand")}</span>
+                <span className="text-body text-muted-foreground">{t("steward.keys.season")}</span>
               </div>
             </div>
             <CardTitle>{t("steward.keys.sign-in")}</CardTitle>
@@ -38,7 +38,7 @@ export function SignInPage({ me, loading }: { me?: Me; loading?: boolean }) {
                 <AlertDescription>{t("steward.keys.not-set", { setting: missing })}</AlertDescription>
               </Alert>
             ) : (
-              <Button asChild size="lg" className="w-full">
+              <Button asChild className="w-full">
                 <a href="/auth/login">
                   <DiscordMark />
                   {t("steward.keys.with-discord")}

@@ -32,22 +32,22 @@ export function SystemEnvironmentCard() {
               <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="flex flex-col gap-0.5">
                   <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.environment-port")}</dt>
-                  <dd className="text-label text-foreground tnum">{env.port}</dd>
+                  <dd className="text-body text-foreground tnum">{env.port}</dd>
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.environment-agent")}</dt>
-                  <dd className="truncate text-label text-foreground">{env.agentUrl}</dd>
+                  <dd className="truncate text-body text-foreground">{env.agentUrl}</dd>
                 </div>
                 <div className="flex flex-col gap-0.5">
                   <dt className="text-caption text-muted-foreground">{t("steward.settings-kit.environment-bunq")}</dt>
-                  <dd className="truncate text-label text-foreground">{env.bunqUrl}</dd>
+                  <dd className="truncate text-body text-foreground">{env.bunqUrl}</dd>
                 </div>
               </dl>
               <div className="grid grid-cols-1 gap-x-8 gap-y-2 border-t border-border pt-3 sm:grid-cols-2">
                 {SECRET_ROWS.map((row) => {
                   const configured = env[row.key] === true
                   return (
-                    <div key={row.key} className="flex items-center justify-between gap-2 text-label">
+                    <div key={row.key} className="flex items-center justify-between gap-2 text-body">
                       <span className="truncate text-foreground">{row.label()}</span>
                       <StatusBadge tone={configured ? "ok" : row.required ? "down" : "idle"}>
                         {configured

@@ -178,7 +178,7 @@ describe("NavList - health dots and open alert cues", () => {
 
     const overviewDot = await waitFor(() => within(row("Overview")).getByRole("img"))
     expect(overviewDot.getAttribute("data-alert-dot")).toBe("down")
-    expect(overviewDot.className).toContain("bg-destructive")
+    expect(overviewDot.className).toContain("bg-destructive-text")
     expect(overviewDot.getAttribute("aria-label")).toContain("Hunger Games is not running")
     expect(within(row("Network")).queryByRole("img")).toBeNull()
     expect(within(row("System")).queryByRole("img")).toBeNull()
@@ -231,7 +231,7 @@ describe("NavList - health dots and open alert cues", () => {
 
     const systemDot = await waitFor(() => within(row("System")).getByRole("img"))
     expect(systemDot.getAttribute("data-alert-dot")).toBe("down")
-    expect(systemDot.className).toContain("bg-destructive")
+    expect(systemDot.className).toContain("bg-destructive-text")
     expect(systemDot.getAttribute("aria-label")).toContain("Postgres is not running")
     await waitFor(() => expect(within(row("Network")).queryByRole("img")).toBeNull())
 

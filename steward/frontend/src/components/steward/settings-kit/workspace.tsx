@@ -606,7 +606,7 @@ export function SettingsWorkspace({
       }}
       extraActions={
         conflicted ? (
-          <Button ref={reviewTrigger} type="button" variant="outline" size="sm" onClick={() => setReviewing(true)}>
+          <Button ref={reviewTrigger} type="button" variant="outline" onClick={() => setReviewing(true)}>
             {t("steward.settings-kit.review-conflict")}
           </Button>
         ) : undefined
@@ -647,7 +647,7 @@ export function SettingsWorkspace({
               id={headingId}
               data-slot="settings-workspace-title"
               tabIndex={-1}
-              className="font-heading text-topic font-semibold tracking-tight outline-none"
+              className="text-heading text-foreground outline-none"
             >
               {title}
             </h2>
@@ -665,7 +665,7 @@ export function SettingsWorkspace({
         <div
           key={`${group.id}-problem`}
           role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 text-label text-destructive"
+          className="flex shrink-0 items-center gap-2 border-b border-border bg-card px-4 py-2 text-body text-destructive-text"
         >
           {t("steward.settings.refused", { problem: group.document?.problem ?? "" })}
         </div>
@@ -676,10 +676,10 @@ export function SettingsWorkspace({
           role="status"
           className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2"
         >
-          <span className="text-label text-foreground">
+          <span className="text-body text-foreground">
             {t("steward.settings-kit.restart-band", { service: serviceTitle(service) })}
           </span>
-          <RecreateButton service={service} size="sm" />
+          <RecreateButton service={service} />
         </div>
       ))}
       {body}

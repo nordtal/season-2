@@ -20,7 +20,7 @@ export function EditReceiptsList({
   if (edits.length === 0) return null
   return (
     <section aria-label={t("steward.announcements.edit-receipts-heading")} className="flex min-w-0 flex-col gap-2">
-      <h3 className="text-label font-medium text-foreground">{t("steward.announcements.edit-receipts-heading")}</h3>
+      <h3 className="text-subhead text-foreground">{t("steward.announcements.edit-receipts-heading")}</h3>
       <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
         {edits.map((edit) => {
           const tone =
@@ -38,7 +38,7 @@ export function EditReceiptsList({
                 ? t("steward.announcements.delivery-error", { error: choice(edit.error) })
                 : undefined
           return (
-            <li key={edit.id} className="flex flex-col gap-1 px-3 py-2 text-label">
+            <li key={edit.id} className="flex flex-col gap-1 px-3 py-2 text-body">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <span className="font-medium text-foreground">{languageName(edit.language)}</span>
                 <span className="text-caption text-muted-foreground">{channelName(edit.channel)}</span>
@@ -60,7 +60,7 @@ export function EditReceiptsList({
                 <p
                   className={
                     edit.state === "FAILED"
-                      ? "text-caption text-destructive"
+                      ? "text-caption text-destructive-text"
                       : edit.state === "DELETED_TARGET" || edit.state === "UNSETTLED"
                         ? "text-caption text-warning"
                         : "text-caption text-muted-foreground"
@@ -116,7 +116,7 @@ export function AnnouncementReceipt({
 
       <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         <section aria-label={t("steward.announcements.receipts-heading")} className="flex min-w-0 flex-col gap-2">
-          <h3 className="text-label font-medium text-foreground">{t("steward.announcements.receipts-heading")}</h3>
+          <h3 className="text-subhead text-foreground">{t("steward.announcements.receipts-heading")}</h3>
           <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
             {(announcement.posts ?? []).map((post) => {
               const jumpUrl =
@@ -145,7 +145,7 @@ export function AnnouncementReceipt({
                       ? t("steward.announcements.delivery-error", { error: choice(post.reason) })
                       : undefined
               return (
-                <li key={post.id} className="flex flex-col gap-1 px-3 py-2 text-label">
+                <li key={post.id} className="flex flex-col gap-1 px-3 py-2 text-body">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="font-medium text-foreground">{languageName(post.language)}</span>
                     <span className="text-caption text-muted-foreground">{channelName(post.channel)}</span>
@@ -163,7 +163,7 @@ export function AnnouncementReceipt({
                         className="inline-flex items-center gap-1 text-caption text-primary-text underline-offset-4 hover:underline"
                       >
                         {t("steward.announcements.open-in-discord")}
-                        <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+                        <ArrowSquareOutIcon aria-hidden className="size-3" />
                       </a>
                     ) : null}
                   </div>

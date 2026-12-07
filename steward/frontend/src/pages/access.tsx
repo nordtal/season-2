@@ -45,7 +45,7 @@ function PlainFigure({ term, children }: { term: "playtime" | "aura" | "spins"; 
   return (
     <span className="inline-flex items-center gap-1 text-body text-foreground tnum">
       <Icon
-        className="size-3.5 shrink-0 text-muted-foreground @rows:hidden"
+        className="size-3 shrink-0 text-muted-foreground @rows:hidden"
         role="img"
         aria-label={t(`steward.people.${term}`)}
       />
@@ -113,7 +113,7 @@ function peopleColumns(
               />
             ) : null}
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground @rows:hidden">
+          <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground @rows:hidden">
             <span>{t("steward.people.last-seen")}</span>
             <span className={person.online ? "font-medium text-foreground" : undefined}>{lastSeen(person)}</span>
           </span>
@@ -227,7 +227,7 @@ function PersonLink({
           nameMarker={
             person.admin ? (
               <TERM_ICON.admin
-                className="size-3.5 shrink-0 text-muted-foreground"
+                className="size-3 shrink-0 text-muted-foreground"
                 role="img"
                 aria-label={t("steward.people.admin")}
               />
@@ -343,7 +343,7 @@ export function AccessPage() {
                   <>
                     <DataTable columns={peopleColumns({}, {}, now, {})} rows={undefined} rowKey={() => ""} />
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <SkeletonText className="w-40 text-xs" />
+                      <SkeletonText className="w-40 text-caption" />
                     </div>
                   </>
                 )
@@ -376,7 +376,7 @@ export function AccessPage() {
                     onSortChange={list.setSort}
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground tnum">
+                    <p className="text-caption text-muted-foreground tnum">
                       {paged
                         ? t("steward.people.range", { from, to, total: page.total })
                         : t("steward.people.count", { count: page.total })}

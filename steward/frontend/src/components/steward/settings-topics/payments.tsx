@@ -71,7 +71,6 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="self-start"
             disabled={disabled}
             onClick={() => {

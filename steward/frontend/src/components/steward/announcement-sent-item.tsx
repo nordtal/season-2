@@ -59,7 +59,7 @@ export function DeliveryProblem({
     <button
       type="button"
       onClick={() => onJump(problem)}
-      className="min-w-0 break-words rounded-sm text-start text-caption text-destructive underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="min-w-0 break-words rounded-sm text-start text-caption text-destructive-text underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       {problem.text}
     </button>
@@ -118,7 +118,7 @@ export function TargetDeliveryNote({
   }
   if (target.delivery === "NOT_POSTED" && target.lastError) {
     return (
-      <p className="text-caption text-destructive">
+      <p className="text-caption text-destructive-text">
         {t("steward.announcements.delivery-error", { error: choice(target.lastError) })}
       </p>
     )
@@ -394,7 +394,7 @@ export function SentItem({
       <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {announcement.targets.length > 0 ? (
           <section aria-label={t("steward.announcements.channels")} className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-label font-medium text-foreground">{t("steward.announcements.channels")}</h3>
+            <h3 className="text-subhead text-foreground">{t("steward.announcements.channels")}</h3>
             <ul className="flex flex-col divide-y divide-border rounded-md border border-border bg-card">
               {announcement.targets.map((target) => {
                 const deleted = isDeletedTarget(target)
@@ -403,7 +403,7 @@ export function SentItem({
                     ? `https://discord.com/channels/${guildId}/${target.channel}/${target.discordMessageId}`
                     : undefined
                 return (
-                  <li key={target.language} className="flex flex-col gap-1 px-3 py-1.5 text-label">
+                  <li key={target.language} className="flex flex-col gap-1 px-3 py-1.5 text-body">
                     <div className="flex min-h-row flex-wrap items-center gap-2">
                       <span className="font-medium text-foreground">{languageName(target.language)}</span>
                       <span className="text-caption text-muted-foreground">
@@ -421,7 +421,7 @@ export function SentItem({
                           className="inline-flex items-center gap-1 text-caption text-primary-text underline-offset-4 hover:underline"
                         >
                           {t("steward.announcements.open-in-discord")}
-                          <ArrowSquareOutIcon aria-hidden className="size-3.5" />
+                          <ArrowSquareOutIcon aria-hidden className="size-3" />
                         </a>
                       ) : null}
                     </div>
@@ -442,7 +442,7 @@ export function SentItem({
         ) : null}
 
         {errors.length > 0 ? (
-          <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-caption text-destructive">
+          <ul className="flex flex-col gap-1 rounded-md border border-border p-3 text-caption text-destructive-text">
             {errors.map((target) => (
               <li key={target.language}>
                 {languageName(target.language)}:{" "}
@@ -524,13 +524,13 @@ export function SentItem({
       >
         {editing ? (
           <>
-            <Button type="button" size="sm" variant="ghost" disabled={save.isPending} onClick={reloadSaved}>
+            <Button type="button" variant="ghost" disabled={save.isPending} onClick={reloadSaved}>
               {t("steward.document-editor.discard")}
             </Button>
-            <Button type="button" size="sm" variant="secondary" disabled={!canSave} onClick={() => void saveDraft()}>
+            <Button type="button" variant="secondary" disabled={!canSave} onClick={() => void saveDraft()}>
               {t("steward.document-editor.save")}
             </Button>
-            <Button type="button" size="sm" disabled={!canUpdate} onClick={() => setConfirming(true)}>
+            <Button type="button" disabled={!canUpdate} onClick={() => setConfirming(true)}>
               <PencilSimpleIcon aria-hidden />
               {t("steward.announcements.update-discord")}
             </Button>

@@ -128,7 +128,7 @@ export function menuName(menus: NpcMenu[], key: string, language: Language = "en
 export function Heading({ children, actions }: { children: string; actions?: ReactNode }) {
   return (
     <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
-      <h2 className="text-sm font-medium font-heading text-muted-foreground">{children}</h2>
+      <h3 className="text-subhead text-foreground">{children}</h3>
       {actions ? <div className="flex flex-wrap items-center gap-1">{actions}</div> : null}
     </div>
   )
@@ -155,7 +155,7 @@ export function Room({ measurement }: { measurement: NpcTextMeasurement | undefi
               />
             ))}
           </div>
-          <span className={cn("text-xs tnum", tall ? "text-warning" : "text-muted-foreground")}>
+          <span className={cn("text-caption tnum", tall ? "text-warning" : "text-muted-foreground")}>
             {t("steward.npcs.lines", { lines: measurement.lines.length, limit: measurement.lineLimit })}
           </span>
         </div>
@@ -165,11 +165,11 @@ export function Room({ measurement }: { measurement: NpcTextMeasurement | undefi
         </div>
       )}
       {tall ? (
-        <p role="status" className="text-xs text-warning">
+        <p role="status" className="text-caption text-warning">
           {t("steward.npcs.too-tall", { limit: measurement.lineLimit })}
         </p>
       ) : measurement.fits ? null : (
-        <p role="status" className="text-xs text-warning">
+        <p role="status" className="text-caption text-warning">
           {t("steward.npcs.cut-width")}
         </p>
       )}
@@ -204,7 +204,7 @@ function StepPageText({
   const label = t("steward.npcs.language", { language })
   return (
     <div className="flex flex-col gap-1">
-      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
+      <Label htmlFor={id} className="text-caption font-normal text-muted-foreground">
         {label}
       </Label>
       <RichField
@@ -355,7 +355,7 @@ function AnswerInput({
   const text = answer.text[language]
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
+      <Label htmlFor={id} className="text-caption font-normal text-muted-foreground">
         {t("steward.npcs.language", { language })}
       </Label>
       <div className="min-w-0">
@@ -383,7 +383,7 @@ function AnswerInput({
         />
       </div>
       {wide ? (
-        <p id={warningId} role="status" className="text-xs text-warning">
+        <p id={warningId} role="status" className="text-caption text-warning">
           {t("steward.npcs.cut-width")}
         </p>
       ) : null}
@@ -426,9 +426,9 @@ function AnswerCard({
   const wideEn = useKept(fitsEn, `${step.id}:${index}:en`) === false
   const wideDe = useKept(fitsDe, `${step.id}:${index}:de`) === false
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-secondary/50 px-2 py-1.5">
+    <div className="flex flex-col gap-1.5 border-t border-border pt-2.5 first:border-t-0 first:pt-0">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium font-heading text-muted-foreground tnum">
+        <span className="text-caption font-medium text-muted-foreground tnum">
           {t("steward.npcs.answer-number", { index: index + 1 })}
         </span>
         <div className="flex items-center gap-0.5">
@@ -477,7 +477,7 @@ function AnswerCard({
         />
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-xs text-muted-foreground">{t("steward.npcs.leads-to")}</span>
+        <span className="text-caption text-muted-foreground">{t("steward.npcs.leads-to")}</span>
         <ThenPicker
           label={t("steward.npcs.answer-then", { index: index + 1 })}
           then={answerThenOf(answer)}
@@ -535,7 +535,6 @@ function Answers({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
           disabled={full}
           onClick={() => {
             const newIndex = step.answers.length
@@ -546,7 +545,7 @@ function Answers({
           <PlusIcon aria-hidden />
           {t("steward.npcs.add-answer")}
         </Button>
-        <span className="text-xs text-muted-foreground tnum">
+        <span className="text-caption text-muted-foreground tnum">
           {t("steward.npcs.answer-count", { count: step.answers.length, most: MOST_ANSWERS })}
         </span>
       </div>
@@ -581,10 +580,13 @@ export function StepPanel({
     <div className="flex flex-col gap-3">
       <section className="flex flex-col gap-2">
         {step.pages.map((_, pageIndex) => (
-          <div key={pageIndex} className={cn("flex flex-col gap-2.5", multiPage && "rounded-md bg-secondary/40 p-3")}>
+          <div
+            key={pageIndex}
+            className={cn("flex flex-col gap-2.5", multiPage && pageIndex > 0 && "border-t border-border pt-2.5")}
+          >
             {multiPage ? (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">
+                <span className="text-caption font-medium text-muted-foreground">
                   {t("steward.npcs.page", { number: pageIndex + 1 })}
                 </span>
                 <div className="flex items-center gap-0.5">
@@ -634,7 +636,6 @@ export function StepPanel({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
             disabled={step.pages.length >= MOST_PAGES}
             onClick={() => {
               edit((draft) => addPage(draft, step.id))
@@ -645,14 +646,14 @@ export function StepPanel({
             {t("steward.npcs.add-page")}
           </Button>
           {multiPage ? (
-            <span className="text-xs text-muted-foreground tnum">
+            <span className="text-caption text-muted-foreground tnum">
               {t("steward.npcs.page-count", { count: step.pages.length })}
             </span>
           ) : null}
         </div>
         {step.answers.length > 0 ? null : (
           <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">{t("steward.npcs.then")}</span>
+            <span className="text-caption text-muted-foreground">{t("steward.npcs.then")}</span>
             <ThenPicker
               label={t("steward.npcs.then")}
               then={thenOf(step)}

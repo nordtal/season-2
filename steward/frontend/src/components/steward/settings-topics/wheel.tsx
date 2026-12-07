@@ -136,7 +136,7 @@ function WheelBlocks({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
         />
       </div>
       {wheel.errorAt("wheel-blocks") ? (
-        <p role="alert" className="text-caption text-destructive">
+        <p role="alert" className="text-caption text-destructive-text">
           {wheel.errorAt("wheel-blocks")}
         </p>
       ) : null}
@@ -158,7 +158,7 @@ function PrizeRowLeading({
   if (!prize.item.trim()) {
     return (
       <span aria-hidden className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-        <TERM_ICON.item className="size-4" />
+        <TERM_ICON.item className="size-3" />
       </span>
     )
   }
@@ -215,7 +215,7 @@ function PrizeItemPreview({
         <div className="flex items-center gap-2">
           <ReferenceMark resolved={resolved} icons={game?.icons} size={24} />
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            <span className={cn("truncate text-label font-medium", unknown && "font-mono text-caption text-warning")}>
+            <span className={cn("truncate text-body font-medium", unknown && "font-mono text-caption text-warning")}>
               {resolved.label}
             </span>
             <NamespaceBadge namespace={resolved.namespace} />
@@ -287,7 +287,7 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
       onSelect={choose}
       empty={t("steward.settings-kit.wheel-no-prizes")}
       actions={
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => add()}>
+        <Button type="button" variant="outline" disabled={disabled} onClick={() => add()}>
           <PlusIcon aria-hidden />
           {t("steward.settings.add")}
         </Button>
@@ -300,7 +300,7 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 aria-label={t("steward.settings-kit.duplicate", { name: currentLabel })}
                 disabled={disabled}
                 onClick={() => add(current)}
@@ -312,7 +312,7 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 aria-label={t("steward.form.remove-named", { name: currentLabel })}
                 disabled={disabled}
                 onClick={() =>

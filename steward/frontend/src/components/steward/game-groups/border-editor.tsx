@@ -607,7 +607,7 @@ export function AreaEditorPanel({
     <section className="flex flex-col gap-2">
       {pendingClose ? (
         <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-label">
+          <div className="flex flex-wrap items-center gap-1.5 text-body">
             <span>{t("steward.game.editing-areas")}</span>
             <WorldIcon world={pendingClose.world} />
             <span className="font-mono">{pendingClose.world}</span>
@@ -616,7 +616,6 @@ export function AreaEditorPanel({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
               disabled={off}
               onClick={() => void retryPendingClose(pendingClose)}
             >
@@ -631,7 +630,7 @@ export function AreaEditorPanel({
             role="status"
             aria-live="polite"
             tabIndex={-1}
-            className="flex flex-wrap items-center gap-1.5 text-label outline-none"
+            className="flex flex-wrap items-center gap-1.5 text-body outline-none"
           >
             <span>{t("steward.game.editing-areas")}</span>
             <WorldIcon world={liveDraft.world} />
@@ -642,19 +641,18 @@ export function AreaEditorPanel({
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {!seedMismatch ? (
-              <Button type="button" size="sm" disabled={off} onClick={() => void applyDraft()}>
+              <Button type="button" disabled={off} onClick={() => void applyDraft()}>
                 {busy ? <SpinnerIcon className="animate-spin" aria-hidden /> : null}
                 {t("steward.game.apply-to-draft")}
               </Button>
             ) : null}
-            <Button type="button" variant="secondary" size="sm" disabled={off} onClick={() => void discardDraft()}>
+            <Button type="button" variant="secondary" disabled={off} onClick={() => void discardDraft()}>
               {t("steward.game.discard-game-draft")}
             </Button>
             {!seedMismatch ? (
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
                 disabled={off}
                 onClick={() => {
                   setDialogError(null)
@@ -733,16 +731,16 @@ export function AreaEditorPanel({
           role={notice.tone === "error" ? "alert" : "status"}
           className={
             notice.tone === "error"
-              ? "flex flex-wrap items-center gap-2 text-caption text-destructive"
+              ? "flex flex-wrap items-center gap-2 text-caption text-destructive-text"
               : notice.tone === "warning"
                 ? "flex flex-wrap items-center gap-2 text-caption text-warning"
                 : "flex flex-wrap items-center gap-2 text-caption text-muted-foreground"
           }
         >
-          {notice.tone !== "info" ? <TERM_ICON.warning aria-hidden className="size-3.5 shrink-0" /> : null}
+          {notice.tone !== "info" ? <TERM_ICON.warning aria-hidden className="size-3 shrink-0" /> : null}
           <span>{notice.text}</span>
           {notice.retry ? (
-            <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-caption" onClick={notice.retry}>
+            <Button type="button" variant="ghost" className="h-6 px-2 text-caption" onClick={notice.retry}>
               {t("steward.game.game-draft-retry")}
             </Button>
           ) : null}

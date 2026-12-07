@@ -102,7 +102,7 @@ export function TranslationHits({ search, open, onDone }: { search: string; open
                   </Badge>
                 </span>
                 <PlaceTrail places={paths.get(leaf) ?? []} />
-                {text ? <span className="truncate text-xs text-muted-foreground/80">{text}</span> : null}
+                {text ? <span className="truncate text-caption text-muted-foreground/80">{text}</span> : null}
               </span>
             </CommandItem>
           )

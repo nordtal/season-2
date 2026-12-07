@@ -208,7 +208,7 @@ export function InsertMenu({
                 <ArrowLeftIcon aria-hidden />
               </Button>
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-label font-medium text-foreground">{configuring.block.name}</span>
+                <span className="truncate text-body font-medium text-foreground">{configuring.block.name}</span>
                 <span className="truncate font-mono text-caption text-muted-foreground">
                   {`@${configuring.block.key}`}
                 </span>
@@ -221,10 +221,10 @@ export function InsertMenu({
               args={allArgs}
             />
             <div className="flex items-center justify-end gap-2">
-              <Button type="button" size="sm" variant="ghost" onClick={() => setConfiguring(null)}>
+              <Button type="button" variant="ghost" onClick={() => setConfiguring(null)}>
                 {t("steward.message-editor.back")}
               </Button>
-              <Button type="button" size="sm" onClick={confirmBlock}>
+              <Button type="button" onClick={confirmBlock}>
                 {t("steward.message-editor.insert-block")}
               </Button>
             </div>
@@ -238,7 +238,7 @@ export function InsertMenu({
                 placeholder={t("steward.message-editor.search-insert")}
                 value={query}
                 spellCheck={false}
-                className="h-8 text-sm max-md:text-base"
+                className="h-8 text-body max-md:text-base"
                 onChange={(event) => {
                   setQuery(event.target.value)
                   setActiveIndex(0)
@@ -307,9 +307,9 @@ export function InsertMenu({
                     className="flex min-h-control w-full items-center gap-1.5 rounded-md px-2 text-left text-caption font-medium text-muted-foreground hover:bg-control"
                   >
                     {showGlobals ? (
-                      <CaretDownIcon aria-hidden className="size-3.5 shrink-0" />
+                      <CaretDownIcon aria-hidden className="size-3 shrink-0" />
                     ) : (
-                      <CaretRightIcon aria-hidden className="size-3.5 shrink-0" />
+                      <CaretRightIcon aria-hidden className="size-3 shrink-0" />
                     )}
                     <span>{t("steward.message-editor.section-globals")}</span>
                     <span className="ml-auto tabular-nums">{filteredGlobals.length}</span>

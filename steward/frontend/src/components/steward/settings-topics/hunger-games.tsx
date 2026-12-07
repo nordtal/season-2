@@ -68,7 +68,6 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="self-start"
             disabled={disabled || lootFull}
             onClick={() => config.write("loot-points", [...loot, { label: "", x: 0, y: 64, z: 0 }])}
@@ -137,7 +136,6 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="self-start"
             disabled={refillsDisabled}
             onClick={() => config.write("refill-tiers", [...refills, { "delay-minutes": 5, items: [] }])}
@@ -150,12 +148,12 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
             return (
               <div key={idx} className="flex flex-col gap-3 rounded-md border border-border p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-label font-medium">{tierName}</span>
+                  <span className="text-body font-medium">{tierName}</span>
                   <Hint tip={t("steward.form.remove-named", { name: tierName })}>
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon-sm"
+                      size="icon"
                       disabled={refillsDisabled}
                       aria-label={t("steward.form.remove-named", { name: tierName })}
                       onClick={() =>

@@ -117,7 +117,7 @@ function KitRowLeading({
   if (!icon.trim()) {
     return (
       <span aria-hidden className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
-        <TERM_ICON.item className="size-4" />
+        <TERM_ICON.item className="size-3" />
       </span>
     )
   }
@@ -155,7 +155,7 @@ function KitRowLabel({
   return (
     <Tip
       content={
-        <ul className="flex flex-col gap-0.5 text-left text-xs">
+        <ul className="flex flex-col gap-0.5 text-left text-caption">
           {kit.loadout.map((piece, idx) => (
             <LoadoutLine key={idx} piece={piece} itemRef={itemRef} game={game} expectedVersion={expectedVersion} />
           ))}
@@ -273,7 +273,7 @@ function LoadoutRowView({
         <ReferenceMark resolved={resolved} icons={game?.icons} size={24} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className={cn("truncate text-label font-medium", unknown && "font-mono text-caption text-warning")}>
+            <span className={cn("truncate text-body font-medium", unknown && "font-mono text-caption text-warning")}>
               {name}
             </span>
             <NamespaceBadge namespace={resolved.namespace} />
@@ -325,7 +325,7 @@ function LoadoutRowView({
                 tabIndex={0}
                 className="inline-flex shrink-0 items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
-                <InfoIcon className="size-3.5" aria-hidden />
+                <InfoIcon className="size-3" aria-hidden />
               </span>
             </Hint>
           ) : null}
@@ -340,7 +340,7 @@ function LoadoutRowView({
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               disabled={disabled || pieceIndex === 0}
               aria-label={t("steward.game.move-up", { name })}
               onClick={() => onMove(-1)}
@@ -352,7 +352,7 @@ function LoadoutRowView({
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               disabled={disabled || pieceIndex === total - 1}
               aria-label={t("steward.game.move-down", { name })}
               onClick={() => onMove(1)}
@@ -365,7 +365,7 @@ function LoadoutRowView({
               ref={setCaptureButton}
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               disabled={disabled || capture.asking || capture.waiting !== null || capture.blocked !== null}
               aria-label={t("steward.game.take-in")}
               onClick={() => void capture.start()}
@@ -377,7 +377,7 @@ function LoadoutRowView({
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               disabled={disabled}
               aria-label={t("steward.form.remove-named", { name })}
               onClick={onRemove}
@@ -405,17 +405,17 @@ function LoadoutRowView({
         </p>
       ) : null}
       {itemError ? (
-        <p id={itemErrorId} role="alert" className="col-span-full wrap-anywhere text-caption text-destructive">
+        <p id={itemErrorId} role="alert" className="col-span-full wrap-anywhere text-caption text-destructive-text">
           {itemError}
         </p>
       ) : null}
       {amountError ? (
-        <p id={amountErrorId} role="alert" className="col-span-full wrap-anywhere text-caption text-destructive">
+        <p id={amountErrorId} role="alert" className="col-span-full wrap-anywhere text-caption text-destructive-text">
           {amountError}
         </p>
       ) : null}
       {dataError ? (
-        <p id={dataErrorId} role="alert" className="col-span-full wrap-anywhere text-caption text-destructive">
+        <p id={dataErrorId} role="alert" className="col-span-full wrap-anywhere text-caption text-destructive-text">
           {dataError}
         </p>
       ) : null}
@@ -626,7 +626,7 @@ export function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
   return (
     <div className="flex flex-col gap-2">
       {kitsError ? (
-        <p role="alert" className="text-caption text-destructive">
+        <p role="alert" className="text-caption text-destructive-text">
           {kitsError}
         </p>
       ) : null}
@@ -660,7 +660,7 @@ export function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
               {t("steward.settings-kit.duel-kits-limit", { count: rows.length, most })}
             </span>
             <Hint tip={full ? t("steward.game.kits-full", { most }) : undefined}>
-              <Button type="button" variant="outline" size="sm" disabled={disabled || full} onClick={addKit}>
+              <Button type="button" variant="outline" disabled={disabled || full} onClick={addKit}>
                 <PlusIcon aria-hidden />
                 {t("steward.game.kit")}
               </Button>
@@ -674,7 +674,7 @@ export function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon"
                 disabled={disabled}
                 aria-label={t("steward.form.remove-named", { name: kit?.name || String(selected + 1) })}
                 onClick={() => removeKit(selected)}
@@ -708,7 +708,7 @@ export function DuelKits({ duels }: { duels: SettingGroupState<"smp/duels"> }) {
             <div className="flex flex-col gap-2 border-t border-border pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-label font-medium">{duels.node("duel-kits.loadout").label}</span>
+                  <span className="text-body font-medium">{duels.node("duel-kits.loadout").label}</span>
                   {blocked !== null && !disabled ? (
                     <span role="status" className="text-caption text-muted-foreground">
                       {blocked}

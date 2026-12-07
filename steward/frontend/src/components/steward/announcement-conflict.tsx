@@ -32,7 +32,7 @@ export function AnnouncementConflict({
       aria-label={t("steward.announcements.conflict")}
       className="flex min-w-0 flex-col gap-2 rounded-md border border-warning p-3"
     >
-      <h3 className="text-label font-medium text-foreground">{t("steward.announcements.conflict")}</h3>
+      <h3 className="text-subhead text-foreground">{t("steward.announcements.conflict")}</h3>
       <p className="text-caption text-muted-foreground">{t("steward.announcements.conflict-note")}</p>
       <ul className="flex flex-col gap-0.5 text-caption text-foreground">
         <li>{t("steward.announcements.conflict-saved", { title: titleOf(saved, ENGLISH) || untitled })}</li>
@@ -44,10 +44,10 @@ export function AnnouncementConflict({
         ) : null}
       </ul>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onReload}>
+        <Button type="button" variant="outline" disabled={busy} onClick={onReload}>
           {t("steward.announcements.conflict-reload")}
         </Button>
-        <Button type="button" size="sm" disabled={busy} onClick={onKeep}>
+        <Button type="button" disabled={busy} onClick={onKeep}>
           {t("steward.announcements.conflict-keep")}
         </Button>
       </div>

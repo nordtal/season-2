@@ -39,7 +39,7 @@ export function AccountPage() {
       <PageHead
         title={t("steward.shell.page", { page: "account" })}
         actions={
-          <Button type="button" variant="outline" size="sm" disabled={signingOut} onClick={() => void signOut()}>
+          <Button type="button" variant="outline" disabled={signingOut} onClick={() => void signOut()}>
             <SignOutIcon aria-hidden />
             {t("steward.shell.sign-out")}
           </Button>
@@ -50,9 +50,7 @@ export function AccountPage() {
         {() => (
           <div className="grid max-w-4xl grid-cols-1 gap-6 lg:grid-cols-2">
             <section className="flex flex-col gap-3">
-              <h2 className="font-heading text-heading font-semibold text-foreground">
-                {t("steward.account.identity")}
-              </h2>
+              <h2 className="text-heading font-semibold text-foreground">{t("steward.account.identity")}</h2>
               <div className="flex flex-col gap-4">
                 <div className="flex items-center gap-3">
                   <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-10" />
@@ -74,20 +72,18 @@ export function AccountPage() {
             </section>
 
             <section className="flex flex-col gap-3">
-              <h2 className="font-heading text-heading font-semibold text-foreground">
-                {t("steward.account.notifications")}
-              </h2>
+              <h2 className="text-heading font-semibold text-foreground">{t("steward.account.notifications")}</h2>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {devices.isPending ? (
-                  <SkeletonText width="medium" className="text-sm" />
+                  <SkeletonText width="medium" className="text-body" />
                 ) : devices.data !== undefined ? (
-                  <span className="text-sm text-muted-foreground tnum">
+                  <span className="text-body text-muted-foreground tnum">
                     {devices.data.length === 0
                       ? t("steward.notifications.no-device")
                       : t("steward.account.devices-summary", { count: devices.data.length })}
                   </span>
                 ) : null}
-                <Button type="button" variant="secondary" size="sm" onClick={() => notifications.setOpen(true)}>
+                <Button type="button" variant="secondary" onClick={() => notifications.setOpen(true)}>
                   <GearIcon aria-hidden />
                   {t("steward.account.manage-notifications")}
                 </Button>
@@ -95,9 +91,7 @@ export function AccountPage() {
             </section>
 
             <section className="flex flex-col gap-4 lg:col-span-2">
-              <h2 className="font-heading text-heading font-semibold text-foreground">
-                {t("steward.account.security")}
-              </h2>
+              <h2 className="text-heading font-semibold text-foreground">{t("steward.account.security")}</h2>
               <div className="flex flex-col gap-5">
                 <SecurityKeyList state={keys} />
                 <div className="border-t border-border pt-4">

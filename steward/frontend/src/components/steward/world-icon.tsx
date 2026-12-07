@@ -10,7 +10,7 @@ export function WorldIcon({ world, role, className }: { world?: string; role?: k
     <ItemIcon
       item={item}
       size={16}
-      fallbackIcon={<TERM_ICON.item aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
+      fallbackIcon={<TERM_ICON.item aria-hidden className="size-3 shrink-0 text-muted-foreground" />}
       className={className}
     />
   )

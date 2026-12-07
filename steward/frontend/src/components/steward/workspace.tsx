@@ -34,7 +34,7 @@ export function WorkspacePreview({
   return (
     <div data-slot={slot} className="@container flex h-full min-h-0 flex-col bg-background">
       <div className="flex min-h-page-head shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border px-4 py-2">
-        <span className="text-label font-medium text-foreground">{heading}</span>
+        <span className="text-body font-medium text-foreground">{heading}</span>
         <div className="ms-auto flex items-center gap-2">
           {languages}
           {action}
@@ -238,7 +238,7 @@ export function Workspace({
         <ResponsiveDialog open={listDrawerOpen} onOpenChange={onListDrawerOpenChange}>
           <ResponsiveDialogContent showCloseButton={true} className="flex h-list flex-col gap-0 p-0 sm:max-w-md">
             <ResponsiveDialogHeader className="border-b border-border px-3 py-2.5 pr-10 text-left">
-              <ResponsiveDialogTitle className="text-label font-medium">{title}</ResponsiveDialogTitle>
+              <ResponsiveDialogTitle className="text-body font-medium">{title}</ResponsiveDialogTitle>
             </ResponsiveDialogHeader>
             <div className="min-h-0 flex-1">{list}</div>
           </ResponsiveDialogContent>

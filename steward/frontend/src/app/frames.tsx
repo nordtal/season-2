@@ -386,9 +386,9 @@ function NavToggle({
       className={cn(CONTROL, shown && "text-foreground")}
     >
       {glyph === "panel" ? (
-        <SidebarIcon className="size-4" aria-hidden />
+        <SidebarIcon className="size-3" aria-hidden />
       ) : (
-        <span className="relative size-4.5" aria-hidden>
+        <span className="relative size-3" aria-hidden>
           <ListIcon
             className={cn(
               "absolute inset-0 size-full transition-[opacity,rotate]",
@@ -506,7 +506,7 @@ function SearchButton({ side }: { side?: "right" | "top" | "bottom" | "left" }) 
         aria-label={t("steward.shell.search-pages")}
         className={CONTROL}
       >
-        <MagnifyingGlassIcon className="size-4" aria-hidden />
+        <MagnifyingGlassIcon className="size-3" aria-hidden />
       </button>
     </Hint>
   )

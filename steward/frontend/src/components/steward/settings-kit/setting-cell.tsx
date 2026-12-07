@@ -32,7 +32,7 @@ export function SettingActions<G extends GroupId>({
 }) {
   const { changed, canReset } = group.fieldState(path)
   const focusAfterMenu = useRef(false)
-  const size = compact ? "icon-sm" : "icon"
+  const size = compact ? "icon-xs" : "icon"
   const restore = t("steward.settings-kit.reset", { setting: label })
   const discard = t("steward.settings-kit.discard-edit", { setting: label })
   const actions = t("steward.settings-kit.field-actions", { setting: label })
@@ -131,7 +131,7 @@ export function SettingCell<G extends GroupId>({
       </div>
       {status ? <p className="wrap-anywhere text-caption text-muted-foreground">{status}</p> : null}
       {error ? (
-        <p role="alert" className="text-caption text-destructive">
+        <p role="alert" className="text-caption text-destructive-text">
           {error}
         </p>
       ) : null}

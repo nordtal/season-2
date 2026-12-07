@@ -14,12 +14,11 @@ const EXEMPT = new Set([
 ])
 
 /**
- * Tailwind text sizes outside Steward's seven roles (title, topic, heading, body, label, caption, figure), badge size,
- * and NPC canvas step-card roles. `text-sm` (14 px = body), `text-xs` (12 px = caption), and `max-md:text-base`
- * (iOS input zoom guard) stay allowed. Arbitrary bracketed font sizes such as `text-[9px]` or `text-[1.75rem]` fail.
+ * Tailwind text sizes and retired micro-steps outside Steward's seven roles (figure, title, heading, subhead, body,
+ * caption, badge), NPC canvas roles and inline chips. Only `max-md:text-base` (iOS input zoom guard) stays allowed.
  */
 const FORBIDDEN_SIZE =
-  /(?<![\w:-])(?:[a-z0-9-]+:)*text-(?:lg|xl|[2-9]xl|base|\[(?:length:|(?:\d|\.)|(?:calc|clamp|min|max)\()[^\]\s"'`]*\])(?![\w-])/g
+  /(?<![\w:-])(?:[a-z0-9-]+:)*text-(?:xs|sm|lg|xl|[2-9]xl|base|topic|label|\[(?:length:|(?:\d|\.)|(?:calc|clamp|min|max)\()[^\]\s"'`]*\])(?![\w-])/g
 
 const NPC_ONLY_SIZE = /(?<![\w:-])(?:[a-z0-9-]+:)*text-npc-(?:title|body)(?![\w-])/g
 
@@ -54,33 +53,38 @@ function findOffenders(): string[] {
 }
 
 describe("one type scale", () => {
-  it("defines the seven type roles, NPC canvas roles and keeps the badge floor at 11 px in index.css", () => {
+  it("defines every type role with an explicit line-height in index.css and removes retired micro-steps", () => {
     const css = readFileSync(path.join(SOURCE, "index.css"), "utf8")
     for (const role of [
-      "title",
-      "topic",
-      "heading",
-      "body",
-      "label",
-      "caption",
       "figure",
+      "title",
+      "heading",
+      "subhead",
+      "body",
+      "caption",
       "badge",
       "npc-title",
       "npc-body",
+      "inline",
     ]) {
       expect(css, `index.css must define --text-${role}`).toMatch(new RegExp(`--text-${role}\\s*:`))
+      expect(css, `index.css must define --text-${role}--line-height`).toMatch(
+        new RegExp(`--text-${role}--line-height\\s*:\\s*(?!calc\\()`),
+      )
     }
+    expect(css, "retired --text-topic must not exist").not.toMatch(/--text-topic\s*:/)
+    expect(css, "retired --text-label must not exist").not.toMatch(/--text-label\s*:/)
     const badgeMatch = /--text-badge\s*:\s*([\d.]+)rem/.exec(css)
     expect(badgeMatch, "--text-badge must be defined in rem").not.toBeNull()
     expect(Number(badgeMatch![1]) * 16, "badge size must be at least 11 px").toBeGreaterThanOrEqual(11)
   })
 
-  it("uses no off-scale or arbitrary text sizes outside content previews", () => {
+  it("uses no off-scale, duplicate alias or arbitrary text sizes outside content previews", () => {
     assert.deepEqual(
       findOffenders(),
       [],
-      "Use one of Steward's seven type roles (text-title, text-topic, text-heading, text-body, text-label, text-caption, text-figure)" +
-        " or text-badge instead of Tailwind's text-lg through text-9xl, unprefixed text-base, or arbitrary text-[...] sizes.",
+      "Use one of Steward's type roles (text-figure, text-title, text-heading, text-subhead, text-body, text-caption, text-badge)" +
+        " instead of duplicate aliases (text-sm, text-xs), retired roles (text-topic, text-label), text-lg..text-9xl, unprefixed text-base or arbitrary text-[...].",
     )
   })
 })

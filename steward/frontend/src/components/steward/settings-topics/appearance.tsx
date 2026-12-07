@@ -123,7 +123,7 @@ export function AppearanceSettings({ title, focus }: TopicViewProps) {
                   (sounds.differs(volumePath) && !sounds.environmentOverridden(volumePath)) ||
                   (sounds.differs(pitchPath) && !sounds.environmentOverridden(pitchPath))
                 return (
-                  <span className="flex items-center gap-1.5 text-label font-medium text-foreground">
+                  <span className="flex items-center gap-1.5 text-body font-medium text-foreground">
                     <span className="truncate">{sounds.node(sound).label}</span>
                     {changed ? (
                       <span

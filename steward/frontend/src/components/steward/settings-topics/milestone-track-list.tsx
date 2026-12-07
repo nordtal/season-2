@@ -115,7 +115,7 @@ export function MilestonesTrackList({
                   onClick={() => onSelectEditable(mClientId)}
                   className="flex min-w-0 flex-col items-start gap-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="w-full truncate text-label font-semibold text-foreground">{displayName}</span>
+                  <span className="w-full truncate text-body font-semibold text-foreground">{displayName}</span>
                   <span className="text-caption text-muted-foreground">
                     {live
                       ? live.state === "UNLOCKED"
@@ -165,7 +165,7 @@ export function MilestonesTrackList({
                             tabIndex={activeRovingId === oRoving ? 0 : -1}
                             onFocus={() => onFocusRoving(oRoving)}
                             onClick={() => onSelectEditable(mClientId, objectiveHeadingId(mClientId, oClientId))}
-                            className="flex w-full min-w-0 flex-col gap-1 rounded-sm px-1.5 py-1.5 text-left text-xs outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex w-full min-w-0 flex-col gap-1 rounded-sm px-1.5 py-1.5 text-left text-caption outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <span className="flex min-w-0 items-center justify-between gap-1.5">
                               <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -213,7 +213,7 @@ export function MilestonesTrackList({
       {unmatchedLive.length > 0 ? (
         <div className="flex flex-col gap-2 border-t border-border pt-3">
           <div>
-            <h3 className="text-label font-medium text-foreground">{t("steward.game.milestones-unmatched-section")}</h3>
+            <h3 className="text-subhead text-foreground">{t("steward.game.milestones-unmatched-section")}</h3>
             <p className="text-caption text-muted-foreground">{t("steward.game.milestones-unmatched-note")}</p>
           </div>
           <ol
@@ -246,7 +246,7 @@ export function MilestonesTrackList({
                     onClick={() => onSelectUnmatched(live.key)}
                     className="flex min-w-0 flex-col items-start gap-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="w-full truncate text-label font-semibold text-foreground">{displayName}</span>
+                    <span className="w-full truncate text-body font-semibold text-foreground">{displayName}</span>
                     <span className="text-caption text-muted-foreground">
                       {live.state === "UNLOCKED"
                         ? t("steward.game.unlocked", { at: date(live.unlocked) })
@@ -273,7 +273,7 @@ export function ResetTrackButton({ disabled = false }: { disabled?: boolean }) {
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" disabled={disabled} onClick={() => setOpen(true)}>
         {t("steward.game.reset-track")}
       </Button>
       <AskThenAct

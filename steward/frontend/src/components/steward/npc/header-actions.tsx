@@ -75,36 +75,31 @@ export function NpcHeaderActions({
   return (
     <>
       {dirty ? (
-        <Button type="button" variant="ghost" size="sm" className="shrink-0 max-sm:hidden" onClick={onDiscard}>
+        <Button type="button" variant="ghost" className="shrink-0 max-sm:hidden" onClick={onDiscard}>
           {t("steward.npcs.discard")}
         </Button>
       ) : null}
       {live > 0 ? (
-        <Button type="button" variant="ghost" size="sm" className="shrink-0 max-sm:hidden" onClick={onVersions}>
+        <Button type="button" variant="ghost" className="shrink-0 max-sm:hidden" onClick={onVersions}>
           <ClockCounterClockwiseIcon aria-hidden />
           {t("steward.npcs.versions")}
         </Button>
       ) : null}
       {overflow.length > 0 ? (
         <div className="sm:hidden">
-          <RowActions
-            label={t("steward.service-page.more-actions")}
-            triggerVariant="ghost"
-            size="sm"
-            actions={overflow}
-          />
+          <RowActions label={t("steward.service-page.more-actions")} triggerVariant="ghost" actions={overflow} />
         </div>
       ) : null}
-      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onFollow}>
+      <Button type="button" variant="outline" className="shrink-0" onClick={onFollow}>
         {t("steward.npcs.browser-preview")}
       </Button>
       {playing === null ? (
-        <Button type="button" variant="secondary" size="sm" disabled={starting} className="shrink-0" onClick={onPlay}>
+        <Button type="button" variant="secondary" disabled={starting} className="shrink-0" onClick={onPlay}>
           <TERM_ICON.start aria-hidden />
           {t("steward.npcs.play")}
         </Button>
       ) : (
-        <Button type="button" variant="destructive" size="sm" className="shrink-0" onClick={onCancelPlay}>
+        <Button type="button" variant="destructive" className="shrink-0" onClick={onCancelPlay}>
           <XIcon aria-hidden />
           {t("steward.npcs.cancel-play")}
         </Button>
@@ -120,7 +115,6 @@ export function NpcHeaderActions({
       <Button
         type="button"
         variant={dirty && problems.length === 0 ? "default" : "secondary"}
-        size="sm"
         className={cn("shrink-0", !dirty && "border-border disabled:text-muted-foreground disabled:opacity-100")}
         disabled={!dirty || publishing}
         onClick={onPublish}

@@ -167,7 +167,7 @@ export function AskButton({
   services?: string[]
   /** Overrides the button's word where "Update" alone would be ambiguous. */
   label?: string
-  size?: "default" | "sm"
+  size?: "default" | "xs"
   /** Hides the word below a breakpoint. The button keeps it as its accessible name. */
   labelClassName?: string
   className?: string
@@ -285,18 +285,18 @@ export function AskButton({
         </Alert>
       ) : null}
       {warning ? (
-        <p className="flex items-start gap-2 text-sm text-warning">
-          <TERM_ICON.warning className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <p className="flex items-start gap-2 text-body text-warning">
+          <TERM_ICON.warning className="mt-0.5 size-3 shrink-0" aria-hidden />
           {warning}
         </p>
       ) : null}
       {kind === "UPDATE" && preview.data === undefined ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {preview.isError ? t("steward.updates.status-unreadable") : t("steward.updates.preview-unavailable")}
         </p>
       ) : null}
       {eligibleUpdates !== undefined ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-body text-muted-foreground">
           {eligibleUpdates.length > 0
             ? t("steward.operations.update-summary", {
                 count: eligibleUpdates.length,
@@ -306,12 +306,12 @@ export function AskButton({
         </p>
       ) : null}
       {needsConfirmation ? (
-        <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3">
-          <div className="flex items-start gap-2 text-sm font-medium text-warning">
-            <TERM_ICON.localBuild className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <div className="flex items-start gap-2 text-body font-medium text-warning">
+            <TERM_ICON.localBuild className="mt-0.5 size-3 shrink-0" aria-hidden />
             <span>{t("steward.operations.local-replacements-heading")}</span>
           </div>
-          <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <ul className="flex flex-col gap-1 text-caption text-muted-foreground">
             {localReplacements.map((entry) => {
               const digest = shortHexDigest(entry.installedDigest)
               return (
@@ -335,7 +335,7 @@ export function AskButton({
               checked={replaceConfirmed}
               onCheckedChange={(checked) => setConfirmedPrecondition(checked ? (precondition ?? null) : null)}
             />
-            <label htmlFor={confirmId} className="cursor-pointer text-sm text-foreground">
+            <label htmlFor={confirmId} className="cursor-pointer text-body text-foreground">
               {t("steward.operations.confirm-local-replacements")}
             </label>
           </div>
@@ -348,7 +348,7 @@ export function AskButton({
 /**
  * Takes a run back from its row, with no confirmation because it undoes one. A 409 means that the countdown ran out first, and the backend's sentence is shown as it came.
  */
-export function CancelButton({ run, size = "sm" }: { run: Run; size?: "xs" | "sm" }) {
+export function CancelButton({ run, size = "default" }: { run: Run; size?: "xs" | "default" }) {
   const cancel = useCancelRun()
 
   return (
@@ -499,8 +499,8 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {Icon ? <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" /> : null}
-        <span className="font-heading text-heading font-medium">{runKind(run.kind)}</span>
+        {Icon ? <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" /> : null}
+        <span className="text-heading font-medium">{runKind(run.kind)}</span>
         <RunState run={run} />
         {displayedServices.map((service) =>
           knownServices === null || knownServices.has(service) ? (
@@ -589,10 +589,10 @@ function RetryRun({ run }: { run: Run }) {
 function Fact({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="font-heading text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 flex-col text-sm tnum">
+      <dt className="text-caption font-medium text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-col text-body tnum">
         {children}
-        {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+        {hint ? <span className="text-caption text-muted-foreground">{hint}</span> : null}
       </dd>
     </div>
   )

@@ -182,5 +182,5 @@ export function fieldIcon(key: string): Icon | undefined {
 
 export function FieldLabelIcon({ fieldKey, className }: { fieldKey: string; className?: string }) {
   const icons = { Icon: fieldIcon(fieldKey) }
-  return icons.Icon ? <icons.Icon aria-hidden className={className ?? "size-3.5 shrink-0"} /> : null
+  return icons.Icon ? <icons.Icon aria-hidden className={className ?? "size-3 shrink-0"} /> : null
 }

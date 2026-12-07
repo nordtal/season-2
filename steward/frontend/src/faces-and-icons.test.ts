@@ -21,7 +21,7 @@ const ICONS = "components/ui/icons.tsx"
 /** The packages that carry a typeface or an icon, which are only these. */
 const FACE_AND_ICON_PACKAGES = [
   "@fontsource-variable/inter",
-  "@fontsource-variable/outfit",
+  "@fontsource-variable/jetbrains-mono",
   "@iconify-json/pixelarticons",
 ]
 
@@ -57,18 +57,25 @@ function read(file: string): string {
 }
 
 function token(name: string): string | undefined {
-  return new RegExp(`--font-${name}:\\s*([^;]+);`).exec(STYLES)?.[1]?.trim()
+  return new RegExp(`--font-${name}:\\s*([^;]+);`).exec(STYLES)?.[1]?.replace(/\s+/g, " ").trim()
 }
 
 describe("faces", () => {
-  it("use Inter for the interface, Outfit for headings, system monospace for code and Monocraft for Minecraft", () => {
-    expect(token("sans")).toBe('"Inter Variable", sans-serif')
-    expect(token("heading")).toBe('"Outfit Variable", sans-serif')
-    expect(token("mono")).toBe("ui-monospace, SFMono-Regular, Menlo, Consolas, monospace")
+  it("use Inter for all UI chrome, JetBrains Mono for code and Monocraft for Minecraft with zero Outfit references", () => {
+    const sans = token("sans")
+    expect(sans).toContain('"Inter Variable"')
+    expect(sans).toContain("Emoji")
+    expect(token("heading")).toBeUndefined()
+    expect(token("mono")).toBe('"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace')
     expect(token("game")).toBe('"Monocraft", ui-monospace, monospace')
     expect(STYLES).toContain('@import "@fontsource-variable/inter";')
-    expect(STYLES).toContain('@import "@fontsource-variable/outfit";')
+    expect(STYLES).toContain('@import "@fontsource-variable/jetbrains-mono";')
+    expect(STYLES).not.toMatch(/outfit/i)
     expect(STYLES).toMatch(/@font-face\s*\{[^}]*font-family:\s*"Monocraft";[^}]*url\("\/fonts\/Monocraft\.ttf"\)/)
+    const outfitOffenders = sourceFiles().filter((file) =>
+      /\bfont-heading\b|@fontsource-variable\/outfit/i.test(read(file)),
+    )
+    expect(outfitOffenders).toEqual([])
   })
 })
 
@@ -80,7 +87,7 @@ describe("faces and icons", () => {
         (name) => FACE_OR_ICON.test(name) && !FACE_AND_ICON_PACKAGES.includes(name) && name !== "@iconify/types",
       ),
       [],
-      "Steward is set in Inter, Outfit and Monocraft, and draws Pixelarticons. Another face or icon set does not belong.",
+      "Steward is set in Inter, JetBrains Mono and Monocraft, and draws Pixelarticons. Another face or icon set does not belong.",
     )
     for (const name of FACE_AND_ICON_PACKAGES) expect(packages).toContain(name)
   })
@@ -125,6 +132,34 @@ describe("icons", () => {
       return /<(?!\/?(?:path|g)\b)/.test(body) || drawn.length === 0 || drawn.join("|") !== paths.join("|")
     })
     expect(unlike).toEqual([])
+  })
+
+  it("render with crispEdges at integer grid sizes (12 px or 24 px)", () => {
+    const iconsSource = read(ICONS)
+    expect(iconsSource).toContain('shapeRendering="crispEdges"')
+    expect(iconsSource).toContain("size = 12")
+    const offGrid: string[] = []
+    const badSize = /\b(?:size|w|h)-(?:3\.5|4|4\.5|5|7|8|9|10)\b/
+    for (const file of sourceFiles()) {
+      const content = read(file)
+      for (const match of content.matchAll(
+        /<(?:[A-Z]\w*Icon|TERM_ICON\.\w+|SERVICE_ICON\[[^\]]+\]|Icon|icons\.Icon|entry\.icon|NowIcon|Arrow|Caret|DirectionIcon|FieldLabelIcon)\b[^>]*>/g,
+      )) {
+        if (badSize.test(match[0])) {
+          offGrid.push(`${file}: ${match[0].replace(/\s+/g, " ")}`)
+        }
+      }
+      for (const match of content.matchAll(/\biconClassName="([^"]+)"/g)) {
+        if (badSize.test(match[1])) {
+          offGrid.push(`${file}: iconClassName="${match[1]}"`)
+        }
+      }
+    }
+    assert.deepEqual(
+      offGrid,
+      [],
+      "Pixelarticons must render at integer grid multiples: size-3 (12 px) or size-6 (24 px).",
+    )
   })
 
   it("are never drawn by hand", () => {

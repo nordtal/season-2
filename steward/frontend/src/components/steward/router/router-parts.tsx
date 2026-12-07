@@ -18,10 +18,10 @@ export function Facts({ children }: { children: ReactNode }) {
 export function Fact({ term, hint, children }: { term: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="font-heading text-xs font-medium text-muted-foreground">{term}</dt>
-      <dd className="flex flex-col text-sm">
+      <dt className="text-caption font-medium text-muted-foreground">{term}</dt>
+      <dd className="flex flex-col text-body">
         <span>{children}</span>
-        {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+        {hint ? <span className="text-caption text-muted-foreground">{hint}</span> : null}
       </dd>
     </div>
   )
@@ -35,8 +35,8 @@ export function DFacts({ children }: { children: ReactNode }) {
 export function DFact({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-2">
-      <dt className="font-heading text-xs font-medium text-muted-foreground">{term}</dt>
-      <dd className="text-sm">{children}</dd>
+      <dt className="text-caption font-medium text-muted-foreground">{term}</dt>
+      <dd className="text-body">{children}</dd>
     </div>
   )
 }
@@ -60,7 +60,7 @@ export function WithHint({ children, hint }: { children: ReactNode; hint?: React
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
       <span>{children}</span>
-      {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+      {hint ? <span className="text-caption text-muted-foreground">{hint}</span> : null}
     </span>
   )
 }
@@ -81,13 +81,13 @@ export function Note({
     <p
       className={cn(
         "flex items-start",
-        small ? "gap-1.5 text-xs" : "gap-2 text-sm",
+        small ? "gap-1.5 text-caption" : "gap-2 text-body",
         tone === "warn" && "text-warning",
-        tone === "down" && "text-destructive",
+        tone === "down" && "text-destructive-text",
         !tone && "text-muted-foreground",
       )}
     >
-      <Icon aria-hidden className={cn("shrink-0", small ? "mt-px size-3.5" : "mt-0.5 size-4")} />
+      <Icon aria-hidden className={cn("size-3 shrink-0", small ? "mt-px" : "mt-0.5")} />
       <span>{children}</span>
     </p>
   )
@@ -112,8 +112,8 @@ export function ReasonField({ value, onChange }: { value: string; onChange: (val
 /** The line at the end of a dialog whose action asks for the security key. */
 export function KeyNext() {
   return (
-    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <TERM_ICON.securityKey aria-hidden className="size-3.5 shrink-0" />
+    <p className="flex items-center gap-1.5 text-caption text-muted-foreground">
+      <TERM_ICON.securityKey aria-hidden className="size-3 shrink-0" />
       {t("steward.router.key-next")}
     </p>
   )
@@ -158,7 +158,7 @@ export function RouterCard({
     <Card className={className}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Icon className="size-4 text-muted-foreground" aria-hidden />
+          <Icon className="size-3 text-muted-foreground" aria-hidden />
           {title}
         </CardTitle>
         {badges ? <CardAction className="flex flex-wrap items-center justify-end gap-1.5">{badges}</CardAction> : null}

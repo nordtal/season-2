@@ -88,7 +88,6 @@ export function DraftActions({
         <RowActions
           label={t("steward.service-page.more-actions")}
           triggerVariant="ghost"
-          size="sm"
           actions={[...overflow, scheduleAction]}
         />
       </div>
@@ -131,20 +130,12 @@ export function DraftActions({
         </Hint>
       </div>
 
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="max-sm:px-2"
-        disabled={!changed || busy}
-        onClick={onDiscard}
-      >
+      <Button type="button" variant="ghost" className="max-sm:px-2" disabled={!changed || busy} onClick={onDiscard}>
         {t("steward.document-editor.discard")}
       </Button>
       <Button
         type="button"
         variant="secondary"
-        size="sm"
         className="max-sm:px-2"
         disabled={!changed || busy || saveBlocked}
         onClick={onSave}
@@ -152,33 +143,18 @@ export function DraftActions({
         {t("steward.document-editor.save")}
       </Button>
       {scheduled && onCancelSchedule ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="max-sm:px-2"
-          disabled={busy}
-          onClick={onCancelSchedule}
-        >
+        <Button type="button" variant="ghost" className="max-sm:px-2" disabled={busy} onClick={onCancelSchedule}>
           {t("steward.announcements.unschedule")}
         </Button>
       ) : null}
       {canCancelSending && onCancelSending ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="max-sm:px-2"
-          disabled={cancelling}
-          onClick={onCancelSending}
-        >
+        <Button type="button" variant="outline" className="max-sm:px-2" disabled={cancelling} onClick={onCancelSending}>
           {t("steward.announcements.cancel-sending")}
         </Button>
       ) : null}
       <Button
         type="button"
         variant="outline"
-        size="sm"
         className="hidden @md:inline-flex"
         disabled={scheduleAction.disabled}
         onClick={onSchedule}
@@ -188,7 +164,6 @@ export function DraftActions({
       </Button>
       <Button
         type="button"
-        size="sm"
         className="max-sm:px-2"
         aria-invalid={send.isError || undefined}
         aria-label={t("steward.announcements.send")}

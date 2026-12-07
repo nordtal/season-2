@@ -148,4 +148,23 @@ describe("ServiceState", () => {
     expect(container.querySelector("[data-test-icon]")).toBeTruthy()
     expect(container.querySelector("span.rounded-full")).toBeNull()
   })
+
+  it("distinguishes positive states with foreground text and a success dot from muted idle states without a dot", () => {
+    const { container } = render(
+      <div>
+        <StatusBadge tone="ok">Configured</StatusBadge>
+        <StatusBadge tone="idle">Not set</StatusBadge>
+        <StatusBadge tone="down">Failed</StatusBadge>
+      </div>,
+    )
+    const ok = container.querySelector('[data-tone="ok"]')!
+    const idle = container.querySelector('[data-tone="idle"]')!
+    const down = container.querySelector('[data-tone="down"]')!
+    expect(ok.className).toContain("text-foreground")
+    expect(ok.querySelector("span.rounded-full")?.className).toContain("bg-success")
+    expect(idle.className).toContain("text-muted-foreground")
+    expect(idle.querySelector("span.rounded-full")).toBeNull()
+    expect(down.className).toContain("text-destructive-text")
+    expect(down.querySelector("span.rounded-full")?.className).toContain("bg-destructive-text")
+  })
 })

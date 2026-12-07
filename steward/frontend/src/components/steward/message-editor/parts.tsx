@@ -96,7 +96,7 @@ export function PlaceholderMenu({
       )}
     >
       <PlaceholderChip name={label} global={arg.global} />
-      <span className="truncate text-xs text-muted-foreground">{fill(arg.name)}</span>
+      <span className="truncate text-caption text-muted-foreground">{fill(arg.name)}</span>
     </button>
   )
   return (
@@ -112,7 +112,7 @@ export function PlaceholderMenu({
             row(group.args[0], group.args[0].name, false)
           ) : (
             <div key={group.role} className="flex flex-col">
-              <span className="px-2 pt-2 pb-1 font-mono text-xs text-muted-foreground">{group.role}</span>
+              <span className="px-2 pt-2 pb-1 font-mono text-caption text-muted-foreground">{group.role}</span>
               {group.args.map((arg) => row(arg, arg.name.slice(group.role!.length + 1), true))}
             </div>
           ),
@@ -229,11 +229,11 @@ function ValueField({
 function ApplyRow({ onApply, onRemove, ready }: { onApply: () => void; onRemove?: () => void; ready: boolean }) {
   return (
     <div className="flex gap-2">
-      <Button type="button" size="sm" className="flex-1" disabled={!ready} onClick={onApply}>
+      <Button type="button" className="flex-1" disabled={!ready} onClick={onApply}>
         {t("steward.message-editor.apply")}
       </Button>
       {onRemove ? (
-        <Button type="button" size="sm" variant="outline" onClick={onRemove}>
+        <Button type="button" variant="outline" onClick={onRemove}>
           {t("steward.message-editor.remove")}
         </Button>
       ) : null}
@@ -390,7 +390,7 @@ export function ActionMenu({
               setOpen(false)
             }}
             className={cn(
-              "flex min-h-control items-center rounded-md px-2 text-left font-mono text-sm hover:bg-accent",
+              "flex min-h-control items-center rounded-md px-2 text-left font-mono text-body hover:bg-accent",
               action === candidate.name && "bg-accent",
             )}
           >
@@ -400,7 +400,6 @@ export function ActionMenu({
         {action ? (
           <Button
             type="button"
-            size="sm"
             variant="outline"
             onClick={() => {
               onChange(undefined)

@@ -135,7 +135,7 @@ function Stack({ online, size = "size-8", base }: { online: Online; size?: strin
       ))}
       {rest > 0 ? (
         <li
-          className={`${size} flex items-center justify-center rounded-md bg-secondary text-xs font-medium tabular-nums text-foreground ring-2 ring-background`}
+          className={`${size} flex items-center justify-center rounded-md bg-secondary text-caption font-medium tabular-nums text-foreground ring-2 ring-background`}
           role="img"
           aria-label={t("steward.network.more", { count: rest })}
         >
@@ -150,14 +150,16 @@ function Where({ online, className }: { online: Online; className?: string }) {
   if (online.pending) {
     return (
       <div className={`flex items-center gap-3 ${className ?? ""}`}>
-        <SkeletonText className="w-14 text-xs" />
-        <SkeletonText className="w-20 text-xs" />
+        <SkeletonText className="w-14 text-caption" />
+        <SkeletonText className="w-20 text-caption" />
       </div>
     )
   }
   if (online.servers.length === 0) return null
   return (
-    <ul className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground ${className ?? ""}`}>
+    <ul
+      className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-muted-foreground ${className ?? ""}`}
+    >
       {online.servers.map((row) => (
         <li key={row.service} className="flex items-center gap-1">
           <span className="font-medium text-foreground tnum">{count(row.players)}</span>
@@ -179,12 +181,12 @@ export function OnlineLine({ online }: { online: Online }) {
         {online.pending ? (
           <p className="flex items-baseline gap-1.5">
             <SkeletonText className="w-10 text-figure" />
-            <SkeletonText className="w-24 text-sm" />
+            <SkeletonText className="w-24 text-body" />
           </p>
         ) : (
           <p className="flex items-baseline gap-1.5">
             <span className="text-figure font-semibold tnum">{number}</span>
-            <span className="text-sm text-muted-foreground">{word}</span>
+            <span className="text-body text-muted-foreground">{word}</span>
           </p>
         )}
       </div>
@@ -204,7 +206,7 @@ export function OnlineCluster({ online }: { online: Online }) {
     <Heading>
       <div className="flex items-center gap-3">
         {anybody ? (
-          <div className="relative size-11 shrink-0" aria-hidden={shown.length === 0}>
+          <div className="relative size-12 shrink-0" aria-hidden={shown.length === 0}>
             {shown[0] ? (
               <span className="absolute left-1/2 top-0 -translate-x-1/2 rounded-md ring-2 ring-background">
                 <MinecraftHead mcUuid={shown[0].uuid ?? ""} baseUrl={base} size="size-6" rounded="rounded-md" />
@@ -233,7 +235,7 @@ export function OnlineCluster({ online }: { online: Online }) {
         ) : null}
         <p className="flex items-baseline gap-1.5">
           <span className="text-figure font-semibold tnum">{number}</span>
-          <span className="text-sm text-muted-foreground">{word}</span>
+          <span className="text-body text-muted-foreground">{word}</span>
         </p>
       </div>
       <Where online={online} />
@@ -249,7 +251,7 @@ export function OnlineFigure({ online }: { online: Online }) {
       <div className="flex min-w-0 items-end gap-3">
         <p className="flex flex-col">
           <span className="text-figure leading-none font-semibold tnum">{number}</span>
-          <span className="mt-1 text-sm text-muted-foreground">{word}</span>
+          <span className="mt-1 text-body text-muted-foreground">{word}</span>
         </p>
         <div className="flex flex-col items-start gap-1 pb-0.5">
           <Stack online={online} base={base} size="size-6" />
@@ -275,7 +277,7 @@ export function TransferPlayersPopover({
   if (proxies.length === 0) {
     return (
       <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
-        {icon ? <TERM_ICON.people aria-hidden className="size-3.5" /> : null}
+        {icon ? <TERM_ICON.people aria-hidden className="size-3" /> : null}
         {t("steward.overview.players-transferring")}
       </span>
     )
@@ -286,7 +288,6 @@ export function TransferPlayersPopover({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
           data-service-players=""
           data-transfer-players=""
           className="text-caption font-normal text-muted-foreground"
@@ -337,7 +338,7 @@ export function ServicePlayers({ name }: { name: string }) {
     if (network.total === undefined) {
       return (
         <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
-          <TERM_ICON.people aria-hidden className="size-3.5" />
+          <TERM_ICON.people aria-hidden className="size-3" />
           {t("steward.overview.players-unreported")}
         </span>
       )
@@ -353,7 +354,7 @@ export function ServicePlayers({ name }: { name: string }) {
   if (expired) {
     return (
       <span className="inline-flex items-center gap-1.5 text-caption text-muted-foreground">
-        <TERM_ICON.people aria-hidden className="size-3.5" />
+        <TERM_ICON.people aria-hidden className="size-3" />
         {t("steward.overview.players-unreported")}
       </span>
     )
@@ -376,13 +377,7 @@ function ServicePlayersPopover({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-service-players=""
-          className="text-label font-medium text-foreground"
-        >
+        <Button type="button" variant="ghost" data-service-players="" className="text-body font-medium text-foreground">
           <TERM_ICON.people aria-hidden className="text-muted-foreground" />
           <span className="tnum">{count(total)}</span>
           <span className="font-normal text-muted-foreground">{word}</span>
@@ -402,7 +397,7 @@ function ServicePlayersPopover({
         {roster.length > 0 ? (
           <ul className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
             {roster.map((player, index) => (
-              <li key={player.uuid ?? player.name ?? index} className="flex min-w-0 items-center gap-2 text-label">
+              <li key={player.uuid ?? player.name ?? index} className="flex min-w-0 items-center gap-2 text-body">
                 <MinecraftHead mcUuid={player.uuid ?? ""} baseUrl={base} size="size-5" rounded="rounded-sm" />
                 <span className="truncate">{player.name ?? t("steward.network.no-name")}</span>
               </li>

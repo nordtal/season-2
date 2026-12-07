@@ -120,7 +120,7 @@ export function StringListInput({
                 <li
                   key={`${value}-${index}`}
                   className={cn(
-                    "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border py-0.5 pr-1 pl-2 text-sm",
+                    "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border border-border py-0.5 pr-1 pl-2 text-body",
                     warning !== null && "border-warning",
                     duplicate === index && "border-destructive",
                   )}
@@ -128,7 +128,7 @@ export function StringListInput({
                   {warning === null ? null : (
                     <Hint tip={warning}>
                       <span className="inline-flex shrink-0">
-                        <TERM_ICON.warning role="img" aria-label={warning} className="size-3.5 text-warning" />
+                        <TERM_ICON.warning role="img" aria-label={warning} className="size-3 text-warning" />
                       </span>
                     </Hint>
                   )}
@@ -136,7 +136,7 @@ export function StringListInput({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
                     disabled={disabled}
                     aria-label={t("steward.form.remove-named", { name: value })}
                     onClick={() => {
@@ -177,14 +177,14 @@ export function StringListInput({
               }
             }}
           />
-          <Button type="button" variant="ghost" size="sm" disabled={disabled || !pending} onClick={commit}>
+          <Button type="button" variant="ghost" disabled={disabled || !pending} onClick={commit}>
             <PlusIcon aria-hidden />
             {t("steward.settings.add")}
           </Button>
         </div>
       </div>
       {problem === null ? null : (
-        <p id={problemId} role="alert" className="mt-1 text-caption text-destructive">
+        <p id={problemId} role="alert" className="mt-1 text-caption text-destructive-text">
           {problem}
         </p>
       )}

@@ -106,7 +106,6 @@ function listSourceFiles(directory: string): string[] {
 const GAME = new Map([
   ["components/steward/message-editor/document-preview.tsx", { count: 1, reason: "Minecraft menu labels" }],
   ["components/steward/message-editor/preview.tsx", { count: 3, reason: "Minecraft text and tooltips" }],
-  ["components/steward/message-editor/visual-editor.tsx", { count: 1, reason: "Minecraft visual editor" }],
   ["components/steward/npc/preview.tsx", { count: 2, reason: "NPC dialogue and nametag" }],
 ])
 

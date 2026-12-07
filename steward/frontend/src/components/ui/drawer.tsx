@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { Button } from "@/components/ui/button"
+import { focusDialogContent } from "@/components/ui/dialog-focus"
 import { XIcon } from "@/components/ui/icons"
 import { t } from "@/lib/texts"
 
@@ -38,17 +39,6 @@ function DrawerOverlay({ className, ...props }: React.ComponentProps<typeof Draw
   )
 }
 
-const PRIMARY_FOCUS_SELECTOR = [
-  'input:not([type="hidden"]):not(:disabled)',
-  "textarea:not(:disabled)",
-  "select:not(:disabled)",
-  '[role="combobox"]:not([aria-disabled="true"])',
-  '[contenteditable="true"]',
-].join(", ")
-
-const NON_PRIMARY_FOCUS_SELECTOR =
-  '[data-slot="drawer-close"], [data-slot="dialog-close"], [data-slot="tooltip-trigger"], [data-tip-trigger]'
-
 /**
  * Moves the focus into a sheet that opens. vaul leaves the focus where it was, unless the sheet's own field took it.
  *
@@ -57,28 +47,7 @@ const NON_PRIMARY_FOCUS_SELECTOR =
 function takeTheFocus(event: Event) {
   const sheet = event.currentTarget instanceof HTMLElement ? event.currentTarget : event.target
   if (!(sheet instanceof HTMLElement)) return
-  if (document.activeElement instanceof HTMLElement && !sheet.contains(document.activeElement)) {
-    document.activeElement.blur()
-  }
-  const field = sheet.querySelector<HTMLElement>(PRIMARY_FOCUS_SELECTOR)
-  if (field) {
-    event.preventDefault()
-    field.focus({ preventScroll: true })
-    return
-  }
-  const firstTabbable = sheet.querySelector<HTMLElement>(
-    'a[href], button:not(:disabled), [tabindex]:not([tabindex="-1"])',
-  )
-  event.preventDefault()
-  if (
-    firstTabbable &&
-    !firstTabbable.matches(NON_PRIMARY_FOCUS_SELECTOR) &&
-    firstTabbable.closest(NON_PRIMARY_FOCUS_SELECTOR) === null
-  ) {
-    firstTabbable.focus({ preventScroll: true })
-    return
-  }
-  sheet.focus({ preventScroll: true })
+  focusDialogContent(sheet, event, { blurOutside: true, focusPrimaryTabbable: true })
 }
 
 function DrawerContent({

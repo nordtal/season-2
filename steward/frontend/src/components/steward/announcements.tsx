@@ -26,11 +26,11 @@ import { t } from "@/lib/texts"
 import { AnnouncementItem, DeliveryPills } from "@/components/steward/announcement-item"
 import {
   AnnouncementDraftDot,
-  AnnouncementReceipt,
   EditorStatusPane,
   Highlighted,
   ListButton,
-} from "@/components/steward/announcement-receipt"
+} from "@/components/steward/announcement-parts"
+import { AnnouncementReceipt } from "@/components/steward/announcement-receipt"
 import { BaseTemplateItem, TemplateItem, useBaseTemplateDraft } from "@/components/steward/announcement-templates"
 import { LanguageToggle } from "@/components/steward/document-fields"
 import { EmptyState } from "@/components/steward/empty-state"

@@ -1067,7 +1067,7 @@
     "steward.announcements.edited-at": [["Edited ",{"v":"time"}]],
     "steward.announcements.editing": [["Updating on Discord in ",{"v":"languages"}]],
     "steward.announcements.editor-unavailable": [["Announcement editor unavailable"]],
-    "steward.announcements.editor-unavailable-detail": [["The announcement template could not be loaded from the Discord bot. Reload to try again."]],
+    "steward.announcements.editor-unavailable-detail": [["The announcement template could not be loaded from the Discord bot. Try again to reload it."]],
     "steward.announcements.empty": [["No announcements yet"]],
     "steward.announcements.inspect-discord": [["Inspect on Discord"]],
     "steward.announcements.inspect-requested": [["Checking Discord for the latest state…"]],

@@ -4,10 +4,6 @@ import { lengthOf, normalize, plainText, totalLength, type Format, type Run, typ
 
 export type Range = { from: number; to: number }
 
-export function surfaceStyle(_format: Format): CSSProperties {
-  return {}
-}
-
 /** None of the three is visible in the game until used. */
 export function marksOf(style: Style, format: Format): CSSProperties {
   if (format === "DISCORD_MARKDOWN") return style.click ? { color: "var(--primary-text)" } : {}
@@ -43,21 +39,6 @@ export function textStyle(style: Style, format: Format): CSSProperties {
     })
   }
   return css
-}
-
-function runLength(run: Run): number {
-  return run.kind === "text" ? run.text.length : run.kind === "placeholder" ? 1 : 0
-}
-
-export function gradientSpan(runs: Run[], index: number): { start: number; total: number } {
-  const key = JSON.stringify(runs[index].style.gradient)
-  let first = index
-  while (first > 0 && JSON.stringify(runs[first - 1].style.gradient) === key) first -= 1
-  let end = index
-  while (end < runs.length && JSON.stringify(runs[end].style.gradient) === key) end += 1
-  const start = runs.slice(first, index).reduce((sum, run) => sum + runLength(run), 0)
-  const total = runs.slice(first, end).reduce((sum, run) => sum + runLength(run), 0)
-  return { start, total }
 }
 
 /** Flattens runs up to `offset` into text, replacing non-text runs with a newline sentinel so triggers never cross chips. */

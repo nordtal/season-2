@@ -406,4 +406,18 @@ describe("NavList - health dots and open alert cues", () => {
     await waitFor(() => expect(screen.queryByText("Discord bot")).toBeNull())
     await waitFor(() => expect(within(row("Network")).queryByLabelText(/not read/i)).toBeNull())
   })
+
+  it("keeps the unknown status indicator when /api/services fails", async () => {
+    const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+      if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/alerts") return json({ checkedAt: new Date().toISOString(), level: "ok", alerts: [] })
+      if (url === "/api/services") return new Response("error", { status: 500 })
+      throw new Error(`unexpected ${url}`)
+    })
+    draw(fetchImpl)
+
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith("/api/services", expect.anything()))
+    expect(within(row("Network")).getByLabelText(/not read/i)).toBeTruthy()
+    expect(screen.getByText("Discord bot")).toBeTruthy()
+  })
 })

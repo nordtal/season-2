@@ -49,7 +49,6 @@ import {
   modelOffset,
   placeCaret,
   readDom,
-  surfaceStyle,
   textBeforeCaret,
   textStyle,
   type Range,
@@ -485,7 +484,6 @@ export function VisualEditor({
             nested && "rounded-md",
             canInlineFormat && "pointer-coarse:leading-10",
           )}
-          style={surfaceStyle(format)}
         >
           {shown.map((run, index) => (
             <RunView

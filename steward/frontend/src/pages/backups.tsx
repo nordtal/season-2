@@ -316,6 +316,9 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   }
 
   const visibleGroups = showAll ? groups : groups.slice(0, INITIAL_ARCHIVE_GROUPS)
+  const uncataloguedCount = visibleGroups.filter(
+    (entry) => entry.group.runId === undefined && !entry.group.archives.every((archive) => archive.partial),
+  ).length
 
   async function download(file: string): Promise<void> {
     setDownloading(file)
@@ -500,10 +503,6 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
             <div className="flex flex-col gap-5">
               {visibleGroups.map(({ group, visible }) => {
                 const isPartial = group.archives.every((archive) => archive.partial)
-                const uncataloguedCount = visibleGroups.filter(
-                  (entry) =>
-                    entry.group.runId === undefined && !entry.group.archives.every((archive) => archive.partial),
-                ).length
                 const datedUncatalogued = group.runId === undefined && !isPartial && uncataloguedCount > 1
                 return (
                   <section key={group.key} className="flex flex-col gap-2">

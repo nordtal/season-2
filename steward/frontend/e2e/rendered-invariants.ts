@@ -1,16 +1,15 @@
 /**
  * Verifies rendered layout, control sizing, WCAG AA text contrast, integer per-role line-heights, container
- * nesting, integer Pixelarticons sizing, map split, desktop tables, and tab focus invariants across five viewports
+ * nesting, integer Pixelarticons sizing, map split, desktop tables, and focus invariants across five viewports
  * against a running Steward preview.
  *
  * `RenderedInvariantsEndToEndTest` starts the preview and runs this with Node:
- * `node rendered-invariants.ts <base> <state> <shots> <chromium>`.
+ * `node rendered-invariants.ts <base> <state> <chromium>`.
  */
 import assert from "node:assert/strict"
-import { mkdirSync } from "node:fs"
 import { chromium, type BrowserContext, type Page } from "playwright-core"
 
-const [base, state, shots, executablePath] = process.argv.slice(2)
+const [base, state, executablePath] = process.argv.slice(2)
 
 type ViewportSpec = {
   name: string
@@ -96,7 +95,7 @@ async function waitForSettled(page: Page, selector: string) {
   await page.waitForTimeout(150)
 }
 
-/** Runs all DOM and computed-style invariant checks inside the live rendered page. */
+/** Evaluates DOM geometry and computed-style invariants inside the rendered page. */
 async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAuditResult> {
   return page.evaluate((isCoarse) => {
     const overflows: string[] = []
@@ -159,9 +158,16 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
         const l2 = h.luminance(b)
         return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
       },
+      effectiveOpacity(el: Element): number {
+        let opacity = 1
+        for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+          const own = Number.parseFloat(getComputedStyle(cur).opacity)
+          if (Number.isFinite(own)) opacity *= own
+        }
+        return opacity
+      },
     }
 
-    // 1. Horizontal overflow check
     const docOverflow = document.documentElement.scrollWidth - window.innerWidth
     if (docOverflow > 1) {
       overflows.push(
@@ -182,7 +188,6 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
       }
     }
 
-    // 2. Clipped toolbars
     const toolbarSelectors = ["[data-canvas-toolbar]", '[data-slot="console-controls"]', '[role="toolbar"]']
     for (const selector of toolbarSelectors) {
       for (const bar of document.querySelectorAll(selector)) {
@@ -203,7 +208,6 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
       }
     }
 
-    // 3. Control heights: fine pointer in {24, 32}, coarse pointer >= 40
     const controlSelector = 'button[data-slot="button"], input[data-slot="input"], [data-slot="select-trigger"]'
     for (const el of document.querySelectorAll(controlSelector)) {
       if (!h.isVisible(el)) continue
@@ -214,17 +218,15 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
           badControlHeights.push(`coarse height ${height.toFixed(1)}px (< 40px): ${h.describe(el)}`)
         }
       } else {
-        const rounded = Math.round(height)
-        // Standard single-line controls stay strictly on 24px or 32px; allow multiline wrapping only if taller than 44px.
         const isSmall = Math.abs(height - 24) <= 1.2
         const isStandard = Math.abs(height - 32) <= 1.2
-        if (!isSmall && !isStandard && rounded < 44) {
+        if (!isSmall && !isStandard) {
           badControlHeights.push(`fine height ${height.toFixed(1)}px (not 24 or 32): ${h.describe(el)}`)
         }
       }
     }
 
-    // 4. WCAG AA contrast >= 4.5:1 via native 1x1 canvas sRGB decoding (handles oklch/color-mix/rgba)
+    // Native 1x1 canvas decodes oklch and color-mix computed values into sRGB bytes.
     const canvas = document.createElement("canvas")
     canvas.width = 1
     canvas.height = 1
@@ -243,10 +245,14 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
       const chain: Element[] = []
       for (let cur: Element | null = el; cur; cur = cur.parentElement) chain.push(cur)
       chain.reverse()
-      let rgb: [number, number, number] = [14, 15, 19]
+      let rgb: [number, number, number] = [16, 16, 16]
+      let runningOpacity = 1
       for (const node of chain) {
-        const bg = parseRgba(getComputedStyle(node).backgroundColor)
-        if (bg[3] > 0) rgb = h.blend(bg, rgb)
+        const style = getComputedStyle(node)
+        const ownOpacity = Number.parseFloat(style.opacity)
+        if (Number.isFinite(ownOpacity)) runningOpacity *= ownOpacity
+        const bg = parseRgba(style.backgroundColor)
+        if (bg[3] > 0) rgb = h.blend([bg[0], bg[1], bg[2], bg[3] * runningOpacity], rgb)
       }
       return rgb
     }
@@ -256,7 +262,7 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
       [20, [28]],
       [16, [24]],
       [14, [20]],
-      [12, [16, 20, 24]],
+      [12, [16]],
       [11, [16]],
     ])
 
@@ -273,43 +279,48 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
       if (el.closest("svg")) continue
 
       const style = getComputedStyle(el)
-      // Check contrast
+      const opacity = h.effectiveOpacity(el)
+      if (opacity === 0) continue
+
       const fgRgba = parseRgba(style.color)
-      if (fgRgba[3] >= 0.5) {
-        const bg = effectiveBg(el)
-        const fg = h.blend(fgRgba, bg)
-        const ratio = h.contrastRatio(fg, bg)
-        const fontSize = Number.parseFloat(style.fontSize)
-        const fontWeight = Number.parseInt(style.fontWeight, 10) || 400
-        const isLarge = fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700)
-        const minRatio = isLarge ? 3.0 : 4.5
-        if (ratio < minRatio - 0.05) {
-          badContrasts.push(
-            `contrast ${ratio.toFixed(2)}:1 (< ${minRatio}:1) fg=rgb(${fg.join(",")}) bg=rgb(${bg.join(",")}): ${h.describe(el)}`,
-          )
-        }
+      const bg = effectiveBg(el)
+      const fg = h.blend([fgRgba[0], fgRgba[1], fgRgba[2], fgRgba[3] * opacity], bg)
+      const ratio = h.contrastRatio(fg, bg)
+      const fontSize = Number.parseFloat(style.fontSize)
+      const fontWeight = Number.parseInt(style.fontWeight, 10) || 400
+      const isLarge = fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700)
+      const minRatio = isLarge ? 3.0 : 4.5
+      if (ratio < minRatio - 0.05) {
+        badContrasts.push(
+          `contrast ${ratio.toFixed(2)}:1 (< ${minRatio}:1) fg=rgb(${fg.join(",")}) bg=rgb(${bg.join(",")}): ${h.describe(el)}`,
+        )
       }
 
-      // Check integer per-role line-height
       const fs = Number.parseFloat(style.fontSize)
       const lh = Number.parseFloat(style.lineHeight)
-      if (Number.isFinite(fs) && Number.isFinite(lh)) {
-        if (Math.abs(lh - Math.round(lh)) > 0.08) {
-          badLineHeights.push(`fractional line-height ${lh.toFixed(2)}px for ${fs.toFixed(1)}px: ${h.describe(el)}`)
-        } else {
-          const roundedFs = Math.round(fs)
-          const roundedLh = Math.round(lh)
-          const allowed = ALLOWED_ROLE_LINE_HEIGHTS.get(roundedFs)
-          if (allowed && !allowed.includes(roundedLh)) {
-            badLineHeights.push(
-              `off-role line-height ${roundedLh}px for ${roundedFs}px (expected ${allowed.join("/")}): ${h.describe(el)}`,
-            )
-          }
+      if (!Number.isFinite(fs) || !Number.isFinite(lh)) {
+        badLineHeights.push(`non-numeric line-height "${style.lineHeight}" for "${style.fontSize}": ${h.describe(el)}`)
+      } else if (Math.abs(lh - Math.round(lh)) > 0.08) {
+        badLineHeights.push(`fractional line-height ${lh.toFixed(2)}px for ${fs.toFixed(1)}px: ${h.describe(el)}`)
+      } else {
+        const roundedFs = Math.round(fs)
+        const roundedLh = Math.round(lh)
+        const isConsoleLogRow =
+          roundedFs === 12 &&
+          roundedLh === 20 &&
+          el.closest("[data-seq]") !== null &&
+          el.closest('section[aria-label="Console"]') !== null
+        const allowed = ALLOWED_ROLE_LINE_HEIGHTS.get(roundedFs)
+        if (!allowed) {
+          badLineHeights.push(`unregistered font-size ${roundedFs}px (line-height ${roundedLh}px): ${h.describe(el)}`)
+        } else if (!allowed.includes(roundedLh) && !isConsoleLogRow) {
+          badLineHeights.push(
+            `off-role line-height ${roundedLh}px for ${roundedFs}px (expected ${allowed.join("/")}): ${h.describe(el)}`,
+          )
         }
       }
     }
 
-    // 5. No nested bordered containers (cards/panels inside cards/panels)
     const isBorderedContainer = (el: Element): boolean => {
       if (!h.isVisible(el)) return false
       const tag = el.tagName.toLowerCase()
@@ -346,7 +357,6 @@ async function auditRenderedPage(page: Page, coarse: boolean): Promise<PageAudit
       }
     }
 
-    // 6. Integer Pixelarticons sizing (12 or 24 px)
     for (const svg of document.querySelectorAll('svg[viewBox="0 0 24 24"]')) {
       if (!h.isVisible(svg)) continue
       if (svg.closest(".recharts-wrapper, .react-flow, [data-slot='plan-view'], [data-slot='discord-preview']"))
@@ -379,7 +389,6 @@ async function checkMapSplit(page: Page, label: string) {
     const workspace = document.querySelector('[data-slot="settings-workspace"]')
     if (!plan || !workspace) return null
     const planRect = plan.getBoundingClientRect()
-    // Find the sibling inspector column beside the plan container.
     let splitRoot: HTMLElement | null = plan.parentElement
     while (splitRoot && splitRoot !== workspace) {
       const style = getComputedStyle(splitRoot)
@@ -418,21 +427,22 @@ async function checkDesktopTable(page: Page, label: string) {
   assert.equal(tableState.rowDisplay, "table-row", `${label}: tbody tr must render as table-row at 1024px`)
 }
 
-async function checkNpcCanvasAndInspector(page: Page, label: string) {
-  const result = await page.evaluate(() => {
+async function checkNpcCanvasAndInspector(page: Page, label: string, expectDesktopCanvas: boolean) {
+  const result = await page.evaluate((needCanvas) => {
     const aside = document.querySelector("main aside")
     const trackNode = document.querySelector('[data-step="track"]')
-    if (!aside) return { ok: true, reason: "no desktop aside" }
+    if (!aside) return { ok: false, reason: "missing desktop inspector aside" }
+    if (needCanvas && !trackNode) return { ok: false, reason: "missing Step 2 (track) canvas node" }
     const asideRect = aside.getBoundingClientRect()
     const asideOverflow = aside.scrollWidth - aside.clientWidth
     const trackRect = trackNode?.getBoundingClientRect() ?? null
     return {
-      ok: asideOverflow <= 2 && (trackRect === null || trackRect.right <= asideRect.left + 2),
+      ok: asideOverflow <= 2 && (!needCanvas || (trackRect !== null && trackRect.right <= asideRect.left + 2)),
       asideOverflow,
       trackRight: trackRect?.right ?? null,
       asideLeft: asideRect.left,
     }
-  })
+  }, expectDesktopCanvas)
   assert.ok(result.ok, `${label}: NPC detail canvas/inspector violation: ${JSON.stringify(result)}`)
 }
 
@@ -442,14 +452,12 @@ async function checkTabMouseClickVsKeyboardFocus(page: Page) {
   const runsTab = page.getByRole("tab", { name: "Runs" })
   await backupsTab.waitFor({ state: "visible" })
 
-  // Real mouse click activates tab without rendering a visual focus ring.
   await backupsTab.click()
   await page.waitForTimeout(100)
   const afterClick = await backupsTab.evaluate((el) => {
     const style = getComputedStyle(el)
     return {
       selected: el.getAttribute("aria-selected"),
-      pointerFocus: el.hasAttribute("data-pointer-focus"),
       boxShadow: style.boxShadow,
       outlineStyle: style.outlineStyle,
     }
@@ -458,7 +466,6 @@ async function checkTabMouseClickVsKeyboardFocus(page: Page) {
   assert.equal(afterClick.boxShadow, "none", "mouse click on tab must not render a focus ring shadow")
   assert.equal(afterClick.outlineStyle, "none", "mouse click on tab must not render a focus outline")
 
-  // Keyboard roving focus via ArrowRight moves focus to Runs and preserves keyboard focus ring visibility.
   await page.keyboard.press("ArrowRight")
   await page.waitForTimeout(100)
   const afterKey = await runsTab.evaluate((el) => {
@@ -474,18 +481,24 @@ async function checkTabMouseClickVsKeyboardFocus(page: Page) {
   assert.equal(afterKey.hasRing, true, "keyboard roving focus must render a visible focus ring")
 }
 
-async function checkInteractiveOverlaysAndMissingService(page: Page) {
-  // Missing service 404 renders cleanly without pulsing skeletons or hung log stream.
+async function checkMissingServiceAndSidebar(page: Page) {
   await page.goto(`${base}/services/nonexistent-service`)
   await page.getByText(/is not configured in this stack/).waitFor({ state: "visible", timeout: 10_000 })
-  const missingChecks = await page.evaluate(() => ({
-    skeletons: document.querySelectorAll('[data-testid="action-skeleton"]').length,
-    waitingLog: (document.body.textContent ?? "").includes("Waiting for the log"),
-  }))
-  assert.equal(missingChecks.skeletons, 0, "missing service must render zero action skeletons")
-  assert.equal(missingChecks.waitingLog, false, "missing service must not hang on Waiting for the log")
+  const checks = await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Pages"]')
+    const navNotReadDots = nav ? nav.querySelectorAll('[aria-label="Status not read yet."]').length : -1
+    return {
+      skeletons: document.querySelectorAll('[data-testid="action-skeleton"]').length,
+      waitingLog: (document.body.textContent ?? "").includes("Waiting for the log"),
+      navNotReadDots,
+    }
+  })
+  assert.equal(checks.skeletons, 0, "missing service must render zero action skeletons")
+  assert.equal(checks.waitingLog, false, "missing service must not hang on Waiting for the log")
+  assert.equal(checks.navNotReadDots, 0, "sidebar must show zero pulsing not-read dots once /api/services resolves")
+}
 
-  // Dialogue defaults dialog must not open a tooltip over its title or focus Close.
+async function checkDialogueDefaultsFocus(page: Page) {
   await page.goto(`${base}/npcs?tab=defaults`)
   await page.getByRole("dialog", { name: "Dialogue defaults" }).waitFor({ state: "visible", timeout: 10_000 })
   await page.waitForTimeout(150)
@@ -497,8 +510,9 @@ async function checkInteractiveOverlaysAndMissingService(page: Page) {
   assert.equal(defaultsFocus.openTooltips, 0, "opening /npcs?tab=defaults must not pop a tooltip over the title")
   assert.notEqual(defaultsFocus.activeSlot, "dialog-close", "initial focus must not land on dialog close button")
   assert.equal(defaultsFocus.activeTipTrigger, false, "initial focus must not land on a tooltip trigger")
+}
 
-  // Shortcuts sheet opens cleanly with Ctrl+B labelled "Toggle sidebar" and never traps focus on Close.
+async function checkShortcutsSheetFocus(page: Page) {
   await page.goto(`${base}/`)
   await waitForSettled(page, "main h1")
   await page.keyboard.press("?")
@@ -543,7 +557,7 @@ async function runViewport(context: BrowserContext, vp: ViewportSpec, violations
 
       if (route.isNpcDetail && (vp.width === 1280 || vp.width === 1024)) {
         try {
-          await checkNpcCanvasAndInspector(page, label)
+          await checkNpcCanvasAndInspector(page, label, vp.width === 1280)
         } catch (error) {
           violations.push(`[${label}] npcDetail: ${error instanceof Error ? error.message : String(error)}`)
         }
@@ -567,7 +581,7 @@ async function runCoarsePointerCheck(browser: Awaited<ReturnType<typeof chromium
       await page.goto(`${base}${url}`)
       await waitForSettled(page, "main")
       const isCoarse = await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches)
-      if (!isCoarse) continue
+      assert.equal(isCoarse, true, `expected (pointer: coarse) media query to match on mobile touch context for ${url}`)
       const audit = await auditRenderedPage(page, true)
       for (const item of audit.badControlHeights.slice(0, 5)) {
         violations.push(`[390x844-coarse ${url}] badControlHeights: ${item}`)
@@ -581,7 +595,6 @@ async function runCoarsePointerCheck(browser: Awaited<ReturnType<typeof chromium
 const browser = await chromium.launch({ executablePath })
 const violations: string[] = []
 try {
-  mkdirSync(shots, { recursive: true })
   for (const vp of VIEWPORTS) {
     const context = await browser.newContext({
       storageState: state,
@@ -590,14 +603,21 @@ try {
     try {
       await runViewport(context, vp, violations)
       if (vp.width === 1280) {
-        const interactivePage = await context.newPage()
-        try {
-          await checkTabMouseClickVsKeyboardFocus(interactivePage)
-          await checkInteractiveOverlaysAndMissingService(interactivePage)
-        } catch (error) {
-          violations.push(`[1280x800 interactive]: ${error instanceof Error ? error.message : String(error)}`)
-        } finally {
-          await interactivePage.close()
+        const interactiveChecks: readonly [string, (page: Page) => Promise<void>][] = [
+          ["tabFocus", checkTabMouseClickVsKeyboardFocus],
+          ["missingService", checkMissingServiceAndSidebar],
+          ["dialogueDefaultsFocus", checkDialogueDefaultsFocus],
+          ["shortcutsSheetFocus", checkShortcutsSheetFocus],
+        ]
+        for (const [name, check] of interactiveChecks) {
+          const interactivePage = await context.newPage()
+          try {
+            await check(interactivePage)
+          } catch (error) {
+            violations.push(`[1280x800 ${name}]: ${error instanceof Error ? error.message : String(error)}`)
+          } finally {
+            await interactivePage.close()
+          }
         }
       }
     } finally {

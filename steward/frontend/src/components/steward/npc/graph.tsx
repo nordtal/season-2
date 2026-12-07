@@ -357,31 +357,37 @@ function StepCanvasInner({
   )
 
   const lastFitSignalRef = useRef<typeof fitSignal | null>(null)
+  const lastBoxKeyRef = useRef("")
   const userMovedRef = useRef(false)
-  const runFit = useEffectEvent((signal: typeof fitSignal, _layoutKey: string) => {
+  const initialMeasureFitRef = useRef(false)
+  const runFit = useEffectEvent((signal: typeof fitSignal, boxKey: string, measured: boolean) => {
     const previous = lastFitSignalRef.current
     const isNewSignal = signal !== previous
     if (isNewSignal) {
       lastFitSignalRef.current = signal
+      lastBoxKeyRef.current = boxKey
       userMovedRef.current = false
-    } else if (userMovedRef.current) {
+      initialMeasureFitRef.current = measured
+      fitFreeArea(previous !== null, signal.fitAll)
       return
     }
-    fitFreeArea(previous !== null && isNewSignal, signal.fitAll)
+    if (userMovedRef.current) return
+    const boxChanged = boxKey !== lastBoxKeyRef.current
+    const firstMeasureDone = !initialMeasureFitRef.current && measured
+    if (!boxChanged && !firstMeasureDone) return
+    lastBoxKeyRef.current = boxKey
+    if (measured) initialMeasureFitRef.current = true
+    fitFreeArea(false, signal.fitAll)
   })
 
   const hasContainer = containerSize.width > 0 && containerSize.height > 0
-  const fitKey = `${containerSize.width}x${containerSize.height}@${toolbarClearance}|${dialogue.steps
-    .map((step) => {
-      const size = sizeOf(step, sizes)
-      return `${step.id}:${Math.round(step.x)},${Math.round(step.y)},${Math.round(size.width)}x${Math.round(size.height)}`
-    })
-    .join("|")}`
+  const boxKey = `${containerSize.width}x${containerSize.height}@${toolbarClearance}`
+  const allStepsMeasured = dialogue.steps.length > 0 && dialogue.steps.every((step) => sizes.has(step.id))
   useEffect(() => {
     if (!hasContainer) return undefined
-    const id = requestAnimationFrame(() => runFit(fitSignal, fitKey))
+    const id = requestAnimationFrame(() => runFit(fitSignal, boxKey, allStepsMeasured))
     return () => cancelAnimationFrame(id)
-  }, [fitSignal, hasContainer, fitKey])
+  }, [fitSignal, hasContainer, boxKey, allStepsMeasured])
 
   const runPan = useEffectEvent(() => {
     if (!selected) return
@@ -684,6 +690,7 @@ function StepCanvasInner({
               onSelect(node.id)
             }}
             onNodeDragStop={(_event, node) => {
+              userMovedRef.current = true
               onPlace(node.id, node.position.x, node.position.y)
               onSelectEdge(null)
               onSelect(node.id)

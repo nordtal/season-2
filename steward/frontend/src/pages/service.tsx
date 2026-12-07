@@ -327,17 +327,15 @@ function ServiceView({
           {(data) => <ServiceHead service={data} name={name} showState={false} />}
         </QueryState>
         {name === "smp" ? <ResourcePackSection /> : null}
-        {service.isError ? null : (
-          <ServiceConsole
-            name={name}
-            hasConsole={service.data?.hasConsole ?? false}
-            capacity={service.data?.logCapacity}
-            offline={offline(run, name, service.data?.state)}
-            active={
-              service.data?.state !== "exited" && service.data?.state !== "dead" && service.data?.state !== "created"
-            }
-          />
-        )}
+        <ServiceConsole
+          name={name}
+          hasConsole={service.data?.hasConsole ?? false}
+          capacity={service.data?.logCapacity}
+          offline={offline(run, name, service.data?.state)}
+          active={
+            service.data?.state !== "exited" && service.data?.state !== "dead" && service.data?.state !== "created"
+          }
+        />
         {/* Their own area under the console, because the header's actions are about the container. */}
         {name === "hunger-games" ? <HungerGamesActions /> : null}
       </TabsContent>

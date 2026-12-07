@@ -60,7 +60,7 @@ function TabsTrigger({
       data-slot="tabs-trigger"
       data-pointer-focus={pointerFocus ? "" : undefined}
       onPointerDown={(event) => {
-        setPointerFocus(true)
+        if (event.button === 0 && !event.ctrlKey) setPointerFocus(true)
         onPointerDown?.(event)
       }}
       onKeyDown={(event) => {

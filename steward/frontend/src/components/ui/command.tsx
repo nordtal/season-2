@@ -95,20 +95,28 @@ function CommandInput({ className, ...props }: React.ComponentProps<typeof Comma
   )
 }
 
-function CommandList({ className, onScroll, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({ className, onScroll, ref, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
   const listRef = React.useRef<HTMLDivElement>(null)
   const { fade, onScroll: updateFade } = useScrollFade(listRef, "vertical")
+  const setListRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      listRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [ref],
+  )
 
   return (
-    <div className="relative min-h-0">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <CommandPrimitive.List
-        ref={listRef}
+        ref={setListRef}
         data-slot="command-list"
         onScroll={(event) => {
           onScroll?.(event)
           updateFade()
         }}
-        className={cn("max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none", className)}
+        className={cn("max-h-72 min-h-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none", className)}
         {...props}
       />
       {fade.start ? (

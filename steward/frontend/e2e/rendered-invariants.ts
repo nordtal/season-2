@@ -323,7 +323,7 @@ async function checkCommandPaletteAndPersonPhone(page: Page, violations: string[
   await page.keyboard.press("Escape")
 
   await page.goto(`${base}/users`)
-  await waitForSettled(page, "main table")
+  await waitForSettled(page, 'main table a[href^="/users/"]')
   const firstUserHref = await page.evaluate(
     () => document.querySelector<HTMLAnchorElement>('main table a[href^="/users/"]')?.getAttribute("href") ?? null,
   )
@@ -337,9 +337,8 @@ async function checkCommandPaletteAndPersonPhone(page: Page, violations: string[
     if (!stat) return { found: true as const, hasStat: false as const }
     const rect = button.getBoundingClientRect()
     const statRect = stat.getBoundingClientRect()
-    const main = document.querySelector("main")
     let clippedByAncestor: string | null = null
-    for (let cur = button.parentElement; cur && cur !== main; cur = cur.parentElement) {
+    for (let cur = button.parentElement; cur && cur !== document.body; cur = cur.parentElement) {
       const style = getComputedStyle(cur)
       const clipX = style.overflowX === "hidden" || style.overflowX === "clip"
       const clipY = style.overflowY === "hidden" || style.overflowY === "clip"

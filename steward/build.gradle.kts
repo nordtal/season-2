@@ -90,6 +90,7 @@ repositoryRootTestInputs {
     // SettingsPageEndToEndTest and RenderedInvariantsEndToEndTest run these scripts with Node.
     reads("steward/frontend/e2e/settings-plugins.ts")
     reads("steward/frontend/e2e/rendered-invariants.ts")
+    reads("steward/frontend/e2e/rendered-invariants-audit.ts")
 }
 
 // The frontend: a private Node under build/nodejs, built by Vite and packed into the jar under web/.

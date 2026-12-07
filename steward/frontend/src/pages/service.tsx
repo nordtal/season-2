@@ -331,14 +331,17 @@ function ServiceView({
           {(data) => <ServiceHead service={data} name={name} showState={false} />}
         </QueryState>
         {name === "smp" ? <ResourcePackSection /> : null}
-        {service.data !== undefined ? (
+        {!service.isPending ? (
           <ServiceConsole
             name={name}
-            hasConsole={service.data.hasConsole}
-            capacity={service.data.logCapacity}
-            offline={offline(run, name, service.data.state)}
+            hasConsole={service.data?.hasConsole ?? false}
+            capacity={service.data?.logCapacity}
+            offline={offline(run, name, service.data?.state)}
             active={
-              service.data.state !== "exited" && service.data.state !== "dead" && service.data.state !== "created"
+              service.data !== undefined &&
+              service.data.state !== "exited" &&
+              service.data.state !== "dead" &&
+              service.data.state !== "created"
             }
           />
         ) : null}

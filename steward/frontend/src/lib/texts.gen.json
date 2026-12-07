@@ -1036,7 +1036,7 @@
     "steward.announcements.channel": [[{"v":"language"}," channel"]],
     "steward.announcements.channels": [["Target channels"]],
     "steward.announcements.compose": [["Write announcement"]],
-    "steward.announcements.compose-unavailable": [["The announcement template could not be loaded from the Discord bot. Try again to reload it."]],
+    "steward.announcements.compose-unavailable": [["The announcement template could not be loaded from the Discord bot."]],
     "steward.announcements.conflict": [["Someone else changed this announcement"]],
     "steward.announcements.conflict-keep": [["Keep mine"]],
     "steward.announcements.conflict-languages": [["Texts differ in ",{"v":"languages"},"."]],

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 
 import { t } from "@/lib/texts"
 import { Kbd } from "@/components/steward/kbd"
-import { useVerticalScrollFade } from "@/components/steward/scroll-fade"
+import { useScrollFade } from "@/components/steward/scroll-fade"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -143,7 +143,7 @@ export function FilterMenu({
 }) {
   const [open, setOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const { fade, onScroll } = useVerticalScrollFade(scrollRef, open)
+  const { fade, onScroll } = useScrollFade(scrollRef, "vertical", open)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -181,13 +181,13 @@ export function FilterMenu({
             </Button>
           ) : null}
         </div>
-        {fade.top ? (
+        {fade.start ? (
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-popover to-transparent"
           />
         ) : null}
-        {fade.bottom ? (
+        {fade.end ? (
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-popover to-transparent"

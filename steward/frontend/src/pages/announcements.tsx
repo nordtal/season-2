@@ -2,6 +2,7 @@ import { useCallback } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 
 import { t } from "@/lib/texts"
+import { PAGE_GAP } from "@/app/frames"
 import { Announcements, type AnnouncementSelection } from "@/components/steward/announcements"
 import { PageHead } from "@/components/steward/page-head"
 
@@ -67,7 +68,7 @@ export function AnnouncementsPage() {
     [navigate],
   )
   return (
-    <div data-viewport-frame="" className="flex min-h-0 flex-1 flex-col gap-3">
+    <div data-viewport-frame="" className={`flex min-h-0 flex-1 flex-col ${PAGE_GAP.workspace}`}>
       <PageHead title={t("steward.shell.page", { page: "announcements" })} />
       <Announcements
         selected={selectionOf(search)}

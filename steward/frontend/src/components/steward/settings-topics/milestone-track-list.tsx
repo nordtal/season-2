@@ -3,7 +3,7 @@ import { useRef, useState, type KeyboardEvent } from "react"
 
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { GameIcon } from "@/components/steward/game-icon"
-import { useHorizontalScrollFade } from "@/components/steward/scroll-fade"
+import { useScrollFade } from "@/components/steward/scroll-fade"
 import { objectiveHeadingId, type MilestoneRow } from "@/components/steward/settings-topics/milestone-objectives"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -71,8 +71,8 @@ export function MilestonesTrackList({
 }) {
   const mainStripRef = useRef<HTMLOListElement>(null)
   const unmatchedStripRef = useRef<HTMLOListElement>(null)
-  const mainFade = useHorizontalScrollFade(mainStripRef, !isPhone && rows.length > 0)
-  const unmatchedFade = useHorizontalScrollFade(unmatchedStripRef, !isPhone && unmatchedLive.length > 0)
+  const mainFade = useScrollFade(mainStripRef, "horizontal", !isPhone && rows.length > 0)
+  const unmatchedFade = useScrollFade(unmatchedStripRef, "horizontal", !isPhone && unmatchedLive.length > 0)
 
   return (
     <div onKeyDown={onTrackKeyDown} className="flex flex-col gap-4">
@@ -217,14 +217,14 @@ export function MilestonesTrackList({
               )
             })}
           </ol>
-          {!isPhone && mainFade.fade.left ? (
+          {!isPhone && mainFade.fade.start ? (
             <div
               aria-hidden
               data-slot="strip-fade-left"
               className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent"
             />
           ) : null}
-          {!isPhone && mainFade.fade.right ? (
+          {!isPhone && mainFade.fade.end ? (
             <div
               aria-hidden
               data-slot="strip-fade-right"
@@ -286,14 +286,14 @@ export function MilestonesTrackList({
                 )
               })}
             </ol>
-            {!isPhone && unmatchedFade.fade.left ? (
+            {!isPhone && unmatchedFade.fade.start ? (
               <div
                 aria-hidden
                 data-slot="strip-fade-left"
                 className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent"
               />
             ) : null}
-            {!isPhone && unmatchedFade.fade.right ? (
+            {!isPhone && unmatchedFade.fade.end ? (
               <div
                 aria-hidden
                 data-slot="strip-fade-right"

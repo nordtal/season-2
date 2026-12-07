@@ -19,6 +19,7 @@ import { choice, t } from "@/lib/texts"
 import { listSearch, useCursorRecovery, useListState, type ListSearch } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
 import { useCancelPayment, usePaymentsPage, useSettle } from "@/lib/queries"
+import { PAGE_WIDTH } from "@/app/frames"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity, type EntityPerson } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
@@ -463,7 +464,7 @@ export function PaymentsPage() {
       <TabsContent value="history">
         <PaymentRequests view="history" />
       </TabsContent>
-      <TabsContent value="settings" className="w-full max-w-4xl">
+      <TabsContent value="settings" className={PAGE_WIDTH.reading}>
         <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>

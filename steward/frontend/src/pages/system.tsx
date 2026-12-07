@@ -1,15 +1,14 @@
-import { ArrowLeftIcon } from "@/components/ui/icons"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 
+import { PAGE_GAP } from "@/app/frames"
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { ServiceTable } from "@/components/steward/service-table"
-import { ServiceSettings } from "@/components/steward/settings"
+import { ServiceSettings, SettingsBackButton } from "@/components/steward/settings"
 import { SystemEnvironmentCard } from "@/components/steward/system-environment-card"
-import { AlertsUnavailableBadge, Hint } from "@/components/steward/status"
+import { AlertsUnavailableBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useServices } from "@/lib/queries"
@@ -57,22 +56,7 @@ export function SystemPage() {
     void navigate({ search: file ? { tab: "settings", file } : { tab: "settings" }, replace })
   const settingsBack =
     isPhoneSettings && tab === "settings" && search.file !== undefined ? (
-      <Hint tip={t("steward.settings.back-to-files")}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("steward.settings.back-to-files")}
-          onClick={(event) => {
-            const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
-            onFile(undefined)
-            if (page) page.scrollTop = 0
-            else window.scrollTo(0, 0)
-          }}
-        >
-          <ArrowLeftIcon aria-hidden />
-        </Button>
-      </Hint>
+      <SettingsBackButton onBack={() => onFile(undefined)} />
     ) : undefined
 
   return (
@@ -80,7 +64,7 @@ export function SystemPage() {
       value={tab}
       onValueChange={setTab}
       viewportFrame={tab === "settings" ? "xl" : undefined}
-      className={cn("flex flex-col gap-4", tab === "settings" && "xl:min-h-0 xl:flex-1")}
+      className={cn("flex flex-col", PAGE_GAP.standard, tab === "settings" && "xl:min-h-0 xl:flex-1")}
     >
       <PageHead
         title={t("steward.shell.page", { page: "system" })}

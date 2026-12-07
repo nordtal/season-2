@@ -2,6 +2,7 @@ import { GearIcon, SignOutIcon } from "@/components/ui/icons"
 import { useState } from "react"
 
 import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
+import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
 import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/app/security-keys"
 import { StepUpHolding, UserAvatar, signOutSession } from "@/app/user-menu"
@@ -35,7 +36,7 @@ export function AccountPage() {
   }
 
   return (
-    <div className="flex w-full max-w-4xl flex-col gap-4">
+    <div className={`flex flex-col ${PAGE_WIDTH.reading} ${PAGE_GAP.standard}`}>
       <PageHead
         title={t("steward.shell.page", { page: "account" })}
         actions={

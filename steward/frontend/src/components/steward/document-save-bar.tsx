@@ -196,7 +196,7 @@ export function DocumentSaveBar({
   const shown = view.written ?? view.packaged
   const draftKey = useMemo(() => JSON.stringify(draft), [draft])
   const changed = draftKey !== JSON.stringify(shown)
-  // Keep prior validation problems for the same draft while another language settles, so jumping to an error does not flicker SaveBar.
+  // Keep prior problems for the same draft while another language settles to prevent SaveBar flicker.
   const [settledProblems, setSettledProblems] = useState<{
     key: string
     problems: readonly DocumentProblem[]

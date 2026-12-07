@@ -150,17 +150,6 @@ export function ServiceSettings({
     )
   }
 
-  const activeLabel: ReactNode = topic ? (
-    t(topic.title)
-  ) : selectedPlugin ? (
-    <>
-      {pluginLabel(selectedPlugin.file)}
-      <span className="truncate font-normal text-muted-foreground">{selectedPlugin.file.path}</span>
-    </>
-  ) : (
-    t("steward.settings.files")
-  )
-
   const navContent = (
     <>
       {failure ? <Failure error={failure} /> : null}
@@ -250,9 +239,6 @@ export function ServiceSettings({
                 <ListIcon aria-hidden />
                 {t("steward.settings.files")}
               </Button>
-              <span className="flex min-w-0 items-baseline gap-2 truncate text-body font-medium text-muted-foreground">
-                {activeLabel}
-              </span>
             </div>
           ) : (
             <nav
@@ -335,23 +321,40 @@ export function ServiceSettings({
   )
 }
 
-function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | undefined) => void }) {
+function scrollSettingsPageToTop(trigger: HTMLElement) {
+  const viewport =
+    trigger
+      .closest<HTMLElement>('[data-slot="content-scroll"]')
+      ?.querySelector<HTMLElement>(':scope > [data-slot="scroll-area-viewport"]') ??
+    trigger.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
+  if (viewport) viewport.scrollTop = 0
+  else window.scrollTo(0, 0)
+}
+
+/** Phone back button placed in `PageHead` while a settings file is open, returning to the file list. */
+export function SettingsBackButton({ onBack }: { onBack: () => void }) {
   return (
-    <div className="-ml-2 mb-2 flex h-8 items-center gap-1 md:hidden">
+    <Hint tip={t("steward.settings.back-to-files")}>
       <Button
         type="button"
         variant="ghost"
         size="icon"
         aria-label={t("steward.settings.back-to-files")}
         onClick={(event) => {
-          const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
-          onFile(undefined)
-          if (page) page.scrollTop = 0
-          else window.scrollTo(0, 0)
+          onBack()
+          scrollSettingsPageToTop(event.currentTarget)
         }}
       >
         <ArrowLeftIcon aria-hidden />
       </Button>
+    </Hint>
+  )
+}
+
+function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | undefined) => void }) {
+  return (
+    <div className="-ml-2 mb-2 flex h-8 items-center gap-1 md:hidden">
+      <SettingsBackButton onBack={() => onFile(undefined)} />
       <span className="flex min-w-0 items-baseline gap-2 truncate text-body font-medium">{label}</span>
     </div>
   )

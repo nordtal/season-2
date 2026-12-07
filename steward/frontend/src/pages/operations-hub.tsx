@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { redirect, useLocation, useParams, useSearch } from "@tanstack/react-router"
 
+import { PAGE_WIDTH } from "@/app/frames"
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { RUN_FILTERS, RUN_STATUSES, RunsTable } from "@/components/steward/runs-table"
@@ -200,7 +201,7 @@ export function OperationsHub() {
           }}
         />
       </TabsContent>
-      <TabsContent value="storage" ref={storageRef} className="flex w-full max-w-4xl flex-col gap-6">
+      <TabsContent value="storage" ref={storageRef} className={`flex flex-col gap-6 ${PAGE_WIDTH.reading}`}>
         <div id="update-schedule" className="scroll-mt-4">
           <UpdateScheduleSettings title={t("steward.settings-kit.steward-updates")} focus={field} embedded />
         </div>

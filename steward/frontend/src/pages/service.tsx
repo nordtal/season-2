@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from "@/components/ui/icons"
+import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
@@ -9,7 +9,7 @@ import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServi
 import { useAlerts, useConfigs, useMetrics, useService, useUpdatePreview } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { ResourcePackSection } from "@/components/steward/resource-pack-section"
-import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
+import { NETWORK, NETWORK_PAGE, ServiceSettings, SettingsBackButton } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
@@ -22,7 +22,6 @@ import {
   AlertCue,
   AlertsUnavailableBadge,
   DriftBadge,
-  Hint,
   ServiceState,
   StatusBadge,
   restingMode,
@@ -219,22 +218,7 @@ function ServiceView({
   const isPhoneSettings = useTier() === "phone"
   const settingsBack =
     isPhoneSettings && tab === "settings" && file !== undefined ? (
-      <Hint tip={t("steward.settings.back-to-files")}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("steward.settings.back-to-files")}
-          onClick={(event) => {
-            const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
-            onFile(undefined)
-            if (page) page.scrollTop = 0
-            else window.scrollTo(0, 0)
-          }}
-        >
-          <ArrowLeftIcon aria-hidden />
-        </Button>
-      </Hint>
+      <SettingsBackButton onBack={() => onFile(undefined)} />
     ) : undefined
 
   const tabStrip = tabs ? (
@@ -266,7 +250,7 @@ function ServiceView({
       onValueChange={setTab}
       viewportFrame={tab === "console" ? "" : tab === "settings" ? "xl" : undefined}
       className={cn(
-        tab === "console" && "flex min-h-0 flex-1 flex-col gap-3",
+        tab === "console" && `flex min-h-0 flex-1 flex-col ${PAGE_GAP.workspace}`,
         tab === "settings" && "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col",
       )}
     >
@@ -340,7 +324,7 @@ function ServiceView({
         />
       </TabsContent>
 
-      <TabsContent value="plugins" className="flex w-full max-w-4xl flex-col gap-6">
+      <TabsContent value="plugins" className={cn("flex flex-col gap-6", PAGE_WIDTH.reading)}>
         <ServicePlugins
           service={name}
           onOpenFile={(fileId) => onFile(fileId)}

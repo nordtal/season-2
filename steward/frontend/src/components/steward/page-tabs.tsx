@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type ComponentType, type ReactNode, type SVGProps } from "react"
 import { useLocation, useRouter, useSearch } from "@tanstack/react-router"
 
+import { PAGE_GAP } from "@/app/frames"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 
@@ -122,7 +123,7 @@ export function PageTabs({
       value={value}
       onValueChange={onValueChange}
       data-viewport-frame={viewportFrame}
-      className={cn("gap-4", className)}
+      className={cn(PAGE_GAP.standard, className)}
     >
       {children}
     </Tabs>

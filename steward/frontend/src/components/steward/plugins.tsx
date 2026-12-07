@@ -15,6 +15,7 @@ import {
   useRemovePlugin,
   useUpdatePreview,
 } from "@/lib/queries"
+import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
 import { StewardMark } from "@/app/steward-mark"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
@@ -61,7 +62,7 @@ export function ServicePlugins({
 
   /** One bounded column keeps each row's config, source and removal beside the plugin they concern. */
   return (
-    <div className="flex w-full max-w-4xl flex-col gap-4">
+    <div className={`flex flex-col ${PAGE_WIDTH.reading} ${PAGE_GAP.standard}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" variant="outline" onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden />

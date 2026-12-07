@@ -329,7 +329,8 @@ function Content({ className }: { className: string }) {
         id={CONTENT_ID}
         tabIndex={-1}
         className={cn(
-          "mx-auto flex min-h-full w-full max-w-page flex-col pb-(--content-bottom) outline-none",
+          "mx-auto flex min-h-full flex-col pb-(--content-bottom) outline-none",
+          PAGE_WIDTH.full,
           className,
         )}
       >

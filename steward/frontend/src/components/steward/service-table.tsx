@@ -75,7 +75,7 @@ export function ServiceTable({
     const ordered = sort?.key === key ? sort.descending : undefined
     return (
       <TableHead
-        className={`text-caption ${className}`}
+        className={`max-sm:px-2 text-caption ${className}`}
         aria-sort={ordered === undefined ? undefined : ordered ? "descending" : "ascending"}
       >
         {onSortChange ? (
@@ -98,7 +98,7 @@ export function ServiceTable({
         <TableHeader>
           <TableRow className="h-row">
             {heading("service", t("steward.system.service"))}
-            <TableHead className="text-caption">{t("steward.operations.state")}</TableHead>
+            <TableHead className="max-sm:px-2 text-caption">{t("steward.operations.state")}</TableHead>
             {heading("cpu", t("steward.service-page.cpu"), "hidden text-right md:table-cell", true)}
             {heading("ram", t("steward.service-page.ram"), "hidden text-right sm:table-cell", true)}
             {heading("uptime", t("steward.overview.uptime"), "hidden text-right md:table-cell", true)}
@@ -109,7 +109,7 @@ export function ServiceTable({
             <Fragment key={group.id}>
               {group.label && groups.length > 1 ? (
                 <TableRow data-service-group={group.id} className="h-8 hover:bg-transparent">
-                  <TableCell colSpan={5} className="py-0 text-caption font-medium text-muted-foreground">
+                  <TableCell colSpan={5} className="max-sm:px-2 py-0 text-caption font-medium text-muted-foreground">
                     {group.label}
                   </TableCell>
                 </TableRow>
@@ -127,7 +127,7 @@ export function ServiceTable({
                     onClick={(event) => handleRowClick(event, row.service)}
                     onAuxClick={(event) => handleRowAuxClick(event, row.service)}
                   >
-                    <TableCell className="py-0">
+                    <TableCell className="max-sm:px-2 py-0">
                       <div className="flex items-center gap-2">
                         {row.service === "proxy" ? (
                           <Link
@@ -156,7 +156,7 @@ export function ServiceTable({
                         ) : null}
                       </div>
                     </TableCell>
-                    <TableCell className="py-1">
+                    <TableCell className="max-sm:px-2 py-1 whitespace-normal">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <ServiceState service={row} alerts={stateAlerts} />
                         <DriftMark drift={row.drift} image={row.image} localBuild={row.localBuild} />

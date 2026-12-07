@@ -116,7 +116,10 @@ function CommandList({ className, onScroll, ref, ...props }: React.ComponentProp
           onScroll?.(event)
           updateFade()
         }}
-        className={cn("max-h-72 min-h-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none", className)}
+        className={cn(
+          "sm:max-h-72 min-h-0 flex-1 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+          className,
+        )}
         {...props}
       />
       {fade.start ? (

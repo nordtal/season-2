@@ -47,8 +47,8 @@ final class WallPackets implements WallDisplay.Sink {
     /** Overworld daytime fallback light: sky 15, block 0, keeping snow neutral under sunlight. */
     static final int OVERWORLD_DAY_BRIGHT = 0 << 4 | 15 << 20;
 
-    /** Overworld nighttime fallback light: sky 15, block 11, keeping the blue ice veil legible at night. */
-    static final int OVERWORLD_NIGHT_BRIGHT = 11 << 4 | 15 << 20;
+    /** Overworld nighttime fallback light: sky 15, block 8, keeping the veil legible without orange glare. */
+    static final int OVERWORLD_NIGHT_BRIGHT = 8 << 4 | 15 << 20;
 
     /** Nether fallback light: block 14, sky 0, since the Nether has no sky light. */
     static final int NETHER_FALLBACK_BRIGHT = 14 << 4;
@@ -69,7 +69,7 @@ final class WallPackets implements WallDisplay.Sink {
     /** Constant scale of unscaled grounded, floating and sky-snow fallback strips (1 model unit = 1 block). */
     private static final Vector3f FALLBACK_SCALE = new Vector3f(STRIP_SCALE, STRIP_SCALE, 1f);
 
-    /** Constant scale of 96-block flight fallback segments (exact 16 texels per block). */
+    /** Constant scale of 96-block flight fallback segments. */
     private static final Vector3f SKY_FALLBACK_SCALE = new Vector3f(STRIP_SCALE * 2f, STRIP_SCALE * 4f, 1f);
 
     /** Maximum cached field strip item stacks before clearing stale ground-tint combinations. */

@@ -26,6 +26,9 @@ tasks.withType<JavaCompile>().configureEach {
 repositoryRootTestInputs {
     reads("compose.yml")
     reads("deploy/minecraft/entrypoint.sh")
+    reads("resource-pack/src/assets/minecraft/shaders/core/item.vsh")
+    readsTree("resource-pack/src/assets/nordtal/models/item/border")
+    readsTree("resource-pack/src/assets/nordtal/textures/item/border")
     readsTree("smp/src/main/resources/documents/smp")
     readsTree("resource-pack/src/assets/nordtal/items/rig")
     readsTree("resource-pack/src/assets/nordtal/models/item/rig")

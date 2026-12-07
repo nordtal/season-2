@@ -35,19 +35,26 @@ class BorderFallbackMarkersTest {
 
         val mcmetaFiles = texDir.listFiles { f -> f.isFile && f.name.endsWith(".png.mcmeta") }.orEmpty().sorted()
         assertEquals(
-            listOf("end_motes.png.mcmeta", "nether_embers.png.mcmeta", "snow.png.mcmeta", "snow_fade.png.mcmeta"),
+            listOf(
+                "end_motes.png.mcmeta",
+                "nether_embers.png.mcmeta",
+                "snow.png.mcmeta",
+                "snow_fade.png.mcmeta",
+                "snow_far.png.mcmeta",
+                "snow_far_fade.png.mcmeta",
+            ),
             mcmetaFiles.map { it.name },
-            "expected exactly four animated particle sheets",
+            "expected six animated particle sheets",
         )
         for (mcmeta in mcmetaFiles) {
             val parsed = JsonSlurper().parse(mcmeta) as Map<*, *>
             val anim = parsed["animation"] as Map<*, *>
-            assertEquals(false, anim["interpolate"], "${mcmeta.name} must set interpolate to false")
             assertTrue(anim["width"] is Number && anim["height"] is Number, "${mcmeta.name} must state width and height")
+            assertEquals(false, anim["interpolate"], "${mcmeta.name} must set interpolate to false")
             if (mcmeta.name.startsWith("snow")) {
                 assertEquals(128, anim["width"])
                 assertEquals(128, anim["height"])
-                assertTrue((anim["frametime"] as Number).toInt() >= 3)
+                assertEquals(1, (anim["frametime"] as Number).toInt())
             }
         }
 
@@ -183,8 +190,11 @@ class BorderFallbackMarkersTest {
                 assertEquals(128, float.width)
                 assertEquals(128, float.height)
                 val ramp = texture(textures, "${look}_fade_r${tier}_${tier + 1}")
-                assertTrue(ramp.height <= 128)
+                assertEquals(if (look == "field") 256 else 128, ramp.height)
             }
+            val fieldBody = texture(textures, "field_body_t$tier")
+            assertEquals(64, fieldBody.width)
+            assertEquals(256, fieldBody.height)
             assertEquals(128, texture(textures, "end_body_t$tier").width)
             assertEquals(128, texture(textures, "nether_body_t$tier").width)
         }
@@ -260,6 +270,15 @@ class BorderFallbackMarkersTest {
         val pixels = motes.getRGB(0, 0, motes.width, motes.height, null, 0, motes.width)
         assertTrue(pixels.any { it == 0xFFFFFFFF.toInt() })
         assertTrue(pixels.all { it ushr 24 == 1 || it and 0xFFFFFF == 0xFFFFFF })
+
+        for (snowName in listOf("snow", "snow_fade", "snow_far", "snow_far_fade")) {
+            val snow = texture(textures, snowName)
+            val snowPixels = snow.getRGB(0, 0, snow.width, snow.height, null, 0, snow.width)
+            assertTrue(
+                snowPixels.all { it ushr 24 == 1 || it and 0xFFFFFF == 0xFFFFFF },
+                "$snowName must keep white RGB on transparent pixels",
+            )
+        }
     }
 
     @Test

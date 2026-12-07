@@ -433,7 +433,37 @@ class WallTest {
         assertEquals("border/field_fb_float_left_t1_2_p2", Look.FIELD.fallbackFloatModel(1, 2, 2, true, false));
         assertEquals("border/field_fb_sky_t2_8", Look.FIELD.fallbackSkyModel(new Strips.Fade(2, 2), 8, 0, false));
         assertEquals("border/field_fb_sky_top_t3_8", Look.FIELD.fallbackSkyModel(new Strips.Fade(3, 3), 8, 0, true));
-        assertEquals("border/field_fb_sky_snow_4_p4", Look.fallbackSkySnowModel(4, 4));
+        assertEquals("border/field_fb_sky_snow_4_p4", Look.fallbackSkySnowModel(0, 4, 4, false));
+        assertEquals("border/field_fb_sky_snow_far_top_4_p4", Look.fallbackSkySnowModel(4, 4, 4, true));
+        assertEquals("border/field_fb_float_snow_top_4_p4", Look.fallbackFloatSnowModel(4, 4, true));
+    }
+
+    @Test
+    void fieldStripCornersAndItemVertexShaderIdentifyQuadsWithoutVertexIndex() throws java.io.IOException {
+        final java.nio.file.Path root = eu.nordtal.season.common.RepositoryRoot.path();
+        final String vsh = java.nio.file.Files.readString(
+                root.resolve("resource-pack/src/assets/minecraft/shaders/core/item.vsh"));
+        assertFalse(vsh.contains("gl_VertexIndex"), "item.vsh must not depend on gl_VertexIndex");
+        assertFalse(vsh.contains("gl_VertexID"), "item.vsh must not depend on gl_VertexID");
+
+        for (final String look : List.of("field", "nether", "end")) {
+            final java.awt.image.BufferedImage lut = javax.imageio.ImageIO.read(
+                    root.resolve("resource-pack/src/assets/nordtal/textures/item/border/" + look + ".png")
+                            .toFile());
+            assertEquals(128, lut.getWidth());
+            assertEquals(128, lut.getHeight());
+            assertEquals(1, (lut.getRGB(0, 127) >>> 24) & 255, look + " BL corner alpha");
+            assertEquals(2, (lut.getRGB(127, 127) >>> 24) & 255, look + " BR corner alpha");
+            assertEquals(3, (lut.getRGB(0, 0) >>> 24) & 255, look + " TL corner alpha");
+            assertEquals(4, (lut.getRGB(127, 0) >>> 24) & 255, look + " TR corner alpha");
+            for (int w = 1; w <= 8; w++) {
+                final String model = java.nio.file.Files.readString(root.resolve(
+                        "resource-pack/src/assets/nordtal/models/item/border/" + look + "_strip_" + w + ".json"));
+                assertFalse(model.contains("[0, 0, 16, 16]"), look + "_strip_" + w + " must inset UVs");
+                assertTrue(model.contains("0.0625"), look + "_strip_" + w + " must inset UVs by half a texel");
+                assertTrue(model.contains("15.9375"), look + "_strip_" + w + " must inset UVs by half a texel");
+            }
+        }
     }
 
     @Test

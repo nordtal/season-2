@@ -17,7 +17,7 @@ final class Strips {
     /** Maximum columns in one field strip or fallback strip. */
     static final int MAX_WIDTH = 8;
 
-    /** Height in blocks of one world-anchored flight fallback segment (6 stacked 16-block tiles at scale 32). */
+    /** Height in blocks of one world-anchored flight fallback segment (3 stacked 32-block tiles). */
     static final int SKY_SEGMENT_HEIGHT = 96;
 
     /** Vertical reach below the player's feet for flight fallback segments, in blocks. */
@@ -25,6 +25,15 @@ final class Strips {
 
     /** Vertical reach above the player's feet for flight fallback segments, in blocks. */
     static final int SKY_ABOVE = 64;
+
+    /** Height in blocks of one world-anchored Overworld flight snowfall segment. */
+    static final int SKY_SNOW_SEGMENT_HEIGHT = 32;
+
+    /** Vertical reach above and below the player's feet for flight snowfall segments, in blocks. */
+    static final int SKY_SNOW_REACH = 32;
+
+    /** Height in blocks of one world-anchored Overworld floating-band snowfall segment. */
+    static final int FLOAT_SNOW_SEGMENT_HEIGHT = 16;
 
     /** Horizontal distance beyond which ground fallback strips quantize height to 2-block steps. */
     static final double FAR_QUANTIZE_DISTANCE = 32.0;
@@ -395,15 +404,40 @@ final class Strips {
                 active[i] = Math.abs(signedLateral(p.yaw(), p.x() - playerX, p.z() - playerZ)) <= FLOAT_LATERAL_EDGE
                         && needsFloat(grounds.getOrDefault(p, Band.Ground.UNKNOWN), p, playerX, playerY, playerZ);
             }
-            emitAlignedRun(
+            emitSimpleRun(out, run, active, spec);
+            if (look == Look.FIELD && tier >= 0 && tier <= MAX_PARTICLE_TIER) {
+                emitFloatSnow(out, run, active, playerX, playerY, playerZ, prevChunkTiers);
+            }
+        }
+    }
+
+    private static void emitFloatSnow(
+            final Map<FallbackKey, FallbackStrip> out,
+            final List<Panel> run,
+            final boolean[] active,
+            final double playerX,
+            final double playerY,
+            final double playerZ,
+            final Map<ChunkKey, Integer> prevChunkTiers) {
+        final int feet = (int) Math.floor(playerY);
+        final int minSeg = Math.floorDiv(feet, FLOAT_SNOW_SEGMENT_HEIGHT) * FLOAT_SNOW_SEGMENT_HEIGHT;
+        final int maxSeg = Math.floorDiv(feet + FLOAT_SNOW_SEGMENT_HEIGHT - 1, FLOAT_SNOW_SEGMENT_HEIGHT)
+                * FLOAT_SNOW_SEGMENT_HEIGHT;
+        for (int seg = minSeg; seg <= maxSeg; seg += FLOAT_SNOW_SEGMENT_HEIGHT) {
+            final boolean top = seg == maxSeg;
+            emitSimpleRun(
+                    out,
                     run,
-                    Layer.FLOAT,
-                    0,
-                    playerX,
-                    playerZ,
-                    prevChunkTiers,
-                    false,
-                    (p, s, t, fade) -> decomposeSimple(out, p, s, 0, MAX_WIDTH, active, t, fade, spec));
+                    active,
+                    new SimpleSpec(
+                            Layer.SKY_SNOW,
+                            seg,
+                            seg + FLOAT_SNOW_SEGMENT_HEIGHT / 2,
+                            playerX,
+                            playerZ,
+                            prevChunkTiers,
+                            false,
+                            (fade, width, phase, left, right) -> Look.fallbackFloatSnowModel(width, phase, top)));
         }
     }
 
@@ -438,32 +472,44 @@ final class Strips {
             emitUniformRuns(out, runs, spec);
         }
         if (look == Look.FIELD) {
-            final SimpleSpec snowSpec = new SimpleSpec(
-                    Layer.SKY_SNOW,
-                    0,
-                    (int) Math.floor(playerY),
-                    playerX,
-                    playerZ,
-                    prevChunkTiers,
-                    false,
-                    (fade, width, phase, left, right) -> Look.fallbackSkySnowModel(width, phase));
-            emitUniformRuns(out, runs, snowSpec);
+            for (final int segBottom : skySnowSegments(playerY, minHeight, maxHeight)) {
+                final boolean top = segBottom + SKY_SNOW_SEGMENT_HEIGHT >= maxHeight;
+                final SimpleSpec snowSpec = new SimpleSpec(
+                        Layer.SKY_SNOW,
+                        segBottom,
+                        segBottom + SKY_SNOW_SEGMENT_HEIGHT / 2,
+                        playerX,
+                        playerZ,
+                        prevChunkTiers,
+                        false,
+                        (fade, width, phase, left, right) ->
+                                Look.fallbackSkySnowModel(fade.start(), width, phase, top));
+                emitUniformRuns(out, runs, snowSpec);
+            }
         }
     }
 
     private static void emitUniformRuns(
             final Map<FallbackKey, FallbackStrip> out, final List<List<Panel>> runs, final SimpleSpec spec) {
         for (final List<Panel> run : runs) {
-            emitAlignedRun(
-                    run,
-                    spec.layer(),
-                    spec.segmentY(),
-                    spec.playerX(),
-                    spec.playerZ(),
-                    spec.prevChunkTiers(),
-                    spec.ramped(),
-                    (p, s, t, fade) -> decomposeSimple(out, p, s, 0, MAX_WIDTH, null, t, fade, spec));
+            emitSimpleRun(out, run, null, spec);
         }
+    }
+
+    private static void emitSimpleRun(
+            final Map<FallbackKey, FallbackStrip> out,
+            final List<Panel> run,
+            final boolean @Nullable [] active,
+            final SimpleSpec spec) {
+        emitAlignedRun(
+                run,
+                spec.layer(),
+                spec.segmentY(),
+                spec.playerX(),
+                spec.playerZ(),
+                spec.prevChunkTiers(),
+                spec.ramped(),
+                (p, s, t, fade) -> decomposeSimple(out, p, s, 0, MAX_WIDTH, active, t, fade, spec));
     }
 
     private static void decomposeSimple(
@@ -634,13 +680,28 @@ final class Strips {
 
     /** World-anchored 96-block segment bottoms intersecting {@code [playerY - SKY_BELOW, playerY + SKY_ABOVE]}. */
     static List<Integer> skySegments(final double playerY, final int minHeight, final int maxHeight) {
+        return heightSegments(playerY, minHeight, maxHeight, SKY_SEGMENT_HEIGHT, SKY_BELOW, SKY_ABOVE);
+    }
+
+    /** World-anchored 32-block snowfall segment bottoms within {@link #SKY_SNOW_REACH} of {@code playerY}. */
+    static List<Integer> skySnowSegments(final double playerY, final int minHeight, final int maxHeight) {
+        return heightSegments(playerY, minHeight, maxHeight, SKY_SNOW_SEGMENT_HEIGHT, SKY_SNOW_REACH, SKY_SNOW_REACH);
+    }
+
+    private static List<Integer> heightSegments(
+            final double playerY,
+            final int minHeight,
+            final int maxHeight,
+            final int segmentHeight,
+            final int below,
+            final int above) {
         final List<Integer> segments = new ArrayList<>();
-        for (int b = minHeight; b < maxHeight; b += SKY_SEGMENT_HEIGHT) {
-            if (b + SKY_SEGMENT_HEIGHT >= playerY - SKY_BELOW && b <= playerY + SKY_ABOVE) {
+        for (int b = minHeight; b < maxHeight; b += segmentHeight) {
+            if (b + segmentHeight >= playerY - below && b <= playerY + above) {
                 segments.add(b);
             }
         }
-        segments.sort(Comparator.comparingDouble(b -> Math.abs((b + SKY_SEGMENT_HEIGHT * 0.5) - playerY)));
+        segments.sort(Comparator.comparingDouble(b -> Math.abs((b + segmentHeight * 0.5) - playerY)));
         return segments;
     }
 

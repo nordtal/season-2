@@ -219,5 +219,8 @@ run `git config core.hooksPath .githooks` once per clone.
   - A country's flag, drawn by `Mark.flag` from its two-letter code.
 - **A design proposal is drawn on Nordtal's design system**, outside this repository, never as a page
   Steward serves.
-- **A visual change is accepted on screenshots** at phone and desktop width, compared with what was
-  intended, not on green tests alone.
+- **A visual change is accepted on rendered screenshots**, never on diffs, green unit tests or
+  JUnit XML reports alone. Steward UI changes require phone and desktop captures plus `2x` close-up
+  crops of changed interactive states (keyboard `:focus-visible`, selected plus focused, `:hover`,
+  `:active` and coarse touch). In-game rendering and world-border changes require vanilla and
+  shader captures from the live client that match.

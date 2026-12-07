@@ -6,7 +6,7 @@ export type ScrollFade = { start: boolean; end: boolean }
 type ScrollFadeOptions = {
   /** Extra attribute names whose mutations should also re-check overflow and invoke `onChange`. */
   attributeFilter?: string[]
-  /** Callback invoked on mount and whenever observed DOM mutations settle, before recalculating fade edges. */
+  /** Callback invoked on mount and on every observed DOM mutation batch, before recalculating fade edges. */
   onChange?: () => void
 }
 
@@ -25,7 +25,7 @@ export function useScrollFade(
   useEffect(() => {
     onChangeRef.current = options?.onChange
   })
-  const attrKey = options?.attributeFilter?.join(",") ?? ""
+  const attributeFilter = options?.attributeFilter
 
   const onScroll = useCallback(() => {
     const node = ref.current
@@ -50,7 +50,6 @@ export function useScrollFade(
     resize?.observe(node)
     const mutation = typeof MutationObserver === "undefined" ? null : new MutationObserver(sync)
     if (mutation) {
-      const attributeFilter = attrKey ? attrKey.split(",") : undefined
       mutation.observe(
         node,
         attributeFilter
@@ -62,7 +61,7 @@ export function useScrollFade(
       resize?.disconnect()
       mutation?.disconnect()
     }
-  }, [attrKey, enabled, onScroll, ref])
+  }, [attributeFilter, enabled, onScroll, ref])
 
   return { fade, onScroll }
 }

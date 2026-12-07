@@ -124,8 +124,8 @@ Surfaces stack in five neutral near-black levels. Contrast ratios between levels
 - **PageTabs** (`components/steward/page-tabs.tsx`): a page's tabs. `useRouteTab` keeps the open tab in `?tab=`,
   leaves the default tab out of the URL and turns an old `#anchor` into its tab. `PageTabList` draws the strip in
   `PageHead`. Mouse clicks on `TabsTrigger` keep roving focus while suppressing the pointer focus ring.
-- **SplitView** and **Inspector** (`components/steward/split-view.tsx`, `components/steward/inspector.tsx`):
-  a list or canvas beside a docked panel that edits the selection in place. `SplitView`, `ListInspector`, `ServiceSettings` and `Workspace` share one pane header height (`min-h-page-head`), hairline vertical dividers (`border-border`) and neutral selection grammar (`bg-control` with a 2 px `bg-primary` leading indicator).
+- **Inspector** (`components/steward/inspector.tsx`):
+  a docked panel beside a list or canvas that edits the selection in place. `Inspector`, `ListInspector`, `ServiceSettings` and `Workspace` share one pane header height (`min-h-page-head`), hairline vertical dividers (`border-border`) and neutral selection grammar (`bg-control` with a 2 px `bg-primary` leading indicator).
 - **Workspace** (`components/steward/workspace.tsx`): the list, editor and preview of Translations and
   Announcements. `useWorkspaceLayout` docks all three from `desktop`, moves the preview into the list's column on
   a `laptop`, puts the list into a drawer on a `tablet` and shows one pane at a time on a `phone`. Multi-language field grids split into two columns from `@4xl`, and formatting toolbars wrap cleanly without horizontal clipping.

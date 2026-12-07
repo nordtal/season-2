@@ -373,6 +373,7 @@ function Border({
           label={t("steward.settings-kit.border-add-world")}
           reference={unlisted}
           disabled={wallsDisabled}
+          inputClassName="w-24 @lg:w-40"
           onPick={(name) => {
             if (worlds.some((entry) => entry.world === name)) {
               choose(name)

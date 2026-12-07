@@ -32,6 +32,7 @@ export function AddPicker({
   disabled,
   action,
   triggerRef,
+  inputClassName,
   onPick,
 }: {
   id: string
@@ -41,6 +42,7 @@ export function AddPicker({
   disabled: boolean
   action?: ReactNode
   triggerRef?: React.RefObject<HTMLButtonElement | null>
+  inputClassName?: string
   onPick: (value: string) => void
 }) {
   const [draft, setDraft] = useState("")
@@ -79,7 +81,7 @@ export function AddPicker({
             placeholder={label}
             value={draft}
             disabled={disabled}
-            className="h-8 w-24 min-w-0 text-body @lg:w-40"
+            className={cn("h-8 w-40 min-w-0 text-body", inputClassName)}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {

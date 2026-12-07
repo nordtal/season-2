@@ -196,6 +196,19 @@ export function DocumentSaveBar({
   const shown = view.written ?? view.packaged
   const draftKey = useMemo(() => JSON.stringify(draft), [draft])
   const changed = draftKey !== JSON.stringify(shown)
+  // Keep prior validation problems for the same draft while another language settles, so jumping to an error does not flicker SaveBar.
+  const [settledProblems, setSettledProblems] = useState<{
+    key: string
+    problems: readonly DocumentProblem[]
+  } | null>(null)
+  if (validation.problems !== undefined) {
+    if (settledProblems?.key !== draftKey || settledProblems.problems !== validation.problems) {
+      setSettledProblems({ key: draftKey, problems: validation.problems })
+    }
+  } else if (settledProblems !== null && settledProblems.key !== draftKey) {
+    setSettledProblems(null)
+  }
+  const activeProblems = validation.problems ?? (settledProblems?.key === draftKey ? settledProblems.problems : [])
   const [refusedDraft, setRefusedDraft] = useState<string | null>(null)
   const saveProblems = useMemo(
     () => (refusedDraft === draftKey ? problemsFromError(save.error) : []),
@@ -204,7 +217,7 @@ export function DocumentSaveBar({
   useEffect(() => {
     onSaveProblems?.(saveProblems)
   }, [onSaveProblems, saveProblems])
-  const blocking = firstBlockingProblem([...(validation.problems ?? []), ...saveProblems], language)
+  const blocking = firstBlockingProblem([...activeProblems, ...saveProblems], language)
   const firstError = blocking?.text
   const refused = firstError !== undefined
   const name = view.declaration.title
@@ -251,7 +264,6 @@ export function DocumentSaveBar({
 
   return (
     <SaveBar
-      alwaysVisible
       scope={{ files: [DOCUMENTS_FILE], label: name }}
       changes={changed ? 1 : 0}
       saving={saving}

@@ -106,16 +106,24 @@ export function useRouteField(): string | undefined {
 export function PageTabs({
   value,
   onValueChange,
+  viewportFrame,
   className,
   children,
 }: {
   value: string
   onValueChange: (next: string) => void
+  /** Locks the shell scroll viewport so flex-1 tab panels scroll internally (`""` at all widths, `"xl"` from 1280 px). */
+  viewportFrame?: "" | "xl"
   className?: string
   children: ReactNode
 }) {
   return (
-    <Tabs value={value} onValueChange={onValueChange} className={cn("gap-2", className)}>
+    <Tabs
+      value={value}
+      onValueChange={onValueChange}
+      data-viewport-frame={viewportFrame}
+      className={cn("gap-4", className)}
+    >
       {children}
     </Tabs>
   )

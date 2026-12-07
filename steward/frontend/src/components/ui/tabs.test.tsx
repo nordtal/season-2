@@ -1,9 +1,30 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 afterEach(cleanup)
+
+describe("TabsTrigger", () => {
+  it("blurs after a mouse click so pointer activation leaves no focus ring", () => {
+    render(
+      <Tabs defaultValue="first">
+        <TabsList>
+          <TabsTrigger value="first">First</TabsTrigger>
+          <TabsTrigger value="second">Second</TabsTrigger>
+        </TabsList>
+        <TabsContent value="first">One</TabsContent>
+        <TabsContent value="second">Two</TabsContent>
+      </Tabs>,
+    )
+
+    const second = screen.getByRole("tab", { name: "Second" })
+    fireEvent.mouseDown(second, { button: 0 })
+    expect(document.activeElement).toBe(second)
+    fireEvent.click(second, { detail: 1 })
+    expect(document.activeElement).not.toBe(second)
+  })
+})
 
 describe("TabsContent", () => {
   it("defaults to tabIndex=-1 so keyboard Tab moves straight into panel controls", () => {

@@ -206,7 +206,7 @@ export function NpcsPage() {
 
   return (
     <ResponsiveDialog open={defaultsOpen} onOpenChange={handleDefaultsChange}>
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
         <PageHead
           title={t("steward.npcs.title")}
           actions={

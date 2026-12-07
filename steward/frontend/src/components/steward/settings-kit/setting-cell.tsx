@@ -10,9 +10,9 @@ import { t } from "@/lib/texts"
 import type { SettingGroupState } from "@/lib/use-setting-group"
 
 export function settingStatus<G extends GroupId>(group: SettingGroupState<G>, path: string) {
-  const { changed, overridden, resetting } = group.fieldState(path)
+  const { changed, resetting } = group.fieldState(path)
   if (resetting && changed) return t("steward.settings-kit.default-on-save")
-  if (!changed) return overridden ? t("steward.settings-kit.saved-override") : undefined
+  if (!changed) return undefined
   const saved = group.savedValue(path)
   if (saved === undefined || typeof saved === "object") return undefined
   return t("steward.settings-kit.saved-value", { value: saved === "" ? '""' : String(saved) })
@@ -115,17 +115,27 @@ export function SettingCell<G extends GroupId>({
   children: ReactNode
 }) {
   const error = group.errorAt(path)
-  const { changed } = group.fieldState(path)
+  const { changed, overridden } = group.fieldState(path)
   const status = settingStatus(group, path)
   return (
     <div
       data-slot="field"
       className="flex min-w-0 flex-col gap-1 rounded-md data-[field-highlight=true]:ring-2 data-[field-highlight=true]:ring-primary"
     >
-      <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row">
+      <div className="flex min-w-0 items-center gap-1">
         <div className="w-full min-w-0 flex-1">{children}</div>
-        <div className="flex items-center gap-1">
-          {changed ? <DraftDot label={t("steward.settings-kit.unsaved-change")} /> : null}
+        <div className="flex shrink-0 items-center gap-1">
+          {changed ? (
+            <DraftDot label={t("steward.settings-kit.unsaved-change")} />
+          ) : overridden ? (
+            <Hint tip={t("steward.settings-kit.saved-override")}>
+              <span
+                role="img"
+                aria-label={t("steward.settings-kit.saved-override")}
+                className="inline-block size-1.5 shrink-0 rounded-full bg-muted-foreground"
+              />
+            </Hint>
+          ) : null}
           <SettingActions group={group} path={path} label={group.node(path).label} compact />
         </div>
       </div>

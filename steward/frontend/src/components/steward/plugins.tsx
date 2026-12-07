@@ -61,7 +61,7 @@ export function ServicePlugins({
 
   /** One bounded column keeps each row's config, source and removal beside the plugin they concern. */
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="flex w-full max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" variant="outline" onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden />

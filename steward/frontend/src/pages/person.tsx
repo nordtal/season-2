@@ -46,7 +46,7 @@ export function PersonPage() {
         data ? (
           <PersonView detail={data} />
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-4">
             <PageHead title={t("steward.people.person")} />
             <PersonStats />
           </div>
@@ -90,24 +90,22 @@ function PersonView({ detail }: { detail: PersonDetail }) {
   const back = fromPayments.search === undefined ? fromUsers : fromPayments
   const backPath = fromPayments.search === undefined ? "/users" : "/payments"
 
+  const backLabel = t(backPath === "/users" ? "steward.people.back" : "steward.payments.title")
+
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="flex flex-col gap-6">
+    <PageTabs value={tab} onValueChange={setTab} className="flex flex-col gap-4">
       <PageHead
         title={personName(person)}
         back={
-          <Button asChild variant="ghost" size="icon">
-            <Link
-              to={backPath}
-              search={back.search}
-              onClick={back.onClick}
-              aria-label={t(backPath === "/users" ? "steward.people.back" : "steward.payments.title")}
-            >
-              <ArrowLeftIcon aria-hidden />
-            </Link>
-          </Button>
+          <Hint tip={backLabel}>
+            <Button asChild variant="ghost" size="icon">
+              <Link to={backPath} search={back.search} onClick={back.onClick} aria-label={backLabel}>
+                <ArrowLeftIcon aria-hidden />
+              </Link>
+            </Button>
+          </Hint>
         }
         state={<AccessBadge person={person} />}
-        details={<PersonStats detail={detail} />}
         actions={
           <PersonActions
             person={person}
@@ -127,6 +125,8 @@ function PersonView({ detail }: { detail: PersonDetail }) {
           />
         }
       />
+
+      <PersonStats detail={detail} />
 
       <TabsContent value="periods" className="mt-0">
         <PersonPeriods person={person} now={now} />
@@ -202,7 +202,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
   const statClass = "text-body font-medium tnum"
   const discordName = person?.discordDisplayName || person?.discordUsername
   return (
-    <div className="flex flex-col gap-3 border-t border-border py-3">
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <section className="min-w-0">
           <h2 className="text-heading text-foreground">{t("steward.people.discord")}</h2>
@@ -406,7 +406,7 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
                       <Link
                         to="/payments"
                         search={{ q: row.paymentReference }}
-                        className="underline-offset-4 hover:underline"
+                        className="inline-flex items-center underline-offset-4 tap-target hover:underline"
                       >
                         {row.paymentReference}
                       </Link>

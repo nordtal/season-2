@@ -708,7 +708,7 @@ export function JournalPage() {
     legacyHashes: { "alert-thresholds": "alerts" },
   })
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="max-w-page gap-6">
+    <PageTabs value={tab} onValueChange={setTab} className="w-full max-w-4xl gap-4">
       <PageHead
         title={t("steward.journal.title")}
         tabs={

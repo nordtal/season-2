@@ -69,9 +69,9 @@ export function ListInspector<R>({
       >
         <div
           className={cn(
-            "flex min-w-0 flex-col gap-2",
+            "flex min-w-0 flex-col gap-2 @list-inspector/list-inspector:border-r @list-inspector/list-inspector:border-border @list-inspector/list-inspector:pr-4",
             sticky &&
-              "@list-inspector/list-inspector:sticky @list-inspector/list-inspector:top-0 @list-inspector/list-inspector:max-h-settings-workspace @list-inspector/list-inspector:overflow-y-auto",
+              "@list-inspector/list-inspector:sticky @list-inspector/list-inspector:top-0 @list-inspector/list-inspector:max-h-list @list-inspector/list-inspector:overflow-y-auto",
           )}
         >
           {rows.length === 0 ? (

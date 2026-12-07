@@ -156,7 +156,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
         </div>
       </FormSection>
       <FormSection title={t("steward.settings-kit.prices-donations")} columns={2}>
-        <CurrencySetting group={prices} path="donation-cents" width="md" />
+        <CurrencySetting group={prices} path="donation-cents" width="sm" />
       </FormSection>
     </>
   )

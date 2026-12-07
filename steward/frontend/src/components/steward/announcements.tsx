@@ -744,8 +744,9 @@ function ListButton({
       aria-current={current || undefined}
       onClick={onClick}
       className={cn(
-        "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-control focus-visible:ring-2 focus-visible:ring-ring",
-        current && "bg-control",
+        "relative flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left outline-none pointer-coarse:min-h-control hover:bg-control focus-visible:ring-2 focus-visible:ring-ring",
+        current &&
+          "bg-control text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
       )}
     >
       {children}

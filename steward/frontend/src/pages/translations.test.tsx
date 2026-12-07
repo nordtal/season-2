@@ -326,7 +326,7 @@ describe("saving", () => {
     await screen.findByDisplayValue("Welcome")
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull())
     expect(await screen.findByDisplayValue("Welcome")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Reset/ })).toBeNull()
     expect(screen.queryByText("overridden")).toBeNull()
@@ -439,7 +439,7 @@ describe("one text open at a time", () => {
     expect((await screen.findByRole("textbox", { name: "Second" })).textContent).toBe("two")
     expect(screen.queryByRole("textbox", { name: "First" })).toBeNull()
     expect(within(screen.getByRole("button", { name: "First" })).getByLabelText("Unsaved")).toBeTruthy()
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
   })
 
   it("drops the open text's draft alone with Discard, which shows its stored text again", async () => {
@@ -454,7 +454,7 @@ describe("one text open at a time", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard" }))
 
     expect(asTextArea(screen.getByRole("textbox", { name: "Second" })).value).toBe("two")
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true)
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
     const first = screen.getByRole("button", { name: "First" })
     expect(within(first).getByLabelText("Unsaved")).toBeTruthy()
   })

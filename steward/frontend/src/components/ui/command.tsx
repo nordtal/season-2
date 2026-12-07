@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group"
 import { MagnifyingGlassIcon, CheckIcon } from "@/components/ui/icons"
+import { useVerticalScrollFade } from "@/components/steward/scroll-fade"
 
 function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
   return (
@@ -94,13 +95,35 @@ function CommandInput({ className, ...props }: React.ComponentProps<typeof Comma
   )
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({ className, onScroll, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+  const listRef = React.useRef<HTMLDivElement>(null)
+  const { fade, onScroll: updateFade } = useVerticalScrollFade(listRef)
+
   return (
-    <CommandPrimitive.List
-      data-slot="command-list"
-      className={cn("max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none", className)}
-      {...props}
-    />
+    <div className="relative min-h-0">
+      <CommandPrimitive.List
+        ref={listRef}
+        data-slot="command-list"
+        onScroll={(event) => {
+          onScroll?.(event)
+          updateFade()
+        }}
+        className={cn("max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none", className)}
+        {...props}
+      />
+      {fade.top ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-popover to-transparent"
+        />
+      ) : null}
+      {fade.bottom ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-popover to-transparent"
+        />
+      ) : null}
+    </div>
   )
 }
 

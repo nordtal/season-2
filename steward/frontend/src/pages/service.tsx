@@ -1,3 +1,4 @@
+import { ArrowLeftIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
@@ -21,6 +22,7 @@ import {
   AlertCue,
   AlertsUnavailableBadge,
   DriftBadge,
+  Hint,
   ServiceState,
   StatusBadge,
   restingMode,
@@ -36,6 +38,7 @@ import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 import { choice, since, t } from "@/lib/texts"
+import { useTier } from "@/lib/viewport"
 import { serviceTitle } from "@/lib/words"
 import { IncidentBanner } from "@/components/steward/incident-banner"
 
@@ -213,6 +216,26 @@ function ServiceView({
         (item.disposition === "READY" || item.disposition === "NEEDS_REPLACEMENT_CONFIRMATION"),
     ) === true
   const { run } = useRunLock()
+  const isPhoneSettings = useTier() === "phone"
+  const settingsBack =
+    isPhoneSettings && tab === "settings" && file !== undefined ? (
+      <Hint tip={t("steward.settings.back-to-files")}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t("steward.settings.back-to-files")}
+          onClick={(event) => {
+            const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
+            onFile(undefined)
+            if (page) page.scrollTop = 0
+            else window.scrollTo(0, 0)
+          }}
+        >
+          <ArrowLeftIcon aria-hidden />
+        </Button>
+      </Hint>
+    ) : undefined
 
   const tabStrip = tabs ? (
     <PageTabList
@@ -241,10 +264,15 @@ function ServiceView({
     <PageTabs
       value={tab}
       onValueChange={setTab}
-      className={cn(tab === "console" && "flex h-console-page min-h-96 flex-col")}
+      viewportFrame={tab === "console" ? "" : tab === "settings" ? "xl" : undefined}
+      className={cn(
+        tab === "console" && "flex min-h-0 flex-1 flex-col gap-3",
+        tab === "settings" && "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col",
+      )}
     >
       <PageHead
         title={heading}
+        back={settingsBack}
         state={
           <>
             <StateBadges
@@ -301,17 +329,18 @@ function ServiceView({
         {name === "hunger-games" ? <HungerGamesActions /> : null}
       </TabsContent>
 
-      <TabsContent value="settings">
+      <TabsContent value="settings" className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
         <ServiceSettings
           service={name}
           also={name === NETWORK_PAGE ? NETWORK : undefined}
           file={file}
           field={field}
+          backInPageHead
           onFile={onFile}
         />
       </TabsContent>
 
-      <TabsContent value="plugins" className="flex flex-col gap-6">
+      <TabsContent value="plugins" className="flex w-full max-w-4xl flex-col gap-6">
         <ServicePlugins
           service={name}
           onOpenFile={(fileId) => onFile(fileId)}

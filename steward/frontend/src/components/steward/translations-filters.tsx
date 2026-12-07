@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { FunnelSimpleIcon } from "@/components/ui/icons"
+import { CheckIcon, FunnelSimpleIcon } from "@/components/ui/icons"
 
 import type { TextGroup } from "@/lib/text-places"
 import { choice, t } from "@/lib/texts"
@@ -28,12 +28,13 @@ function FilterChip({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-badge font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-badge font-medium transition-colors pointer-coarse:min-h-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         active
           ? "border-primary bg-control text-foreground"
           : "border-border bg-card text-muted-foreground hover:bg-control hover:text-foreground",
       )}
     >
+      {active ? <CheckIcon aria-hidden className="size-3 shrink-0 text-primary-text" /> : null}
       <span className="truncate">{label}</span>
       <span className="tabular-nums opacity-80">{count}</span>
     </button>

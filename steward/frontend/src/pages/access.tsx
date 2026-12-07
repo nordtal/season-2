@@ -282,7 +282,7 @@ export function AccessPage() {
   const toggle = (key: (typeof SWITCHES)[number]) => (pressed: boolean) => list.setFilter(key, pressed ? "1" : "")
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <PageHead title={t("steward.people.title")} />
 
       <div ref={returning.root} tabIndex={-1} className="flex flex-col gap-3">

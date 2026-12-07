@@ -47,7 +47,6 @@ export function SaveBar({
   changes,
   summaryLabel,
   status,
-  alwaysVisible = false,
   saving = false,
   error,
   saveError,
@@ -68,7 +67,6 @@ export function SaveBar({
   /** Overrides the default change count label (e.g. for cross-topic unsaved changes). */
   summaryLabel?: string
   status?: ReactNode
-  alwaysVisible?: boolean
   saving?: boolean
   error?: string | null
   /** A failed save that names no field, shown without blocking a retry. */
@@ -100,7 +98,7 @@ export function SaveBar({
     discard: onDiscard,
   })
 
-  if (!visible && !alwaysVisible) return null
+  if (!visible) return null
 
   return (
     <EditorFooter
@@ -156,7 +154,7 @@ export function SaveBar({
         ) : undefined
       }
     >
-      <Button type="button" variant="ghost" disabled={saving || (alwaysVisible && changes === 0)} onClick={onDiscard}>
+      <Button type="button" variant="ghost" disabled={saving} onClick={onDiscard}>
         {discardLabel}
       </Button>
       {extraActions}

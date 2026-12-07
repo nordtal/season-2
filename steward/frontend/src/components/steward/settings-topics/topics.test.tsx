@@ -646,7 +646,7 @@ describe("the Season topic", () => {
 
     const count = await screen.findByLabelText("Maximum players")
     const field = count.closest<HTMLElement>('[data-slot="field"]')!
-    expect(within(field).getByText("Saved override")).toBeTruthy()
+    expect(within(field).getByLabelText("Saved override")).toBeTruthy()
     expect(within(field).queryByLabelText("Unsaved change")).toBeNull()
 
     fireEvent.change(count, { target: { value: "30" } })
@@ -681,7 +681,7 @@ describe("the Season topic", () => {
 
     const count = await screen.findByLabelText("Maximum players")
     const field = count.closest<HTMLElement>('[data-slot="field"]')!
-    expect(within(field).getByText("Saved override")).toBeTruthy()
+    expect(within(field).getByLabelText("Saved override")).toBeTruthy()
     fireEvent.click(within(field).getByRole("button", { name: /to its default$/ }))
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 

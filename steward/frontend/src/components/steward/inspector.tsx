@@ -32,7 +32,7 @@ export function Inspector({
       data-slot="inspector"
       className={cn("flex min-h-0 w-full flex-col bg-card text-card-foreground lg:w-inspector", className)}
     >
-      <div className="flex min-h-row shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+      <div className="flex min-h-page-head shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="truncate text-heading text-foreground">{title}</h2>
           {state ? <div className="shrink-0">{state}</div> : null}
@@ -49,7 +49,7 @@ export function Inspector({
         </div>
       </div>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="@container/inspector-fields flex flex-col gap-4 p-3">{children}</div>
+        <div className="@container/inspector-fields flex flex-col gap-4 p-4">{children}</div>
       </ScrollArea>
       {footer ? <div className="shrink-0 border-t border-border p-3">{footer}</div> : null}
     </aside>

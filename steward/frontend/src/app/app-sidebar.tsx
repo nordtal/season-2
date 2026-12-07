@@ -21,9 +21,13 @@ import { cn } from "@/lib/utils"
 
 export { resolveHref } from "@/app/navigation"
 
-function rowClass(isActive: boolean): string {
+function rowClass(isActive: boolean, collapsed: boolean): string {
   return isActive
-    ? "bg-control text-foreground ring-1 ring-border"
+    ? cn(
+        "bg-control text-foreground",
+        !collapsed &&
+          "before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
+      )
     : "text-muted-foreground hover:bg-control hover:text-foreground"
 }
 
@@ -100,7 +104,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                   className={cn(
                     "relative flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body transition-colors duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                     collapsed ? "size-control justify-center" : "gap-2.5 px-2.5",
-                    rowClass(isActive),
+                    rowClass(isActive, collapsed),
                   )}
                 >
                   <entry.icon className="size-3 shrink-0" aria-hidden />

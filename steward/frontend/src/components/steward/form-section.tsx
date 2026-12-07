@@ -2,7 +2,6 @@ import { Children, isValidElement, use, type ReactNode } from "react"
 
 import { RestartHoistedContext, StepUpHoistedContext } from "@/components/steward/settings-kit/restart-context"
 import { Tip } from "@/components/steward/status"
-import { Badge } from "@/components/ui/badge"
 import { requiresStepUp } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
@@ -81,21 +80,15 @@ export function FormSection({
             {showStepUp ? (
               <Tip
                 content={t("steward.settings-kit.permission-step-up-tip")}
-                className="items-center pointer-coarse:min-h-control pointer-coarse:min-w-control pointer-coarse:justify-center"
+                className="items-center text-caption text-muted-foreground pointer-coarse:min-h-control pointer-coarse:min-w-control pointer-coarse:justify-center"
               >
-                <Badge variant="outline" className="font-normal text-muted-foreground">
-                  {t("steward.settings-kit.permission-step-up")}
-                </Badge>
+                <span>{t("steward.settings-kit.permission-step-up")}</span>
               </Tip>
             ) : null}
             {showRestart ? (
-              <Badge variant="outline" className="font-normal text-muted-foreground">
-                {t("steward.settings-kit.restart-badge")}
-              </Badge>
+              <span className="text-caption text-muted-foreground">{t("steward.settings-kit.restart-badge")}</span>
             ) : showLive ? (
-              <Badge variant="outline" className="font-normal text-muted-foreground">
-                {t("steward.settings-kit.live-badge")}
-              </Badge>
+              <span className="text-caption text-muted-foreground">{t("steward.settings-kit.live-badge")}</span>
             ) : null}
           </div>
           {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}

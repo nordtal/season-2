@@ -186,7 +186,7 @@ export function PillBadge({ pill }: { pill: Pill }) {
     )
   if (pill.service) {
     return (
-      <Badge asChild variant="outline" className={cn("max-w-full font-normal", WRAPS)}>
+      <Badge asChild variant="outline" className={cn("max-w-full font-normal tap-target", WRAPS)}>
         <Link to="/services/$name" params={{ name: pill.service }}>
           <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
           {pill.text}

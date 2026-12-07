@@ -14,7 +14,7 @@ export function LimboSettings({ title, focus }: TopicViewProps) {
     <SettingsWorkspace title={title} groups={[config, distances]} focus={focus}>
       <FormSection title={t("steward.settings-kit.limbo-world")} columns={2}>
         <TextSetting group={config} path="world-name" mono width="full" />
-        <NumberSetting group={config} path="spawn-y" width="full" />
+        <NumberSetting group={config} path="spawn-y" width="xs" />
         <NumberSetting group={config} path="title-refresh-seconds" unit={t("steward.settings-kit.unit-seconds")} />
         <SwitchSetting group={config} path="blindness" />
       </FormSection>

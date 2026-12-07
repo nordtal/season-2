@@ -195,7 +195,6 @@ export function TranslationsSaveBar({
   if (open.card.kind === "text") {
     return (
       <SaveBar
-        alwaysVisible
         scope={{ files: [TEXTS_FILE], label: t("steward.shell.page", { page: "translations" }) }}
         changes={openDraftCount}
         saving={model.save.isPending}

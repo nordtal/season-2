@@ -354,8 +354,8 @@ function WheelPrizes({ wheel }: { wheel: SettingGroupState<"smp/wheel"> }) {
             replacePrize(selected, { ...current, item, data: item === current.item ? current.data : "" })
           }}
         />
-        <NumberSetting group={wheel} path={at("amount")} width="full" />
-        <NumberSetting group={wheel} path={at("weight")} width="full" />
+        <NumberSetting group={wheel} path={at("amount")} width="xs" />
+        <NumberSetting group={wheel} path={at("weight")} width="xs" />
         <TextSetting
           group={wheel}
           path={at("structure")}

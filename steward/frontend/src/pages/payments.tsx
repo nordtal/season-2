@@ -440,7 +440,7 @@ export function PaymentsPage() {
   const field = useRouteField()
   const [tab, setTab] = useRouteTab(PAYMENTS_TABS, { fallback: "requests", legacyHashes: LEGACY_SETTINGS_HASHES })
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="gap-6">
+    <PageTabs value={tab} onValueChange={setTab} className="gap-4">
       <PageHead
         title={t("steward.payments.title")}
         tabs={
@@ -463,7 +463,7 @@ export function PaymentsPage() {
       <TabsContent value="history">
         <PaymentRequests view="history" />
       </TabsContent>
-      <TabsContent value="settings">
+      <TabsContent value="settings" className="w-full max-w-4xl">
         <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>

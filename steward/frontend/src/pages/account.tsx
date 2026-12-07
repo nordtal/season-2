@@ -35,7 +35,7 @@ export function AccountPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex w-full max-w-4xl flex-col gap-4">
       <PageHead
         title={t("steward.shell.page", { page: "account" })}
         actions={
@@ -48,7 +48,7 @@ export function AccountPage() {
 
       <QueryState query={meQuery} rows={4}>
         {() => (
-          <div className="grid max-w-4xl grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <section className="flex flex-col gap-3">
               <h2 className="text-heading font-semibold text-foreground">{t("steward.account.identity")}</h2>
               <div className="flex flex-col gap-4">

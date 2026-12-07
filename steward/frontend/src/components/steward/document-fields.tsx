@@ -681,7 +681,10 @@ export function AddButton({ label, onPress }: { label: string; onPress: () => vo
 /** The lock of a part or button the code needs, which stays. */
 export function Required() {
   return (
-    <Tip content={t("steward.document-editor.required")} className="size-8 shrink-0 items-center justify-center">
+    <Tip
+      content={t("steward.document-editor.required")}
+      className="mx-0 size-8 shrink-0 items-center justify-center px-0"
+    >
       <LockSimpleIcon aria-label={t("steward.document-editor.required")} className="size-3 text-muted-foreground" />
     </Tip>
   )

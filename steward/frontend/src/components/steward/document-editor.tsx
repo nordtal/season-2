@@ -361,7 +361,7 @@ function PartEditor({
           aria-expanded={empty ? undefined : open}
           disabled={empty}
           onClick={() => setOpen(!open)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left outline-none transition-colors pointer-coarse:min-h-control hover:bg-control/60 active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring"
         >
           {empty ? null : (
             <CaretRightIcon

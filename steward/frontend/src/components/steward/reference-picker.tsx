@@ -730,7 +730,7 @@ export function ReferencePicker({
       {resolved && face === undefined && !compact ? (
         <div className="flex min-w-0 items-center gap-1">
           <div className="min-w-0 flex-1">{trigger}</div>
-          <ReferenceInspectTrigger resolved={resolved} icons={icons} />
+          <ReferenceInspectTrigger resolved={resolved} icons={icons} className="size-8 rounded-md" />
         </div>
       ) : (isSnowflakeRef || isRole) && choice ? (
         <Hint tip={choice.id}>{trigger}</Hint>

@@ -89,7 +89,6 @@ export function TranslationsFilterPopover({
         <Button
           type="button"
           variant={facetCount > 0 ? "secondary" : "outline"}
-          size="xs"
           aria-label={t("steward.texts.filters")}
           className="shrink-0"
         >

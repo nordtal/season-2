@@ -123,7 +123,7 @@ export function DocumentSendButton({
       <Button
         type="button"
         variant="outline"
-        size="icon-xs"
+        size="icon"
         aria-label={sendLabel}
         aria-invalid={send.isError || undefined}
         disabled={validation.checking || validation.failed || refused || send.isPending}

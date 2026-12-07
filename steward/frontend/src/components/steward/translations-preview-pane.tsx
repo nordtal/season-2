@@ -387,7 +387,7 @@ export function NewBlockPane({
       >
         <div className="flex min-w-0 items-center gap-2">
           {showListButton ? (
-            <Button type="button" variant="outline" size="xs" onClick={onOpenList}>
+            <Button type="button" variant="outline" onClick={onOpenList}>
               <ListIcon aria-hidden />
               {t("steward.texts.open-list")}
             </Button>
@@ -395,7 +395,7 @@ export function NewBlockPane({
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
             {t("steward.texts.new-block")}
           </h2>
-          <Button type="button" variant="ghost" size="xs" onClick={onCancelCreate}>
+          <Button type="button" variant="ghost" onClick={onCancelCreate}>
             {t("steward.form.cancel")}
           </Button>
         </div>

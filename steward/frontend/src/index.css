@@ -403,6 +403,7 @@
   }
 
   .steward-table
+    tbody
     :where(button, a[role="button"], [data-slot="button"]):not([data-size="xs"]):not([data-size="icon-xs"]) {
     min-height: var(--control-min-height);
   }

@@ -259,7 +259,7 @@ export function NodeList<L>({
               type="button"
               aria-expanded={open}
               onClick={() => onToggle(group.id)}
-              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body font-medium transition-colors hover:bg-popover"
+              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body font-medium transition-colors hover:bg-control/60 active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
             >
               {branchIcon ? null : caret}
               {branchIcon?.(group)}

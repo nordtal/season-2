@@ -8,7 +8,8 @@ import { useGlyphs, useTranslationBlocks } from "@/lib/queries"
 import { normalize, parse, same, serialize } from "@/lib/rich-text"
 import type { Format, Run } from "@/lib/rich-text"
 import { t } from "@/lib/texts"
-import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group"
+import { InputGroup, InputGroupAddon } from "@/components/ui/input-group"
+import { SEGMENTED_TRACK_CLASS, segmentedButtonClass } from "@/components/steward/segmented"
 import { ChoiceFields } from "@/components/steward/message-editor/cases"
 import type { Fill } from "@/components/steward/message-editor/examples"
 import type { Tones } from "@/components/steward/message-editor/preview"
@@ -102,29 +103,35 @@ export function RichField({
   }
   // The switch between as it looks and as written ends the tool row, so the bottom row exists only for `start` and `end`.
   const looks = (
-    <span role="group" className="flex rounded-md bg-muted p-0.5">
+    <span role="group" className={SEGMENTED_TRACK_CLASS}>
       <Hint tip={t("steward.message-editor.as-it-looks")}>
-        <InputGroupButton
-          size="icon-xs"
-          variant={visual ? "secondary" : "ghost"}
+        <button
+          type="button"
           aria-pressed={visual}
           aria-label={t("steward.message-editor.as-it-looks")}
           disabled={!readable}
           onClick={() => setSource(false)}
+          className={cn(
+            segmentedButtonClass(visual),
+            "size-6 pointer-coarse:min-h-control pointer-coarse:min-w-control [&_svg]:size-3",
+          )}
         >
           <EyeIcon aria-hidden />
-        </InputGroupButton>
+        </button>
       </Hint>
       <Hint tip={t("steward.message-editor.source")}>
-        <InputGroupButton
-          size="icon-xs"
-          variant={visual ? "ghost" : "secondary"}
+        <button
+          type="button"
           aria-pressed={!visual}
           aria-label={t("steward.message-editor.source")}
           onClick={() => setSource(true)}
+          className={cn(
+            segmentedButtonClass(!visual),
+            "size-6 pointer-coarse:min-h-control pointer-coarse:min-w-control [&_svg]:size-3",
+          )}
         >
           <CodeIcon aria-hidden />
-        </InputGroupButton>
+        </button>
       </Hint>
     </span>
   )

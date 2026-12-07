@@ -362,7 +362,7 @@ function AnnouncementsView({
 
   const headerControls =
     !isPhone && isDrawerList ? (
-      <Button type="button" variant="outline" size="xs" onClick={() => setListDrawerOpen(true)}>
+      <Button type="button" variant="outline" onClick={() => setListDrawerOpen(true)}>
         <ListIcon aria-hidden />
         {t("steward.texts.open-list")}
       </Button>
@@ -373,7 +373,6 @@ function AnnouncementsView({
       <Button
         type="button"
         variant="outline"
-        size="xs"
         aria-pressed={previewOpen}
         onClick={() => setPreviewOpen((shown) => !shown)}
       >
@@ -399,7 +398,9 @@ function AnnouncementsView({
             {t("steward.announcements.compose")}
           </Button>
         </div>
-        <SearchField value={query} onValueChange={setQuery} label={t("steward.announcements.search")} />
+        <div className="flex min-w-0">
+          <SearchField value={query} onValueChange={setQuery} label={t("steward.announcements.search")} />
+        </div>
         {!template ? (
           <p className="text-caption text-muted-foreground" role="status">
             {t("steward.announcements.compose-unavailable")}

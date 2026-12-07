@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/responsive-dialog"
 import { NodeList, type Target } from "@/components/steward/settings-view"
 import { DraftDot } from "@/components/steward/draft-dot"
+import { ListRow } from "@/components/steward/list-row"
 import { atMost, useTier } from "@/lib/viewport"
 import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
@@ -470,22 +471,38 @@ function FileRow({
     if (elRect.top < navRect.top) nav.scrollTop -= navRect.top - elRect.top
     else if (elRect.bottom > navRect.bottom) nav.scrollTop += elRect.bottom - navRect.bottom
   }, [selected])
+  const trailing =
+    envPinned > 0 || dirty || !item.readable || !item.writable || showChevron ? (
+      <>
+        {envPinned > 0 ? (
+          <Hint tip={t("steward.settings.env-pinned-count", { count: envPinned })}>
+            <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+              {t("steward.settings.env-short")}
+            </Badge>
+          </Hint>
+        ) : null}
+        {dirty ? <DraftDot /> : null}
+        {!item.readable ? (
+          <LockIcon className="size-3 shrink-0" aria-label={t("steward.settings.not-readable")} />
+        ) : !item.writable ? (
+          <LockIcon className="size-3 shrink-0 text-muted-foreground" aria-label={t("steward.settings.read-only")} />
+        ) : null}
+        {showChevron ? <CaretRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden /> : null}
+      </>
+    ) : undefined
   return (
-    <button
+    <ListRow
       ref={ref}
-      type="button"
+      selected={selected}
+      multiline
       onClick={onSelect}
       disabled={!item.readable}
       aria-current={selected ? "page" : undefined}
-      className={cn(
-        "relative flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 py-1 text-left text-body pointer-coarse:min-h-control transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:text-destructive-text disabled:hover:bg-transparent",
-        selected
-          ? "bg-control text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary"
-          : "text-foreground/85 hover:bg-popover hover:text-foreground",
-      )}
+      leading={icon}
+      trailing={trailing}
+      className="py-1 disabled:cursor-not-allowed disabled:text-destructive-text disabled:hover:bg-transparent"
     >
-      {icon}
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-col">
         <span className="truncate">{item.label}</span>
         {/* The space keeps the label and the spoken metadata apart, and a flex column draws none. */}
         {changed > 0 || ownerText ? " " : null}
@@ -498,20 +515,6 @@ function FileRow({
           </span>
         ) : null}
       </span>
-      {envPinned > 0 ? (
-        <Hint tip={t("steward.settings.env-pinned-count", { count: envPinned })}>
-          <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
-            {t("steward.settings.env-short")}
-          </Badge>
-        </Hint>
-      ) : null}
-      {dirty ? <DraftDot /> : null}
-      {!item.readable ? (
-        <LockIcon className="size-3 shrink-0" aria-label={t("steward.settings.not-readable")} />
-      ) : !item.writable ? (
-        <LockIcon className="size-3 shrink-0 text-muted-foreground" aria-label={t("steward.settings.read-only")} />
-      ) : null}
-      {showChevron ? <CaretRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden /> : null}
-    </button>
+    </ListRow>
   )
 }

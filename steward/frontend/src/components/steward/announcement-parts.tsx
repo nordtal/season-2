@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 
 import { DraftDot } from "@/components/steward/draft-dot"
+import { selectableRowClass } from "@/components/steward/list-row"
 import { choice, t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -37,9 +38,8 @@ export function ListButton({
       aria-current={current || undefined}
       onClick={onClick}
       className={cn(
-        "relative flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left outline-none pointer-coarse:min-h-control hover:bg-control focus-visible:ring-2 focus-visible:ring-ring",
-        current &&
-          "bg-control text-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
+        "flex w-full min-w-0 items-center gap-2 rounded-md py-2 pr-2.5 pl-3 text-left pointer-coarse:min-h-control",
+        selectableRowClass(current),
       )}
     >
       {children}

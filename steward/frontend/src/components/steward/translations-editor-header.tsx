@@ -122,7 +122,7 @@ export function TranslationsEditorHeader({
     >
       <div className="flex min-w-0 items-center gap-2">
         {!layout.phone && layout.drawerList ? (
-          <Button type="button" variant="outline" size="xs" onClick={onOpenList}>
+          <Button type="button" variant="outline" onClick={onOpenList}>
             <ListIcon aria-hidden />
             {t("steward.texts.open-list")}
           </Button>
@@ -137,7 +137,7 @@ export function TranslationsEditorHeader({
         </div>
         {testAction}
         {!layout.phone && layout.togglePreview ? (
-          <Button type="button" variant="outline" size="xs" aria-pressed={previewOpen} onClick={onTogglePreview}>
+          <Button type="button" variant="outline" aria-pressed={previewOpen} onClick={onTogglePreview}>
             {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
             {t("steward.texts.preview")}
           </Button>

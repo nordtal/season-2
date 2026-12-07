@@ -138,7 +138,7 @@ export function PageTabList<T extends string>({ tabs }: { tabs: readonly PageTab
         <TabsTrigger
           key={value}
           value={value}
-          className="shrink-0 whitespace-nowrap px-2 max-sm:h-8 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden"
+          className="shrink-0 whitespace-nowrap px-2 max-sm:flex-none sm:px-3 [&_svg]:max-sm:hidden"
         >
           {Icon ? <Icon aria-hidden /> : null}
           {label}

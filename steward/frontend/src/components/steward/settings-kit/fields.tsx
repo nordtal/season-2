@@ -584,8 +584,8 @@ export function DaysSetting<G extends GroupId>({
                 "relative px-0",
                 on
                   ? inactive
-                    ? "border-border bg-control font-medium text-muted-foreground hover:bg-control-hover hover:text-foreground after:absolute after:inset-x-1.5 after:bottom-1 after:h-0.5 after:rounded-full after:bg-muted-foreground/60"
-                    : "border-input bg-control-hover font-medium text-foreground hover:bg-control-hover after:absolute after:inset-x-1.5 after:bottom-1 after:h-0.5 after:rounded-full after:bg-primary"
+                    ? "border-border bg-control font-medium text-muted-foreground hover:bg-control-hover hover:text-foreground after:absolute after:inset-x-1.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-muted-foreground/60"
+                    : "border-input bg-control font-medium text-foreground hover:bg-control-hover after:absolute after:inset-x-1.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-primary"
                   : "border-border bg-card font-normal text-muted-foreground hover:bg-control hover:text-foreground",
               )}
               aria-pressed={on}

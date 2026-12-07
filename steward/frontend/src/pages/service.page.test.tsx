@@ -474,6 +474,23 @@ describe("ServicePage - the head and the tabs", () => {
       expect(screen.queryByRole("button", { name })).toBeNull()
     }
   })
+
+  it("shows a clean missing-service state on 404 with no pulsing skeletons or hung console", async () => {
+    vi.stubGlobal("EventSource", SilentEventSource)
+    const base = backend(row("smp"))
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (urlOf(input) === "/api/services/discord-bot") {
+        return Promise.resolve(json(404, { error: "No such service discord-bot" }))
+      }
+      return base(input, init)
+    })
+    draw("/services/discord-bot")
+
+    expect(await screen.findByText("Discord bot is not configured in this stack")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Back to Overview" }).getAttribute("href")).toBe("/")
+    expect(screen.queryAllByTestId("action-skeleton")).toHaveLength(0)
+    expect(screen.queryByText(/Waiting for the log/)).toBeNull()
+  })
 })
 
 const openRun = (over: Partial<Run> = {}): Run => ({

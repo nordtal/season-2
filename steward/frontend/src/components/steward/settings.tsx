@@ -39,6 +39,7 @@ import {
   ResponsiveDialogContent,
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
 } from "@/components/ui/responsive-dialog"
 import { NodeList, type Target } from "@/components/steward/settings-view"
 import { DraftDot } from "@/components/steward/draft-dot"
@@ -234,26 +235,15 @@ export function ServiceSettings({
       <TopicJumpContext value={jumpToTopic}>
         <div className="flex min-w-0 flex-1 flex-col gap-3 xl:min-h-0 xl:flex-row xl:gap-0">
           {compactPicker ? (
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border pb-2">
-              <Button type="button" variant="outline" onClick={() => setDrawerOpen(true)}>
-                <ListIcon aria-hidden />
-                {t("steward.settings.files")}
-              </Button>
-            </div>
-          ) : (
-            <nav
-              aria-label={t("steward.settings.files")}
-              className={cn(
-                "flex flex-col gap-0.5 xl:w-52 xl:min-h-0 xl:shrink-0 xl:overflow-y-auto xl:border-r xl:border-border xl:py-1 xl:pr-3 2xl:w-sidebar",
-                isPhone && file !== undefined && "hidden",
-              )}
-            >
-              {navContent}
-            </nav>
-          )}
-
-          {compactPicker ? (
             <ResponsiveDialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border pb-2">
+                <ResponsiveDialogTrigger asChild>
+                  <Button type="button" variant="outline">
+                    <ListIcon aria-hidden />
+                    {t("steward.settings.files")}
+                  </Button>
+                </ResponsiveDialogTrigger>
+              </div>
               <ResponsiveDialogContent showCloseButton className="flex h-list flex-col gap-0 p-0 sm:max-w-sm">
                 <ResponsiveDialogHeader className="border-b border-border px-4 py-2.5 pr-10 text-left">
                   <ResponsiveDialogTitle className="text-heading font-semibold">
@@ -268,7 +258,17 @@ export function ServiceSettings({
                 </nav>
               </ResponsiveDialogContent>
             </ResponsiveDialog>
-          ) : null}
+          ) : (
+            <nav
+              aria-label={t("steward.settings.files")}
+              className={cn(
+                "flex flex-col gap-0.5 xl:w-52 xl:min-h-0 xl:shrink-0 xl:overflow-y-auto xl:border-r xl:border-border xl:py-1 xl:pr-3 2xl:w-sidebar",
+                isPhone && file !== undefined && "hidden",
+              )}
+            >
+              {navContent}
+            </nav>
+          )}
 
           <div
             className={cn(

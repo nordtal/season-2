@@ -93,10 +93,7 @@ export function StepList({
                   <StepBadge missing={missing} tooLong={tooLong.has(step.id)} linked={linked} />
                 </span>
               </div>
-              <p
-                lang={language}
-                className={cn("line-clamp-3 text-body leading-snug", body === "" && "text-muted-foreground")}
-              >
+              <p lang={language} className={cn("line-clamp-3 text-body", body === "" && "text-muted-foreground")}>
                 {body || t("steward.npcs.no-text")}
               </p>
               {step.answers.length > 0 ? (

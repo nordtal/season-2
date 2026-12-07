@@ -1,6 +1,6 @@
 import { CheckIcon, FunnelSimpleIcon, MagnifyingGlassIcon, XIcon } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
-import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react"
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react"
 import { cn } from "@/lib/utils"
 
 import { t } from "@/lib/texts"
@@ -142,8 +142,8 @@ export function FilterMenu({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const { fade, onScroll } = useScrollFade(scrollRef, "vertical", open)
+  const [scrollNode, setScrollNode] = useState<HTMLDivElement | null>(null)
+  const { fade, onScroll } = useScrollFade(scrollNode, "vertical", open)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -162,7 +162,7 @@ export function FilterMenu({
       </PopoverTrigger>
       <PopoverContent align="end" collisionPadding={16} className="relative overflow-hidden p-0">
         <div
-          ref={scrollRef}
+          ref={setScrollNode}
           onScroll={onScroll}
           className="flex max-h-(--radix-popover-content-available-height) flex-col gap-3 overflow-y-auto p-3"
         >

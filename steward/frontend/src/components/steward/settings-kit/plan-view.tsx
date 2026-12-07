@@ -632,7 +632,10 @@ function MapSurface({
     return poly?.corners[selection.corner] ?? null
   })()
   const readout = cursor ?? selectedHandlePoint ?? { x: Math.round(view.x), z: Math.round(view.z) }
-  const noSelectionTip = selection === null && !disabled ? t("steward.settings-kit.plan-select-area-hint") : undefined
+  const noSelectionTip =
+    selection === null && !disabled
+      ? t(isExpanded ? "steward.settings-kit.plan-select-area-map-hint" : "steward.settings-kit.plan-select-area-hint")
+      : undefined
 
   return (
     <Hint tip={noSelectionTip}>

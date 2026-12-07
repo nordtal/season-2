@@ -493,13 +493,13 @@ export function SettingsWorkspace({
       <SkeletonText className="text-body" width="long" />
     </div>
   ) : missing ? (
-    <div className={cn("py-4", padX)}>
+    <div className={cn("py-4", padX, !embedded && "min-h-0 flex-1 overflow-y-auto")}>
       <EmptyState
         title={t("steward.settings-kit.not-published", { service: serviceTitle(groups[0]?.group.service ?? "") })}
       />
     </div>
   ) : failure ? (
-    <div className={cn("py-4", padX)}>
+    <div className={cn("py-4", padX, !embedded && "min-h-0 flex-1 overflow-y-auto")}>
       <Failure error={failure} />
     </div>
   ) : fill ? (

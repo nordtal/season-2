@@ -154,6 +154,9 @@ public interface PaymentsPage {
     @Name("Donation total")
     MessageRef donationTotal(@Arg("amount") @Example("€2.00") String amount);
 
+    @Name("No matched payment amount")
+    MessageRef noMatchedAmount();
+
     @Name("Request count")
     MessageRef count(@Arg("count") @Example("12") int count);
 

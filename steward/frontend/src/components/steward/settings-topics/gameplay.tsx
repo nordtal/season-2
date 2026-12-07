@@ -35,7 +35,11 @@ export function GameplaySettings({ title, focus }: TopicViewProps) {
       <FormSection title={t("steward.settings-kit.gameplay-deaths")} columns={3}>
         <NumberSetting group={deaths} path="death-penalty" unit={t("steward.settings-kit.unit-aura")} />
         <NumberSetting group={deaths} path="death-penalty-listed" unit={t("steward.settings-kit.unit-aura")} />
-        <NumberSetting group={deaths} path="grave-max-age-hours" unit={t("steward.settings-kit.unit-hours")} />
+        <NumberSetting
+          group={deaths}
+          path="grave-max-age-hours"
+          unit={t("steward.settings-kit.unit-hours", { count: deaths.get("grave-max-age-hours") })}
+        />
         <ReferenceSetting group={deaths} path="death-causes-listed" className="sm:col-span-2 lg:col-span-3" />
       </FormSection>
       <FormSection title={t("steward.settings-kit.gameplay-rails")} columns={3}>

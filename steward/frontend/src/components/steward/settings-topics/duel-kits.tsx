@@ -2,6 +2,7 @@ import { ArrowDownIcon, ArrowSquareInIcon, ArrowUpIcon, InfoIcon, PlusIcon, Tras
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { DraftDot } from "@/components/steward/draft-dot"
+import { SavedOverrideDot } from "@/components/steward/field"
 import { EnchantmentBadges, useItemDetails } from "@/components/steward/game-item"
 import {
   InspectFocusScope,
@@ -223,7 +224,7 @@ function LoadoutRowView({
   const itemError = duels.errorAt(itemPath)
   const dataError = duels.errorAt(dataPath)
   const amountStatus = settingStatus(duels, amountPath)
-  const amountChanged = duels.fieldState(amountPath).changed
+  const { changed: amountChanged, overridden: amountOverridden } = duels.fieldState(amountPath)
   const unreadEntry = duels.unreadDraft(draftKey)
 
   const amountStatusId = amountStatus ? `${amountId}-status` : undefined
@@ -318,7 +319,11 @@ function LoadoutRowView({
           data-slot="loadout-reset-slot"
           className="flex min-h-control min-w-control shrink-0 items-center justify-center gap-1"
         >
-          {amountChanged ? <DraftDot label={t("steward.settings-kit.unsaved-change")} /> : null}
+          {amountChanged ? (
+            <DraftDot label={t("steward.settings-kit.unsaved-change")} />
+          ) : amountOverridden ? (
+            <SavedOverrideDot />
+          ) : null}
           {amountLocked && amountEnvHint ? (
             <Hint tip={amountEnvHint}>
               <span

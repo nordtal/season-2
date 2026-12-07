@@ -153,31 +153,35 @@ describe("the service filter", () => {
     expect(offered).toEqual(["SMP1", "Discord bot1", "Steward1"])
   })
 
-  it("draws a tone in the colour the filtered service's settings give it", async () => {
+  it("draws a tone in the colour the filtered service's settings give it in the preview while keeping the editor neutral", async () => {
     vi.stubGlobal("fetch", backend(fixture))
     draw(<Page service="smp" />)
 
     const item = await openItem("Welcome")
+    expect(
+      within(item)
+        .getAllByText("Welcome")
+        .every((span) => span.style.color === ""),
+    ).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }))
     await waitFor(() =>
-      expect(
-        within(item)
-          .getAllByText("Welcome")
-          .map((span) => span.style.color),
-      ).toContain("rgb(18, 52, 86)"),
+      expect(screen.getAllByText("Welcome").map((span) => span.style.color)).toContain("rgb(18, 52, 86)"),
     )
   })
 
-  it("draws it in the network's colour without a filter", async () => {
+  it("draws it in the network's colour without a filter in the preview while keeping the editor neutral", async () => {
     vi.stubGlobal("fetch", backend(fixture))
     draw(<Page />)
 
     const item = await openItem("Welcome")
+    expect(
+      within(item)
+        .getAllByText("Welcome")
+        .every((span) => span.style.color === ""),
+    ).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }))
     await waitFor(() =>
-      expect(
-        within(item)
-          .getAllByText("Welcome")
-          .map((span) => span.style.color),
-      ).toContain("rgb(139, 168, 136)"),
+      expect(screen.getAllByText("Welcome").map((span) => span.style.color)).toContain("rgb(139, 168, 136)"),
     )
   })
 })
@@ -666,7 +670,7 @@ describe("a plural as its cases", () => {
     expect((await source("Days")).value).toBe("{n, plural, =0 {# days} other {# days}}")
   })
 
-  it("draws its cases in the tone around the plural", async () => {
+  it("draws its cases in the tone around the plural in the preview while keeping the case input neutral", async () => {
     vi.stubGlobal(
       "fetch",
       backend(
@@ -688,7 +692,9 @@ describe("a plural as its cases", () => {
     await openItem("Days")
 
     const one = await screen.findByRole("textbox", { name: "Days one" })
-    expect(within(one).getByText("day").style.color).toBe("rgb(18, 52, 86)")
+    expect(within(one).getByText("day").style.color).toBe("")
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }))
+    await waitFor(() => expect(screen.getAllByText(/day/).map((span) => span.style.color)).toContain("rgb(18, 52, 86)"))
   })
 })
 

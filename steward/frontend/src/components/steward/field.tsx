@@ -24,6 +24,24 @@ type ControlProps = {
   "aria-describedby"?: string
 }
 
+/** Keyboard-reachable indicator dot showing a setting has a saved override differing from its default. */
+export function SavedOverrideDot({ id }: { id?: string }) {
+  const label = t("steward.settings-kit.saved-override")
+  return (
+    <Hint tip={label}>
+      <button
+        id={id}
+        type="button"
+        data-tip-trigger=""
+        aria-label={label}
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground" />
+      </button>
+    </Hint>
+  )
+}
+
 /**
  * Form field with a consistent label above the control, width sized to its value, optional hint,
  * draft marker, inline unit suffix and validation error.
@@ -107,18 +125,7 @@ export function Field({
         <label htmlFor={fieldId} className="min-w-0 break-words text-body font-medium text-foreground">
           {label}
         </label>
-        {changed ? (
-          <DraftDot label={changeLabel} />
-        ) : overridden ? (
-          <Hint tip={t("steward.settings-kit.saved-override")}>
-            <span
-              id={overrideId}
-              role="img"
-              aria-label={t("steward.settings-kit.saved-override")}
-              className="inline-block size-1.5 shrink-0 rounded-full bg-muted-foreground"
-            />
-          </Hint>
-        ) : null}
+        {changed ? <DraftDot label={changeLabel} /> : overridden ? <SavedOverrideDot id={overrideId} /> : null}
         {badge ? (
           <span id={badgeId} className="inline-flex items-center">
             {badge}
@@ -128,6 +135,7 @@ export function Field({
           <Hint tip={hint}>
             <span
               tabIndex={0}
+              data-tip-trigger=""
               className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground tap-target hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <QuestionIcon className="size-3" aria-hidden />

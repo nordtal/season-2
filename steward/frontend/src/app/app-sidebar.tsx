@@ -117,7 +117,7 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                   ) : null}
                   {hasAlerts ? (
                     <AlertDot alerts={entryAlerts} className={collapsed ? "absolute top-1 right-1" : undefined} />
-                  ) : entry.service ? (
+                  ) : entry.service && (service !== undefined || services.isPending || services.isError) ? (
                     collapsed ? (
                       <HealthDot service={service} className="absolute top-1 right-1" />
                     ) : (

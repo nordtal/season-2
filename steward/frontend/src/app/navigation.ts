@@ -33,6 +33,7 @@ export type NavGroup = {
 /** The task sidebar: top, Network (plus configured game modes), Content, People, System. */
 export function navigation(services?: readonly Pick<Service, "service">[]): NavGroup[] {
   const hasHungerGames = services?.some((row) => row.service === "hunger-games") ?? false
+  const hasDiscordBot = services === undefined || services.some((row) => row.service === "discord-bot")
   return [
     {
       id: "top",
@@ -121,17 +122,21 @@ export function navigation(services?: readonly Pick<Service, "service">[]): NavG
           shortcut: "g l",
           keywords: ["limbo", "waiting", "console", "plugins", "settings"],
         },
-        {
-          id: "service-discord-bot",
-          label: serviceTitle("discord-bot"),
-          to: "/services/$name",
-          params: { name: "discord-bot" },
-          note: t("steward.shell.service-note", { name: serviceTitle("discord-bot") }),
-          icon: serviceGlyph("discord-bot"),
-          service: "discord-bot",
-          shortcut: "g d",
-          keywords: ["discord", "discord-bot", "bot", "console", "settings"],
-        },
+        ...(hasDiscordBot
+          ? [
+              {
+                id: "service-discord-bot",
+                label: serviceTitle("discord-bot"),
+                to: "/services/$name" as const,
+                params: { name: "discord-bot" },
+                note: t("steward.shell.service-note", { name: serviceTitle("discord-bot") }),
+                icon: serviceGlyph("discord-bot"),
+                service: "discord-bot",
+                shortcut: "g d",
+                keywords: ["discord", "discord-bot", "bot", "console", "settings"],
+              },
+            ]
+          : []),
       ],
     },
     {

@@ -247,6 +247,9 @@ public interface SettingsKit {
     @Name("Plan select area hint")
     MessageRef planSelectAreaHint();
 
+    @Name("Plan select area map hint")
+    MessageRef planSelectAreaMapHint();
+
     @Name("Plan layers")
     MessageRef planLayers();
 
@@ -327,7 +330,7 @@ public interface SettingsKit {
     MessageRef unitAura();
 
     @Name("Unit hours")
-    MessageRef unitHours();
+    MessageRef unitHours(@Arg("count") @Example("24") int count);
 
     @Name("Unit blocks")
     MessageRef unitBlocks();
@@ -424,13 +427,13 @@ public interface SettingsKit {
     MessageRef borderCornerAxis(@Arg("index") @Example("2") int index, @Arg("axis") @Example("X") String axis);
 
     @Name("Unit days")
-    MessageRef unitDays();
+    MessageRef unitDays(@Arg("count") @Example("7") int count);
 
     @Name("Unit weeks")
-    MessageRef unitWeeks();
+    MessageRef unitWeeks(@Arg("count") @Example("4") int count);
 
     @Name("Unit months")
-    MessageRef unitMonths();
+    MessageRef unitMonths(@Arg("count") @Example("3") int count);
 
     @Name("Unit minutes")
     MessageRef unitMinutes();

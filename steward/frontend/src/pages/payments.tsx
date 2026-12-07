@@ -95,7 +95,7 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
   return (
     <AskThenAct
       trigger={
-        <Button type="button" variant="outline" disabled={settle.isPending}>
+        <Button type="button" variant="outline" size="xs" disabled={settle.isPending}>
           <TERM_ICON.settle aria-hidden />
           {t("steward.payments.settle")}
         </Button>
@@ -182,7 +182,7 @@ function CancelPaymentAction({ reference }: { reference: string }) {
   return (
     <AskThenAct
       trigger={
-        <Button type="button" variant="ghost">
+        <Button type="button" variant="ghost" size="xs">
           <TERM_ICON.cancel aria-hidden />
           {label}
         </Button>
@@ -300,6 +300,7 @@ export function PaymentsTable({
           {
             head: t("steward.payments.person"),
             grow: true,
+            className: "@rows:max-w-44",
             phone: { line: 2, side: "wide" },
             waiting: (
               <div className="flex items-center gap-2">
@@ -378,25 +379,25 @@ export function PaymentsTable({
       head: t("steward.payments.deadline"),
       sortKey: "deadline",
       phone: { line: person ? 4 : 3, side: "start", labelled: true },
-      className: "text-muted-foreground tnum",
+      className: "text-caption whitespace-nowrap text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.expires} />,
     },
     {
       head: t("steward.payments.paid"),
       sortKey: "paid",
       phone: (payment) => (payment.settled ? { line: person ? 4 : 3, side: "end", labelled: true } : null),
-      className: "text-muted-foreground tnum",
+      className: "text-caption whitespace-nowrap text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.settled} />,
     },
     {
       head: "",
       phone: (payment) => (payment.status === "OPEN" ? { line: person ? 5 : 4, side: "wide" } : null),
-      className: "@rows:min-w-80",
+      className: "@rows:min-w-52 whitespace-nowrap",
       render: (payment) => (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1">
           {current(payment, now) && payment.shareUrl ? (
             <Hint tip={t("steward.payments.tab")}>
-              <Button asChild variant="ghost" size="icon">
+              <Button asChild variant="ghost" size="icon-xs">
                 <a href={payment.shareUrl} target="_blank" rel="noreferrer" aria-label={t("steward.payments.tab")}>
                   <ArrowSquareOutIcon aria-hidden />
                 </a>
@@ -566,7 +567,9 @@ function PaymentRequests({ view }: { view: "active" | "paid" | "history" }) {
             detail={
               totals && totals.donationCents > 0
                 ? t("steward.payments.donation-total", { amount: euros(totals.donationCents) })
-                : undefined
+                : totals && totals.paidCount > 0 && totals.paidCents === 0
+                  ? t("steward.payments.no-matched-amount")
+                  : undefined
             }
             curve={null}
           />

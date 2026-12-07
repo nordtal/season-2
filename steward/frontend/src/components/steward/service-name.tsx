@@ -11,7 +11,7 @@ export function ServiceIcon({ service, className }: { service: string; className
   return (
     <span aria-hidden data-standby className={cn("relative inline-flex", className)}>
       <Drawn className="size-full" />
-      <TERM_ICON.standby className="absolute -right-0.5 -bottom-0.5 size-1/2 text-foreground" />
+      <span className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-foreground ring-1 ring-background" />
     </span>
   )
 }

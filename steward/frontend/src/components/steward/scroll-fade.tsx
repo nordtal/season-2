@@ -10,9 +10,9 @@ type ScrollFadeOptions = {
   onChange?: () => void
 }
 
-/** Tracks start and end overflow fade edges along `axis` for a scrolling container. */
+/** Tracks start and end overflow fade edges along `axis` for a scrolling container ref or mounted element. */
 export function useScrollFade(
-  ref: RefObject<HTMLElement | null>,
+  target: RefObject<HTMLElement | null> | HTMLElement | null,
   axis: ScrollAxis,
   enabled = true,
   options?: ScrollFadeOptions,
@@ -27,8 +27,10 @@ export function useScrollFade(
   })
   const attributeFilter = options?.attributeFilter
 
+  const resolveNode = useCallback(() => (target && "current" in target ? target.current : target), [target])
+
   const onScroll = useCallback(() => {
-    const node = ref.current
+    const node = resolveNode()
     if (!node) return
     const start = axis === "horizontal" ? node.scrollLeft > 1 : node.scrollTop > 1
     const end =
@@ -36,10 +38,10 @@ export function useScrollFade(
         ? node.scrollLeft + node.clientWidth < node.scrollWidth - 1
         : node.scrollTop + node.clientHeight < node.scrollHeight - 1
     setFade((previous) => (previous.start === start && previous.end === end ? previous : { start, end }))
-  }, [axis, ref])
+  }, [axis, resolveNode])
 
   useEffect(() => {
-    const node = ref.current
+    const node = resolveNode()
     if (!enabled || !node) return undefined
     const sync = () => {
       onChangeRef.current?.()
@@ -61,7 +63,7 @@ export function useScrollFade(
       resize?.disconnect()
       mutation?.disconnect()
     }
-  }, [attributeFilter, enabled, onScroll, ref])
+  }, [attributeFilter, enabled, onScroll, resolveNode])
 
   return { fade, onScroll }
 }

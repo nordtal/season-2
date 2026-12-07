@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react"
 
 import { DraftDot } from "@/components/steward/draft-dot"
+import { SavedOverrideDot } from "@/components/steward/field"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -128,13 +129,7 @@ export function SettingCell<G extends GroupId>({
           {changed ? (
             <DraftDot label={t("steward.settings-kit.unsaved-change")} />
           ) : overridden ? (
-            <Hint tip={t("steward.settings-kit.saved-override")}>
-              <span
-                role="img"
-                aria-label={t("steward.settings-kit.saved-override")}
-                className="inline-block size-1.5 shrink-0 rounded-full bg-muted-foreground"
-              />
-            </Hint>
+            <SavedOverrideDot />
           ) : null}
           <SettingActions group={group} path={path} label={group.node(path).label} compact />
         </div>

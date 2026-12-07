@@ -254,10 +254,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
       </div>
 
       <div className="px-3 pb-2.5">
-        <p
-          lang={language}
-          className={cn("line-clamp-3 text-npc-title leading-snug", body === "" && "text-muted-foreground")}
-        >
+        <p lang={language} className={cn("line-clamp-3 text-npc-title", body === "" && "text-muted-foreground")}>
           {body || t("steward.npcs.no-text")}
         </p>
       </div>
@@ -272,7 +269,7 @@ export const StepNode = memo(function StepNode({ data, selected }: NodeProps<Ste
               <div
                 key={index}
                 data-row-kind={hasMenu ? "action" : "answer"}
-                className="flex min-h-8 items-center justify-between gap-1.5 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body leading-snug text-secondary-foreground"
+                className="flex min-h-8 items-center justify-between gap-1.5 rounded-md bg-secondary py-1 pr-1 pl-2 text-npc-body text-secondary-foreground"
               >
                 <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-control text-body font-medium text-muted-foreground tnum">
                   {index + 1}

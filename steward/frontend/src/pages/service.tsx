@@ -2,7 +2,7 @@ import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
@@ -28,7 +28,8 @@ import {
   runKind,
   shownDrift,
 } from "@/components/steward/status"
-import type { Alert, Run } from "@/lib/api"
+import { ApiError, type Alert, type Run } from "@/lib/api"
+import { EmptyState } from "@/components/steward/empty-state"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
@@ -190,6 +191,7 @@ function ServiceView({
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
   const service = useService(name)
+  const missingService = service.error instanceof ApiError && service.error.status === 404
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))
@@ -220,6 +222,23 @@ function ServiceView({
     isPhoneSettings && tab === "settings" && file !== undefined ? (
       <SettingsBackButton onBack={() => onFile(undefined)} />
     ) : undefined
+
+  if (missingService) {
+    return (
+      <div className={cn("flex flex-col", PAGE_GAP.workspace)}>
+        <PageHead title={heading} />
+        <EmptyState
+          title={t("steward.service-page.not-in-stack", { service: heading })}
+          note={t("steward.service-page.not-in-stack-detail")}
+          action={
+            <Button asChild variant="outline">
+              <Link to="/">{t("steward.service-page.back-to-overview")}</Link>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
 
   const tabStrip = tabs ? (
     <PageTabList
@@ -261,6 +280,7 @@ function ServiceView({
           <>
             <StateBadges
               service={service.data}
+              loading={service.isPending}
               alerts={stateAlerts}
               pluginUpdate={pluginUpdate}
               className="items-center"
@@ -275,7 +295,14 @@ function ServiceView({
           </>
         }
         actions={
-          incident ? undefined : <ServiceActions name={name} service={service.data} pluginUpdate={pluginUpdate} />
+          incident ? undefined : (
+            <ServiceActions
+              name={name}
+              service={service.data}
+              loading={service.isPending}
+              pluginUpdate={pluginUpdate}
+            />
+          )
         }
         tabs={tabStrip}
       />
@@ -355,10 +382,12 @@ function stopped(state: string): boolean {
 function ServiceActions({
   name,
   service,
+  loading = false,
   pluginUpdate,
 }: {
   name: string
   service?: NonNullable<ReturnType<typeof useService>["data"]>
+  loading?: boolean
   pluginUpdate: boolean
 }) {
   const [dialog, setDialog] = useState<"hold" | "recreate" | null>(null)
@@ -380,6 +409,7 @@ function ServiceActions({
   if (service && resting(service)) return null
 
   if (service === undefined) {
+    if (!loading) return null
     return (
       <div className="flex items-center gap-2" aria-hidden>
         <Skeleton data-testid="action-skeleton" className="h-8 w-8 sm:w-18" />
@@ -600,18 +630,24 @@ export function ServiceHead({
 /** The state badges, on the line where the curves start. The hold is part of the state badge, as in the sidebar. */
 function StateBadges({
   service,
+  loading = false,
   alerts,
   pluginUpdate = false,
   className = "items-start lg:min-h-10",
 }: {
   service?: NonNullable<ReturnType<typeof useService>["data"]>
+  loading?: boolean
   alerts?: readonly Alert[]
   pluginUpdate?: boolean
   className?: string
 }) {
   return (
     <div className={cn("flex flex-wrap gap-2", className)}>
-      {service ? <ServiceState service={service} alerts={alerts} /> : <Skeleton className="h-5 w-20 rounded-full" />}
+      {service ? (
+        <ServiceState service={service} alerts={alerts} />
+      ) : loading ? (
+        <Skeleton className="h-5 w-20 rounded-full" />
+      ) : null}
       {/* A current image is routine and shows nothing. */}
       {service && shownDrift(service.drift, service.localBuild) !== "UP_TO_DATE" ? (
         <DriftBadge drift={service.drift} image={service.image} localBuild={service.localBuild} />

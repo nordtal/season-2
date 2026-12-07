@@ -80,7 +80,7 @@ function SidebarProvider({
   useShortcut({
     id: "global.toggle-sidebar",
     keys: "Mod+B",
-    label: t("steward.shell.navigation"),
+    label: t("steward.shell.toggle-sidebar"),
     scope: "Global",
     allowInInput: true,
     run: () => toggleSidebar(),

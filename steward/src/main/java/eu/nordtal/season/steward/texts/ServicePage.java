@@ -284,4 +284,13 @@ public interface ServicePage {
 
     @Name("On Modrinth")
     MessageRef onModrinth(@Arg("title") @Example("Chunky") String title);
+
+    @Name("Service not in stack")
+    MessageRef notInStack(@Arg("service") @Example("Discord Bot") String service);
+
+    @Name("Service not in stack detail")
+    MessageRef notInStackDetail();
+
+    @Name("Back to Overview")
+    MessageRef backToOverview();
 }

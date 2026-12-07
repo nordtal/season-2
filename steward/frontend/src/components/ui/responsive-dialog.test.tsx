@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { Tip } from "@/components/steward/status"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -80,5 +82,50 @@ describe("a sheet with a search", () => {
     const classes = sheet?.getAttribute("class") ?? ""
     expect(classes).toContain("max-h-(--sheet-height)")
     expect(classes).toContain("has-[input[type=search]]:h-(--sheet-height)")
+    expect(classes).toContain("has-[[data-slot=command-input]]:h-(--sheet-height)")
+  })
+})
+
+describe("initial focus on open", () => {
+  it("never lands initial focus on a tooltip trigger or the close button", () => {
+    window.innerWidth = 1024
+    render(
+      <TooltipProvider>
+        <ResponsiveDialog open>
+          <ResponsiveDialogContent>
+            <ResponsiveDialogHeader>
+              <ResponsiveDialogTitle>Shortcuts</ResponsiveDialogTitle>
+            </ResponsiveDialogHeader>
+            <Tip content="Tooltip detail">
+              <span>Admin</span>
+            </Tip>
+          </ResponsiveDialogContent>
+        </ResponsiveDialog>
+      </TooltipProvider>,
+    )
+
+    const content = document.querySelector("[data-slot='dialog-content']")
+    expect(document.activeElement).toBe(content)
+  })
+
+  it("focuses the first interactive form field instead of an earlier tooltip trigger", () => {
+    window.innerWidth = 1024
+    render(
+      <TooltipProvider>
+        <ResponsiveDialog open>
+          <ResponsiveDialogContent>
+            <ResponsiveDialogHeader>
+              <ResponsiveDialogTitle>Defaults</ResponsiveDialogTitle>
+            </ResponsiveDialogHeader>
+            <Tip content="Admin tooltip">
+              <span>Admin</span>
+            </Tip>
+            <input aria-label="Typing speed" />
+          </ResponsiveDialogContent>
+        </ResponsiveDialog>
+      </TooltipProvider>,
+    )
+
+    expect(document.activeElement).toBe(screen.getByLabelText("Typing speed"))
   })
 })

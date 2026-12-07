@@ -487,7 +487,7 @@ function LogLines({
                 <span className="text-muted-foreground tabular-nums select-none">{line.time}</span>
                 {/* A phone wraps the line and shows the whole source; a desktop's column truncates it to the tip. */}
                 <Hint tip={line.source}>
-                  <span className="text-muted-foreground sm:max-w-25 sm:truncate">{line.source}</span>
+                  <span className="text-muted-foreground sm:max-w-48 sm:truncate">{line.source}</span>
                 </Hint>
                 <span
                   className={cn(

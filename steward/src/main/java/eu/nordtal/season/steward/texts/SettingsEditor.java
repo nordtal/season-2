@@ -34,6 +34,9 @@ public interface SettingsEditor {
     @Name("Read-only")
     MessageRef readOnly();
 
+    @Name("Wrap lines")
+    MessageRef lineWrap();
+
     @Name("Syntax error")
     MessageRef syntaxError();
 

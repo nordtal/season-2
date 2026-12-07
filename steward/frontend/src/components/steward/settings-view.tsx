@@ -168,8 +168,15 @@ export function BackToTop({ at }: { at: RefObject<HTMLElement | null> }) {
   )
 }
 
-/** The page scrolls inside the shell's scroll area; without one, the window scrolls. */
+/** Finds the nearest vertically scrolling ancestor of `from`, falling back to the shell scroll area or window. */
 function scrollPageToTop(from: Element | null) {
+  for (let current = from?.parentElement ?? null; current; current = current.parentElement) {
+    const overflowY = getComputedStyle(current).overflowY
+    if ((overflowY === "auto" || overflowY === "scroll") && current.scrollHeight > current.clientHeight + 1) {
+      current.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+  }
   const page = from?.closest('[data-slot="scroll-area-viewport"]') ?? window
   page.scrollTo({ top: 0, behavior: "smooth" })
 }

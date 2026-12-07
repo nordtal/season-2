@@ -1,12 +1,13 @@
 import { ArrowCounterClockwiseIcon, LayoutIcon, MinusIcon, PlusIcon } from "@/components/ui/icons"
 import { type CoordinateExtent, MarkerType, useReactFlow, useViewport } from "@xyflow/react"
-import type { RefObject } from "react"
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react"
 
-import type { Dialogue } from "@/lib/api"
-import { type Language, LANGUAGES, NODE_WIDTH, type NodeSize, sizeOf, stepOf } from "@/lib/npc"
+import type { Dialogue, NpcMenu } from "@/lib/api"
+import { type Language, LANGUAGES, NODE_WIDTH, type NodeSize, missingCount, sizeOf, stepOf } from "@/lib/npc"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
-import type { SourcePort, StepFlowEdge } from "@/components/steward/npc/step-node"
+import type { SourcePort, StepFlowEdge, StepFlowNode } from "@/components/steward/npc/step-node"
+import { stepOptionLabel } from "@/components/steward/npc/step-panel"
 import { ShortcutKeys } from "@/components/steward/kbd"
 import { Hint } from "@/components/steward/status"
 import { Button } from "@/components/ui/button"
@@ -382,4 +383,82 @@ export function CanvasToolbar({
       </div>
     </div>
   )
+}
+
+/** Syncs React Flow nodes from dialogue state while reusing unchanged node objects. */
+export function syncFlowNodes(
+  prev: StepFlowNode[],
+  dialogue: Dialogue,
+  numbers: Map<string, number>,
+  linkedMap: Map<string, boolean>,
+  tooLong: Set<string>,
+  selected: string | null,
+  language: Language,
+  menus: NpcMenu[],
+  onAddLinked: (stepId: string, port: SourcePort) => void,
+  onStartDrag: (stepId: string, event: ReactPointerEvent<HTMLDivElement>) => void,
+): StepFlowNode[] {
+  const byId = new Map(prev.map((node) => [node.id, node]))
+  let changed = prev.length !== dialogue.steps.length
+  const next: StepFlowNode[] = []
+  for (let index = 0; index < dialogue.steps.length; index++) {
+    const step = dialogue.steps[index]
+    const existing = byId.get(step.id)
+    const number = numbers.get(step.id) ?? 1
+    const isSelected = selected === step.id
+    const ariaLabel = stepOptionLabel(step, number)
+    const nextData = {
+      step,
+      number,
+      isStart: dialogue.start === step.id,
+      linked: linkedMap.get(step.id) ?? false,
+      missing: missingCount(step),
+      tooLong: tooLong.has(step.id),
+      language,
+      menus,
+      thenTargetNumber: step.next !== undefined ? numbers.get(step.next) : undefined,
+      onAddLinked,
+      onStartDrag,
+    }
+    if (existing) {
+      const samePos = existing.dragging || (existing.position.x === step.x && existing.position.y === step.y)
+      const prevData = existing.data
+      const sameData =
+        prevData.step === nextData.step &&
+        prevData.number === nextData.number &&
+        prevData.isStart === nextData.isStart &&
+        prevData.linked === nextData.linked &&
+        prevData.missing === nextData.missing &&
+        prevData.tooLong === nextData.tooLong &&
+        prevData.language === nextData.language &&
+        prevData.menus === nextData.menus &&
+        prevData.thenTargetNumber === nextData.thenTargetNumber &&
+        prevData.onAddLinked === nextData.onAddLinked &&
+        prevData.onStartDrag === nextData.onStartDrag
+      if (samePos && sameData && existing.selected === isSelected && existing.ariaLabel === ariaLabel) {
+        if (prev[index] !== existing) changed = true
+        next.push(existing)
+        continue
+      }
+      changed = true
+      next.push({
+        ...existing,
+        position: existing.dragging ? existing.position : { x: step.x, y: step.y },
+        selected: isSelected,
+        ariaLabel,
+        data: sameData ? prevData : nextData,
+      })
+      continue
+    }
+    changed = true
+    next.push({
+      id: step.id,
+      type: "step",
+      position: { x: step.x, y: step.y },
+      selected: isSelected,
+      ariaLabel,
+      data: nextData,
+    })
+  }
+  return changed ? next : prev
 }

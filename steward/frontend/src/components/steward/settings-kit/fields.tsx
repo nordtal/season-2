@@ -579,7 +579,11 @@ export function DaysSetting<G extends GroupId>({
               variant={on ? "secondary" : "outline"}
               className={cn(
                 "px-0",
-                on && !inactive && "border-primary bg-control font-medium text-foreground hover:bg-control-hover",
+                on
+                  ? inactive
+                    ? "border-input bg-control font-medium text-foreground"
+                    : "border-primary bg-control font-medium text-foreground hover:bg-control-hover"
+                  : "border-border bg-card text-muted-foreground hover:bg-control",
               )}
               aria-pressed={on}
               disabled={field.disabled}

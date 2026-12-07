@@ -111,8 +111,8 @@ describe("ServiceConsole", () => {
       ["line", "[10:00:01] [Server thread/WARN]: Can't keep up!"],
       ["line", "There are 0 of a max of 40 players online:"],
     )
-    expect(screen.getByText("it broke").className).toContain("text-destructive")
-    expect(screen.getByText(/Smp\.onEnable/).className).toContain("text-destructive")
+    expect(screen.getByText("it broke").className).toContain("text-destructive-text")
+    expect(screen.getByText(/Smp\.onEnable/).className).toContain("text-destructive-text")
     expect(screen.getByText("Can't keep up!").className).toContain("text-warning")
     expect(screen.getByText(/players online/).className).toContain("text-foreground")
     expect(screen.queryByText(/Server thread/)).toBeNull()
@@ -361,7 +361,7 @@ describe("ServiceConsole", () => {
 
     expect(screen.queryByText("Earlier run, 22 Sep 19:44")).toBeNull()
     expect(screen.getByText("Earlier run, 22 Sep 20:00")).toBeTruthy()
-    expect(screen.getByText(/Boom\.java:9/).className).toContain("text-destructive")
+    expect(screen.getByText(/Boom\.java:9/).className).toContain("text-destructive-text")
 
     // Hidden thread name ("Server thread") is not a visible field and must not match.
     fireEvent.change(find, { target: { value: "Server thread" } })

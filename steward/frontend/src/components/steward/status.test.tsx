@@ -165,6 +165,6 @@ describe("ServiceState", () => {
     expect(idle.className).toContain("text-muted-foreground")
     expect(idle.querySelector("span.rounded-full")).toBeNull()
     expect(down.className).toContain("text-destructive-text")
-    expect(down.querySelector("span.rounded-full")?.className).toContain("bg-destructive")
+    expect(down.querySelector("span.rounded-full")?.className).toContain("bg-destructive-text")
   })
 })

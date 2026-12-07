@@ -42,7 +42,7 @@ export const PIXELARTICONS = {
   CheckIcon: "check",
   CheckCircleIcon: "checkbox-on",
   CircleIcon: "circle",
-  CircleDashedIcon: "frame",
+  CircleDashedIcon: "frame", // the set has no dashed circle; frame marks bounded regions
   CircleNotchIcon: "loading",
   ClockIcon: "clock",
   ClockCountdownIcon: "hourglass",
@@ -52,7 +52,7 @@ export const PIXELARTICONS = {
   CopyIcon: "copy",
   CreditCardIcon: "credit-card",
   CrownIcon: "crown",
-  CrownCrossIcon: "user-minus",
+  CrownCrossIcon: "user-minus", // the set has no crossed crown; user-minus marks revoking admin
   CubeIcon: "box",
   CursorClickIcon: "pointer",
   DatabaseIcon: "database",
@@ -60,7 +60,7 @@ export const PIXELARTICONS = {
   DotsThreeIcon: "more-horizontal",
   DownloadIcon: "download",
   DownloadSimpleIcon: "cloud-download", // cloud-download to stay distinct
-  ElevatorIcon: "pause",
+  ElevatorIcon: "pause", // the set has no elevator; pause marks the holding limbo server
   EraserIcon: "eraser",
   EyeIcon: "eye",
   EyeSlashIcon: "eye-off",
@@ -77,7 +77,7 @@ export const PIXELARTICONS = {
   HandCoinsIcon: "coins",
   HardDrivesIcon: "server",
   HashIcon: "hash",
-  HashStraightIcon: "sort-numeric",
+  HashStraightIcon: "sort-numeric", // the set has no second hash; sort-numeric marks the numeric tool
   HeartIcon: "heart",
   HourglassIcon: "hourglass-glyph", // hourglass-glyph vs hourglass for clock-countdown
   InfoIcon: "circle-info",
@@ -99,7 +99,7 @@ export const PIXELARTICONS = {
   PackageIcon: "package",
   PaletteIcon: "paint-bucket",
   PaperPlaneTiltIcon: "send",
-  PasswordIcon: "smartphone",
+  PasswordIcon: "smartphone", // the set has no OTP badge; smartphone marks the authenticator app
   PencilIcon: "edit",
   PencilSimpleIcon: "pencil", // pencil vs edit
   PlayIcon: "play",

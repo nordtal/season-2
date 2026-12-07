@@ -37,7 +37,7 @@ export function GameIcon({
       />
     )
   }
-  const glyphSize = Math.max(12, Math.round(size * 0.72))
+  const glyphSize = size >= 32 ? 24 : 12
   return (
     <span
       aria-hidden

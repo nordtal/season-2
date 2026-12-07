@@ -28,7 +28,7 @@ const STATUS_DOT: Record<Tone, string | null> = {
   ok: "bg-success",
   healthy: "bg-healthy",
   warn: "bg-warning",
-  down: "bg-destructive",
+  down: "bg-destructive-text",
   idle: null,
 }
 
@@ -114,7 +114,7 @@ export function AlertDot({
       role="img"
       aria-label={label}
       data-alert-dot={level}
-      className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive" : "bg-warning", className)}
+      className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive-text" : "bg-warning", className)}
     />
   )
   return tip ? <Tip content={<AlertTooltipContent alerts={alerts} />}>{dot}</Tip> : dot
@@ -147,7 +147,7 @@ export function AlertCue({ alerts, className }: { alerts: readonly Alert[]; clas
       <span
         role="img"
         aria-label={label}
-        className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive" : "bg-warning")}
+        className={cn("size-2 shrink-0 rounded-full", level === "down" ? "bg-destructive-text" : "bg-warning")}
       />
       <span className="min-w-0 truncate">{first.title}</span>
     </span>
@@ -383,7 +383,7 @@ const DOT_TONE: Record<Tone, string> = {
   ok: "bg-muted-foreground/60",
   healthy: "bg-healthy",
   warn: "bg-warning",
-  down: "bg-destructive",
+  down: "bg-destructive-text",
   /**
    * An intended stop gets a bordered dot, which differs from the other three in shape and not only in colour.
    */

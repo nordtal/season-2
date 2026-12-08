@@ -55,7 +55,7 @@ function SignedIn({ me, isMobile }: { me: Me; isMobile: boolean }) {
    */
   useLiveStream(true)
   return (
-    <TooltipProvider delayDuration={300}>
+    <TooltipProvider delayDuration={300} skipDelayDuration={300}>
       <SidebarProvider
         /**
          * The provider writes this cookie and never reads it, so this call reads it to keep a collapsed sidebar collapsed.

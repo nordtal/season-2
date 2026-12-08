@@ -4,7 +4,6 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 import { atMost, useTier } from "@/lib/viewport"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 
@@ -104,11 +103,9 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <TooltipProvider delayDuration={0}>
-        <div data-slot="sidebar-wrapper" className={cn("flex min-h-(--app-height) w-full", className)} {...props}>
-          {children}
-        </div>
-      </TooltipProvider>
+      <div data-slot="sidebar-wrapper" className={cn("flex min-h-(--app-height) w-full", className)} {...props}>
+        {children}
+      </div>
     </SidebarContext.Provider>
   )
 }

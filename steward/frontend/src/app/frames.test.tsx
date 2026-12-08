@@ -254,6 +254,25 @@ describe("the frame on a desktop", () => {
     )
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Expand navigation" }))
   })
+
+  it("keeps the desktop spacer wide until the sidebar width transition ends on collapse", async () => {
+    atWidth(1280)
+    drawAt("/")
+    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
+
+    const spacer = document.querySelector('[data-slot="sidebar-spacer"]')
+    const sidebar = screen.getByRole("complementary", { name: "Navigation" })
+    expect(spacer?.className).toContain("w-sidebar")
+
+    fireEvent.click(screen.getByRole("button", { name: "Navigation" }))
+    await screen.findByRole("button", { name: "Expand navigation" })
+    expect(spacer?.className).toContain("w-sidebar")
+
+    const end = new Event("transitionend", { bubbles: true })
+    Object.defineProperty(end, "propertyName", { value: "width" })
+    fireEvent(sidebar, end)
+    expect(spacer?.className).toContain("w-rail")
+  })
 })
 
 describe("where the desktop sidebar collapses to a rail", () => {
@@ -345,6 +364,22 @@ describe("where the desktop sidebar collapses to a rail", () => {
     await screen.findByRole("button", { name: "Expand navigation" })
     expect(workspaceButton.closest("[inert]")).toBeNull()
     expect(document.activeElement).toBe(workspaceButton)
+  })
+
+  it("keeps the compact overlay scrim and rail placeholder mounted across collapse", async () => {
+    atWidth(1024)
+    drawAt("/services/smp")
+    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
+
+    const scrim = document.querySelector('[data-slot="sidebar-scrim"]')
+    expect(scrim).not.toBeNull()
+    expect(scrim?.className).toContain("opacity-0")
+    expect(scrim?.className).toContain("pointer-events-none")
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand navigation" }))
+    await screen.findByRole("button", { name: "Navigation" })
+    expect(scrim?.className).toContain("opacity-100")
+    expect(scrim?.className).not.toContain("pointer-events-none")
   })
 })
 

@@ -5,6 +5,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 
 import { continuesPrevious, parseLogLine } from "@/lib/log-line"
+import { prefersReducedMotion, scrollBehavior } from "@/lib/motion"
 import { notify } from "@/lib/notify"
 import type { Level, ParsedLine } from "@/lib/log-line"
 import { complete, suggest } from "@/lib/command-tree"
@@ -327,7 +328,7 @@ function useLineMotion(
       return
     }
     if (still() || document.visibilityState !== "visible") return
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
+    if (prefersReducedMotion()) return
     const pane = box.current
     if (!pane) return
     for (const entry of fresh) {
@@ -530,7 +531,7 @@ function LogLines({
               anchor.current = null
               setAnchorEvicted(false)
               setAway(false)
-              pane.scrollTo({ top: pane.scrollHeight, behavior: "smooth" })
+              pane.scrollTo({ top: pane.scrollHeight, behavior: scrollBehavior() })
             }}
             aria-label={t("steward.service-page.newest")}
             className="absolute right-3 bottom-2 rounded-full shadow-sm"

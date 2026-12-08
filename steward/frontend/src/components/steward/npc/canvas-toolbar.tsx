@@ -3,6 +3,7 @@ import { type CoordinateExtent, MarkerType, useReactFlow, useViewport } from "@x
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react"
 
 import type { Dialogue, NpcMenu } from "@/lib/api"
+import { prefersReducedMotion } from "@/lib/motion"
 import { type Language, LANGUAGES, NODE_WIDTH, type NodeSize, missingCount, sizeOf, stepOf } from "@/lib/npc"
 import { t } from "@/lib/texts"
 import { Segmented } from "@/components/steward/segmented"
@@ -16,10 +17,6 @@ import { Button } from "@/components/ui/button"
 
 export const MIN_ZOOM = 0.4
 export const MAX_ZOOM = 1
-
-export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-}
 
 export function parseSourcePort(handleId: string | null | undefined): SourcePort {
   if (handleId && handleId.startsWith("answer-")) {

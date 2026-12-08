@@ -1,3 +1,4 @@
+import { SECTION_GAP } from "@/app/frames"
 import { useMemo, useRef, useState } from "react"
 import { Link, useLocation, useRouter } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
@@ -96,7 +97,7 @@ export function BackupArchivesActions({
 /** Lists the archives and their summary. */
 export function BackupArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col ${SECTION_GAP}`}>
       <Summary />
       <DiskArchives onRestore={onRestore} />
     </div>
@@ -105,7 +106,7 @@ export function BackupArchives({ onRestore }: { onRestore: (archive: string) => 
 
 export function BackupStorage({ focus }: { focus?: string }) {
   return (
-    <div id="backup-settings" className="flex scroll-mt-4 flex-col gap-6">
+    <div id="backup-settings" className={`flex scroll-mt-4 flex-col ${SECTION_GAP}`}>
       <BackupPolicySettings title={t("steward.settings-kit.topic-backup-policy")} focus={focus} embedded />
       <BackupDestinationsPanel />
     </div>

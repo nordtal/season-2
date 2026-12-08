@@ -693,7 +693,7 @@ export function JournalPage() {
     legacyHashes: { "alert-thresholds": "alerts" },
   })
   return (
-    <PageTabs value={tab} onValueChange={setTab} className={cn(PAGE_WIDTH.reading, PAGE_GAP.standard)}>
+    <PageTabs value={tab} onValueChange={setTab} className={PAGE_GAP.standard}>
       <PageHead
         title={t("steward.journal.title")}
         tabs={
@@ -708,7 +708,7 @@ export function JournalPage() {
       <TabsContent value="stream">
         <JournalStreamTab />
       </TabsContent>
-      <TabsContent value="alerts">
+      <TabsContent value="alerts" className={PAGE_WIDTH.reading}>
         <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>

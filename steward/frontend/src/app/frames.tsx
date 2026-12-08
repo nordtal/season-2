@@ -14,6 +14,7 @@ import { Hint } from "@/components/steward/status"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSidebar } from "@/components/ui/sidebar"
 import type { Me } from "@/lib/api"
+import { prefersReducedMotion } from "@/lib/motion"
 import { registerShortcut, useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils"
 /** The phone's navigation bar slot, where a page puts a control that would otherwise float over its content. Empty off a phone. */
 export const PhoneBarSlot = createContext<HTMLElement | null>(null)
 
-/** Explicit page-width archetypes: full width for tables and workspaces, reading measure for forms and streams. */
+/** Explicit page-width archetypes: full width for tables, streams and workspaces, reading measure for form bodies. */
 export const PAGE_WIDTH = {
   full: "w-full max-w-page",
   reading: "w-full max-w-4xl",
@@ -33,10 +34,13 @@ export const PAGE_GAP = {
   workspace: "gap-3",
 } as const
 
-export const CONTROL =
-  "flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+/** Standard spacing between major sections inside a page body. */
+export const SECTION_GAP = "gap-6"
 
-const MOTION = "duration-200 ease-out motion-reduce:duration-0"
+export const CONTROL =
+  "flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-(--duration-base) ease-out hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+
+const MOTION = "duration-(--duration-shell) ease-out motion-reduce:duration-0"
 
 /**
  * The outer shell frame. On desktop it renders the darkest frame with a 15 rem sidebar (collapsing to a 3.5 rem
@@ -128,6 +132,7 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
   const { shown, compact, toggle, follow, close } = nav
   const collapsed = !shown
   const overlayExpanded = compact && shown
+  const [trackCollapsed, setTrackCollapsed] = useState(collapsed)
   const asideRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const railBrandRef = useRef<HTMLButtonElement>(null)
@@ -135,6 +140,11 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
   const brandOwnsNextFocus = useRef(false)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const wasOverlayExpandedRef = useRef(false)
+
+  // The spacer waits for the collapse to finish so the sidebar never covers content.
+  if ((!collapsed || compact || prefersReducedMotion()) && trackCollapsed !== collapsed) {
+    setTrackCollapsed(collapsed)
+  }
 
   const toggleFromSidebar = () => {
     brandOwnsNextFocus.current = true
@@ -165,53 +175,61 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
 
   return (
     <>
-      {overlayExpanded ? (
-        <>
-          <div className="w-rail shrink-0" aria-hidden />
-          <div aria-hidden onClick={close} className="fixed inset-0 z-30 bg-overlay/40" />
-        </>
+      <div
+        data-slot="sidebar-spacer"
+        className={cn("shrink-0", compact || trackCollapsed ? "w-rail" : "w-sidebar")}
+        aria-hidden
+      />
+      {compact ? (
+        <div
+          data-slot="sidebar-scrim"
+          aria-hidden
+          onClick={close}
+          className={cn(
+            "fixed inset-0 z-30 bg-overlay/50 transition-opacity",
+            MOTION,
+            overlayExpanded ? "opacity-100" : "pointer-events-none opacity-0",
+          )}
+        />
       ) : null}
       <aside
         ref={asideRef}
         aria-label={t("steward.shell.navigation")}
+        onTransitionEnd={(event) => {
+          if (event.target === event.currentTarget && event.propertyName === "width" && collapsed) {
+            setTrackCollapsed(true)
+          }
+        }}
         className={cn(
-          "flex shrink-0 flex-col bg-sidebar transition-[width]",
+          "absolute inset-y-0 left-0 flex shrink-0 flex-col overflow-hidden border-r bg-sidebar transition-[width]",
           MOTION,
+          compact ? "z-40" : "z-20",
           collapsed ? "w-rail" : "w-sidebar",
-          overlayExpanded && "fixed inset-y-0 left-0 z-40 border-r border-sidebar-border shadow-lg",
+          overlayExpanded ? "border-sidebar-border shadow-lg" : "border-transparent",
         )}
       >
-        <div
-          className={cn(
-            "flex shrink-0 items-center",
-            collapsed ? "flex-col gap-1 px-2 pt-3 pb-2" : "justify-between gap-1 px-3 pt-3 pb-2",
-          )}
-        >
+        <div className="flex shrink-0 items-center justify-between gap-1 px-3 pt-3 pb-2 pointer-coarse:px-2">
           {collapsed ? (
             <RailBrand buttonRef={railBrandRef} onExpand={toggleFromSidebar} />
           ) : (
             <OverviewBrand linkRef={overviewBrandRef} onFollow={follow} />
           )}
-          <div className={cn("flex shrink-0 items-center gap-0.5", collapsed && "flex-col")}>
-            <SearchButton side={collapsed ? "right" : undefined} />
-            {collapsed ? null : (
-              <NavToggle shown={shown} onToggle={toggleFromSidebar} glyph="panel" buttonRef={toggleRef} />
-            )}
-          </div>
+          {collapsed ? null : (
+            <NavToggle shown={shown} onToggle={toggleFromSidebar} glyph="panel" buttonRef={toggleRef} />
+          )}
+        </div>
+
+        <div className="shrink-0 px-3 pb-2 pointer-coarse:px-2">
+          <SidebarSearchButton collapsed={collapsed} />
         </div>
 
         <ScrollArea className="min-h-0 flex-1">
-          <div className={cn("pb-3", collapsed ? "px-2 pt-1" : "px-2.5 pt-1")}>
+          <div className="px-3 pt-1 pb-3 pointer-coarse:px-2">
             <NavList collapsed={collapsed} onFollow={follow} />
           </div>
         </ScrollArea>
 
-        <div
-          className={cn(
-            "flex shrink-0 justify-center border-t border-sidebar-border py-2",
-            collapsed ? "px-2" : "px-3",
-          )}
-        >
+        <div className="flex shrink-0 border-t border-sidebar-border px-3 py-2 pointer-coarse:px-2">
           <UserMenu me={me} align="start" showName={!collapsed} />
         </div>
       </aside>
@@ -243,9 +261,15 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
         </PhoneBarSlot>
       </div>
 
-      {shown ? (
-        <div aria-hidden onClick={close} className="absolute inset-0 z-30 bg-overlay/50 transition-opacity" />
-      ) : null}
+      <div
+        aria-hidden
+        onClick={close}
+        className={cn(
+          "absolute inset-0 z-30 bg-overlay/50 transition-opacity",
+          MOTION,
+          shown ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      />
 
       <div className="relative z-40 flex shrink-0 flex-col border-t border-border bg-frame pb-[env(safe-area-inset-bottom)]">
         <div
@@ -472,29 +496,36 @@ function OverviewBrand({ linkRef, onFollow }: { linkRef: Ref<HTMLAnchorElement>;
       to="/"
       aria-label={t("steward.shell.steward-overview")}
       onClick={onFollow}
-      className="flex h-control min-w-0 items-center gap-2 rounded-md px-1 text-body font-semibold tracking-tight text-foreground transition-colors duration-150 ease-out hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="flex h-control min-w-0 items-center overflow-hidden rounded-md pr-1 text-body font-semibold tracking-tight whitespace-nowrap text-foreground transition-colors duration-(--duration-base) ease-out hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      <BrandFace version />
+      <span className="flex size-control shrink-0 items-center justify-center">
+        <StewardMark className="size-5 shrink-0" />
+      </span>
+      <BrandText version />
     </Link>
   )
 }
 
 /** A build without a release, such as the dev server's, shows no version. */
-function BrandFace({ version, collapsed = false }: { version: boolean; collapsed?: boolean }) {
+function BrandText({ version }: { version: boolean }) {
   const release = import.meta.env.VITE_VERSION
+  return (
+    <span className="flex min-w-0 flex-col pl-1">
+      <span className="truncate">{t("steward.shell.steward")}</span>
+      {release && version ? (
+        <span className="truncate text-caption font-normal tracking-normal text-muted-foreground tabular-nums">
+          {t("steward.shell.version", { version: release })}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function BrandFace({ version, collapsed = false }: { version: boolean; collapsed?: boolean }) {
   return (
     <>
       <StewardMark className="size-5 shrink-0" />
-      {collapsed ? null : (
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate">{t("steward.shell.steward")}</span>
-          {release && version ? (
-            <span className="truncate text-caption font-normal tracking-normal text-muted-foreground tabular-nums">
-              {t("steward.shell.version", { version: release })}
-            </span>
-          ) : null}
-        </span>
-      )}
+      {collapsed ? null : <BrandText version={version} />}
     </>
   )
 }
@@ -502,6 +533,50 @@ function BrandFace({ version, collapsed = false }: { version: boolean; collapsed
 /** Opens the command palette by sending its key, which a phone cannot type. */
 export function openCommandPalette() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }))
+}
+
+function SidebarSearchButton({ collapsed }: { collapsed: boolean }) {
+  const label = t("steward.shell.search-pages")
+  return (
+    <Hint
+      side="right"
+      tip={
+        collapsed ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span>{label}</span>
+            <ShortcutKeys keys="Mod+K" />
+          </span>
+        ) : undefined
+      }
+    >
+      <button
+        type="button"
+        onClick={openCommandPalette}
+        aria-label={label}
+        className="flex h-control w-full items-center overflow-hidden rounded-md text-muted-foreground transition-colors duration-(--duration-base) ease-out hover:bg-control hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        <span className="flex size-control shrink-0 items-center justify-center">
+          <MagnifyingGlassIcon className="size-3 shrink-0" aria-hidden />
+        </span>
+        <span
+          aria-hidden={collapsed || undefined}
+          className={cn(
+            "min-w-0 flex-1 overflow-hidden text-left text-body whitespace-nowrap transition-opacity duration-(--duration-fast) ease-out",
+            collapsed ? "opacity-0" : "opacity-100 delay-75",
+          )}
+        >
+          {label}
+        </span>
+        <ShortcutKeys
+          keys="Mod+K"
+          className={cn(
+            "mr-2 shrink-0 transition-opacity duration-(--duration-fast) ease-out",
+            collapsed ? "opacity-0" : "opacity-100 delay-75",
+          )}
+        />
+      </button>
+    </Hint>
+  )
 }
 
 function SearchButton({ side }: { side?: "right" | "top" | "bottom" | "left" }) {

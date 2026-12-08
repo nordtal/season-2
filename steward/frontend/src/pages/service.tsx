@@ -1,4 +1,4 @@
-import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
+import { PAGE_GAP } from "@/app/frames"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
@@ -360,7 +360,7 @@ function ServiceView({
         />
       </TabsContent>
 
-      <TabsContent value="plugins" className={cn("flex flex-col gap-6", PAGE_WIDTH.reading)}>
+      <TabsContent value="plugins">
         <ServicePlugins
           service={name}
           onOpenFile={(fileId) => onFile(fileId)}

@@ -2,7 +2,7 @@ import { GearIcon, SignOutIcon } from "@/components/ui/icons"
 import { useState } from "react"
 
 import { AuthenticatorAppDialogs, AuthenticatorAppRow, useAuthenticatorActions } from "@/app/authenticator-app"
-import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
+import { PAGE_GAP, PAGE_WIDTH, SECTION_GAP } from "@/app/frames"
 import { NotificationsDialog, useNotificationActions } from "@/app/notifications"
 import { SecurityKeyDialogs, SecurityKeyList, useSecurityKeyActions } from "@/app/security-keys"
 import { StepUpHolding, UserAvatar, signOutSession } from "@/app/user-menu"
@@ -36,7 +36,7 @@ export function AccountPage() {
   }
 
   return (
-    <div className={`flex flex-col ${PAGE_WIDTH.reading} ${PAGE_GAP.standard}`}>
+    <div className={`flex flex-col ${PAGE_GAP.standard}`}>
       <PageHead
         title={t("steward.shell.page", { page: "account" })}
         actions={
@@ -49,7 +49,7 @@ export function AccountPage() {
 
       <QueryState query={meQuery} rows={4}>
         {() => (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className={`grid grid-cols-1 lg:grid-cols-2 ${SECTION_GAP} ${PAGE_WIDTH.reading}`}>
             <section className="flex flex-col gap-3">
               <h2 className="text-heading font-semibold text-foreground">{t("steward.account.identity")}</h2>
               <div className="flex flex-col gap-4">

@@ -1,3 +1,4 @@
+import { PAGE_GAP } from "@/app/frames"
 import { useState, type ReactNode } from "react"
 import { listSearch, useListState } from "@/lib/list-state"
 import { Link } from "@tanstack/react-router"
@@ -64,7 +65,7 @@ export function OverviewPage() {
   const openAlerts = currentAlerts(alerts)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col ${PAGE_GAP.standard}`}>
       <PageHead
         title={t("steward.shell.page", { page: "overview" })}
         state={

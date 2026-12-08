@@ -274,6 +274,11 @@
   --text-inline: 0.75em;
   --text-inline--line-height: 1;
 
+  --duration-fast: 100ms;
+  --duration-base: 150ms;
+  --duration-shell: 200ms;
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+
   --animate-shimmer: shimmer 1.8s ease-in-out infinite;
 
   @keyframes shimmer {
@@ -283,6 +288,16 @@
     60%,
     100% {
       transform: translateX(100%);
+    }
+  }
+
+  @keyframes busy-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
     }
   }
 }
@@ -391,6 +406,11 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+
+    /* A frozen spinner arc looks broken, so reduced motion swaps rotation for a slow opacity pulse. */
+    .animate-spin {
+      animation: busy-pulse 1.6s ease-in-out infinite !important;
     }
   }
 }

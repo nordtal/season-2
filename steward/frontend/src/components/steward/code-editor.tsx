@@ -78,6 +78,7 @@ export function CodeEditor({
   onChange,
   onErrors,
   readOnly,
+  lineWrap,
   label,
 }: {
   path: string
@@ -85,20 +86,22 @@ export function CodeEditor({
   onChange: (text: string) => void
   onErrors?: (count: number) => void
   readOnly: boolean
+  lineWrap?: boolean
   label: string
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
   const wrap = useRef(new Compartment())
   const wide = !atMost(useTier(), "tablet")
+  const wrapping = lineWrap ?? !wide
   // The editor is made once per file and reads these at its own pace, so neither recreates it.
-  const latest = useRef({ value, onChange, onErrors, wide })
+  const latest = useRef({ value, onChange, onErrors, wrapping })
 
   useEffect(() => {
     latest.current.onChange = onChange
     latest.current.onErrors = onErrors
-    latest.current.wide = wide
-  }, [onChange, onErrors, wide])
+    latest.current.wrapping = wrapping
+  }, [onChange, onErrors, wrapping])
 
   useEffect(() => {
     const structured = isStructured(path)
@@ -115,7 +118,7 @@ export function CodeEditor({
           lintGutter(),
           syntaxHighlighting(highlight),
           theme,
-          wrap.current.of(latest.current.wide ? [] : EditorView.lineWrapping),
+          wrap.current.of(latest.current.wrapping ? EditorView.lineWrapping : []),
           EditorState.readOnly.of(readOnly),
           EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "false" }),
           EditorView.updateListener.of((update) => {
@@ -135,8 +138,8 @@ export function CodeEditor({
   useEffect(() => {
     const editor = view.current
     if (!editor) return
-    editor.dispatch({ effects: wrap.current.reconfigure(wide ? [] : EditorView.lineWrapping) })
-  }, [wide])
+    editor.dispatch({ effects: wrap.current.reconfigure(wrapping ? EditorView.lineWrapping : []) })
+  }, [wrapping])
 
   useEffect(() => {
     latest.current.value = value
@@ -148,7 +151,7 @@ export function CodeEditor({
   return (
     <div
       ref={host}
-      className="min-h-64 w-full overflow-hidden rounded-lg border border-input font-mono text-caption focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 max-md:text-base dark:bg-input/30"
+      className="min-h-64 w-full shrink-0 overflow-hidden rounded-lg border border-input bg-card font-mono text-caption focus-within:border-ring focus-within:ring-2 focus-within:ring-ring max-md:text-base"
     />
   )
 }

@@ -82,9 +82,15 @@ enum Look {
                 + variantSuffix(width, phase, fade.mirrored());
     }
 
-    /** The item model of the Overworld flight snowfall overlay for {@code width} and {@code phase}. */
-    static String fallbackSkySnowModel(final int width, final int phase) {
-        return "border/field_fb_sky_snow" + variantSuffix(width, phase, false);
+    /** World-anchored Overworld flight snowfall model for the given tier, slice and top flag. */
+    static String fallbackSkySnowModel(final int tier, final int width, final int phase, final boolean top) {
+        final String base = tier >= 4 ? "border/field_fb_sky_snow_far" : "border/field_fb_sky_snow";
+        return base + (top ? "_top" : "") + variantSuffix(width, phase, false);
+    }
+
+    /** World-anchored Overworld floating-band snowfall model for {@code width}, {@code phase} and {@code top}. */
+    static String fallbackFloatSnowModel(final int width, final int phase, final boolean top) {
+        return "border/field_fb_float_snow" + (top ? "_top" : "") + variantSuffix(width, phase, false);
     }
 
     private static String variantSuffix(final int width, final int phase, final boolean mirror) {

@@ -1,3 +1,4 @@
+import { SECTION_GAP } from "@/app/frames"
 import { useMemo, useRef, useState } from "react"
 import { Link, useLocation, useRouter } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
@@ -96,7 +97,7 @@ export function BackupArchivesActions({
 /** Lists the archives and their summary. */
 export function BackupArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col ${SECTION_GAP}`}>
       <Summary />
       <DiskArchives onRestore={onRestore} />
     </div>
@@ -105,7 +106,7 @@ export function BackupArchives({ onRestore }: { onRestore: (archive: string) => 
 
 export function BackupStorage({ focus }: { focus?: string }) {
   return (
-    <div id="backup-settings" className="flex scroll-mt-4 flex-col gap-6">
+    <div id="backup-settings" className={`flex scroll-mt-4 flex-col ${SECTION_GAP}`}>
       <BackupPolicySettings title={t("steward.settings-kit.topic-backup-policy")} focus={focus} embedded />
       <BackupDestinationsPanel />
     </div>
@@ -316,6 +317,9 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
   }
 
   const visibleGroups = showAll ? groups : groups.slice(0, INITIAL_ARCHIVE_GROUPS)
+  const uncataloguedCount = visibleGroups.filter(
+    (entry) => entry.group.runId === undefined && !entry.group.archives.every((archive) => archive.partial),
+  ).length
 
   async function download(file: string): Promise<void> {
     setDownloading(file)
@@ -498,53 +502,63 @@ function DiskArchives({ onRestore }: { onRestore: (archive: string) => void }) {
             </div>
           ) : (
             <div className="flex flex-col gap-5">
-              {visibleGroups.map(({ group, visible }) => (
-                <section key={group.key} className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
-                    <div className="flex flex-wrap items-center gap-2 text-body">
-                      {group.runId !== undefined ? (
-                        <Link
-                          to="/runs/$id"
-                          params={{ id: String(group.runId) }}
-                          data-list-row={String(group.runId)}
-                          state={returning.state}
-                          onClick={(event) => returning.onLink(String(group.runId), event)}
-                          className="font-medium underline-offset-4 tap-target hover:text-primary hover:underline"
-                        >
-                          {t("steward.backups.archive-group-run", { id: group.runId })}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">
-                          {group.archives.every((archive) => archive.partial)
-                            ? t("steward.backups.archive-group-partial")
-                            : t("steward.backups.archive-group-uncatalogued")}
-                        </span>
-                      )}
-                      <span className="text-caption text-muted-foreground">{dateTime(group.modified)}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">
-                      {visible.length !== group.archives.length ? (
+              {visibleGroups.map(({ group, visible }) => {
+                const isPartial = group.archives.every((archive) => archive.partial)
+                const datedUncatalogued = group.runId === undefined && !isPartial && uncataloguedCount > 1
+                return (
+                  <section key={group.key} className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+                      <div className="flex flex-wrap items-center gap-2 text-body">
+                        {group.runId !== undefined ? (
+                          <Link
+                            to="/runs/$id"
+                            params={{ id: String(group.runId) }}
+                            data-list-row={String(group.runId)}
+                            state={returning.state}
+                            onClick={(event) => returning.onLink(String(group.runId), event)}
+                            className="font-medium underline-offset-4 tap-target hover:text-primary hover:underline"
+                          >
+                            {t("steward.backups.archive-group-run", { id: group.runId })}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">
+                            {isPartial
+                              ? t("steward.backups.archive-group-partial")
+                              : datedUncatalogued
+                                ? t("steward.backups.archive-group-uncatalogued-dated", {
+                                    date: dateTime(group.modified),
+                                  })
+                                : t("steward.backups.archive-group-uncatalogued")}
+                          </span>
+                        )}
+                        {datedUncatalogued ? null : (
+                          <span className="text-caption text-muted-foreground">{dateTime(group.modified)}</span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground tnum">
+                        {visible.length !== group.archives.length ? (
+                          <span>
+                            {t("steward.backups.showing-of-archives", {
+                              shown: visible.length,
+                              total: group.archives.length,
+                            })}
+                          </span>
+                        ) : null}
                         <span>
-                          {t("steward.backups.showing-of-archives", {
-                            shown: visible.length,
-                            total: group.archives.length,
+                          {t("steward.backups.archives-summary", {
+                            count: group.archives.length,
+                            size: bytes(group.totalBytes),
                           })}
                         </span>
-                      ) : null}
-                      <span>
-                        {t("steward.backups.archives-summary", {
-                          count: group.archives.length,
-                          size: bytes(group.totalBytes),
-                        })}
-                      </span>
-                      <StatusBadge tone={groupOffsiteState(group) === "all" ? "ok" : "idle"}>
-                        {t("steward.backups.offsite-state", { offsite: groupOffsiteState(group) })}
-                      </StatusBadge>
+                        <StatusBadge tone={groupOffsiteState(group) === "all" ? "ok" : "idle"}>
+                          {t("steward.backups.offsite-state", { offsite: groupOffsiteState(group) })}
+                        </StatusBadge>
+                      </div>
                     </div>
-                  </div>
-                  <DataTable rows={visible} waiting={2} rowKey={(item) => item.name} columns={archiveColumns} />
-                </section>
-              ))}
+                    <DataTable rows={visible} waiting={2} rowKey={(item) => item.name} columns={archiveColumns} />
+                  </section>
+                )
+              })}
               {groups.length > INITIAL_ARCHIVE_GROUPS ? (
                 <div className="flex justify-center">
                   <Button type="button" variant="outline" onClick={toggleGroups}>

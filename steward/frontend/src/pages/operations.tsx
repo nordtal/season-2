@@ -1,3 +1,4 @@
+import { PAGE_GAP } from "@/app/frames"
 import { useEffect, useId, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
@@ -396,8 +397,10 @@ export function RunPage({ id, children }: { id: string; children?: (run: Run) =>
       ? "steward.backups.title"
       : "steward.backups.runs"
 
+  const backTitle = t(backLabel)
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col ${PAGE_GAP.standard}`}>
       <PageHead
         title={
           !numeric
@@ -406,19 +409,31 @@ export function RunPage({ id, children }: { id: string; children?: (run: Run) =>
               ? t("steward.backups.backup", { id })
               : t("steward.operations.run", { id })
         }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline">
-              <Link to={fromJournal ? "/journal" : "/operations"} search={backSearch} onClick={back.onClick}>
+        back={
+          <Hint tip={backTitle}>
+            <Button asChild variant="ghost" size="icon">
+              <Link
+                to={fromJournal ? "/journal" : "/operations"}
+                search={backSearch}
+                onClick={back.onClick}
+                aria-label={backTitle}
+              >
                 <ArrowLeftIcon aria-hidden />
-                {t(backLabel)}
               </Link>
             </Button>
-            {run.data && cancellable(run.data, new Date(effectiveNow)) ? <CancelButton run={run.data} /> : null}
-            {run.data?.status === "FAILED" && run.data.kind !== "INSTALL" ? (
-              <RetryRun key={run.data.id} run={run.data} />
-            ) : null}
-          </div>
+          </Hint>
+        }
+        actions={
+          run.data &&
+          (cancellable(run.data, new Date(effectiveNow)) ||
+            (run.data.status === "FAILED" && run.data.kind !== "INSTALL")) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {cancellable(run.data, new Date(effectiveNow)) ? <CancelButton run={run.data} /> : null}
+              {run.data.status === "FAILED" && run.data.kind !== "INSTALL" ? (
+                <RetryRun key={run.data.id} run={run.data} />
+              ) : null}
+            </div>
+          ) : undefined
         }
       />
 
@@ -504,7 +519,7 @@ function RunHeader({ run, finished }: { run?: Run; finished: boolean }) {
         <RunState run={run} />
         {displayedServices.map((service) =>
           knownServices === null || knownServices.has(service) ? (
-            <Badge asChild key={service} variant="outline" className="font-normal">
+            <Badge asChild key={service} variant="outline" className="font-normal tap-target">
               <Link to="/services/$name" params={{ name: service }}>
                 <TERM_ICON.service aria-hidden className="size-3 text-muted-foreground" />
                 {serviceTitle(service)}

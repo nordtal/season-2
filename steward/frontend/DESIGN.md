@@ -37,22 +37,20 @@ every 4px up to 24px, every 8px up to 48px, then 64, 80, 96 and 128px. `SPACING_
 - One component keeps to few steps: one for its padding, one between its parts.
 - `row` and `control` are 32 px with a fine pointer, raised to 40 px for a coarse pointer. `control-compact` is 24 px for inline and table actions on a fine pointer and raises to 40 px on a coarse pointer. Interactive controls use only these two fine-pointer heights (32 px default, 24 px compact). `cell` is the
   horizontal padding of a table cell.
-- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. On Translations, the sidebar collapses to the icon rail below 1600 px (`app/frames.tsx`, `ui/sidebar.tsx`) so the three panes keep room on 1280 to 1440 px screens.
+- `sidebar` is 15 rem wide. `rail` is 3.5 rem wide. `page-head` and `savebar` are 3 rem tall. Across every route, the sidebar collapses to the icon rail below 1280 px (`app/frames.tsx`, `ui/sidebar.tsx`), and `ServiceSettings` keeps its topic list behind a compact picker drawer below 1280 px.
 - Field widths follow the value they hold: `field-xs` (6 rem), `field-sm` (10 rem), `field-md` (16 rem),
-  `field-lg` (24 rem) or full width. A unit sits as a suffix inside the field. Labels sit above fields in
+  `field-lg` (24 rem) or full width. Numeric fields use `field-xs` or `field-sm` so units sit beside values. A unit sits as a suffix inside the field. Labels sit above fields in
   one style, aligned on the section's grid.
-- `max-w-page` is the widest a page's content grows. `max-w-person` is the widest a person grows in a row.
-  `rows` is the width of a table's own box from which its rows fit; a narrower box draws each row as a card.
+- Page widths follow two archetypes (`PAGE_WIDTH` in `app/frames.tsx`): `max-w-page` for multi-column tables, streams and split or three-pane workspaces, and `max-w-4xl` (`PAGE_WIDTH.reading`) for left-aligned form bodies under a full-width `PageHead` (Account body and embedded Settings tabs). `PageHead` spans the full page width on every route. `PageHead` to body spacing (`PAGE_GAP`) is 16 px on standard pages and 12 px on viewport workspaces, and major sections inside a page body use `SECTION_GAP` (24 px). `max-w-person` is the widest a person grows in a row.
+  `rows` (`--container-rows`, 44 rem) is the width of a table's own box from which its rows fit; a narrower box draws each row as a card.
+- Motion tokens live in `src/index.css`: `--duration-fast` (100 ms for overlays, menus, tooltips and sidebar label fades), `--duration-base` (150 ms for controls and hover states), `--duration-shell` (200 ms for sidebar and drawer motion) and `--ease-out`. Interactive controls transition explicit properties rather than `transition-all`. JavaScript scrolling reads `scrollBehavior()` from `lib/motion.ts` so `prefers-reduced-motion: reduce` disables smooth scrolling, and reduced motion replaces spinner rotation with a slow opacity pulse.
 - `list` is the height of a scrolling list inside a page, dialog or drawer.
-- `npc-canvas`, `npc-inspector` and `npc-node` size the NPC dialogue workspace below its head.
-- `settings-workspace` is the height of a settings topic's frame below the page head and its tabs.
-- `list-inspector` is the container width from which `ListInspector` places its list beside the inspector and enables sticky scrolling; above it, the list track clamps `--list-inspector-share` between `list-inspector-min` and `list-inspector-max` (`grid-cols-list-inspector`) while the inspector fills the rest. `inspector-fields` is the inspector inner width from which paired fields and `grid-cols-loadout` use wide columns.
-- `map-split` is the container width from which Border and Spawn place the form beside the map (`inspector`,
-  `gap-6` and `min-map`). `map-dialog-w` and `map-dialog-h` size the expanded map dialog above a phone.
+- Viewport-filling workspaces (Translations, Announcements, Service Console, desktop NPC dialogue canvas and desktop `ServiceSettings`) size through a flex column (`min-h-0 flex-1` with `data-viewport-frame`) inside the shell's `--app-height` frame instead of fixed `calc(...)` heights.
+- `npc-inspector` and `npc-node` size the NPC dialogue inspector and step cards.
+- `list-inspector` is the container width from which `ListInspector` places its list beside the inspector with a vertical divider and enables sticky scrolling; above it, the list track clamps `--list-inspector-share` between `list-inspector-min` and `list-inspector-max` (`grid-cols-list-inspector`) while the inspector fills the rest. `inspector-fields` is the inspector inner width from which paired fields and `grid-cols-loadout` use wide columns.
+- `map-split` (`--container-map-split`, 48 rem) is the container width from which Border and Spawn place the form beside the map (`inspector` and `min-map` separated by a continuous vertical divider). `map-dialog-w` and `map-dialog-h` size the expanded map dialog above a phone.
   `grid-cols-corners` aligns corner rows (index and drag handle, X, Z and actions).
-- `console-page` is the height of a service's Console page, so its log scrolls inside and the command input stays
-  in view.
-- `translations-workspace`, `translations-list` and `translations-preview` size the three-pane `Workspace` of Translations and Announcements.
+- `translations-list` and `translations-preview` size the side panes of the three-pane `Workspace` of Translations and Announcements.
 
 ## Surfaces
 
@@ -111,7 +109,7 @@ Surfaces stack in five neutral near-black levels. Contrast ratios between levels
   - `text-heading`: 16 px / 24 px semibold, section heading (`h2`) for `Panel` titles, settings topics, cards, inspectors and dialogs.
   - `text-subhead`: 14 px / 20 px semibold, subhead (`h3`) for `FormSection` titles and subsection headings.
   - `text-body`: 14 px / 20 px regular, body text, controls and table cells.
-  - `text-caption`: 12 px / 16 px regular, muted table headers (`TableHead`), metadata, timestamps, secondary hints and compact labels.
+  - `text-caption`: 12 px / 16 px regular, muted table headers (`TableHead`), metadata, timestamps, secondary hints and compact labels. Service console log lines pair `text-caption` with `leading-5` (12 px / 20 px) for multi-line readability.
   - `text-badge`: 11 px / 16 px medium, compact badges and icon counts (the minimum text size).
   - `text-npc-title` (18 px / 28 px) and `text-npc-body` (16 px / 24 px): zoomed NPC dialogue canvas step cards.
   - `text-inline`: 0.75em / 1, inline placeholder chip inside running text.
@@ -121,30 +119,30 @@ Surfaces stack in five neutral near-black levels. Contrast ratios between levels
 
 ## Components
 
-- **PageHead** (`components/steward/page-head.tsx`): one 48 px row with title, object state and actions (at
-  most one primary), plus an optional underlined tab strip row. Every route uses it. _(checked in
+- **PageHead** (`components/steward/page-head.tsx`): one 48 px row with unified left `back` slot, title, object state and actions (at
+  most one primary), plus an optional underlined tab strip row with horizontal scroll fades. Every route uses it. _(checked in
   `one-page-head.test.ts`)_
 - **PageTabs** (`components/steward/page-tabs.tsx`): a page's tabs. `useRouteTab` keeps the open tab in `?tab=`,
   leaves the default tab out of the URL and turns an old `#anchor` into its tab. `PageTabList` draws the strip in
-  `PageHead`.
-- **SplitView** and **Inspector** (`components/steward/split-view.tsx`, `components/steward/inspector.tsx`):
-  a list or canvas beside a docked panel that edits the selection in place.
+  `PageHead`. Mouse clicks on `TabsTrigger` keep roving focus while suppressing the pointer focus ring.
+- **Inspector** (`components/steward/inspector.tsx`):
+  a docked panel beside a list or canvas that edits the selection in place. `Inspector`, `ListInspector`, `ServiceSettings` and `Workspace` share one pane header height (`min-h-page-head`), hairline vertical dividers (`border-border`) and neutral selection grammar (`bg-control` with a 2 px `bg-primary` leading indicator).
 - **Workspace** (`components/steward/workspace.tsx`): the list, editor and preview of Translations and
   Announcements. `useWorkspaceLayout` docks all three from `desktop`, moves the preview into the list's column on
-  a `laptop`, puts the list into a drawer on a `tablet` and shows one pane at a time on a `phone`.
+  a `laptop`, puts the list into a drawer on a `tablet` and shows one pane at a time on a `phone`. Multi-language field grids split into two columns from `@4xl`, and formatting toolbars wrap cleanly without horizontal clipping.
 - **Field** and **FormSection** (`components/steward/field.tsx`, `components/steward/form-section.tsx`):
-  label, control, hint, default marker and error on one shared section grid so columns align across rows.
+  label, control, unified `QuestionIcon` help and hint triggers, compact override dot with inline trailing revert icon, and error on one shared section grid so columns align across rows.
 - **SaveBar** (`components/steward/save-bar.tsx`): the one docked 48 px footer bar of every draft (settings,
   translations, documents, building blocks and plugin files) showing change count, Discard, Save and blocking errors
-  with a jump to the field. It registers the draft through `useDraftScope` (`lib/draft-scope.ts`), as the NPC editor and
+  with a jump to the field. It stays hidden everywhere when the draft is clean. It registers the draft through `useDraftScope` (`lib/draft-scope.ts`), as the NPC editor and
   an announcement do for their own buttons, and the shell's one `Ctrl+S` saves the scope changed last.
 - **DraftDot** (`components/steward/draft-dot.tsx`): the one mark of an unsaved draft, on a field, a list row and the
   sidebar entry of the page that holds it. `Ctrl+K` lists every unsaved draft under Unsaved.
 - **Restart pending**: a saved setting or plugin file that waits for its service to restart marks the service page's
   head until the service starts again, beside an Apply and restart button that starts a Recreate run.
 - **Settings kit** (`components/steward/settings-kit/`): what a settings topic is built from.
-  `SettingsWorkspace` frames a topic with its title, a restart band and one `SaveBar` for every group it
-  edits. The bound fields of `fields.tsx` read and write one typed value through `useSettingGroup`.
+  `SettingsWorkspace` frames a topic with its title, one quiet metadata line, a restart band and one dirty-only `SaveBar` for every group it
+  edits. Embedded topics omit horizontal outer padding so sections align flush with `PageHead`. The bound fields of `fields.tsx` read and write one typed value through `useSettingGroup`.
   `ListEditor` edits a list of records in place, `ListInspector` puts a list beside the fields of its
   selection, and `PlanView` draws world coordinates top-down with corners that move by drag or arrow keys.
   Every field of a group is registered in `lib/settings-registry.ts` under exactly one topic. _(checked in
@@ -168,7 +166,8 @@ Surfaces stack in five neutral near-black levels. Contrast ratios between levels
 - **Segmented** (`components/steward/segmented.tsx`): compact option group with a clear selected state.
 - **Lists** (`lib/list-state.ts`, `components/steward/filter-bar.tsx`): a list keeps its search, filters, order
   and page in the URL through `useListState`, whose keys the route keeps with `listSearch`. Its filters sit in one
-  `FilterMenu` beside the `SearchField`, and a change of either goes back to the first page.
+  `FilterMenu` beside the `SearchField` with explicit checkmarks on active choices and scroll fade cues on overflow, and a change of either goes back to the first page.
+- **ScrollFade** (`components/steward/scroll-fade.tsx`): shared `useScrollFade` hook for horizontal strips (`PageHead` tabs, `MilestonesTrackList`) and scrollable overlays (`CommandList`, `FilterMenu`).
 - **ListRow** (`components/steward/list-row.tsx`): 32 px selectable row for lists.
 - **Toolbar** (`components/steward/toolbar.tsx`): compact control strip. Icon-only buttons live in toolbars
   or row action slots and always carry a `Hint` naming the action and shortcut.

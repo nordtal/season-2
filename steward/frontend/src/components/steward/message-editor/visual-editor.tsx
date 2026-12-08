@@ -9,13 +9,11 @@ import {
   applyStyle,
   capabilities,
   commonStyle,
-  gradientAt,
   insert,
   inside,
   lengthOf,
   textRuns,
   remove,
-  shadowOf,
   totalLength,
 } from "@/lib/rich-text"
 import type { Format, Run, Style } from "@/lib/rich-text"
@@ -47,12 +45,10 @@ import {
   backward,
   currentRange,
   forward,
-  gradientSpan,
   marksOf,
   modelOffset,
   placeCaret,
   readDom,
-  surfaceStyle,
   textBeforeCaret,
   textStyle,
   type Range,
@@ -398,8 +394,6 @@ export function VisualEditor({
 
   const selected = range.from < range.to
   const shared = useMemo(() => (selected ? commonStyle(runs, range.from, range.to) : {}), [runs, range, selected])
-  const canInlineFormat =
-    !disabled && allArgs.some((arg) => arg.kind !== undefined && (kinds[arg.kind]?.length ?? 0) > 0)
   const empty = runs.length === 0
 
   return (
@@ -483,15 +477,10 @@ export function VisualEditor({
                 ? "min-h-8 px-2 py-1"
                 : "min-h-10 max-h-36 overflow-y-auto px-2 py-1"
               : "min-h-12 px-2.5 py-2",
-            "w-full min-w-0 break-words whitespace-pre-wrap outline-none",
+            "w-full min-w-0 bg-control text-body text-foreground break-words whitespace-pre-wrap outline-none max-md:text-base",
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
-            canInlineFormat && "pointer-coarse:leading-10",
-            format === "PLAIN" && "text-body max-md:text-base",
-            format === "MINIMESSAGE" && "text-body max-md:text-base",
-            format === "DISCORD_MARKDOWN" && "text-[15px] leading-[1.375] max-md:text-base",
           )}
-          style={surfaceStyle(format)}
         >
           {shown.map((run, index) => (
             <RunView
@@ -505,7 +494,6 @@ export function VisualEditor({
               blocks={blocks}
               glyphs={glyphs}
               fill={fill}
-              tones={tones}
               language={language}
               disabled={disabled}
               openChipOffset={openChipOffset}
@@ -553,7 +541,6 @@ function RunView({
   blocks,
   glyphs,
   fill,
-  tones,
   language,
   disabled,
   openChipOffset,
@@ -573,7 +560,6 @@ function RunView({
   blocks: readonly TranslationBlock[]
   glyphs: GlyphInfo[]
   fill: Fill
-  tones: Tones
   language: string
   disabled?: boolean
   openChipOffset: number | null
@@ -584,29 +570,12 @@ function RunView({
   onUpdateBlock: (runAt: number, nextSource: string) => void
   onRemoveRun: (runAt: number, offsetAt: number) => void
 }) {
-  const minecraft = format === "MINIMESSAGE"
   const marks = marksOf(run.style, format)
   const startOf = () => runs.slice(0, index).reduce((sum, before) => sum + lengthOf(before), 0)
   switch (run.kind) {
     case "text": {
-      if (minecraft && run.style.gradient) {
-        const { start, total } = gradientSpan(runs, index)
-        const colours = run.style.gradient
-        return (
-          <span data-run={index} style={{ ...textStyle(run.style, format, tones), ...marks }}>
-            {Array.from(run.text).map((char, at) => {
-              const colour = gradientAt(colours, total <= 1 ? 0 : (start + at) / (total - 1))
-              return (
-                <span key={at} style={{ color: colour, textShadow: `2px 2px 0 ${shadowOf(colour)}` }}>
-                  {char}
-                </span>
-              )
-            })}
-          </span>
-        )
-      }
       return (
-        <span data-run={index} style={{ ...textStyle(run.style, format, tones), ...marks }}>
+        <span data-run={index} style={{ ...textStyle(run.style, format), ...marks }}>
           {run.text}
         </span>
       )
@@ -618,7 +587,7 @@ function RunView({
       if (kind && styles?.length && !disabled) {
         const after = startOf() + 1
         return (
-          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format, tones), ...marks }}>
+          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format), ...marks }}>
             <ValueFormatChip
               name={run.name}
               kind={kind}
@@ -636,7 +605,7 @@ function RunView({
           <span
             data-run={index}
             contentEditable={false}
-            style={{ ...textStyle(run.style, format, tones), ...marks }}
+            style={{ ...textStyle(run.style, format), ...marks }}
             onMouseDown={(event) => {
               event.preventDefault()
               if (!disabled) onSelect(startOf())
@@ -666,7 +635,7 @@ function RunView({
       if (parseBlockRef(run.source)) {
         const at = startOf()
         return (
-          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format, tones), ...marks }}>
+          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format), ...marks }}>
             <BlockChip
               source={run.source}
               blocks={blocks}
@@ -688,7 +657,7 @@ function RunView({
           data-run={index}
           contentEditable={false}
           className={chip ? undefined : "rounded-sm bg-muted px-1 font-mono text-inline text-muted-foreground"}
-          style={chip ? { ...textStyle(run.style, format, tones), ...marks } : { textShadow: "none" }}
+          style={chip ? { ...textStyle(run.style, format), ...marks } : { textShadow: "none" }}
         >
           {chip ?? <BlockLink block={BLOCK_REFERENCE.exec(run.source)?.[1]}>{run.source}</BlockLink>}
         </span>

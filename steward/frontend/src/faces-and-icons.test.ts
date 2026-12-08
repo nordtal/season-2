@@ -139,7 +139,7 @@ describe("icons", () => {
     expect(iconsSource).toContain('shapeRendering="crispEdges"')
     expect(iconsSource).toContain("size = 12")
     const offGrid: string[] = []
-    const badSize = /\b(?:size|w|h)-(?:3\.5|4|4\.5|5|7|8|9|10)\b/
+    const badSize = /\b(?:size|w|h)-(?!(?:3|6)(?:$|[\s"'`!]))[\w./[\]()-]+/
     for (const file of sourceFiles()) {
       const content = read(file)
       for (const match of content.matchAll(

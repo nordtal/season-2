@@ -25,17 +25,8 @@ import {
 } from "react"
 
 import type { Dialogue, NpcMenu } from "@/lib/api"
-import {
-  type Language,
-  NODE_WIDTH,
-  type NodeSize,
-  missingCount,
-  nodeHeight,
-  ordered,
-  sizeOf,
-  stepNumbers,
-  stepOf,
-} from "@/lib/npc"
+import { prefersReducedMotion } from "@/lib/motion"
+import { type Language, NODE_WIDTH, type NodeSize, nodeHeight, ordered, sizeOf, stepNumbers, stepOf } from "@/lib/npc"
 import { t } from "@/lib/texts"
 import {
   CanvasToolbar,
@@ -48,7 +39,7 @@ import {
   fitDialogueViewport,
   parseEdgeId,
   parseSourcePort,
-  prefersReducedMotion,
+  syncFlowNodes,
 } from "@/components/steward/npc/canvas-toolbar"
 import {
   CanvasInteractionContext,
@@ -59,7 +50,6 @@ import {
   type StepFlowNode,
   StepNode,
 } from "@/components/steward/npc/step-node"
-import { stepOptionLabel } from "@/components/steward/npc/step-panel"
 import { TERM_ICON } from "@/components/steward/term-icons"
 
 /**
@@ -105,83 +95,6 @@ export type StepCanvasProps = {
   onUndo: () => void
   onRedo: () => void
   onLanguage: (language: Language) => void
-}
-
-function syncFlowNodes(
-  prev: StepFlowNode[],
-  dialogue: Dialogue,
-  numbers: Map<string, number>,
-  linkedMap: Map<string, boolean>,
-  tooLong: Set<string>,
-  selected: string | null,
-  language: Language,
-  menus: NpcMenu[],
-  onAddLinked: (stepId: string, port: SourcePort) => void,
-  onStartDrag: (stepId: string, event: ReactPointerEvent<HTMLDivElement>) => void,
-): StepFlowNode[] {
-  const byId = new Map(prev.map((node) => [node.id, node]))
-  let changed = prev.length !== dialogue.steps.length
-  const next: StepFlowNode[] = []
-  for (let index = 0; index < dialogue.steps.length; index++) {
-    const step = dialogue.steps[index]
-    const existing = byId.get(step.id)
-    const number = numbers.get(step.id) ?? 1
-    const isSelected = selected === step.id
-    const ariaLabel = stepOptionLabel(step, number)
-    const nextData = {
-      step,
-      number,
-      isStart: dialogue.start === step.id,
-      linked: linkedMap.get(step.id) ?? false,
-      missing: missingCount(step),
-      tooLong: tooLong.has(step.id),
-      language,
-      menus,
-      thenTargetNumber: step.next !== undefined ? numbers.get(step.next) : undefined,
-      onAddLinked,
-      onStartDrag,
-    }
-    if (existing) {
-      const samePos = existing.dragging || (existing.position.x === step.x && existing.position.y === step.y)
-      const prevData = existing.data
-      const sameData =
-        prevData.step === nextData.step &&
-        prevData.number === nextData.number &&
-        prevData.isStart === nextData.isStart &&
-        prevData.linked === nextData.linked &&
-        prevData.missing === nextData.missing &&
-        prevData.tooLong === nextData.tooLong &&
-        prevData.language === nextData.language &&
-        prevData.menus === nextData.menus &&
-        prevData.thenTargetNumber === nextData.thenTargetNumber &&
-        prevData.onAddLinked === nextData.onAddLinked &&
-        prevData.onStartDrag === nextData.onStartDrag
-      if (samePos && sameData && existing.selected === isSelected && existing.ariaLabel === ariaLabel) {
-        if (prev[index] !== existing) changed = true
-        next.push(existing)
-        continue
-      }
-      changed = true
-      next.push({
-        ...existing,
-        position: existing.dragging ? existing.position : { x: step.x, y: step.y },
-        selected: isSelected,
-        ariaLabel,
-        data: sameData ? prevData : nextData,
-      })
-      continue
-    }
-    changed = true
-    next.push({
-      id: step.id,
-      type: "step",
-      position: { x: step.x, y: step.y },
-      selected: isSelected,
-      ariaLabel,
-      data: nextData,
-    })
-  }
-  return changed ? next : prev
 }
 
 function StepCanvasInner({
@@ -444,19 +357,37 @@ function StepCanvasInner({
   )
 
   const lastFitSignalRef = useRef<typeof fitSignal | null>(null)
-  const runFit = useEffectEvent((signal: typeof fitSignal) => {
+  const lastBoxKeyRef = useRef("")
+  const userMovedRef = useRef(false)
+  const initialMeasureFitRef = useRef(false)
+  const runFit = useEffectEvent((signal: typeof fitSignal, boxKey: string, measured: boolean) => {
     const previous = lastFitSignalRef.current
-    if (signal === previous) return
-    lastFitSignalRef.current = signal
-    fitFreeArea(previous !== null, signal.fitAll)
+    const isNewSignal = signal !== previous
+    if (isNewSignal) {
+      lastFitSignalRef.current = signal
+      lastBoxKeyRef.current = boxKey
+      userMovedRef.current = false
+      initialMeasureFitRef.current = measured
+      fitFreeArea(previous !== null, signal.fitAll)
+      return
+    }
+    if (userMovedRef.current) return
+    const boxChanged = boxKey !== lastBoxKeyRef.current
+    const firstMeasureDone = !initialMeasureFitRef.current && measured
+    if (!boxChanged && !firstMeasureDone) return
+    lastBoxKeyRef.current = boxKey
+    if (measured) initialMeasureFitRef.current = true
+    fitFreeArea(false, signal.fitAll)
   })
 
   const hasContainer = containerSize.width > 0 && containerSize.height > 0
+  const boxKey = `${containerSize.width}x${containerSize.height}@${toolbarClearance}`
+  const allStepsMeasured = dialogue.steps.length > 0 && dialogue.steps.every((step) => sizes.has(step.id))
   useEffect(() => {
     if (!hasContainer) return undefined
-    const id = requestAnimationFrame(() => runFit(fitSignal))
+    const id = requestAnimationFrame(() => runFit(fitSignal, boxKey, allStepsMeasured))
     return () => cancelAnimationFrame(id)
-  }, [fitSignal, hasContainer])
+  }, [fitSignal, hasContainer, boxKey, allStepsMeasured])
 
   const runPan = useEffectEvent(() => {
     if (!selected) return
@@ -751,11 +682,15 @@ function StepCanvasInner({
             connectionLineStyle={{ stroke: "var(--primary)", strokeWidth: 2 }}
             proOptions={{ hideAttribution: true }}
             onNodesChange={handleNodesChange}
+            onMoveStart={(event) => {
+              if (event !== null) userMovedRef.current = true
+            }}
             onNodeClick={(_event, node) => {
               onSelectEdge(null)
               onSelect(node.id)
             }}
             onNodeDragStop={(_event, node) => {
+              userMovedRef.current = true
               onPlace(node.id, node.position.x, node.position.y)
               onSelectEdge(null)
               onSelect(node.id)

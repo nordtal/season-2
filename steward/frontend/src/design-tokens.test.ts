@@ -59,14 +59,6 @@ const EXEMPT = new Map<string, string>([
     "Discord's muted text of a small line and a missing file",
   ],
   ["components/steward/message-editor/document-preview.tsx: text-[11px]", "the game's slot name in an inventory"],
-  [
-    "components/steward/message-editor/visual-editor.tsx: leading-[1.375]",
-    "Discord's line height while a Discord text is edited",
-  ],
-  [
-    "components/steward/message-editor/visual-editor.tsx: text-[15px]",
-    "Discord's text size while a Discord text is edited",
-  ],
 ])
 
 /**
@@ -211,7 +203,7 @@ describe("calm status look", () => {
     assert.deepEqual(
       calmOffenders.filter((offender) => !CALM_EXEMPT.has(offender)),
       [],
-      "Status elements use muted grey for normal states, amber or red only for problems, and no translucent tinted fills or coloured side borders (DESIGN.md).",
+      "Status dots may use healthy green for verified health and active positive states; status elements use no translucent tinted fills, no coloured side borders and no green on routine labels or containers (DESIGN.md).",
     )
   })
 

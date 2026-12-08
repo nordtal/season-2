@@ -19,6 +19,7 @@ import { choice, t } from "@/lib/texts"
 import { listSearch, useCursorRecovery, useListState, type ListSearch } from "@/lib/list-state"
 import { useNow } from "@/lib/use-now"
 import { useCancelPayment, usePaymentsPage, useSettle } from "@/lib/queries"
+import { PAGE_WIDTH } from "@/app/frames"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Entity, type EntityPerson } from "@/components/steward/entity"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
@@ -94,7 +95,7 @@ function SettleAction({ payment }: { payment: PaymentRow }) {
   return (
     <AskThenAct
       trigger={
-        <Button type="button" variant="outline" disabled={settle.isPending}>
+        <Button type="button" variant="outline" size="xs" disabled={settle.isPending}>
           <TERM_ICON.settle aria-hidden />
           {t("steward.payments.settle")}
         </Button>
@@ -181,7 +182,7 @@ function CancelPaymentAction({ reference }: { reference: string }) {
   return (
     <AskThenAct
       trigger={
-        <Button type="button" variant="ghost">
+        <Button type="button" variant="ghost" size="xs">
           <TERM_ICON.cancel aria-hidden />
           {label}
         </Button>
@@ -299,6 +300,7 @@ export function PaymentsTable({
           {
             head: t("steward.payments.person"),
             grow: true,
+            className: "@rows:max-w-36 xl:max-w-48",
             phone: { line: 2, side: "wide" },
             waiting: (
               <div className="flex items-center gap-2">
@@ -327,7 +329,8 @@ export function PaymentsTable({
       sortKey: "days",
       end: true,
       phone: { line: person ? 3 : 2, side: "end", labelled: true },
-      className: "tnum",
+      headClassName: "max-xl:px-2",
+      className: "tnum @rows:max-xl:px-2",
       render: (payment) => payment.days,
     },
     {
@@ -335,7 +338,8 @@ export function PaymentsTable({
       sortKey: "amount",
       end: true,
       phone: { line: 1, side: "end" },
-      className: "tnum",
+      headClassName: "max-xl:px-2",
+      className: "tnum @rows:max-xl:px-2",
       render: (payment) =>
         payment.status === "PAID" ? (
           payment.matchedCents == null ? (
@@ -357,6 +361,8 @@ export function PaymentsTable({
     {
       head: t("steward.payments.status"),
       phone: { line: person ? 3 : 2, side: "start" },
+      headClassName: "max-xl:px-2",
+      className: "@rows:max-xl:px-2",
       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
       render: (payment) => {
         const status = isOverdue(payment, now) ? (
@@ -377,25 +383,27 @@ export function PaymentsTable({
       head: t("steward.payments.deadline"),
       sortKey: "deadline",
       phone: { line: person ? 4 : 3, side: "start", labelled: true },
-      className: "text-muted-foreground tnum",
+      headClassName: "max-xl:px-2",
+      className: "text-caption whitespace-nowrap text-muted-foreground tnum @rows:max-xl:px-2",
       render: (payment) => <Moment at={payment.expires} />,
     },
     {
       head: t("steward.payments.paid"),
       sortKey: "paid",
       phone: (payment) => (payment.settled ? { line: person ? 4 : 3, side: "end", labelled: true } : null),
-      className: "text-muted-foreground tnum",
+      headClassName: "max-xl:hidden",
+      className: "@rows:max-xl:hidden text-caption whitespace-nowrap text-muted-foreground tnum",
       render: (payment) => <Moment at={payment.settled} />,
     },
     {
       head: "",
       phone: (payment) => (payment.status === "OPEN" ? { line: person ? 5 : 4, side: "wide" } : null),
-      className: "@rows:min-w-80",
+      className: "@rows:min-w-52 whitespace-nowrap",
       render: (payment) => (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1">
           {current(payment, now) && payment.shareUrl ? (
             <Hint tip={t("steward.payments.tab")}>
-              <Button asChild variant="ghost" size="icon">
+              <Button asChild variant="ghost" size="icon-xs">
                 <a href={payment.shareUrl} target="_blank" rel="noreferrer" aria-label={t("steward.payments.tab")}>
                   <ArrowSquareOutIcon aria-hidden />
                 </a>
@@ -440,7 +448,7 @@ export function PaymentsPage() {
   const field = useRouteField()
   const [tab, setTab] = useRouteTab(PAYMENTS_TABS, { fallback: "requests", legacyHashes: LEGACY_SETTINGS_HASHES })
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="gap-6">
+    <PageTabs value={tab} onValueChange={setTab} className="gap-4">
       <PageHead
         title={t("steward.payments.title")}
         tabs={
@@ -463,7 +471,7 @@ export function PaymentsPage() {
       <TabsContent value="history">
         <PaymentRequests view="history" />
       </TabsContent>
-      <TabsContent value="settings">
+      <TabsContent value="settings" className={PAGE_WIDTH.reading}>
         <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
       </TabsContent>
     </PageTabs>
@@ -565,7 +573,9 @@ function PaymentRequests({ view }: { view: "active" | "paid" | "history" }) {
             detail={
               totals && totals.donationCents > 0
                 ? t("steward.payments.donation-total", { amount: euros(totals.donationCents) })
-                : undefined
+                : totals && totals.paidCount > 0 && totals.paidCents === 0
+                  ? t("steward.payments.no-matched-amount")
+                  : undefined
             }
             curve={null}
           />

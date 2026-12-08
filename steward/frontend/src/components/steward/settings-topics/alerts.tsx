@@ -13,7 +13,11 @@ export function AlertsSettings({ title, focus, embedded = false, hideHeader = fa
       <FormSection columns={3}>
         <NumberSetting group={alerts} path="disk-percent" unit={t("steward.settings-kit.unit-percent")} />
         <NumberSetting group={alerts} path="memory-percent" unit={t("steward.settings-kit.unit-percent")} />
-        <NumberSetting group={alerts} path="backup-age-hours" unit={t("steward.settings-kit.unit-hours")} />
+        <NumberSetting
+          group={alerts}
+          path="backup-age-hours"
+          unit={t("steward.settings-kit.unit-hours", { count: alerts.get("backup-age-hours") })}
+        />
       </FormSection>
     </SettingsWorkspace>
   )

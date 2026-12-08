@@ -21,9 +21,9 @@ export function Vec3Field<G extends GroupId>({
 }) {
   return (
     <div className={cn("grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3", className)}>
-      <NumberSetting group={group} path={x} width="full" />
-      <NumberSetting group={group} path={y} width="full" />
-      <NumberSetting group={group} path={z} width="full" />
+      <NumberSetting group={group} path={x} width="sm" />
+      <NumberSetting group={group} path={y} width="sm" />
+      <NumberSetting group={group} path={z} width="sm" />
     </div>
   )
 }

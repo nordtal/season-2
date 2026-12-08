@@ -88,7 +88,7 @@ describe("the rules that make it reflow to a phone", () => {
     /**
      * The palette on an iPhone zoomed in on focus and stayed zoomed, with its list cut off at the right edge.
      */
-    const small = /(^|\s)text-(xs|sm|\[\d+px\])(\s|$)/
+    const small = /(^|\s)text-(body|caption|badge|xs|sm|\[\d+px\])(\s|$)/
     const offending: string[] = []
     for (const { file, tag, classes } of everyTextField(source)) {
       if (small.test(classes) && !/(^|\s)max-md:text-base(\s|$)/.test(classes))
@@ -199,9 +199,29 @@ describe("the rules that make it reflow to a phone", () => {
   it("stacks a table by the width of its own box, never by the window's", () => {
     const css = fs.readFileSync(path.join(source, "index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
     assert.include(css, STACKED_RULE, "The card layout is a container query on the table's box.")
+    assert.include(css, "--container-rows: 44rem;", "Tables render desktop rows from 44 rem (704 px).")
+    assert.include(css, "--container-map-split: 48rem;", "Border and Spawn split side by side from 48 rem (768 px).")
+    assert.notInclude(css, "--spacing-npc-canvas:", "Workspaces use flex min-h-0 instead of hardcoded height formulas.")
+    assert.notInclude(
+      css,
+      "--spacing-settings-workspace:",
+      "Workspaces use flex min-h-0 instead of hardcoded height formulas.",
+    )
+    assert.notInclude(
+      css,
+      "--spacing-translations-workspace:",
+      "Workspaces use flex min-h-0 instead of hardcoded height formulas.",
+    )
+    assert.notInclude(
+      css,
+      "--spacing-console-page:",
+      "Workspaces use flex min-h-0 instead of hardcoded height formulas.",
+    )
     assert.notInclude(css, "@media (width < 48rem)", "A window width says nothing about the room beside the sidebar.")
     const table = fs.readFileSync(path.join(source, "components/ui/table.tsx"), "utf8")
     assert.match(table, /data-slot="table-container"\s+className="@container /, "The table's box is the container.")
+    const saveBar = fs.readFileSync(path.join(source, "components/steward/save-bar.tsx"), "utf8")
+    assert.notInclude(saveBar, "alwaysVisible", "SaveBar stays hidden everywhere when clean.")
   })
 
   it("lets an image reference break inside a table card", () => {

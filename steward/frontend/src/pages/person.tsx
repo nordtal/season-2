@@ -1,3 +1,4 @@
+import { PAGE_GAP } from "@/app/frames"
 import { useState, type ReactNode } from "react"
 import { useListBack } from "@/lib/list-return"
 import { Link, useParams, useSearch } from "@tanstack/react-router"
@@ -46,7 +47,7 @@ export function PersonPage() {
         data ? (
           <PersonView detail={data} />
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-4">
             <PageHead title={t("steward.people.person")} />
             <PersonStats />
           </div>
@@ -90,24 +91,22 @@ function PersonView({ detail }: { detail: PersonDetail }) {
   const back = fromPayments.search === undefined ? fromUsers : fromPayments
   const backPath = fromPayments.search === undefined ? "/users" : "/payments"
 
+  const backLabel = t(backPath === "/users" ? "steward.people.back" : "steward.payments.title")
+
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="flex flex-col gap-6">
+    <PageTabs value={tab} onValueChange={setTab} className={`flex flex-col ${PAGE_GAP.standard}`}>
       <PageHead
         title={personName(person)}
         back={
-          <Button asChild variant="ghost" size="icon">
-            <Link
-              to={backPath}
-              search={back.search}
-              onClick={back.onClick}
-              aria-label={t(backPath === "/users" ? "steward.people.back" : "steward.payments.title")}
-            >
-              <ArrowLeftIcon aria-hidden />
-            </Link>
-          </Button>
+          <Hint tip={backLabel}>
+            <Button asChild variant="ghost" size="icon">
+              <Link to={backPath} search={back.search} onClick={back.onClick} aria-label={backLabel}>
+                <ArrowLeftIcon aria-hidden />
+              </Link>
+            </Button>
+          </Hint>
         }
         state={<AccessBadge person={person} />}
-        details={<PersonStats detail={detail} />}
         actions={
           <PersonActions
             person={person}
@@ -127,6 +126,8 @@ function PersonView({ detail }: { detail: PersonDetail }) {
           />
         }
       />
+
+      <PersonStats detail={detail} />
 
       <TabsContent value="periods" className="mt-0">
         <PersonPeriods person={person} now={now} />
@@ -175,8 +176,8 @@ function PersonView({ detail }: { detail: PersonDetail }) {
 /** One stat figure paired with an inline pencil button to open its edit dialog. */
 function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: string; onEdit: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span>{value}</span>
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+      <span className="truncate">{value}</span>
       <Hint tip={label}>
         <Button
           type="button"
@@ -184,7 +185,7 @@ function EditableFigure({ value, label, onEdit }: { value: ReactNode; label: str
           size="icon-xs"
           aria-label={label}
           onClick={onEdit}
-          className="tap-target text-muted-foreground hover:text-foreground"
+          className="shrink-0 tap-target text-muted-foreground hover:text-foreground"
         >
           <PencilSimpleIcon aria-hidden className="size-3" />
         </Button>
@@ -202,7 +203,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
   const statClass = "text-body font-medium tnum"
   const discordName = person?.discordDisplayName || person?.discordUsername
   return (
-    <div className="flex flex-col gap-3 border-t border-border py-3">
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <section className="min-w-0">
           <h2 className="text-heading text-foreground">{t("steward.people.discord")}</h2>
@@ -253,7 +254,7 @@ function PersonStats({ detail }: { detail?: PersonDetail }) {
         </section>
       </div>
       <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-2">
-        <div className="grid grid-cols-3 gap-x-2">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3 sm:gap-x-2">
           <Stat
             label={t("steward.people.playtime")}
             value={
@@ -406,7 +407,7 @@ function PersonPeriods({ person, now }: { person: Person; now: number }) {
                       <Link
                         to="/payments"
                         search={{ q: row.paymentReference }}
-                        className="underline-offset-4 hover:underline"
+                        className="inline-flex items-center underline-offset-4 tap-target hover:underline"
                       >
                         {row.paymentReference}
                       </Link>

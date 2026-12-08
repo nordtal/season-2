@@ -87,8 +87,10 @@ repositoryRootTestInputs {
     reads("steward/frontend/index.html")
 
     readsTree("steward/src", "steward/frontend/src")
-    // SettingsPageEndToEndTest runs this script with Node.
+    // SettingsPageEndToEndTest and RenderedInvariantsEndToEndTest run these scripts with Node.
     reads("steward/frontend/e2e/settings-plugins.ts")
+    reads("steward/frontend/e2e/rendered-invariants.ts")
+    reads("steward/frontend/e2e/rendered-invariants-audit.ts")
 }
 
 // The frontend: a private Node under build/nodejs, built by Vite and packed into the jar under web/.
@@ -205,14 +207,41 @@ val checkFrontendComments =
         enforced.set(conventionsEnforced || (findProperty("conventions.comments")?.toString()?.toBoolean() ?: false))
     }
 
-// SettingsPageEndToEndTest runs frontend/e2e with this Node, which takes playwright-core from node_modules.
+// SettingsPageEndToEndTest and RenderedInvariantsEndToEndTest run frontend/e2e with this Node.
 tasks.named<Test>("test") {
     dependsOn(tasks.named("npmInstall"))
-    inputs.property("chromium", providers.environmentVariable("NORDTAL_CHROMIUM").orElse(""))
+    val configuredChromium = providers.environmentVariable("NORDTAL_CHROMIUM").orElse("")
+    val playwrightBrowsersPath = providers.environmentVariable("PLAYWRIGHT_BROWSERS_PATH").orElse("")
+    val ciEnv = providers.environmentVariable("CI").orElse("")
+    val requireBrowserTests = providers.gradleProperty("requireBrowserTests").orElse("false")
+    inputs.property("chromium", configuredChromium)
+    inputs.property("playwrightBrowsersPath", playwrightBrowsersPath)
+    inputs.property("ci", ciEnv)
+    inputs.property("requireBrowserTests", requireBrowserTests)
+    val resultsDir = reports.junitXml.outputLocation
+    val browserTestsSkipped = {
+        val dir = resultsDir.get().asFile
+        listOf(
+            "TEST-eu.nordtal.season.steward.SettingsPageEndToEndTest.xml",
+            "TEST-eu.nordtal.season.steward.RenderedInvariantsEndToEndTest.xml",
+        ).any { name ->
+            val xml = File(dir, name)
+            xml.isFile && !xml.readText().contains("""skipped="0"""")
+        }
+    }
+    // Never treat or cache a run whose browser end-to-end tests were skipped.
+    outputs.upToDateWhen { !browserTestsSkipped() }
+    outputs.doNotCacheIf("browser end-to-end test was skipped") { browserTestsSkipped() }
     val nodeBinary = node.resolvedNodeDir.map { it.file("bin/node").asFile.absolutePath }
     val shots = layout.buildDirectory.dir("e2e-shots").map { it.asFile.absolutePath }
     jvmArgumentProviders.add(
-        CommandLineArgumentProvider { listOf("-Dsteward.node=${nodeBinary.get()}", "-Dsteward.shots=${shots.get()}") },
+        CommandLineArgumentProvider {
+            listOf(
+                "-Dsteward.node=${nodeBinary.get()}",
+                "-Dsteward.shots=${shots.get()}",
+                "-Dsteward.requireBrowserTests=${requireBrowserTests.get()}",
+            )
+        },
     )
 }
 

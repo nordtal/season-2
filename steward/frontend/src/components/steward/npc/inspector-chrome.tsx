@@ -177,11 +177,11 @@ export function InspectorPreview({
 /** The editor before its NPC is read: page head, tabs, then canvas placeholder. */
 export function NpcEditorWaiting() {
   return (
-    <div className="flex flex-col gap-3" role="status" aria-busy="true">
+    <div data-viewport-frame="xl" className="flex min-h-0 flex-1 flex-col gap-3" role="status" aria-busy="true">
       <PageHead title={t("steward.npcs.title")} />
       <span className="sr-only">{t("steward.failure.loading")}</span>
       <Skeleton className="h-8 w-40" />
-      <Skeleton className="h-npc-canvas w-full" />
+      <Skeleton className="min-h-96 w-full flex-1" />
     </div>
   )
 }

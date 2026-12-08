@@ -42,5 +42,7 @@ describe("AccountPage", () => {
 
     await screen.findByRole("button", { name: "Configure notifications" })
     expect(screen.queryByText("No subscribed devices")).toBeNull()
+    const securityHeading = screen.getByRole("heading", { name: "Sign-in security" })
+    expect(securityHeading.parentElement?.querySelector(".border-t")).toBeNull()
   })
 })

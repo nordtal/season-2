@@ -39,12 +39,14 @@ export function Stat({
   valueClassName?: string
 }) {
   const figure = value === undefined || isFigure(value)
+  const plainText = typeof value === "string" || typeof value === "number"
   return (
-    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
+    <div data-slot="stat" className={cn("flex min-w-0 flex-col gap-0.5", className)}>
       <span className="text-caption font-medium text-muted-foreground">{label}</span>
       <span
         className={cn(
-          "truncate font-semibold tnum",
+          "min-w-0 max-w-full font-semibold tnum",
+          plainText && "truncate",
           figure ? "text-figure" : "text-heading",
           tone === "warn" && "text-warning",
           tone === "down" && "text-destructive-text",

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import type { ConfigLocation } from "@/lib/api"
 import { setOpened, useOpened } from "@/lib/drafts"
 import { type Language } from "@/lib/message-text"
+import { scrollBehavior } from "@/lib/motion"
 import {
   ancestorsOf,
   filterTree,
@@ -168,10 +169,17 @@ export function BackToTop({ at }: { at: RefObject<HTMLElement | null> }) {
   )
 }
 
-/** The page scrolls inside the shell's scroll area; without one, the window scrolls. */
+/** Finds the nearest vertically scrolling ancestor of `from`, falling back to the shell scroll area or window. */
 function scrollPageToTop(from: Element | null) {
+  for (let current = from?.parentElement ?? null; current; current = current.parentElement) {
+    const overflowY = getComputedStyle(current).overflowY
+    if ((overflowY === "auto" || overflowY === "scroll") && current.scrollHeight > current.clientHeight + 1) {
+      current.scrollTo({ top: 0, behavior: scrollBehavior() })
+      return
+    }
+  }
   const page = from?.closest('[data-slot="scroll-area-viewport"]') ?? window
-  page.scrollTo({ top: 0, behavior: "smooth" })
+  page.scrollTo({ top: 0, behavior: scrollBehavior() })
 }
 
 /** Pins a row to the bottom of the content above the phone's dock and masks the content's bottom padding below it. */
@@ -252,7 +260,7 @@ export function NodeList<L>({
               type="button"
               aria-expanded={open}
               onClick={() => onToggle(group.id)}
-              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body font-medium transition-colors hover:bg-popover"
+              className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body font-medium transition-colors hover:bg-control/60 active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
             >
               {branchIcon ? null : caret}
               {branchIcon?.(group)}
@@ -311,7 +319,7 @@ export function useLanding(highlight: Highlight | null) {
   const seq = highlight?.seq
   useEffect(() => {
     if (seq === undefined) return
-    ref.current?.scrollIntoView({ behavior: "smooth", block: "center" })
+    ref.current?.scrollIntoView({ behavior: scrollBehavior(), block: "center" })
   }, [seq])
   return ref
 }

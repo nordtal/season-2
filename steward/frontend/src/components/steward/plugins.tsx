@@ -15,6 +15,7 @@ import {
   useRemovePlugin,
   useUpdatePreview,
 } from "@/lib/queries"
+import { PAGE_GAP } from "@/app/frames"
 import { StewardMark } from "@/app/steward-mark"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Actor } from "@/components/steward/entity"
@@ -59,25 +60,22 @@ export function ServicePlugins({
   const items = priorPreview?.items
   const checkError = check.error ?? (preview.isError && !priorPreview ? preview.error : null)
 
-  /** One bounded column keeps each row's config, source and removal beside the plugin they concern. */
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className={`flex flex-col ${PAGE_GAP.standard}`}>
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" onClick={() => setAdding(true)}>
           <PlusIcon aria-hidden />
           {t("steward.service-page.add-plugin")}
         </Button>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
-            {check.isPending ? (
-              <SpinnerIcon className="motion-safe:animate-spin" aria-hidden />
-            ) : (
-              <TERM_ICON.checkForUpdates aria-hidden />
-            )}
-            {t("steward.service-page.check-updates")}
-          </Button>
-          {updateAction}
-        </div>
+        <Button type="button" variant="outline" disabled={check.isPending} onClick={() => check.mutate()}>
+          {check.isPending ? (
+            <SpinnerIcon className="animate-spin" aria-hidden />
+          ) : (
+            <TERM_ICON.checkForUpdates aria-hidden />
+          )}
+          {t("steward.service-page.check-updates")}
+        </Button>
+        {updateAction}
       </div>
 
       {checkError ? (
@@ -261,7 +259,7 @@ function PluginRow({
   return (
     <li className="flex min-h-14 items-center gap-3">
       <Tile plugin={plugin} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 shrink flex-col">
         {plugin ? (
           <>
             <span className="truncate text-body font-medium">{plugin.name}</span>
@@ -285,31 +283,39 @@ function PluginRow({
           </>
         )}
       </div>
-      {plugin && absenceText ? (
-        <StatusBadge tone="idle">{absenceText}</StatusBadge>
-      ) : status ? (
-        <span
-          className={
-            status.tone === "warn"
-              ? "shrink-0 text-caption text-warning tnum"
-              : "shrink-0 text-caption text-muted-foreground"
-          }
-        >
-          {status.text}
-        </span>
+      {(plugin?.dataFolder && configFiles.length > 0 && onOpenFile) || plugin?.projectId ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {plugin?.dataFolder && configFiles.length > 0 && onOpenFile ? (
+            <ConfigFilesButton
+              service={service}
+              pluginName={plugin.name}
+              folder={plugin.dataFolder}
+              files={configFiles}
+              onOpenFile={onOpenFile}
+            />
+          ) : null}
+          {plugin?.projectId ? <ModrinthLink url={plugin.pageUrl} name={plugin.name} size="icon-xs" /> : null}
+        </div>
       ) : null}
-      {plugin?.dataFolder && configFiles.length > 0 && onOpenFile ? (
-        <ConfigFilesButton
-          service={service}
-          pluginName={plugin.name}
-          folder={plugin.dataFolder}
-          files={configFiles}
-          onOpenFile={onOpenFile}
-        />
-      ) : null}
-      {plugin?.projectId ? <ModrinthLink url={plugin.pageUrl} name={plugin.name} /> : null}
-      {plugin?.group === "added" && plugin.removable && plugin.artifact ? (
-        <RemoveButton service={service} plugin={plugin} artifact={plugin.artifact} />
+      {(plugin && absenceText) || status || (plugin?.group === "added" && plugin.removable && plugin.artifact) ? (
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {plugin && absenceText ? (
+            <StatusBadge tone="idle">{absenceText}</StatusBadge>
+          ) : status ? (
+            <span
+              className={
+                status.tone === "warn"
+                  ? "shrink-0 text-caption text-warning tnum"
+                  : "shrink-0 text-caption text-muted-foreground"
+              }
+            >
+              {status.text}
+            </span>
+          ) : null}
+          {plugin?.group === "added" && plugin.removable && plugin.artifact ? (
+            <RemoveButton service={service} plugin={plugin} artifact={plugin.artifact} />
+          ) : null}
+        </div>
       ) : null}
     </li>
   )
@@ -337,8 +343,10 @@ function ConfigFilesButton({
       <Hint tip={singleLabel}>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
+          size="xs"
           aria-label={singleLabel}
+          className="text-muted-foreground"
           onClick={() => onOpenFile(pluginFileId({ service, plugin: folder, path: file }))}
         >
           <CodeIcon aria-hidden />
@@ -351,7 +359,7 @@ function ConfigFilesButton({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Hint tip={open ? undefined : label}>
-          <Button type="button" variant="outline" aria-label={label}>
+          <Button type="button" variant="ghost" size="xs" aria-label={label} className="text-muted-foreground">
             <CodeIcon aria-hidden />
             <span className="max-sm:hidden">{t("steward.service-page.config-files")}</span>
             <span className="text-caption text-muted-foreground tabular-nums">{files.length}</span>
@@ -359,7 +367,7 @@ function ConfigFilesButton({
           </Button>
         </Hint>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align="start" className="w-60">
         {files.map((file) => (
           <DropdownMenuItem
             key={file}
@@ -584,12 +592,12 @@ export function Thumbnail({
   )
 }
 
-function ModrinthLink({ url, name }: { url?: string; name: string }) {
+function ModrinthLink({ url, name, size = "icon" }: { url?: string; name: string; size?: "icon" | "icon-xs" }) {
   if (!url) return null
   const label = t("steward.service-page.on-modrinth", { title: name })
   return (
     <Hint tip={label}>
-      <Button asChild variant="ghost" size="icon" className="text-muted-foreground">
+      <Button asChild variant="ghost" size={size} className="text-muted-foreground">
         <a href={url} target="_blank" rel="noreferrer noopener" aria-label={label}>
           <ArrowSquareOutIcon aria-hidden />
         </a>

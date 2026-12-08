@@ -96,7 +96,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
               label={prices.node("tiers").label}
               rows={rows}
               rowKey={(row) => String(row.at)}
-              rowName={(row) => `${row.tier.days} ${t("steward.settings-kit.unit-days")}`}
+              rowName={(row) => `${row.tier.days} ${t("steward.settings-kit.unit-days", { count: row.tier.days })}`}
               disabled={disabled}
               empty={t("steward.settings-kit.prices-no-tiers")}
               columns={[
@@ -111,7 +111,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
                         id={fieldId(prices.id, path)}
                         value={tier.days}
                         whole
-                        unit={t("steward.settings-kit.unit-days")}
+                        unit={t("steward.settings-kit.unit-days", { count: tier.days })}
                         disabled={disabled}
                         aria-invalid={prices.errorAt(path) !== undefined}
                         onChange={(value) => prices.write(path, value)}
@@ -156,7 +156,7 @@ function PricesFields({ prices }: { prices: SettingGroupState<"network/prices"> 
         </div>
       </FormSection>
       <FormSection title={t("steward.settings-kit.prices-donations")} columns={2}>
-        <CurrencySetting group={prices} path="donation-cents" width="md" />
+        <CurrencySetting group={prices} path="donation-cents" width="sm" />
       </FormSection>
     </>
   )

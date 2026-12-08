@@ -116,10 +116,13 @@ export function TranslationsEditorHeader({
   onOpenList: () => void
 }) {
   return (
-    <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
+    <div
+      data-slot="translations-editor-head"
+      className="flex shrink-0 flex-col justify-center gap-1.5 border-b border-border px-4 py-2.5 xl:min-h-22"
+    >
       <div className="flex min-w-0 items-center gap-2">
         {!layout.phone && layout.drawerList ? (
-          <Button type="button" variant="outline" size="xs" onClick={onOpenList}>
+          <Button type="button" variant="outline" onClick={onOpenList}>
             <ListIcon aria-hidden />
             {t("steward.texts.open-list")}
           </Button>
@@ -134,7 +137,7 @@ export function TranslationsEditorHeader({
         </div>
         {testAction}
         {!layout.phone && layout.togglePreview ? (
-          <Button type="button" variant="outline" size="xs" aria-pressed={previewOpen} onClick={onTogglePreview}>
+          <Button type="button" variant="outline" aria-pressed={previewOpen} onClick={onTogglePreview}>
             {previewOpen ? <EyeSlashIcon aria-hidden /> : <EyeIcon aria-hidden />}
             {t("steward.texts.preview")}
           </Button>

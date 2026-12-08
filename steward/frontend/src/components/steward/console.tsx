@@ -5,6 +5,7 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react"
 
 import { continuesPrevious, parseLogLine } from "@/lib/log-line"
+import { prefersReducedMotion, scrollBehavior } from "@/lib/motion"
 import { notify } from "@/lib/notify"
 import type { Level, ParsedLine } from "@/lib/log-line"
 import { complete, suggest } from "@/lib/command-tree"
@@ -64,9 +65,12 @@ export function ServiceConsole({
   return (
     <section
       aria-label={t("steward.service-page.console")}
-      className="relative flex min-h-80 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card font-mono text-caption leading-5 text-card-foreground"
+      className="relative flex min-h-60 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card font-mono text-caption leading-5 text-card-foreground sm:min-h-80"
     >
-      <div data-slot="console-controls" className="flex shrink-0 items-center gap-1 border-b border-border p-1">
+      <div
+        data-slot="console-controls"
+        className="flex shrink-0 items-center gap-1 border-b border-border p-1 font-sans"
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-field-lg">
           <SearchField
             compact
@@ -324,7 +328,7 @@ function useLineMotion(
       return
     }
     if (still() || document.visibilityState !== "visible") return
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return
+    if (prefersReducedMotion()) return
     const pane = box.current
     if (!pane) return
     for (const entry of fresh) {
@@ -487,7 +491,7 @@ function LogLines({
                 <span className="text-muted-foreground tabular-nums select-none">{line.time}</span>
                 {/* A phone wraps the line and shows the whole source; a desktop's column truncates it to the tip. */}
                 <Hint tip={line.source}>
-                  <span className="text-muted-foreground sm:max-w-25 sm:truncate">{line.source}</span>
+                  <span className="text-muted-foreground sm:max-w-48 sm:truncate">{line.source}</span>
                 </Hint>
                 <span
                   className={cn(
@@ -527,7 +531,7 @@ function LogLines({
               anchor.current = null
               setAnchorEvicted(false)
               setAway(false)
-              pane.scrollTo({ top: pane.scrollHeight, behavior: "smooth" })
+              pane.scrollTo({ top: pane.scrollHeight, behavior: scrollBehavior() })
             }}
             aria-label={t("steward.service-page.newest")}
             className="absolute right-3 bottom-2 rounded-full shadow-sm"

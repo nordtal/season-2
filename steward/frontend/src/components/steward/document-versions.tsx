@@ -61,7 +61,7 @@ export function Outdated({
   return (
     <section
       aria-label={t("steward.document-editor.outdated")}
-      className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-card p-3"
+      className="flex min-w-0 flex-col gap-2 rounded-md border-l-2 border-warning bg-card p-3"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <StatusBadge tone="warn">{t("steward.document-editor.outdated")}</StatusBadge>
@@ -158,7 +158,7 @@ export function VersionsMenu({
 }) {
   const title = t("steward.document-editor.versions")
   const button = (
-    <Button type="button" variant="outline" size="xs" aria-label={title}>
+    <Button type="button" variant="outline" aria-label={title}>
       <ClockCounterClockwiseIcon aria-hidden />
       <span className="max-md:sr-only">{title}</span>
     </Button>

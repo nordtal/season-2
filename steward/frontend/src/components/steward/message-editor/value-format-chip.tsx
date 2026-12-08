@@ -105,7 +105,7 @@ export function ValueFormatChip({
           data-chip-trigger
           aria-label={name}
           aria-haspopup="dialog"
-          className="group mx-px inline-flex items-center gap-1 rounded-full border border-input bg-control px-1.5 align-middle text-inline leading-normal whitespace-nowrap text-mark focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none pointer-coarse:min-h-control pointer-coarse:px-2"
+          className="group mx-px inline-flex items-center gap-1 rounded-full border border-input bg-control px-1.5 align-middle text-badge whitespace-nowrap text-mark focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           style={{ textShadow: "none" }}
           onPointerEnter={(event) => hover("hover", 150, event.pointerType)}
           onPointerLeave={(event) => hover("closed", 200, event.pointerType)}
@@ -125,7 +125,7 @@ export function ValueFormatChip({
           {value === undefined ? (
             <CaretDownIcon
               aria-hidden
-              className="size-2.5 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100"
+              className="size-3 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100"
             />
           ) : (
             <span className="rounded-full bg-control-hover px-1 text-caption text-primary-text">{value}</span>

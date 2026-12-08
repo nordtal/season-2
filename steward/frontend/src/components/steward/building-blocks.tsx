@@ -410,7 +410,7 @@ export function AdminBlockEditor({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 @4xl:grid-cols-2">
             {orderedLanguages.map((lang) => {
               const value = draft.texts[lang] ?? ""
               const storedValue = baseline.texts[lang] ?? ""
@@ -483,7 +483,7 @@ export function AdminBlockEditor({
                       aria-label={t("steward.texts.parameter-name")}
                       placeholder={t("steward.texts.parameter-name")}
                       value={param.name}
-                      className="min-w-0 flex-1 font-mono text-caption"
+                      className="min-w-0 flex-1 font-mono text-caption max-md:text-base"
                       onChange={(event) =>
                         updateParameter(param.id, {
                           name: event.target.value,

@@ -1,4 +1,4 @@
-import { InfoIcon, QuestionIcon } from "@/components/ui/icons"
+import { QuestionIcon } from "@/components/ui/icons"
 import { cloneElement, isValidElement, useId, useState, type ReactNode } from "react"
 
 import { Hint } from "@/components/steward/status"
@@ -24,6 +24,24 @@ type ControlProps = {
   "aria-describedby"?: string
 }
 
+/** Keyboard-reachable indicator dot showing a setting has a saved override differing from its default. */
+export function SavedOverrideDot({ id }: { id?: string }) {
+  const label = t("steward.settings-kit.saved-override")
+  return (
+    <Hint tip={label}>
+      <button
+        id={id}
+        type="button"
+        data-tip-trigger=""
+        aria-label={label}
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm outline-none tap-target focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground" />
+      </button>
+    </Hint>
+  )
+}
+
 /**
  * Form field with a consistent label above the control, width sized to its value, optional hint,
  * draft marker, inline unit suffix and validation error.
@@ -39,6 +57,7 @@ export function Field({
   unit,
   width = "full",
   changed = false,
+  overridden = false,
   changeLabel,
   status,
   error,
@@ -50,7 +69,7 @@ export function Field({
   label: ReactNode
   /** Quiet metadata badge placed beside the label, such as a non-Steward setting owner. */
   badge?: ReactNode
-  /** Short hint shown in a tooltip on the label's info icon. */
+  /** Short hint shown in a tooltip on the label's help icon. */
   hint?: ReactNode
   /** Optional guidance behind a help button beside the label. */
   help?: ReactNode
@@ -63,10 +82,12 @@ export function Field({
   width?: FieldWidth
   /** Marks an edited value. */
   changed?: boolean
+  /** Marks a saved database override with a compact dot beside the label. */
+  overridden?: boolean
   changeLabel?: string
   status?: ReactNode
   error?: ReactNode
-  /** Action placed beside the control row, above any validation error. */
+  /** Action placed beside the label row, anchored with the override dot. */
   action?: ReactNode
   children: ReactNode
   className?: string
@@ -75,11 +96,13 @@ export function Field({
   const childId = isValidElement<ControlProps>(children) ? children.props.id : undefined
   const fieldId = id ?? childId ?? generatedId
   const badgeId = badge ? `${fieldId}-badge` : undefined
+  const overrideId = !changed && overridden ? `${fieldId}-override` : undefined
   const explanationId = explanation ? `${fieldId}-explanation` : undefined
   const noteId = note ? `${fieldId}-note` : undefined
   const errorId = error ? `${fieldId}-error` : undefined
   const statusId = status ? `${fieldId}-status` : undefined
-  const describedBy = [badgeId, statusId, explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
+  const describedBy =
+    [badgeId, overrideId, statusId, explanationId, noteId, errorId].filter(Boolean).join(" ") || undefined
 
   const control = isValidElement<ControlProps>(children)
     ? cloneElement(children, {
@@ -98,11 +121,12 @@ export function Field({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-3">
         <label htmlFor={fieldId} className="min-w-0 break-words text-body font-medium text-foreground">
           {label}
         </label>
-        {changed ? <DraftDot label={changeLabel} /> : null}
+        {changed ? <DraftDot label={changeLabel} /> : overridden ? <SavedOverrideDot id={overrideId} /> : null}
+        {action}
         {badge ? (
           <span id={badgeId} className="inline-flex items-center">
             {badge}
@@ -112,15 +136,16 @@ export function Field({
           <Hint tip={hint}>
             <span
               tabIndex={0}
-              className="inline-flex shrink-0 items-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              data-tip-trigger=""
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground tap-target hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <InfoIcon className="size-3" aria-hidden />
+              <QuestionIcon className="size-3" aria-hidden />
             </span>
           </Hint>
         ) : null}
         {help ? <FieldHelp setting={typeof label === "string" ? label : ""}>{help}</FieldHelp> : null}
       </div>
-      <div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 items-center gap-1">
         <div className={cn("relative min-w-0", WIDTH_CLASS[width], width === "full" && "w-full")}>
           {control}
           {unit ? (
@@ -132,7 +157,6 @@ export function Field({
             </span>
           ) : null}
         </div>
-        {action}
       </div>
       {status ? (
         <p id={statusId} className="wrap-anywhere text-caption text-muted-foreground">

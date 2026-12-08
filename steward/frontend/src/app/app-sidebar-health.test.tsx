@@ -387,4 +387,37 @@ describe("NavList - health dots and open alert cues", () => {
     await waitFor(() => expect(within(row("Updates & Backups")).queryByRole("img")).toBeNull())
     expect(document.activeElement).toBe(backupsLink)
   })
+
+  it("omits an absent Discord Bot entry and shows no pulsing not-read dot once services load", async () => {
+    const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+      if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/alerts") return json({ checkedAt: new Date().toISOString(), level: "ok", alerts: [] })
+      if (url === "/api/services") {
+        return json({
+          services: [service({ service: "smp" }), service({ service: "limbo" })],
+          drift: { checkedAt: new Date().toISOString(), reached: true, unverifiable: [] },
+        })
+      }
+      throw new Error(`unexpected ${url}`)
+    })
+    draw(fetchImpl)
+
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith("/api/services", expect.anything()))
+    await waitFor(() => expect(screen.queryByText("Discord bot")).toBeNull())
+    await waitFor(() => expect(within(row("Network")).queryByLabelText(/not read/i)).toBeNull())
+  })
+
+  it("keeps the unknown status indicator when /api/services fails", async () => {
+    const fetchImpl = vi.fn<(url: string) => Promise<Response>>(async (url: string) => {
+      if (url === "/api/topology") return json(NETWORK_MAP)
+      if (url === "/api/alerts") return json({ checkedAt: new Date().toISOString(), level: "ok", alerts: [] })
+      if (url === "/api/services") return new Response("error", { status: 500 })
+      throw new Error(`unexpected ${url}`)
+    })
+    draw(fetchImpl)
+
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledWith("/api/services", expect.anything()))
+    expect(within(row("Network")).getByLabelText(/not read/i)).toBeTruthy()
+    expect(screen.queryByText("Discord bot")).toBeNull()
+  })
 })

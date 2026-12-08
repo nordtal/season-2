@@ -85,7 +85,10 @@ async function icon(page: Page, row: string): Promise<string> {
     .getByRole("button", { name: row, exact: true })
     .evaluate((button) => {
       const lead = button.firstElementChild
-      return lead instanceof HTMLImageElement ? lead.src : (lead?.innerHTML ?? "")
+      const img = lead?.matches("img") ? lead : lead?.querySelector("img")
+      if (img instanceof HTMLImageElement) return img.src
+      const svg = lead?.matches("svg") ? lead : lead?.querySelector("svg")
+      return svg?.innerHTML ?? lead?.innerHTML ?? ""
     })
 }
 

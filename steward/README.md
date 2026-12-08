@@ -243,7 +243,11 @@ restores a `pg_dump`. Preview writes the session cookie to `build/preview/state.
 the other services' texts appear once `--jars DIR` supplies their jars, one directory per service
 (`DIR/smp/smp-<version>.jar`, `DIR/discord-bot/discord-bot-<version>.jar`).
 
-`SettingsPageEndToEndTest` starts the same preview and drives smp's settings tab in Chromium with
-`frontend/e2e/settings-plugins.ts`, run by the private Node with `playwright-core`. It needs a Chromium
-binary in `NORDTAL_CHROMIUM` and skips without one; CI sets it to the runner's Chrome. Its screenshots,
-390 and 1280 pixels wide, land in `build/e2e-shots/`.
+`SettingsPageEndToEndTest` and `RenderedInvariantsEndToEndTest` start the same preview and drive
+the interface in Chromium with `playwright-core` (`frontend/e2e/settings-plugins.ts` and
+`frontend/e2e/rendered-invariants.ts`). `PlaywrightPreviewRunner` resolves Chromium from
+`NORDTAL_CHROMIUM`, `PLAYWRIGHT_BROWSERS_PATH`, the local Playwright cache (`~/.cache/ms-playwright`
+or `~/Library/Caches/ms-playwright`) and system paths. Local runs skip only when no Chromium binary
+is installed; `CI=true`, `-PrequireBrowserTests=true` or an invalid `NORDTAL_CHROMIUM` fails the
+test instead of skipping. `SettingsPageEndToEndTest` writes its 390 and 1280 pixel screenshots to
+`build/e2e-shots/`.

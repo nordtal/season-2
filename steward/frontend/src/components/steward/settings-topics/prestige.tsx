@@ -34,13 +34,14 @@ function PrestigeHoursCell({ id, prestige, path }: { id: string; prestige: Prest
   const locked = prestige.environmentOverridden(path)
   const disabled = !prestige.writable || locked
   const error = prestige.errorAt(path)
+  const hours = prestige.get(path)
   return (
     <SettingCell group={prestige} path={path}>
       <NumberBox
         id={id}
-        value={prestige.get(path)}
+        value={hours}
         whole
-        unit={t("steward.settings-kit.unit-hours")}
+        unit={t("steward.settings-kit.unit-hours", { count: hours })}
         disabled={disabled}
         aria-invalid={error !== undefined}
         onChange={(value) => prestige.write(path, value)}

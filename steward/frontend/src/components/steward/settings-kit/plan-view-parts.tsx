@@ -172,6 +172,43 @@ export function TerrainStatusBar({
   )
 }
 
+export type PlacedBox = { left: number; right: number; top: number; bottom: number }
+
+export const PLAN_SAFE_LEFT = 48
+export const PLAN_SAFE_TOP = 22
+export const PLAN_SAFE_MARGIN = 8
+
+/** Screen-space boxes occupied by axis strips, coordinate readout, zoom toolbar and optional border badge. */
+export function chromeObstacles(size: PlanSize, hasSquares = false): PlacedBox[] {
+  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) return []
+  const boxes: PlacedBox[] = [
+    { left: 0, right: size.width, top: 0, bottom: PLAN_SAFE_TOP },
+    { left: 0, right: PLAN_SAFE_LEFT, top: 0, bottom: size.height },
+    { left: 0, right: Math.min(size.width, 152), top: Math.max(0, size.height - 34), bottom: size.height },
+    { left: Math.max(0, size.width - 172), right: size.width, top: Math.max(0, size.height - 48), bottom: size.height },
+  ]
+  if (hasSquares) {
+    boxes.push({ left: Math.max(0, size.width - 236), right: size.width, top: 0, bottom: 48 })
+  }
+  return boxes
+}
+
+export function boxesOverlap(a: PlacedBox, b: PlacedBox): boolean {
+  return a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 2 && a.bottom + 2 > b.top
+}
+
+export function withinSafeBounds(box: PlacedBox, size: PlanSize): boolean {
+  if (!Number.isFinite(size.width) || !Number.isFinite(size.height)) {
+    return box.top >= PLAN_SAFE_TOP && box.bottom <= size.height - PLAN_SAFE_MARGIN
+  }
+  return (
+    box.left >= PLAN_SAFE_LEFT &&
+    box.right <= size.width - PLAN_SAFE_MARGIN &&
+    box.top >= PLAN_SAFE_TOP &&
+    box.bottom <= size.height - PLAN_SAFE_MARGIN
+  )
+}
+
 /** Renders active markers with collision-free label placement and selectable exception markers / stacks. */
 export function PlanOverlayMarkers({
   markers,
@@ -184,32 +221,20 @@ export function PlanOverlayMarkers({
 }: {
   markers: PlanMarker[]
   exceptionStacks: { key: string; x: number; z: number; items: PlanExceptionMarker[] }[]
-  polygonBoxes: { left: number; right: number; top: number; bottom: number }[]
+  polygonBoxes: PlacedBox[]
   size: PlanSize
   toScreen: (point: PlanPoint) => { x: number; y: number }
   onSelectException?: (id: string) => void
   onOpenStack: (key: string) => void
 }) {
-  const placed = [...polygonBoxes]
+  const placed: PlacedBox[] = [...chromeObstacles(size), ...polygonBoxes]
   const labelHeight = 16
-  const margin = 8
   const markerPoints = markers.map((marker) => ({ marker, at: toScreen(marker.at) }))
   for (const { at } of markerPoints) {
     placed.push({ left: at.x - 5, right: at.x + 5, top: at.y - 5, bottom: at.y + 5 })
   }
-  const overlaps = (candidate: { left: number; right: number; top: number; bottom: number }) =>
-    placed.some(
-      (box) =>
-        candidate.left < box.right + 4 &&
-        candidate.right + 4 > box.left &&
-        candidate.top < box.bottom + 2 &&
-        candidate.bottom + 2 > box.top,
-    )
-  const inBounds = (candidate: { left: number; right: number; top: number; bottom: number }) =>
-    candidate.left >= margin &&
-    candidate.right <= size.width - margin &&
-    candidate.top >= margin &&
-    candidate.bottom <= size.height - margin
+  const overlaps = (candidate: PlacedBox) => placed.some((box) => boxesOverlap(candidate, box))
+  const inBounds = (candidate: PlacedBox) => withinSafeBounds(candidate, size)
   const boxFor = (lx: number, ly: number, anchor: "start" | "end" | "middle", estWidth: number) => {
     const left = anchor === "start" ? lx : anchor === "end" ? lx - estWidth : lx - estWidth / 2
     return { left, right: left + estWidth, top: ly - labelHeight, bottom: ly }
@@ -219,8 +244,11 @@ export function PlanOverlayMarkers({
     <>
       {markerPoints.map(({ marker, at }) => {
         const estWidth = Math.max(marker.label.length * 7.6 + 8, 48)
-        const clampMidX = Math.min(Math.max(at.x, estWidth / 2 + margin), size.width - estWidth / 2 - margin)
-        const clampY = (y: number) => Math.min(Math.max(y, labelHeight + margin), size.height - margin)
+        const clampMidX = Math.min(
+          Math.max(at.x, PLAN_SAFE_LEFT + estWidth / 2),
+          size.width - estWidth / 2 - PLAN_SAFE_MARGIN,
+        )
+        const clampY = (y: number) => Math.min(Math.max(y, labelHeight + PLAN_SAFE_TOP), size.height - PLAN_SAFE_MARGIN)
         const candidates: { lx: number; ly: number; anchor: "start" | "end" | "middle" }[] = [
           { lx: at.x + 8, ly: clampY(at.y + 4), anchor: "start" },
           { lx: at.x - 8, ly: clampY(at.y + 4), anchor: "end" },
@@ -592,13 +620,14 @@ export function PlanChrome({
       <div
         aria-live="off"
         data-slot="map-coordinates"
-        className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-2 rounded-md border border-border bg-control px-2 py-0.5 font-mono text-caption text-muted-foreground tnum"
+        className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-2 rounded-md border border-border bg-control px-2 py-0.5 text-caption text-muted-foreground tnum"
       >
         <span>X {readout.x}</span>
         <span>Z {readout.z}</span>
       </div>
 
       <Toolbar
+        data-canvas-toolbar=""
         aria-label={t("steward.settings-kit.plan-view")}
         className="absolute right-2 bottom-2 rounded-lg border border-border bg-popover p-1 shadow-sm"
       >

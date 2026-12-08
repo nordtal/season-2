@@ -725,17 +725,19 @@ describe("CommandPalette - the input says what it is", () => {
 })
 
 describe("CommandPalette - what an exact name outranks", () => {
-  it("puts the setting named Donor above the service pages that only fuzzily contain those letters", async () => {
+  it("puts the setting named Donor above fuzzy service pages, and matching pages ahead of settings", async () => {
     accessFile()
-
     await search("Donor")
-
     const rows = paletteItems()
     const donor = rows.findIndex((row) => row.startsWith("Donor"))
-    expect(donor).toBeGreaterThanOrEqual(0)
+    expect(donor).toBe(0)
     const firstService = rows.findIndex((row) => /^(smp|limbo|postgres|caddy)/.test(row))
     expect(donor).toBeLessThan(firstService === -1 ? rows.length : firstService)
-    expect(donor).toBe(0)
+
+    cleanup()
+    oneGroup(locationOf("steward/steward"))
+    await search("payments")
+    expect(paletteItems()[0]).toBe("Payments")
   })
 })
 
@@ -763,24 +765,21 @@ describe("CommandPalette - one row lights up, not every row that reads alike", (
 })
 
 describe("CommandPalette - the shell is a sheet on a phone", () => {
-  it("is a centred dialog on a desktop", async () => {
+  it("opens as a dialog on desktop and a bottom sheet on a phone", async () => {
     window.innerWidth = 1024
     render(<CommandPalette />)
     ctrlK(document.body)
+    const desktopInput = await waitFor(() => nonNull(searchInput(), "the search input"))
+    expect(desktopInput.closest("[data-slot='dialog-content']")).not.toBeNull()
+    expect(desktopInput.closest("[data-slot='drawer-content']")).toBeNull()
 
-    const input = await waitFor(() => nonNull(searchInput(), "the search input"))
-    expect(input.closest("[data-slot='dialog-content']")).not.toBeNull()
-    expect(input.closest("[data-slot='drawer-content']")).toBeNull()
-  })
-
-  it("is a bottom sheet on a phone", async () => {
+    cleanup()
     window.innerWidth = 390
     render(<CommandPalette />)
     ctrlK(document.body)
-
-    const input = await waitFor(() => nonNull(searchInput(), "the search input"))
-    expect(input.closest("[data-slot='drawer-content']")).not.toBeNull()
-    expect(input.closest("[data-slot='dialog-content']")).toBeNull()
+    const phoneInput = await waitFor(() => nonNull(searchInput(), "the search input"))
+    expect(phoneInput.closest("[data-slot='drawer-content']")).not.toBeNull()
+    expect(phoneInput.closest("[data-slot='dialog-content']")).toBeNull()
   })
 
   it("takes the typing at once on a phone, and spans the sheet's full width", async () => {

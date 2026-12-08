@@ -64,8 +64,8 @@ describe("DataTable card-mode sorting", () => {
   })
 })
 
-describe("DataTable card-mode grid and row focus clearance", () => {
-  it("applies vertical focus clearance on body cells and marks labelled end cells for card-mode right-packing", () => {
+describe("DataTable card-mode grid and uniform row height", () => {
+  it("keeps body cells at the shared row height and marks labelled end cells for card-mode right-packing", () => {
     render(
       <DataTable
         columns={[
@@ -78,11 +78,11 @@ describe("DataTable card-mode grid and row focus clearance", () => {
     )
 
     const nameCell = document.querySelector('td[data-label="Name"]')
-    expect(nameCell?.className).toContain("py-1")
-    expect(nameCell?.className).not.toContain("py-0")
+    expect(nameCell?.className).toContain("h-(--row-height)")
+    expect(nameCell?.className).toContain("py-0")
 
     const countCell = document.querySelector('td[data-label="Count"]')
-    expect(countCell?.className).toContain("py-1")
+    expect(countCell?.className).toContain("h-(--row-height)")
     expect(countCell?.getAttribute("data-phone")).toBe("end")
     expect(countCell?.hasAttribute("data-labelled")).toBe(true)
   })

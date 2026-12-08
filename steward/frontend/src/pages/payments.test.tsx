@@ -38,6 +38,17 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(await within(stat).findByText("€21.00")).toBeTruthy()
   })
 
+  it("explains a zero Paid amount when paid requests have no recorded matched amount", async () => {
+    const paid = { ...OPEN_PAYMENT, status: "PAID", amountCents: 500, matchedCents: 0 }
+    vi.stubGlobal("fetch", backend({ payments: () => [paid] }))
+    draw(<PaymentsPage />)
+
+    const label = await screen.findByText("Paid amount")
+    const stat = assertElement(label.parentElement?.parentElement ?? null, "the paid amount stat")
+    expect(await within(stat).findByText("€0.00")).toBeTruthy()
+    expect(within(stat).getByText("No bank or manual amount recorded")).toBeTruthy()
+  })
+
   it("offers Settle on an open request", async () => {
     vi.stubGlobal("fetch", backend({ payments: () => [OPEN_PAYMENT] }))
     draw(<PaymentsPage />)
@@ -94,7 +105,7 @@ describe("PaymentsPage - settle as a row action", () => {
 
     const row = await rowFor(OPEN_PAYMENT.reference)
     const actions = assertElement(row.querySelector("td:last-child"), "the actions cell")
-    expect(actions.classList.contains("@rows:min-w-80")).toBe(true)
+    expect(actions.classList.contains("@rows:min-w-52")).toBe(true)
     fireEvent.click(within(row).getByRole("button", { name: "Cancel request" }))
     const dialog = await screen.findByRole("alertdialog")
     expect(within(dialog).getByText(/AB12CD will close/)).toBeTruthy()
@@ -102,7 +113,7 @@ describe("PaymentsPage - settle as a row action", () => {
     expect(within(dialog).getByRole("button", { name: "Keep open" })).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel request" }))
     await within(row).findByText("cancelled")
-    expect(actions.classList.contains("@rows:min-w-80")).toBe(true)
+    expect(actions.classList.contains("@rows:min-w-52")).toBe(true)
     expect(within(row).queryByRole("button", { name: "Cancel request" })).toBeNull()
   })
 

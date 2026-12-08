@@ -133,6 +133,11 @@ describe("the plugins' files on the settings page", () => {
     const text = await screen.findByRole("textbox", { name: "Chunky config.yml" })
     expect(text.textContent).toBe("language: en")
     expect(screen.queryByText("Applies after a restart.")).toBeNull()
+    expect(screen.getByText("Applies to SMP")).toBeTruthy()
+    const wrap = screen.getByRole("button", { name: "Wrap lines" })
+    expect(wrap.getAttribute("aria-pressed")).toBe("false")
+    fireEvent.click(wrap)
+    expect(wrap.getAttribute("aria-pressed")).toBe("true")
     type(text, "language: de\n")
 
     expect(await screen.findByRole("button", { name: "Save" })).toBeTruthy()

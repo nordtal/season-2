@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 
 import { t } from "@/lib/texts"
 import { Kbd } from "@/components/steward/kbd"
+import { useScrollFade } from "@/components/steward/scroll-fade"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
@@ -140,8 +141,12 @@ export function FilterMenu({
   triggerRef?: Ref<HTMLButtonElement>
   children: ReactNode
 }) {
+  const [open, setOpen] = useState(false)
+  const [scrollNode, setScrollNode] = useState<HTMLDivElement | null>(null)
+  const { fade, onScroll } = useScrollFade(scrollNode, "vertical", open)
+
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button ref={triggerRef} type="button" variant={active > 0 ? "secondary" : "outline"}>
           <FunnelSimpleIcon aria-hidden data-icon="inline-start" />
@@ -155,24 +160,38 @@ export function FilterMenu({
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        collisionPadding={16}
-        className="max-h-(--radix-popover-content-available-height) gap-3 overflow-y-auto"
-      >
-        {children}
-        {onClear ? (
-          <Button
-            type="button"
-            variant="outline"
-            aria-disabled={active === 0}
-            className="aria-disabled:opacity-50"
-            onClick={() => {
-              if (active > 0) onClear()
-            }}
-          >
-            {t("steward.texts.clear-filters")}
-          </Button>
+      <PopoverContent align="end" collisionPadding={16} className="relative overflow-hidden p-0">
+        <div
+          ref={setScrollNode}
+          onScroll={onScroll}
+          className="flex max-h-(--radix-popover-content-available-height) flex-col gap-3 overflow-y-auto p-3"
+        >
+          {children}
+          {onClear ? (
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={active === 0}
+              className="aria-disabled:opacity-50"
+              onClick={() => {
+                if (active > 0) onClear()
+              }}
+            >
+              {t("steward.texts.clear-filters")}
+            </Button>
+          ) : null}
+        </div>
+        {fade.start ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-popover to-transparent"
+          />
+        ) : null}
+        {fade.end ? (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-popover to-transparent"
+          />
         ) : null}
       </PopoverContent>
     </Popover>
@@ -198,11 +217,15 @@ export function FilterOption({
       variant="ghost"
       aria-pressed={pressed}
       onClick={() => onPressedChange(!pressed)}
-      className="justify-start font-normal aria-pressed:bg-control"
+      className="justify-start font-normal aria-pressed:bg-control aria-pressed:text-foreground"
     >
       {icons.Icon ? <icons.Icon aria-hidden data-icon="inline-start" className="text-muted-foreground" /> : null}
       {children}
-      <CheckIcon aria-hidden data-icon="inline-end" className={cn("ml-auto", !pressed && "invisible")} />
+      <CheckIcon
+        aria-hidden
+        data-icon="inline-end"
+        className={cn("ml-auto size-3 shrink-0 text-primary-text", !pressed && "invisible")}
+      />
     </Button>
   )
 }

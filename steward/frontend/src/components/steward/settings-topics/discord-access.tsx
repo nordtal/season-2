@@ -51,8 +51,16 @@ export function DiscordAccessSettings({ title, focus }: TopicViewProps) {
         <ReferenceSetting group={access} path="channels.admin" width="full" />
       </FormSection>
       <FormSection title={t("steward.settings-kit.discord-timers")} columns={2}>
-        <NumberSetting group={access} path="payment.request-ttl-hours" unit={t("steward.settings-kit.unit-hours")} />
-        <NumberSetting group={access} path="expiry-reminder-lead-days" unit={t("steward.settings-kit.unit-days")} />
+        <NumberSetting
+          group={access}
+          path="payment.request-ttl-hours"
+          unit={t("steward.settings-kit.unit-hours", { count: access.get("payment.request-ttl-hours") })}
+        />
+        <NumberSetting
+          group={access}
+          path="expiry-reminder-lead-days"
+          unit={t("steward.settings-kit.unit-days", { count: access.get("expiry-reminder-lead-days") })}
+        />
         <NumberSetting
           group={access}
           path="role-reconcile-interval-minutes"

@@ -1,3 +1,4 @@
+import { SECTION_GAP } from "@/app/frames"
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowRightIcon } from "@/components/ui/icons"
@@ -130,7 +131,7 @@ export function AvailableOperationsActions() {
           })
         }
       >
-        <TERM_ICON.checkForUpdates aria-hidden className={check.isPending ? "motion-safe:animate-spin" : undefined} />
+        <TERM_ICON.checkForUpdates aria-hidden className={check.isPending ? "animate-spin" : undefined} />
         {t("steward.updates.check-again")}
       </Button>
       <AskButton
@@ -173,7 +174,7 @@ export function AvailableOperationsActions() {
  */
 export function AvailableOperations() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col ${SECTION_GAP}`}>
       <Summary />
 
       <Available />
@@ -393,7 +394,7 @@ function heldReasonLabel(reasons: UpdatePreviewBlockingReason[]): string {
  * Shows one row's change without decorative dashes. Image rows show explicit image identity or status wording; absent
  * installs say "Not installed"; failures carry their reason text in a focusable tooltip.
  */
-const TECHNICAL_FACE = "font-mono max-md:break-all"
+const TECHNICAL_FACE = "font-mono break-all @rows:break-normal"
 
 function Jump({ row }: { row: PreviewRow }) {
   if (row.isImage) {
@@ -447,7 +448,14 @@ function Jump({ row }: { row: PreviewRow }) {
 function Pair({ from, to, exact }: { from: string; to: string; exact: boolean }) {
   const face = exact ? "tnum" : TECHNICAL_FACE
   return (
-    <span className="flex flex-wrap items-baseline gap-1 text-caption md:flex-nowrap md:whitespace-nowrap">
+    <span
+      className={cn(
+        "flex flex-wrap items-baseline gap-1 text-caption",
+        exact
+          ? "@rows:flex-nowrap @rows:whitespace-nowrap"
+          : "@rows:whitespace-normal xl:flex-nowrap xl:whitespace-nowrap",
+      )}
+    >
       <span className={face}>{from}</span>
       <ArrowRightIcon aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
       <span className={cn(face, "text-foreground")}>{to}</span>
@@ -545,7 +553,7 @@ function Available() {
                 {
                   head: t("steward.updates.change"),
                   phone: { line: 2, side: "end" },
-                  className: "text-muted-foreground md:whitespace-nowrap",
+                  className: "text-muted-foreground @rows:whitespace-normal xl:whitespace-nowrap",
                   render: (row) => <Jump row={row} />,
                 },
                 {

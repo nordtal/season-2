@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { Button } from "@/components/ui/button"
+import { focusDialogContent } from "@/components/ui/dialog-focus"
 import { XIcon } from "@/components/ui/icons"
 import { t } from "@/lib/texts"
 
@@ -44,10 +45,9 @@ function DrawerOverlay({ className, ...props }: React.ComponentProps<typeof Draw
  * A field outside the sheet that kept the focus would keep the keyboard open over the sheet, so that field is blurred first.
  */
 function takeTheFocus(event: Event) {
-  const sheet = event.target
-  if (!(sheet instanceof HTMLElement) || sheet.contains(document.activeElement)) return
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-  sheet.focus({ preventScroll: true })
+  const sheet = event.currentTarget instanceof HTMLElement ? event.currentTarget : event.target
+  if (!(sheet instanceof HTMLElement)) return
+  focusDialogContent(sheet, event, { blurOutside: true, focusPrimaryTabbable: true })
 }
 
 function DrawerContent({
@@ -66,7 +66,7 @@ function DrawerContent({
         data-slot="drawer-content"
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
-          takeTheFocus(event)
+          if (!event.defaultPrevented) takeTheFocus(event)
         }}
         className={cn(
           /**
@@ -74,7 +74,7 @@ function DrawerContent({
            *
            * A sheet with a search takes that whole height, so its field sits high and never moves under the keyboard, where iOS would pan the page to show it. `--sheet-gutter` is the side padding that a sheet's own rows read.
            */
-          "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex [--sheet-height:min(90svh,calc(var(--visible-height,100svh)-env(safe-area-inset-top)-0.5rem))] max-h-(--sheet-height) has-[input[type=search]]:h-(--sheet-height) flex-col gap-4 rounded-t-lg border-t border-border bg-popover px-(--sheet-gutter) pt-4 [--sheet-gutter:1.5rem] pb-[max(--spacing(4),env(safe-area-inset-bottom))] text-body text-popover-foreground shadow-xl outline-none",
+          "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex [--sheet-height:min(90svh,calc(var(--visible-height,100svh)-env(safe-area-inset-top)-0.5rem))] max-h-(--sheet-height) has-[input[type=search]]:h-(--sheet-height) has-[[data-slot=command-input]]:h-(--sheet-height) flex-col gap-4 rounded-t-lg border-t border-border bg-popover px-(--sheet-gutter) pt-4 [--sheet-gutter:1.5rem] pb-[max(--spacing(4),env(safe-area-inset-bottom))] text-body text-popover-foreground shadow-xl outline-none",
           className,
         )}
         {...props}

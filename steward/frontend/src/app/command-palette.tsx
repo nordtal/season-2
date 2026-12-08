@@ -122,9 +122,22 @@ export function CommandPalette() {
       : []
 
   const configs = useConfigs(open)
-  const locations = configs.data ?? NO_CONFIGS
+  const servicesQuery = useServices(open)
+  const services = servicesQuery.data?.services ?? NO_SERVICES
+  const configuredServices = React.useMemo(
+    () => (services.length > 0 ? new Set(services.map((service) => service.service)) : null),
+    [services],
+  )
+  const locations = React.useMemo(() => {
+    const all = configs.data ?? NO_CONFIGS
+    return all.filter((location) => {
+      const target = settingHome(location)
+      if (target.to !== "/services/$name") return true
+      if (servicesQuery.isPending) return false
+      return configuredServices === null || configuredServices.has(target.params.name)
+    })
+  }, [configs.data, configuredServices, servicesQuery.isPending])
 
-  const services = useServices(open && search.trim().length > 0).data?.services ?? NO_SERVICES
   const withPlugins = React.useMemo(
     () => services.filter((service) => service.hasPlugins).map((service) => service.service),
     [services],
@@ -136,7 +149,10 @@ export function CommandPalette() {
   const reading =
     open &&
     search.trim().length > 0 &&
-    (configs.isPending || translations.isPending || pluginFiles.some((query) => query.isPending))
+    (configs.isPending ||
+      servicesQuery.isPending ||
+      translations.isPending ||
+      pluginFiles.some((query) => query.isPending))
 
   const allDrafts = useAllDrafts()
   const unsaved = React.useMemo(() => draftPlaces(allDrafts), [allDrafts])
@@ -189,11 +205,14 @@ export function CommandPalette() {
       title={t("steward.shell.search")}
       description={t("steward.shell.jump")}
       label={t("steward.shell.search-label")}
-      // Ranks a name above a mention, and keeps the server's translation hits, already ranked, below the rest.
+      // Ranks pages and unsaved actions ahead of settings on equal matches while letting exact names beat fuzzy hits.
       filter={(value, query, keywords) => {
         const parsed = parseSettingsQuery(query)
         if (parsed.changedOnly || parsed.envOnly) return value.startsWith("setting-") ? 1 : 0
-        return value.startsWith("translation-") ? 0.2 : rankValue(keywords?.join("\n") ?? value, query)
+        if (value.startsWith("translation-")) return 0.2
+        const score = rankValue(keywords?.join("\n") ?? value, query)
+        if (score === 0) return 0
+        return value.startsWith("page-") || value.startsWith("unsaved-") ? score : score * 0.95
       }}
       // Applies to the dialog only. On a phone the sheet is full width at the bottom edge.
       className="sm:top-1/5 sm:w-[calc(100%-(--spacing(8)))] sm:max-w-2xl sm:translate-y-0"
@@ -204,7 +223,7 @@ export function CommandPalette() {
         onValueChange={setSearch}
         placeholder={t("steward.shell.search-placeholder")}
       />
-      <CommandList className="max-h-88">
+      <CommandList className="sm:max-h-88">
         <CommandEmpty>{reading ? t("steward.shell.still-reading") : t("steward.shell.nothing-found")}</CommandEmpty>
         {unsaved.length > 0 ? (
           <>
@@ -268,9 +287,7 @@ export function CommandPalette() {
                 >
                   <TERM_ICON.season aria-hidden className="size-3 text-muted-foreground" />
                   <span className="min-w-0 flex-1 truncate">{t("steward.shell.gate")}</span>
-                  <CommandShortcut className="truncate text-muted-foreground/70">
-                    {t("steward.shell.page", { page: "network" })}
-                  </CommandShortcut>
+                  <CommandShortcut className="truncate">{t("steward.shell.page", { page: "network" })}</CommandShortcut>
                 </CommandItem>
               ) : null}
             </CommandGroup>
@@ -344,23 +361,24 @@ export function CommandPalette() {
                       setOpen(false)
                       void navigate({ to: "/payments", search: { q: payment.reference } })
                     }}
-                    className="min-h-control items-start gap-2.5 py-1.5 sm:items-center"
+                    className="min-h-control gap-2.5"
                   >
-                    <TERM_ICON.payments aria-hidden className="mt-0.5 size-3 text-muted-foreground sm:mt-0" />
-                    <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                      <div className="flex min-w-0 flex-col">
-                        <div className="font-medium">{payment.reference}</div>
-                        {personLabel ? (
-                          <div className="text-caption wrap-anywhere text-muted-foreground group-data-selected/command-item:text-foreground">
+                    <TERM_ICON.payments aria-hidden className="size-3 text-muted-foreground" />
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="shrink-0 font-medium">{payment.reference}</span>
+                      {personLabel ? (
+                        <>
+                          {" "}
+                          <span className="min-w-0 truncate text-caption text-muted-foreground group-data-selected/command-item:text-foreground">
                             {personLabel}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <div className="text-caption whitespace-nowrap tabular-nums">{amountLabel}</div>
-                        <Status domain="payment" value={payment.status} />
-                      </div>
-                    </div>
+                          </span>
+                        </>
+                      ) : null}
+                    </span>{" "}
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="text-caption whitespace-nowrap tabular-nums">{amountLabel}</span>{" "}
+                      <Status domain="payment" value={payment.status} />
+                    </span>
                   </CommandItem>
                 )
               })}
@@ -399,7 +417,7 @@ export function CommandPalette() {
             >
               <TERM_ICON.settings aria-hidden className="size-3 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{t(filter.label)}</span>
-              <CommandShortcut className="text-muted-foreground/70">{filter.token}</CommandShortcut>
+              <CommandShortcut>{filter.token}</CommandShortcut>
             </CommandItem>
           ))}
         </CommandGroup>
@@ -452,7 +470,7 @@ export function CommandPalette() {
                   <span className="min-w-0 flex-1 truncate">
                     {t("steward.shell.run-hit", { run: run.id, kind: runKind(run.kind) })}
                   </span>
-                  <CommandShortcut className="truncate text-muted-foreground/70">
+                  <CommandShortcut className="truncate">
                     {t("steward.shell.run-when", { status: runStatus(run.status), requested: run.requested })}
                   </CommandShortcut>
                 </CommandItem>
@@ -522,19 +540,16 @@ export function CommandPalette() {
                       setOpen(false)
                       openSettingHome(navigate, settingHome(hit.location, recordPath(hit.entry.path)))
                     }}
-                    className="min-h-control items-start gap-2.5 py-1.5"
+                    className="min-h-control gap-2.5"
                   >
-                    <TERM_ICON.settings aria-hidden className="mt-0.5 text-muted-foreground" />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate">{hit.entry.label}</span>
-                        {hit.entry.owner ? <OwnerBadge owner={hit.entry.owner} tip={false} /> : null}
-                      </span>
-                      <PlaceTrail places={[serviceTitle(service), group, ...hit.entry.trail]} />
+                    <TERM_ICON.settings aria-hidden className="text-muted-foreground" />
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="truncate">{hit.entry.label}</span>
+                      {hit.entry.owner ? <OwnerBadge owner={hit.entry.owner} tip={false} /> : null}
                     </span>
-                    <HitDetail
-                      text={hit.entry.environmentOverridden ? t("steward.settings.env-override") : hit.entry.valueText}
-                    />
+                    <CommandShortcut className="max-w-9/20 truncate text-caption tracking-normal text-muted-foreground">
+                      <PlaceTrail places={[serviceTitle(service), group, ...hit.entry.trail]} />
+                    </CommandShortcut>
                   </CommandItem>
                 )
               })}

@@ -22,9 +22,15 @@ import { ListRow } from "@/components/steward/list-row"
 import { Segmented } from "@/components/steward/segmented"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { ServiceName } from "@/components/steward/service-name"
-import { Hint } from "@/components/steward/status"
-import { SERVICE_ICON, TERM_ICON } from "@/components/steward/term-icons"
 import { TranslationsFilterPopover } from "@/components/steward/translations-filters"
+import {
+  computeRowLayout,
+  Highlighted,
+  indexAtOffset,
+  SECTION_GAP,
+  StatusDots,
+  SurfaceIcon,
+} from "@/components/steward/translations-list-parts"
 import { Button } from "@/components/ui/button"
 
 /** A translation item with its area, section, kind, and computed status flags. */
@@ -68,7 +74,7 @@ export function matchesKind(kind: WorkspaceItem["itemKind"], { scope, textSubtyp
   return matchesScope(kind, scope) && (textSubtype === undefined || kind === textSubtype)
 }
 
-/** Fixed 32 px row height for virtualised list items and section heads. */
+/** Extra virtual rows rendered above and below the visible scroll window. */
 const OVERSCAN = 6
 const DEFAULT_VIEWPORT_HEIGHT = 640
 
@@ -96,90 +102,6 @@ export function matchesStatus(flags: ItemStatusFlags, filter: StatusFilter): boo
   if (filter === "IDENTICAL") return flags.identical
   if (filter === "FALLEN_BACK") return flags.fallenBack
   return flags.draft
-}
-
-/** Highlights case-insensitive query occurrences inside a single-line title. */
-function Highlighted({ text, query }: { text: string; query: string }) {
-  const needle = query.trim()
-  if (!needle) return <>{text}</>
-  const lower = text.toLowerCase()
-  const lowerNeedle = needle.toLowerCase()
-  const parts: ReactNode[] = []
-  let cursor = 0
-  let matchIndex = lower.indexOf(lowerNeedle, cursor)
-  while (matchIndex >= 0) {
-    if (matchIndex > cursor) parts.push(text.slice(cursor, matchIndex))
-    parts.push(
-      <mark key={matchIndex} className="rounded-sm bg-control-hover px-0.5 font-medium text-foreground">
-        {text.slice(matchIndex, matchIndex + needle.length)}
-      </mark>,
-    )
-    cursor = matchIndex + needle.length
-    matchIndex = lower.indexOf(lowerNeedle, cursor)
-  }
-  if (cursor < text.length) parts.push(text.slice(cursor))
-  return <>{parts}</>
-}
-
-function SurfaceIcon({ surface }: { surface: TextGroup }) {
-  const Icon =
-    surface === "GAME"
-      ? SERVICE_ICON.smp
-      : surface === "DISCORD"
-        ? SERVICE_ICON["discord-bot"]
-        : surface === "STEWARD"
-          ? SERVICE_ICON.steward
-          : TERM_ICON.item
-  return <Icon aria-hidden className="size-3 text-muted-foreground" />
-}
-
-function StatusDots({ flags }: { flags: ItemStatusFlags }) {
-  const dots: { key: string; label: string; color: string }[] = []
-  if (flags.draft) {
-    dots.push({
-      key: "draft",
-      label: t("steward.texts.status", { status: choice("DRAFT") }),
-      color: "bg-primary",
-    })
-  }
-  if (flags.fallenBack) {
-    dots.push({
-      key: "fallen-back",
-      label: t("steward.texts.status", { status: choice("FALLEN_BACK") }),
-      color: "bg-destructive",
-    })
-  }
-  if (flags.missing) {
-    dots.push({
-      key: "missing",
-      label: t("steward.texts.status", { status: choice("MISSING") }),
-      color: "bg-warning",
-    })
-  }
-  if (flags.identical) {
-    dots.push({
-      key: "identical",
-      label: t("steward.texts.status", { status: choice("IDENTICAL") }),
-      color: "bg-muted-foreground",
-    })
-  }
-  if (flags.changed && !flags.draft && !flags.fallenBack) {
-    dots.push({
-      key: "changed",
-      label: t("steward.texts.status", { status: choice("CHANGED") }),
-      color: "bg-muted-foreground",
-    })
-  }
-  if (dots.length === 0) return null
-  return (
-    <span className="flex shrink-0 items-center gap-1">
-      {dots.map((dot) => (
-        <Hint key={dot.key} tip={dot.label}>
-          <span role="img" aria-label={dot.label} className={cn("size-2 rounded-full", dot.color)} />
-        </Hint>
-      ))}
-    </span>
-  )
 }
 
 /**
@@ -274,6 +196,8 @@ export function TranslationsList({
     ])
   }, [filteredItems, collapsed])
 
+  const { rowTops, totalHeight } = useMemo(() => computeRowLayout(flatRows, rowHeight), [flatRows, rowHeight])
+
   // A row to focus once it is scrolled into the rendered window.
   const pendingFocus = useRef<{ index: number } | { id: string } | null>(null)
   const previousSelected = useRef<{ id: string; jumpSeq?: number } | undefined>(undefined)
@@ -296,25 +220,26 @@ export function TranslationsList({
     if (rowIndex < 0) return
     previousSelected.current = { id: selectedId, jumpSeq }
     const height = element.clientHeight || DEFAULT_VIEWPORT_HEIGHT
-    const top = rowIndex * rowHeight
+    const top = rowTops[rowIndex] ?? rowIndex * rowHeight
+    const headerClearance = rowHeight + SECTION_GAP
     if (jumpSeq !== undefined && previous?.jumpSeq !== jumpSeq) {
       element.scrollTop = Math.max(0, top - Math.floor(height / 2))
-    } else if (top < element.scrollTop + rowHeight) {
-      element.scrollTop = Math.max(0, top - rowHeight)
+    } else if (top < element.scrollTop + headerClearance) {
+      element.scrollTop = Math.max(0, top - headerClearance)
     } else if (top + rowHeight > element.scrollTop + height) {
       element.scrollTop = Math.max(0, top + rowHeight - height)
     }
     setScrollTop(element.scrollTop)
-  }, [selectedId, jumpSeq, flatRows, rowHeight])
+  }, [selectedId, jumpSeq, flatRows, rowHeight, rowTops])
 
   const effectiveHeight = viewportHeight || DEFAULT_VIEWPORT_HEIGHT
-  const totalHeight = flatRows.length * rowHeight
-  const topIndex = Math.min(flatRows.length - 1, Math.floor(scrollTop / rowHeight))
+  const topIndex = flatRows.length === 0 ? 0 : indexAtOffset(rowTops, scrollTop)
   const startIndex = Math.max(0, topIndex - OVERSCAN)
-  const endIndex = Math.min(flatRows.length, Math.ceil((scrollTop + effectiveHeight) / rowHeight) + OVERSCAN)
+  const bottomIndex = flatRows.length === 0 ? 0 : indexAtOffset(rowTops, scrollTop + effectiveHeight)
+  const endIndex = Math.min(flatRows.length, bottomIndex + 1 + OVERSCAN)
   const stickyIndex = flatRows.findLastIndex((row, index) => index <= topIndex && row.kind === "section")
   const nextHeader = flatRows.findIndex((row, index) => index > topIndex && row.kind === "section")
-  const pinnedTop = nextHeader === -1 ? scrollTop : Math.min(scrollTop, (nextHeader - 1) * rowHeight)
+  const pinnedTop = nextHeader === -1 ? scrollTop : Math.min(scrollTop, (rowTops[nextHeader] ?? 0) - rowHeight)
   const focusedGroupIndex = focusedRow
     ? flatRows.findIndex((row) => row.kind === "section" && row.group.id === focusedRow.group)
     : -1
@@ -354,10 +279,11 @@ export function TranslationsList({
   function focusRow(index: number) {
     const element = scrollRef.current
     if (!element || index < 0 || index >= flatRows.length) return
-    const top = index * rowHeight
+    const top = rowTops[index] ?? index * rowHeight
     const height = element.clientHeight || DEFAULT_VIEWPORT_HEIGHT
-    // The pinned group header covers the first row of the viewport.
-    if (top < element.scrollTop + rowHeight) element.scrollTop = Math.max(0, top - rowHeight)
+    const clearance = flatRows[index].kind === "section" ? 0 : rowHeight + SECTION_GAP
+    // The pinned group header and its breathing gap sit above the first item in view.
+    if (top < element.scrollTop + clearance) element.scrollTop = Math.max(0, top - clearance)
     else if (top + rowHeight > element.scrollTop + height) element.scrollTop = top + rowHeight - height
     setScrollTop(element.scrollTop)
     const rendered = element.querySelector<HTMLElement>(`[data-row-index="${index}"] button`)
@@ -385,7 +311,7 @@ export function TranslationsList({
       if ((event.key === "ArrowLeft" && !closed) || (event.key === "ArrowRight" && closed)) {
         event.preventDefault()
         event.stopPropagation()
-        toggleGroup(row.group.id, index * rowHeight, closed)
+        toggleGroup(row.group.id, rowTops[index] ?? index * rowHeight, closed)
         return
       }
       if (event.key === "ArrowDown" || (event.key === "ArrowRight" && !closed)) target = index + 1
@@ -555,7 +481,10 @@ export function TranslationsList({
 
   return (
     <div ref={listContainerRef} className="flex h-full min-h-0 w-full flex-col bg-background">
-      <div className="@container flex shrink-0 flex-col gap-1.5 border-b border-border p-2">
+      <div
+        data-slot="translations-list-head"
+        className="@container flex shrink-0 flex-col justify-center gap-1.5 border-b border-border p-2 xl:min-h-22"
+      >
         <div className="flex items-center gap-1.5">
           <SearchField
             compact
@@ -587,7 +516,7 @@ export function TranslationsList({
             onClearAll={clearAllFilters}
           />
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
           <Segmented
             value={filters.scope}
             onChange={(next) =>
@@ -612,35 +541,35 @@ export function TranslationsList({
             {filteredItems.length}
           </span>
           {onNewBlock ? (
-            <Button type="button" variant="outline" size="xs" className="ms-auto shrink-0 px-1.5" onClick={onNewBlock}>
+            <Button type="button" variant="outline" className="ms-auto shrink-0 gap-1 px-1.5" onClick={onNewBlock}>
               <PlusIcon aria-hidden />
               {t("steward.texts.new-block")}
             </Button>
           ) : null}
         </div>
-
-        {activePills.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1">
-            {activePills.map((pill) => (
-              <button
-                key={pill.key}
-                type="button"
-                onClick={() => {
-                  pill.onRemove()
-                  searchInputRef.current?.focus()
-                }}
-                className="inline-flex h-6 items-center gap-1 rounded-md pointer-coarse:h-10 border border-border bg-control px-1.5 text-badge text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <span className="truncate">{pill.label}</span>
-                <XIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-              </button>
-            ))}
-            <Button type="button" variant="ghost" size="xs" onClick={clearAllFilters}>
-              {t("steward.texts.clear-filters")}
-            </Button>
-          </div>
-        ) : null}
       </div>
+
+      {activePills.length > 0 ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-2 py-1.5">
+          {activePills.map((pill) => (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => {
+                pill.onRemove()
+                searchInputRef.current?.focus()
+              }}
+              className="inline-flex h-6 items-center gap-1 rounded-md pointer-coarse:h-10 border border-border bg-control px-1.5 text-badge text-foreground transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <span className="truncate">{pill.label}</span>
+              <XIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            </button>
+          ))}
+          <Button type="button" variant="ghost" size="xs" onClick={clearAllFilters}>
+            {t("steward.texts.clear-filters")}
+          </Button>
+        </div>
+      ) : null}
 
       <div
         ref={scrollRef}
@@ -713,7 +642,7 @@ export function TranslationsList({
             style={{ height: totalHeight }}
           >
             {visibleRows.map(({ row, index }) => {
-              const top = index * rowHeight
+              const top = rowTops[index] ?? index * rowHeight
               if (row.kind === "section") {
                 const { group } = row
                 const pinned = index === stickyIndex
@@ -734,7 +663,10 @@ export function TranslationsList({
                       type="button"
                       aria-expanded={!closed}
                       onClick={() => toggleGroup(group.id, top, closed)}
-                      className="flex h-full w-full items-center gap-1.5 border-y border-border px-2 text-start text-caption font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                      className={cn(
+                        "flex h-full w-full items-center gap-1.5 border-b border-border px-2 text-start text-caption font-medium text-muted-foreground outline-none hover:text-foreground active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                        index > 0 && "border-t",
+                      )}
                     >
                       <CaretRightIcon aria-hidden className={cn("size-3 shrink-0", !closed && "rotate-90")} />
                       {group.surface ? (

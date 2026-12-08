@@ -125,6 +125,7 @@ export function TranslationsPreviewPane({
     <WorkspacePreview
       slot="translations-preview-pane"
       heading={t("steward.texts.live-preview")}
+      headerClassName="xl:min-h-22"
       action={action}
       languages={
         open.card?.kind === "document" && inEnglishOnly(open) ? (
@@ -195,7 +196,6 @@ export function TranslationsSaveBar({
   if (open.card.kind === "text") {
     return (
       <SaveBar
-        alwaysVisible
         scope={{ files: [TEXTS_FILE], label: t("steward.shell.page", { page: "translations" }) }}
         changes={openDraftCount}
         saving={model.save.isPending}
@@ -381,10 +381,13 @@ export function NewBlockPane({
       aria-label={t("steward.texts.new-block")}
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-4 py-2.5">
+      <div
+        data-slot="translations-editor-head"
+        className="flex shrink-0 flex-col justify-center gap-1.5 border-b border-border px-4 py-2.5 xl:min-h-22"
+      >
         <div className="flex min-w-0 items-center gap-2">
           {showListButton ? (
-            <Button type="button" variant="outline" size="xs" onClick={onOpenList}>
+            <Button type="button" variant="outline" onClick={onOpenList}>
               <ListIcon aria-hidden />
               {t("steward.texts.open-list")}
             </Button>
@@ -392,7 +395,7 @@ export function NewBlockPane({
           <h2 className="min-w-0 flex-1 truncate text-heading font-semibold text-foreground">
             {t("steward.texts.new-block")}
           </h2>
-          <Button type="button" variant="ghost" size="xs" onClick={onCancelCreate}>
+          <Button type="button" variant="ghost" onClick={onCancelCreate}>
             {t("steward.form.cancel")}
           </Button>
         </div>

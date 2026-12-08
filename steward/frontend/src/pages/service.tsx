@@ -1,14 +1,15 @@
+import { PAGE_GAP } from "@/app/frames"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { bytes, dateTime, percent, relative, NO_VALUE } from "@/lib/format"
 import { alertsForService, alertsUnavailableCause, currentAlerts, partitionServiceAlerts } from "@/lib/alerts"
-import { useAlerts, useConfigs, useMetrics, useService, useUpdatePreview } from "@/lib/queries"
+import { useAlerts, useConfigs, useMetrics, useService, useServices, useUpdatePreview } from "@/lib/queries"
 import { ServiceConsole } from "@/components/steward/console"
 import { ResourcePackSection } from "@/components/steward/resource-pack-section"
-import { NETWORK, NETWORK_PAGE, ServiceSettings } from "@/components/steward/settings"
+import { NETWORK, NETWORK_PAGE, ServiceSettings, SettingsBackButton } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
 import { HungerGamesActions } from "@/components/steward/game-actions"
@@ -27,7 +28,8 @@ import {
   runKind,
   shownDrift,
 } from "@/components/steward/status"
-import type { Alert, Run } from "@/lib/api"
+import { ApiError, type Alert, type Run } from "@/lib/api"
+import { EmptyState } from "@/components/steward/empty-state"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
@@ -36,6 +38,7 @@ import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
 import { choice, since, t } from "@/lib/texts"
+import { useTier } from "@/lib/viewport"
 import { serviceTitle } from "@/lib/words"
 import { IncidentBanner } from "@/components/steward/incident-banner"
 
@@ -187,7 +190,12 @@ function ServiceView({
   field: string | undefined
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
+  const services = useServices()
+  const absentFromStack = services.data !== undefined && !services.data.services.some((row) => row.service === name)
   const service = useService(name)
+  const missingService =
+    service.data === undefined &&
+    (absentFromStack || (service.error instanceof ApiError && service.error.status === 404))
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
   const serviceAlerts = alertsForService(name, currentAlerts(alerts))
@@ -213,6 +221,28 @@ function ServiceView({
         (item.disposition === "READY" || item.disposition === "NEEDS_REPLACEMENT_CONFIRMATION"),
     ) === true
   const { run } = useRunLock()
+  const isPhoneSettings = useTier() === "phone"
+  const settingsBack =
+    isPhoneSettings && tab === "settings" && file !== undefined ? (
+      <SettingsBackButton onBack={() => onFile(undefined)} />
+    ) : undefined
+
+  if (missingService) {
+    return (
+      <div className={cn("flex flex-col", PAGE_GAP.workspace)}>
+        <PageHead title={heading} />
+        <EmptyState
+          title={t("steward.service-page.not-in-stack", { service: heading })}
+          note={t("steward.service-page.not-in-stack-detail")}
+          action={
+            <Button asChild variant="outline">
+              <Link to="/">{t("steward.service-page.back-to-overview")}</Link>
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
 
   const tabStrip = tabs ? (
     <PageTabList
@@ -241,14 +271,20 @@ function ServiceView({
     <PageTabs
       value={tab}
       onValueChange={setTab}
-      className={cn(tab === "console" && "flex h-console-page min-h-96 flex-col")}
+      viewportFrame={tab === "console" ? "" : tab === "settings" ? "xl" : undefined}
+      className={cn(
+        tab === "console" && `flex min-h-0 flex-1 flex-col ${PAGE_GAP.workspace}`,
+        tab === "settings" && "xl:flex xl:min-h-0 xl:flex-1 xl:flex-col",
+      )}
     >
       <PageHead
         title={heading}
+        back={settingsBack}
         state={
           <>
             <StateBadges
               service={service.data}
+              loading={service.isPending}
               alerts={stateAlerts}
               pluginUpdate={pluginUpdate}
               className="items-center"
@@ -263,7 +299,14 @@ function ServiceView({
           </>
         }
         actions={
-          incident ? undefined : <ServiceActions name={name} service={service.data} pluginUpdate={pluginUpdate} />
+          incident ? undefined : (
+            <ServiceActions
+              name={name}
+              service={service.data}
+              loading={service.isPending}
+              pluginUpdate={pluginUpdate}
+            />
+          )
         }
         tabs={tabStrip}
       />
@@ -288,30 +331,36 @@ function ServiceView({
           {(data) => <ServiceHead service={data} name={name} showState={false} />}
         </QueryState>
         {name === "smp" ? <ResourcePackSection /> : null}
-        <ServiceConsole
-          name={name}
-          hasConsole={service.data?.hasConsole ?? false}
-          capacity={service.data?.logCapacity}
-          offline={offline(run, name, service.data?.state)}
-          active={
-            service.data?.state !== "exited" && service.data?.state !== "dead" && service.data?.state !== "created"
-          }
-        />
+        {!service.isPending ? (
+          <ServiceConsole
+            name={name}
+            hasConsole={service.data?.hasConsole ?? false}
+            capacity={service.data?.logCapacity}
+            offline={offline(run, name, service.data?.state)}
+            active={
+              service.data !== undefined &&
+              service.data.state !== "exited" &&
+              service.data.state !== "dead" &&
+              service.data.state !== "created"
+            }
+          />
+        ) : null}
         {/* Their own area under the console, because the header's actions are about the container. */}
         {name === "hunger-games" ? <HungerGamesActions /> : null}
       </TabsContent>
 
-      <TabsContent value="settings">
+      <TabsContent value="settings" className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
         <ServiceSettings
           service={name}
           also={name === NETWORK_PAGE ? NETWORK : undefined}
           file={file}
           field={field}
+          backInPageHead
           onFile={onFile}
         />
       </TabsContent>
 
-      <TabsContent value="plugins" className="flex flex-col gap-6">
+      <TabsContent value="plugins">
         <ServicePlugins
           service={name}
           onOpenFile={(fileId) => onFile(fileId)}
@@ -342,10 +391,12 @@ function stopped(state: string): boolean {
 function ServiceActions({
   name,
   service,
+  loading = false,
   pluginUpdate,
 }: {
   name: string
   service?: NonNullable<ReturnType<typeof useService>["data"]>
+  loading?: boolean
   pluginUpdate: boolean
 }) {
   const [dialog, setDialog] = useState<"hold" | "recreate" | null>(null)
@@ -367,6 +418,7 @@ function ServiceActions({
   if (service && resting(service)) return null
 
   if (service === undefined) {
+    if (!loading) return null
     return (
       <div className="flex items-center gap-2" aria-hidden>
         <Skeleton data-testid="action-skeleton" className="h-8 w-8 sm:w-18" />
@@ -587,18 +639,24 @@ export function ServiceHead({
 /** The state badges, on the line where the curves start. The hold is part of the state badge, as in the sidebar. */
 function StateBadges({
   service,
+  loading = false,
   alerts,
   pluginUpdate = false,
   className = "items-start lg:min-h-10",
 }: {
   service?: NonNullable<ReturnType<typeof useService>["data"]>
+  loading?: boolean
   alerts?: readonly Alert[]
   pluginUpdate?: boolean
   className?: string
 }) {
   return (
     <div className={cn("flex flex-wrap gap-2", className)}>
-      {service ? <ServiceState service={service} alerts={alerts} /> : <Skeleton className="h-5 w-20 rounded-full" />}
+      {service ? (
+        <ServiceState service={service} alerts={alerts} />
+      ) : loading ? (
+        <Skeleton className="h-5 w-20 rounded-full" />
+      ) : null}
       {/* A current image is routine and shows nothing. */}
       {service && shownDrift(service.drift, service.localBuild) !== "UP_TO_DATE" ? (
         <DriftBadge drift={service.drift} image={service.image} localBuild={service.localBuild} />

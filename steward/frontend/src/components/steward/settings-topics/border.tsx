@@ -373,6 +373,7 @@ function Border({
           label={t("steward.settings-kit.border-add-world")}
           reference={unlisted}
           disabled={wallsDisabled}
+          inputClassName="w-24 @lg:w-40"
           onPick={(name) => {
             if (worlds.some((entry) => entry.world === name)) {
               choose(name)
@@ -466,13 +467,13 @@ function Border({
       }
       inspectorBetween={
         <FormSection title={t("steward.settings-kit.border-vanilla")} columns={2}>
-          <NumberSetting group={border} path="border-centre.x" width="full" />
-          <NumberSetting group={border} path="border-centre.z" width="full" />
+          <NumberSetting group={border} path="border-centre.x" width="sm" />
+          <NumberSetting group={border} path="border-centre.z" width="sm" />
           <NumberSetting
             group={border}
             path="start-border-diameter"
             labelIcon={<WorldIcon role="nordtal" />}
-            width="full"
+            width="sm"
             className="sm:col-span-2"
             unit={t("steward.settings-kit.unit-blocks")}
           />
@@ -480,7 +481,7 @@ function Border({
             group={border}
             path="nether-border-diameter"
             labelIcon={<WorldIcon role="nether" />}
-            width="full"
+            width="sm"
             className="sm:col-span-2"
             unit={t("steward.settings-kit.unit-blocks")}
           />
@@ -488,14 +489,14 @@ function Border({
             group={border}
             path="end-border-diameter"
             labelIcon={<WorldIcon role="end" />}
-            width="full"
+            width="sm"
             className="sm:col-span-2"
             unit={t("steward.settings-kit.unit-blocks")}
           />
           <NumberSetting
             group={border}
             path="border-expansion-blocks-per-second"
-            width="full"
+            width="sm"
             className="sm:col-span-2"
             unit={t("steward.settings-kit.unit-blocks-per-second")}
           />

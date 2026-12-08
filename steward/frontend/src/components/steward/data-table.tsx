@@ -30,6 +30,8 @@ export type Column<T> = {
   /** What the cell shows before there is a row. */
   waiting?: ReactNode
   className?: string
+  /** Optional classes applied to the column's header cell, such as hiding a secondary column below xl. */
+  headClassName?: string
   /** Names the order its heading picks, where the table is sortable. */
   sortKey?: string
   /** Direction used when an unsorted column header is activated first. Defaults to descending. */
@@ -138,7 +140,7 @@ export function DataTable<T>({
             {columns.map((column, index) => (
               <TableHead
                 key={index}
-                className={cn(!column.grow && "w-px", column.end && "text-right")}
+                className={cn(!column.grow && "w-px", column.end && "text-right", column.headClassName)}
                 aria-sort={
                   column.sortKey !== undefined && onSortChange
                     ? sort?.key === column.sortKey
@@ -180,7 +182,7 @@ export function DataTable<T>({
                     <TableCell
                       key={columnIndex}
                       data-label={column.head || undefined}
-                      className={cn("py-1", column.end && "text-right")}
+                      className={cn(column.end && "text-right", column.headClassName)}
                       {...placement(typeof column.phone === "function" ? null : column.phone)}
                     >
                       {column.waiting ?? (column.head ? <SkeletonText width="medium" /> : null)}
@@ -222,9 +224,9 @@ export function DataTable<T>({
                     }
                     className={cn(
                       onRowClick
-                        ? "cursor-pointer hover:bg-popover"
-                        : "hover:bg-transparent has-aria-expanded:bg-popover",
-                      selected && "bg-control",
+                        ? "cursor-pointer hover:bg-control/60"
+                        : "hover:bg-transparent has-aria-expanded:bg-control",
+                      selected && "bg-control hover:bg-control-hover",
                     )}
                     onPointerDown={onRowClick ? (event) => (pressedBy.current = event.pointerType) : undefined}
                     onClick={
@@ -237,12 +239,7 @@ export function DataTable<T>({
                       <TableCell
                         key={columnIndex}
                         data-label={column.head || undefined}
-                        className={cn(
-                          "py-1",
-                          column.grow && "whitespace-normal",
-                          column.end && "text-right",
-                          column.className,
-                        )}
+                        className={cn(column.grow && "whitespace-normal", column.end && "text-right", column.className)}
                         {...placement(typeof column.phone === "function" ? column.phone(row) : column.phone)}
                       >
                         {column.render(row)}
@@ -363,7 +360,7 @@ export function SortButton({
     <button
       type="button"
       onClick={onClick}
-      className="group/sort -mx-1 inline-flex items-center gap-1 rounded-sm px-1 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="group/sort -mx-1.5 inline-flex h-6 items-center gap-1 rounded-md px-1.5 outline-none transition-colors pointer-coarse:min-h-control hover:text-foreground active:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:focus-visible:ring-inset"
     >
       {end ? arrow : null}
       {head}

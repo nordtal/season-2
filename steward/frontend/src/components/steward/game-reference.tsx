@@ -83,7 +83,7 @@ export function ReferenceMark({
         className={cn("inline-flex shrink-0 items-center justify-center text-warning", className)}
         style={{ width: size, height: size }}
       >
-        <TERM_ICON.warning className="size-3/5" />
+        <TERM_ICON.warning className="size-3" />
       </span>
     )
   }

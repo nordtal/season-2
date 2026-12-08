@@ -11,6 +11,7 @@ import { runPath } from "@/lib/run-path"
 import { span, t } from "@/lib/texts"
 import { useNow } from "@/lib/use-now"
 import { AskThenAct } from "@/components/steward/ask-then-act"
+import { copyToClipboard } from "@/components/steward/identity"
 import { PackApplyDialog, packBlockReasonText } from "@/components/steward/pack-apply-dialog"
 import { QueryState } from "@/components/steward/query-state"
 import { AlertCue, Hint, Status } from "@/components/steward/status"
@@ -234,7 +235,12 @@ function ShaCode({ sha1 }: { sha1: string }) {
       <button
         type="button"
         aria-label={sha1}
-        className="rounded-sm font-mono text-caption text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => {
+          void copyToClipboard(sha1).then((ok) => {
+            if (ok) toast.success(t("steward.backups.copied"))
+          })
+        }}
+        className="rounded-sm font-mono text-caption text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-2 tap-target focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {sha1.slice(0, 8)}
       </button>

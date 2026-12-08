@@ -685,7 +685,7 @@ export function ReferencePicker({
       type="button"
       variant="outline"
       disabled={disabled || (isRole && choices.choices.length === 0)}
-      className={cn("h-auto min-h-8 w-full min-w-0 justify-start gap-2 py-1 font-normal", className)}
+      className={cn("h-8 w-full min-w-0 justify-start gap-2 py-0 font-normal", className)}
       onClick={() => setOpen(true)}
     >
       {face ??
@@ -730,7 +730,7 @@ export function ReferencePicker({
       {resolved && face === undefined && !compact ? (
         <div className="flex min-w-0 items-center gap-1">
           <div className="min-w-0 flex-1">{trigger}</div>
-          <ReferenceInspectTrigger resolved={resolved} icons={icons} />
+          <ReferenceInspectTrigger resolved={resolved} icons={icons} className="size-8 rounded-md" />
         </div>
       ) : (isSnowflakeRef || isRole) && choice ? (
         <Hint tip={choice.id}>{trigger}</Hint>

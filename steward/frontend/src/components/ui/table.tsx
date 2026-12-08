@@ -38,7 +38,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors [&_[data-slot=button]:not([data-size=xs]):not([data-size=icon-xs])]:min-h-(--control-min-height) hover:bg-control has-aria-expanded:bg-control data-[state=selected]:bg-control",
+        "border-b transition-colors [&_[data-slot=button]:not([data-size=xs]):not([data-size=icon-xs])]:min-h-(--control-min-height) hover:bg-control/60 has-aria-expanded:bg-control data-[state=selected]:bg-control",
         className,
       )}
       {...props}

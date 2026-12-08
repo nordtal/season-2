@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CaretRightIcon, FolderIcon, GearSixIcon, LockIcon } from "@/components/ui/icons"
+import { ArrowLeftIcon, CaretRightIcon, FolderIcon, GearSixIcon, ListIcon, LockIcon } from "@/components/ui/icons"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
@@ -7,6 +7,7 @@ import { ApiError, type ConfigLocation, type PluginFile } from "@/lib/api"
 import { setOpened, useDirtyFiles, useOpened } from "@/lib/drafts"
 import { useConfigs, usePluginFiles, usePlugins, useService } from "@/lib/queries"
 import {
+  ownerLabel,
   SETTINGS_SECTIONS,
   TOPICS,
   topicFile,
@@ -29,13 +30,20 @@ import {
   type TreeLeaf,
 } from "@/lib/settings-tree"
 import { Empty, Failure, SkeletonText } from "@/components/steward/query-state"
-import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
 import { ServiceTopicsContext, TopicJumpContext } from "@/components/steward/settings-kit/workspace"
 import { Hint } from "@/components/steward/status"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog"
 import { NodeList, type Target } from "@/components/steward/settings-view"
 import { DraftDot } from "@/components/steward/draft-dot"
+import { ListRow } from "@/components/steward/list-row"
 import { atMost, useTier } from "@/lib/viewport"
 import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
@@ -61,6 +69,7 @@ export function ServiceSettings({
   also,
   file,
   field,
+  backInPageHead = false,
   onFile,
 }: {
   service: string
@@ -68,11 +77,17 @@ export function ServiceSettings({
   file: string | undefined
   /** The control of an open topic that a link leads to. */
   field?: string
+  /** Whether the host page renders the narrow back button in its `PageHead`. */
+  backInPageHead?: boolean
   onFile: (file: string | undefined, replace?: boolean) => void
 }) {
   const configs = useConfigs()
   const dirty = useDirtyFiles()
-  const wide = !atMost(useTier(), "tablet")
+  const tier = useTier()
+  const isPhone = tier === "phone"
+  const wide = !atMost(tier, "laptop")
+  const compactPicker = !wide && !isPhone
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [target, setTarget] = useState<Target | null>(null)
 
   /** A topic is listed once the service has published one of its groups, in the registry's order. */
@@ -95,7 +110,7 @@ export function ServiceSettings({
   const singleTopicOnly = !loading && topics.length === 1 && pluginLeaves.length === 0
   const defaultItem =
     topics.map((topic) => topicFile(topic.id))[0] ?? pluginLeaves.find((leaf) => leaf.file.readable)?.id
-  const shown = file ?? (singleTopicOnly || (wide && !loading) ? defaultItem : undefined)
+  const shown = file ?? (singleTopicOnly || (!isPhone && !loading) ? defaultItem : undefined)
   const topic = topicOfFile(shown) ?? (shown ? topics.find((entry) => Object.hasOwn(entry.fields, shown)) : undefined)
   const TopicView = topic ? TOPIC_VIEWS[topic.id] : undefined
   const selectedPlugin = pluginLeaves.find((leaf) => leaf.id === shown)
@@ -110,10 +125,15 @@ export function ServiceSettings({
   const failure = configs.error ?? (isMissing(pluginFiles.error) ? null : pluginFiles.error)
   const isOpen = (id: string) => openedPlugins[id] ?? chain.includes(id)
 
+  const selectFile = (next: string | undefined) => {
+    setDrawerOpen(false)
+    onFile(next)
+  }
+
   const jumpToTopic = (topicId: TopicId, focusId?: string) => {
     const nextFile = topicFile(topicId)
     if (focusId !== undefined) setTarget({ file: nextFile, id: focusId, seq: ++jumps })
-    onFile(nextFile)
+    selectFile(nextFile)
   }
 
   if (singleTopicOnly && topic && TopicView && !failure) {
@@ -122,7 +142,9 @@ export function ServiceSettings({
         <TopicJumpContext value={jumpToTopic}>
           <SettingsVersion value={expectedVersion}>
             <SettingsService value={service}>
-              <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+              <div className="flex min-w-0 flex-1 flex-col xl:min-h-0">
+                <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+              </div>
             </SettingsService>
           </SettingsVersion>
         </TopicJumpContext>
@@ -130,113 +152,154 @@ export function ServiceSettings({
     )
   }
 
+  const navContent = (
+    <>
+      {failure ? <Failure error={failure} /> : null}
+      {loading ? (
+        [0, 1, 2].map((index) => (
+          <div key={index} className="flex h-8 items-center gap-2 px-2">
+            <SkeletonText className="text-body" width="medium" />
+          </div>
+        ))
+      ) : topics.length === 0 && plugins.length === 0 && !failure ? (
+        <Empty title={t("steward.settings.no-files")} />
+      ) : (
+        <>
+          {sectionsInOrder(topics).map(({ id: sectionId, title: sectionTitle }) => {
+            const rows = sectionRows(sectionId, topics, dirtyIds, configs.data ?? [])
+            if (rows.length === 0) return null
+            const heading = t(sectionTitle)
+            return (
+              <section key={sectionId} className="flex flex-col gap-0.5 not-first:mt-3">
+                <h2 className="px-2 py-1.5 text-caption font-medium text-muted-foreground">{heading}</h2>
+                {rows.map((row) => (
+                  <FileRow
+                    key={row.id}
+                    item={row.item}
+                    selected={row.id === (topic ? topicFile(topic.id) : shown)}
+                    dirty={row.dirty}
+                    changed={row.changed}
+                    envPinned={row.envPinned}
+                    owner={row.owner}
+                    showChevron={isPhone}
+                    onSelect={() => selectFile(row.id)}
+                  />
+                ))}
+              </section>
+            )
+          })}
+        </>
+      )}
+      {plugins.length > 0 ? (
+        <section className="flex flex-col gap-0.5 not-first:mt-3">
+          <h2 className="px-2 py-1.5 text-caption font-medium text-muted-foreground">
+            {t("steward.settings.plugin-files")}
+          </h2>
+          <NodeList<PluginFileLeaf>
+            nodes={plugins}
+            isOpen={isOpen}
+            onToggle={(id) => setOpened(pluginsKey(service), id, !isOpen(id))}
+            draftIds={dirtyIds}
+            highlight={null}
+            list
+            branchIcon={branchIcon}
+            renderLeaf={(leaf) => (
+              <FileRow
+                item={{
+                  label: leaf.value.label,
+                  readable: leaf.value.file.readable,
+                  writable: leaf.value.file.writable,
+                }}
+                selected={leaf.id === shown}
+                dirty={dirtyIds.has(leaf.id)}
+                showChevron={isPhone}
+                icon={
+                  leaf.value.alone ? (
+                    <PluginIcon file={leaf.value.file} />
+                  ) : (
+                    <GearSixIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+                  )
+                }
+                onSelect={() => selectFile(leaf.id)}
+              />
+            )}
+          />
+        </section>
+      ) : null}
+    </>
+  )
+
+  const showInlineBack = isPhone && !backInPageHead && file !== undefined
+
   return (
     <ServiceTopicsContext value={topics}>
       <TopicJumpContext value={jumpToTopic}>
-        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-          <nav
-            aria-label={t("steward.settings.files")}
-            className={cn(
-              "flex flex-col gap-0.5 lg:sticky lg:top-[calc(var(--content-top,0px)+(--spacing(4)))] lg:-mx-0.5 lg:max-h-settings-workspace lg:overflow-y-auto lg:p-0.5",
-              file !== undefined && "max-lg:hidden",
-            )}
-          >
-            {failure ? <Failure error={failure} /> : null}
-            {loading ? (
-              [0, 1, 2].map((index) => (
-                <div key={index} className="flex h-8 items-center gap-2 px-2">
-                  <SkeletonText className="text-body" width="medium" />
-                </div>
-              ))
-            ) : topics.length === 0 && plugins.length === 0 && !failure ? (
-              <Empty title={t("steward.settings.no-files")} />
-            ) : (
-              <>
-                {sectionsInOrder(topics).map(({ id: sectionId, title: sectionTitle }) => {
-                  const rows = sectionRows(sectionId, topics, dirtyIds, configs.data ?? [])
-                  if (rows.length === 0) return null
-                  const heading = t(sectionTitle)
-                  return (
-                    <section key={sectionId} className="flex flex-col gap-0.5 not-first:mt-3">
-                      <h2 className="px-2 py-1.5 text-caption font-medium text-muted-foreground">{heading}</h2>
-                      {rows.map((row) => (
-                        <FileRow
-                          key={row.id}
-                          item={row.item}
-                          selected={row.id === (topic ? topicFile(topic.id) : shown)}
-                          dirty={row.dirty}
-                          changed={row.changed}
-                          envPinned={row.envPinned}
-                          owner={row.owner}
-                          onSelect={() => onFile(row.id)}
-                        />
-                      ))}
-                    </section>
-                  )
-                })}
-              </>
-            )}
-            {plugins.length > 0 ? (
-              <section className="flex flex-col gap-0.5 not-first:mt-3">
-                <h2 className="px-2 py-1.5 text-caption font-medium text-muted-foreground">
-                  {t("steward.settings.plugin-files")}
-                </h2>
-                <NodeList<PluginFileLeaf>
-                  nodes={plugins}
-                  isOpen={isOpen}
-                  onToggle={(id) => setOpened(pluginsKey(service), id, !isOpen(id))}
-                  draftIds={dirtyIds}
-                  highlight={null}
-                  list
-                  branchIcon={branchIcon}
-                  renderLeaf={(leaf) => (
-                    <FileRow
-                      item={{
-                        label: leaf.value.label,
-                        readable: leaf.value.file.readable,
-                        writable: leaf.value.file.writable,
-                      }}
-                      selected={leaf.id === shown}
-                      dirty={dirtyIds.has(leaf.id)}
-                      icon={
-                        leaf.value.alone ? (
-                          <PluginIcon file={leaf.value.file} />
-                        ) : (
-                          <GearSixIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-                        )
-                      }
-                      onSelect={() => onFile(leaf.id)}
-                    />
-                  )}
-                />
-              </section>
-            ) : null}
-          </nav>
+        <div className="flex min-w-0 flex-1 flex-col gap-3 xl:min-h-0 xl:flex-row xl:gap-0">
+          {compactPicker ? (
+            <ResponsiveDialog open={drawerOpen} onOpenChange={setDrawerOpen}>
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border pb-2">
+                <ResponsiveDialogTrigger asChild>
+                  <Button type="button" variant="outline">
+                    <ListIcon aria-hidden />
+                    {t("steward.settings.files")}
+                  </Button>
+                </ResponsiveDialogTrigger>
+              </div>
+              <ResponsiveDialogContent showCloseButton className="flex h-list flex-col gap-0 p-0 sm:max-w-sm">
+                <ResponsiveDialogHeader className="border-b border-border px-4 py-2.5 pr-10 text-left">
+                  <ResponsiveDialogTitle className="text-heading font-semibold">
+                    {t("steward.settings.files")}
+                  </ResponsiveDialogTitle>
+                </ResponsiveDialogHeader>
+                <nav
+                  aria-label={t("steward.settings.files")}
+                  className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-3"
+                >
+                  {navContent}
+                </nav>
+              </ResponsiveDialogContent>
+            </ResponsiveDialog>
+          ) : (
+            <nav
+              aria-label={t("steward.settings.files")}
+              className={cn(
+                "flex flex-col gap-0.5 xl:w-52 xl:min-h-0 xl:shrink-0 xl:overflow-y-auto xl:border-r xl:border-border xl:py-1 xl:pr-3 2xl:w-sidebar",
+                isPhone && file !== undefined && "hidden",
+              )}
+            >
+              {navContent}
+            </nav>
+          )}
 
           <div
             className={cn(
-              "min-w-0 [&_[data-slot=settings-workspace-title]]:max-lg:hidden",
-              file === undefined && "max-lg:hidden",
+              "min-w-0 flex-1 xl:flex xl:min-h-0 xl:flex-col",
+              showInlineBack && "[&_[data-slot=settings-workspace-title]]:max-md:hidden",
+              isPhone && file === undefined && "hidden",
             )}
           >
             <SettingsVersion value={expectedVersion}>
               <SettingsService value={service}>
                 {topic && TopicView ? (
                   <>
-                    <BackRow label={t(topic.title)} onFile={onFile} />
+                    {showInlineBack ? <BackRow label={t(topic.title)} onFile={onFile} /> : null}
                     <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
                   </>
                 ) : selectedPlugin ? (
                   <>
-                    <BackRow
-                      label={
-                        <>
-                          {pluginLabel(selectedPlugin.file)}
-                          <span className="truncate font-normal text-muted-foreground">{selectedPlugin.file.path}</span>
-                        </>
-                      }
-                      onFile={onFile}
-                    />
+                    {showInlineBack ? (
+                      <BackRow
+                        label={
+                          <>
+                            {pluginLabel(selectedPlugin.file)}
+                            <span className="truncate font-normal text-muted-foreground">
+                              {selectedPlugin.file.path}
+                            </span>
+                          </>
+                        }
+                        onFile={onFile}
+                      />
+                    ) : null}
                     <PluginFileEditor
                       key={selectedPlugin.id}
                       id={selectedPlugin.id}
@@ -246,7 +309,7 @@ export function ServiceSettings({
                   </>
                 ) : file !== undefined && !loading && !ownService.isPending && !pluginFiles.isLoading ? (
                   <>
-                    <BackRow label={t("steward.settings.files")} onFile={onFile} />
+                    {showInlineBack ? <BackRow label={t("steward.settings.files")} onFile={onFile} /> : null}
                     <Empty title={t("steward.settings.no-such-file")} />
                   </>
                 ) : null}
@@ -259,23 +322,40 @@ export function ServiceSettings({
   )
 }
 
-function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | undefined) => void }) {
+function scrollSettingsPageToTop(trigger: HTMLElement) {
+  const viewport =
+    trigger
+      .closest<HTMLElement>('[data-slot="content-scroll"]')
+      ?.querySelector<HTMLElement>(':scope > [data-slot="scroll-area-viewport"]') ??
+    trigger.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
+  if (viewport) viewport.scrollTop = 0
+  else window.scrollTo(0, 0)
+}
+
+/** Phone back button placed in `PageHead` while a settings file is open, returning to the file list. */
+export function SettingsBackButton({ onBack }: { onBack: () => void }) {
   return (
-    <div className="-ml-2 mb-2 flex h-8 items-center gap-1 lg:hidden">
+    <Hint tip={t("steward.settings.back-to-files")}>
       <Button
         type="button"
         variant="ghost"
         size="icon"
         aria-label={t("steward.settings.back-to-files")}
         onClick={(event) => {
-          const page = event.currentTarget.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')
-          onFile(undefined)
-          if (page) page.scrollTop = 0
-          else window.scrollTo(0, 0)
+          onBack()
+          scrollSettingsPageToTop(event.currentTarget)
         }}
       >
         <ArrowLeftIcon aria-hidden />
       </Button>
+    </Hint>
+  )
+}
+
+function BackRow({ label, onFile }: { label: ReactNode; onFile: (file: string | undefined) => void }) {
+  return (
+    <div className="-ml-2 mb-2 flex h-8 items-center gap-1 md:hidden">
+      <SettingsBackButton onBack={() => onFile(undefined)} />
       <span className="flex min-w-0 items-baseline gap-2 truncate text-body font-medium">{label}</span>
     </div>
   )
@@ -362,6 +442,7 @@ function FileRow({
   changed = 0,
   envPinned = 0,
   owner = "steward",
+  showChevron = false,
   icon,
   onSelect,
 }: {
@@ -374,10 +455,12 @@ function FileRow({
   envPinned?: number
   /** Canonical owner of the topic when not Steward. */
   owner?: SettingOwner
+  showChevron?: boolean
   icon?: ReactNode
   onSelect: () => void
 }) {
   const ref = useRef<HTMLButtonElement>(null)
+  const ownerText = ownerLabel(owner)
   useEffect(() => {
     const el = ref.current
     if (!selected || !el) return
@@ -388,46 +471,50 @@ function FileRow({
     if (elRect.top < navRect.top) nav.scrollTop -= navRect.top - elRect.top
     else if (elRect.bottom > navRect.bottom) nav.scrollTop += elRect.bottom - navRect.bottom
   }, [selected])
+  const trailing =
+    envPinned > 0 || dirty || !item.readable || !item.writable || showChevron ? (
+      <>
+        {envPinned > 0 ? (
+          <Hint tip={t("steward.settings.env-pinned-count", { count: envPinned })}>
+            <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
+              {t("steward.settings.env-short")}
+            </Badge>
+          </Hint>
+        ) : null}
+        {dirty ? <DraftDot /> : null}
+        {!item.readable ? (
+          <LockIcon className="size-3 shrink-0 text-destructive-text" aria-label={t("steward.settings.not-readable")} />
+        ) : !item.writable ? (
+          <LockIcon className="size-3 shrink-0 text-muted-foreground" aria-label={t("steward.settings.read-only")} />
+        ) : null}
+        {showChevron ? <CaretRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden /> : null}
+      </>
+    ) : undefined
   return (
-    <button
+    <ListRow
       ref={ref}
-      type="button"
+      selected={selected}
+      multiline
       onClick={onSelect}
       disabled={!item.readable}
       aria-current={selected ? "page" : undefined}
-      className={cn(
-        "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-body pointer-coarse:min-h-control transition-colors disabled:cursor-not-allowed disabled:text-destructive-text disabled:hover:bg-transparent",
-        selected
-          ? "bg-control text-foreground ring-1 ring-border"
-          : "text-foreground/85 hover:bg-popover hover:text-foreground",
-      )}
+      leading={icon}
+      trailing={trailing}
+      className="py-1 disabled:cursor-not-allowed disabled:text-destructive-text disabled:hover:bg-transparent"
     >
-      {icon}
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-col">
         <span className="truncate">{item.label}</span>
-        {/* The space keeps the label and the spoken count apart, and a flex column draws none. */}
-        {changed > 0 ? " " : null}
-        {changed > 0 ? (
-          <span className="truncate text-caption text-muted-foreground tnum">
-            {t("steward.settings.changed-count", { count: changed })}
+        {/* The space keeps the label and the spoken metadata apart, and a flex column draws none. */}
+        {changed > 0 || ownerText ? " " : null}
+        {changed > 0 || ownerText ? (
+          <span className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground tnum">
+            {changed > 0 ? (
+              <span className="truncate">{t("steward.settings.changed-count", { count: changed })}</span>
+            ) : null}
+            {ownerText ? <span className="truncate">{ownerText}</span> : null}
           </span>
         ) : null}
       </span>
-      <OwnerBadge owner={owner} tip={false} />
-      {envPinned > 0 ? (
-        <Hint tip={t("steward.settings.env-pinned-count", { count: envPinned })}>
-          <Badge variant="outline" className="shrink-0 font-normal text-muted-foreground">
-            {t("steward.settings.env-short")}
-          </Badge>
-        </Hint>
-      ) : null}
-      {dirty ? <DraftDot /> : null}
-      {!item.readable ? (
-        <LockIcon className="size-3 shrink-0" aria-label={t("steward.settings.not-readable")} />
-      ) : !item.writable ? (
-        <LockIcon className="size-3 shrink-0 text-muted-foreground" aria-label={t("steward.settings.read-only")} />
-      ) : null}
-      <CaretRightIcon className="size-3 shrink-0 text-muted-foreground lg:hidden" aria-hidden />
-    </button>
+    </ListRow>
   )
 }

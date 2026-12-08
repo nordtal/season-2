@@ -244,12 +244,32 @@ describe("Announcements", () => {
     backend({ drafts: [], sent: [], template: undefined })
     draw(<Announcements />)
 
-    expect(
-      await screen.findByText(
-        "Write announcement is unavailable because the Discord bot’s announcement document could not be loaded.",
-      ),
-    ).toBeTruthy()
+    expect(await screen.findByText("The announcement template could not be loaded from the Discord bot.")).toBeTruthy()
     expect(asButton(screen.getByRole("button", { name: "Write announcement" })).disabled).toBe(true)
+  })
+
+  it("shows an actionable editor error instead of No announcement selected when drafts exist without a template", async () => {
+    backend({ drafts: [draft(4, text("Tonight", "Tonight DE"), { en: "222" })], sent: [], template: undefined })
+    draw(<Announcements />)
+
+    expect(await screen.findByText("Announcement editor unavailable")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
+    expect(screen.queryByText("No announcement selected")).toBeNull()
+  })
+
+  it("disambiguates drafts that share the same title", async () => {
+    backend({
+      drafts: [
+        draft(4, text("Announcement", "Notice"), { en: "222" }),
+        draft(5, text("Announcement", "Notice 2"), { en: "222" }),
+      ],
+      sent: [],
+    })
+    draw(<Announcements />)
+
+    const drafts = await screen.findByRole("region", { name: "Drafts" })
+    expect(within(drafts).getByRole("button", { name: /Announcement #4/ })).toBeTruthy()
+    expect(within(drafts).getByRole("button", { name: /Announcement #5/ })).toBeTruthy()
   })
 
   it("saves a draft with a channel removed and sends it to the one channel left", async () => {

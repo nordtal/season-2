@@ -7,6 +7,7 @@ import { DOCUMENT_LEAF } from "@/lib/settings-tree"
 import { useDocuments, useMessageTexts } from "@/lib/queries"
 import { onPendingTextJump, takePendingTextJump } from "@/lib/settings-search"
 import { t } from "@/lib/texts"
+import { PAGE_GAP } from "@/app/frames"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState } from "@/components/steward/query-state"
 import type { Target } from "@/components/steward/settings-view"
@@ -86,7 +87,7 @@ export function Translations({
   }, [])
 
   return (
-    <div className="flex flex-col gap-2">
+    <div data-viewport-frame="" className={`flex min-h-0 flex-1 flex-col ${PAGE_GAP.workspace}`}>
       <PageHead title={t("steward.shell.page", { page: "translations" })} />
       <QueryState query={texts} rows={8}>
         {(read) => (

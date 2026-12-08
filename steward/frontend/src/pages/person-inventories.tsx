@@ -394,20 +394,20 @@ function Inventories({ person, answer }: { person: Person; answer: PlayerInvento
       </div>
 
       <TooltipProvider disableHoverableContent={false}>
-        <div className="flex flex-wrap items-start gap-4">
+        <div className="flex flex-wrap items-stretch gap-6">
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex min-w-0 flex-col gap-2 md:flex-row">
+            <div className="flex min-w-0 flex-col gap-4 md:flex-row md:gap-5">
               {grid(t("steward.people.armour"), ARMOUR, "INVENTORY", true)}
               <div className="flex min-w-0 flex-col gap-2">
                 {grid(t("steward.people.main-inventory"), MAIN, "INVENTORY")}
                 {grid(t("steward.people.hotbar"), HOTBAR, "INVENTORY")}
               </div>
             </div>
-            {edit("INVENTORY")}
+            <div className="mt-auto">{edit("INVENTORY")}</div>
           </div>
           <div className="flex min-w-0 flex-col gap-2">
             {grid(t("steward.people.ender-chest"), ENDER_CHEST, "ENDER_CHEST")}
-            {edit("ENDER_CHEST")}
+            <div className="mt-auto">{edit("ENDER_CHEST")}</div>
           </div>
         </div>
         {state.editable && !answer.operatorLinked ? (
@@ -531,7 +531,7 @@ function StackSlot({
       onPointerLeave={() => setHovered(false)}
       className={cn(
         "relative flex items-center rounded-sm border border-border bg-secondary outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-        list ? "min-h-10 gap-2 px-2 text-left" : "aspect-square justify-center",
+        list ? "min-h-10 gap-2 px-2 text-left" : "aspect-square justify-center tap-target",
         match === true && "border-primary",
         match === false && "text-muted-foreground opacity-60 focus-visible:opacity-100",
       )}
@@ -540,7 +540,7 @@ function StackSlot({
         icons={icons}
         item={gameKey(stack.item)}
         size={24}
-        className={cn(!list && stack.amount > 1 && "-translate-x-0.5 -translate-y-1 scale-85")}
+        className={cn(!list && stack.amount > 1 && "-translate-x-0.5 -translate-y-0.5")}
       />
       {list ? <span className="min-w-0 wrap-anywhere">{label}</span> : null}
       {!list && stack.enchantments.length > 0 ? (
@@ -555,10 +555,7 @@ function StackSlot({
         </span>
       ) : null}
       {!list && stack.amount > 1 ? (
-        <span
-          aria-hidden
-          className="absolute right-0.5 bottom-0.5 rounded-sm bg-secondary px-0.5 text-badge leading-none font-semibold tnum"
-        >
+        <span aria-hidden className="absolute right-0.5 bottom-0.5 rounded-sm bg-secondary px-0.5 text-badge tnum">
           {stack.amount}
         </span>
       ) : null}
@@ -741,7 +738,7 @@ function SlotGrid({
                   role="img"
                   aria-label={slotName}
                   className={cn(
-                    "flex aspect-square items-center justify-center rounded-sm border border-border/60 bg-card text-badge font-medium text-muted-foreground/45 select-none",
+                    "flex aspect-square items-center justify-center rounded-sm border border-border bg-card text-badge font-medium text-muted-foreground select-none",
                     needle && "opacity-35",
                   )}
                 >

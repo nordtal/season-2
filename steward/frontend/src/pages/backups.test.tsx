@@ -370,6 +370,23 @@ describe("BackupsPage - the volumes panel is gone and archives read by volume", 
     expect(screen.queryByText(t("steward.backups.archive-group-uncatalogued"))).toBeNull()
   })
 
+  it("gives distinct dated headings when several uncatalogued archive groups exist", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend({
+        backups: [
+          backup({ name: "nordtal-s2_mc-smp-20260917T044500Z.tar.zst", modified: "2026-09-17T04:45:00Z" }),
+          backup({ name: "nordtal-s2_mc-smp-20260916T044500Z.tar.zst", modified: "2026-09-16T04:45:00Z" }),
+        ],
+      }),
+    )
+    draw()
+
+    const headings = await screen.findAllByText(/^Uncatalogued archives \(/)
+    expect(headings).toHaveLength(2)
+    expect(new Set(headings.map((node) => node.textContent)).size).toBe(2)
+  })
+
   it("draws no separate volumes panel - the run's own steps already carry that", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw()

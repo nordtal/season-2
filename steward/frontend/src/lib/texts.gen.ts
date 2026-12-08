@@ -759,6 +759,8 @@ export type TextArgs = {
   "steward.announcements.editing": {
     languages: Arg["text"]
   }
+  "steward.announcements.editor-unavailable": Record<string, never>
+  "steward.announcements.editor-unavailable-detail": Record<string, never>
   "steward.announcements.empty": Record<string, never>
   "steward.announcements.inspect-discord": Record<string, never>
   "steward.announcements.inspect-requested": Record<string, never>
@@ -1176,6 +1178,9 @@ export type TextArgs = {
     id: Arg["number"]
   }
   "steward.backups.archive-group-uncatalogued": Record<string, never>
+  "steward.backups.archive-group-uncatalogued-dated": {
+    date: Arg["text"]
+  }
   "steward.backups.archives": Record<string, never>
   "steward.backups.archives-summary": {
     count: Arg["number"]
@@ -2647,6 +2652,7 @@ export type TextArgs = {
   "steward.payments.history": Record<string, never>
   "steward.payments.keep-open": Record<string, never>
   "steward.payments.no-match": Record<string, never>
+  "steward.payments.no-matched-amount": Record<string, never>
   "steward.payments.no-payment": {
     reference: Arg["text"]
   }
@@ -3274,6 +3280,7 @@ export type TextArgs = {
   "steward.service-page.arrives": {
     file: Arg["text"]
   }
+  "steward.service-page.back-to-overview": Record<string, never>
   "steward.service-page.charts": Record<string, never>
   "steward.service-page.check-updates": Record<string, never>
   "steward.service-page.commands": Record<string, never>
@@ -3339,6 +3346,10 @@ export type TextArgs = {
   "steward.service-page.no-readings": Record<string, never>
   "steward.service-page.no-volume": Record<string, never>
   "steward.service-page.not-added": Record<string, never>
+  "steward.service-page.not-in-stack": {
+    service: Arg["text"]
+  }
+  "steward.service-page.not-in-stack-detail": Record<string, never>
   "steward.service-page.not-installed": Record<string, never>
   "steward.service-page.not-sent": Record<string, never>
   "steward.service-page.not-yet-installed": Record<string, never>
@@ -3675,6 +3686,7 @@ export type TextArgs = {
   "steward.settings-kit.plan-layer-start-border": Record<string, never>
   "steward.settings-kit.plan-layers": Record<string, never>
   "steward.settings-kit.plan-select-area-hint": Record<string, never>
+  "steward.settings-kit.plan-select-area-map-hint": Record<string, never>
   "steward.settings-kit.plan-start-border-hint": {
     diameter: Arg["number"]
     x: Arg["number"]
@@ -3780,16 +3792,24 @@ export type TextArgs = {
   "steward.settings-kit.unit-blocks-per-second": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second-squared": Record<string, never>
   "steward.settings-kit.unit-chunks": Record<string, never>
-  "steward.settings-kit.unit-days": Record<string, never>
+  "steward.settings-kit.unit-days": {
+    count: Arg["number"]
+  }
   "steward.settings-kit.unit-degrees": Record<string, never>
   "steward.settings-kit.unit-euros": Record<string, never>
-  "steward.settings-kit.unit-hours": Record<string, never>
+  "steward.settings-kit.unit-hours": {
+    count: Arg["number"]
+  }
   "steward.settings-kit.unit-minutes": Record<string, never>
-  "steward.settings-kit.unit-months": Record<string, never>
+  "steward.settings-kit.unit-months": {
+    count: Arg["number"]
+  }
   "steward.settings-kit.unit-percent": Record<string, never>
   "steward.settings-kit.unit-seconds": Record<string, never>
   "steward.settings-kit.unit-ticks": Record<string, never>
-  "steward.settings-kit.unit-weeks": Record<string, never>
+  "steward.settings-kit.unit-weeks": {
+    count: Arg["number"]
+  }
   "steward.settings-kit.unsaved-change": Record<string, never>
   "steward.settings-kit.use-latest": Record<string, never>
   "steward.settings-kit.wheel-add-block": Record<string, never>
@@ -3857,6 +3877,7 @@ export type TextArgs = {
   "steward.settings.invalid-colour": Record<string, never>
   "steward.settings.invalid-euros": Record<string, never>
   "steward.settings.invalid-time": Record<string, never>
+  "steward.settings.line-wrap": Record<string, never>
   "steward.settings.no-colour": Record<string, never>
   "steward.settings.no-files": Record<string, never>
   "steward.settings.no-game-data": Record<string, never>
@@ -3958,6 +3979,7 @@ export type TextArgs = {
   "steward.shell.steward-overview": Record<string, never>
   "steward.shell.still-reading": Record<string, never>
   "steward.shell.stuck": Record<string, never>
+  "steward.shell.toggle-sidebar": Record<string, never>
   "steward.shell.unknown": Record<string, never>
   "steward.shell.unsaved": {
     count: Arg["number"]

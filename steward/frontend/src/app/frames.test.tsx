@@ -254,12 +254,31 @@ describe("the frame on a desktop", () => {
     )
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Expand navigation" }))
   })
+
+  it("keeps the desktop spacer wide until the sidebar width transition ends on collapse", async () => {
+    atWidth(1280)
+    drawAt("/")
+    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
+
+    const spacer = document.querySelector('[data-slot="sidebar-spacer"]')
+    const sidebar = screen.getByRole("complementary", { name: "Navigation" })
+    expect(spacer?.className).toContain("w-sidebar")
+
+    fireEvent.click(screen.getByRole("button", { name: "Navigation" }))
+    await screen.findByRole("button", { name: "Expand navigation" })
+    expect(spacer?.className).toContain("w-sidebar")
+
+    const end = new Event("transitionend", { bubbles: true })
+    Object.defineProperty(end, "propertyName", { value: "width" })
+    fireEvent(sidebar, end)
+    expect(spacer?.className).toContain("w-rail")
+  })
 })
 
 describe("where the desktop sidebar collapses to a rail", () => {
   it.each([
     [1280, "true"],
-    [1024, "true"],
+    [1024, "false"],
     [768, "false"],
     [639, "false"],
   ])("at %ipx the navigation starts expanded: %s", async (width, expanded) => {
@@ -270,8 +289,15 @@ describe("where the desktop sidebar collapses to a rail", () => {
     const label = expanded === "false" && width >= 768 ? "Expand navigation" : "Navigation"
     expect(screen.getByRole("button", { name: label }).getAttribute("aria-expanded")).toBe(expanded)
   })
-  it("expands the desktop rail from the logo, then lets the logo take focus to Overview", async () => {
-    atWidth(1599)
+  it("keeps the sidebar expanded at 1280px on Translations just like every other route", async () => {
+    atWidth(1280)
+    drawAt("/translations")
+
+    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
+    expect(screen.getByRole("button", { name: "Navigation" }).getAttribute("aria-expanded")).toBe("true")
+  })
+  it("expands the desktop rail from the logo below 1280px, then lets the logo take focus to Overview", async () => {
+    atWidth(1024)
     const { router } = drawAt("/translations", { page: SlowTitlePage })
     const logo = await screen.findByRole("button", { name: "Expand navigation" })
     logo.focus()
@@ -338,6 +364,22 @@ describe("where the desktop sidebar collapses to a rail", () => {
     await screen.findByRole("button", { name: "Expand navigation" })
     expect(workspaceButton.closest("[inert]")).toBeNull()
     expect(document.activeElement).toBe(workspaceButton)
+  })
+
+  it("keeps the compact overlay scrim and rail placeholder mounted across collapse", async () => {
+    atWidth(1024)
+    drawAt("/services/smp")
+    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
+
+    const scrim = document.querySelector('[data-slot="sidebar-scrim"]')
+    expect(scrim).not.toBeNull()
+    expect(scrim?.className).toContain("opacity-0")
+    expect(scrim?.className).toContain("pointer-events-none")
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand navigation" }))
+    await screen.findByRole("button", { name: "Navigation" })
+    expect(scrim?.className).toContain("opacity-100")
+    expect(scrim?.className).not.toContain("pointer-events-none")
   })
 })
 

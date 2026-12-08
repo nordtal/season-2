@@ -51,7 +51,7 @@ export function ColourControl({
           disabled={disabled}
           value={valid ?? optional?.seed ?? "#000000"}
           onChange={(event) => onChange(event.target.value)}
-          className={`size-8 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${empty ? "[&::-webkit-color-swatch]:opacity-0 [&::-moz-color-swatch]:opacity-0" : ""}`}
+          className={`size-8 pointer-coarse:size-control shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${empty ? "[&::-webkit-color-swatch]:opacity-0 [&::-moz-color-swatch]:opacity-0" : ""}`}
         />
         {/* `h-8` matches the swatch's height. The eye button stays enabled while the field is disabled, because it writes nothing. */}
         <InputGroup className="h-8 min-w-0 flex-1">

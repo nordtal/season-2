@@ -93,10 +93,7 @@ export function StepList({
                   <StepBadge missing={missing} tooLong={tooLong.has(step.id)} linked={linked} />
                 </span>
               </div>
-              <p
-                lang={language}
-                className={cn("line-clamp-3 text-body leading-snug", body === "" && "text-muted-foreground")}
-              >
+              <p lang={language} className={cn("line-clamp-3 text-body", body === "" && "text-muted-foreground")}>
                 {body || t("steward.npcs.no-text")}
               </p>
               {step.answers.length > 0 ? (
@@ -235,7 +232,7 @@ export function NarrowDialogueView({
               type="button"
               aria-pressed={language === code}
               className={cn(
-                "rounded-sm px-2 py-1 text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "rounded-sm px-2 py-1 pointer-coarse:min-h-control pointer-coarse:min-w-control text-caption font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 language === code ? "bg-control text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               onClick={() => onLanguage(code)}

@@ -1,3 +1,4 @@
+import { PAGE_GAP } from "@/app/frames"
 import { useState, type ReactNode } from "react"
 import { useListBack } from "@/lib/list-return"
 import { Link, useParams, useSearch } from "@tanstack/react-router"
@@ -93,7 +94,7 @@ function PersonView({ detail }: { detail: PersonDetail }) {
   const backLabel = t(backPath === "/users" ? "steward.people.back" : "steward.payments.title")
 
   return (
-    <PageTabs value={tab} onValueChange={setTab} className="flex flex-col gap-4">
+    <PageTabs value={tab} onValueChange={setTab} className={`flex flex-col ${PAGE_GAP.standard}`}>
       <PageHead
         title={personName(person)}
         back={

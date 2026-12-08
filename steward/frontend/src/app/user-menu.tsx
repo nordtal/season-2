@@ -83,13 +83,23 @@ export function UserMenu({
           type="button"
           aria-label={me?.name ? t("steward.shell.account-of", { name: me.name }) : t("steward.shell.account")}
           className={cn(
-            "flex h-control shrink-0 items-center rounded-md transition-colors duration-150 ease-out hover:bg-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-            showName ? "w-full min-w-0 gap-2 px-1.5 text-left" : "size-control justify-center",
+            "flex h-control shrink-0 items-center overflow-hidden rounded-md transition-colors duration-(--duration-base) ease-out hover:bg-control focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            showName !== undefined ? "w-full min-w-0 text-left" : "size-control justify-center",
           )}
         >
-          <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-6" />
-          {showName ? (
-            <span className="min-w-0 truncate text-body text-foreground">{me?.name ?? t("steward.shell.account")}</span>
+          <span className="flex size-control shrink-0 items-center justify-center">
+            <UserAvatar me={me} url={me?.discordAvatarUrl} className="size-6" />
+          </span>
+          {showName !== undefined ? (
+            <span
+              aria-hidden={!showName || undefined}
+              className={cn(
+                "min-w-0 flex-1 truncate pr-2 text-body whitespace-nowrap text-foreground transition-opacity duration-(--duration-fast) ease-out",
+                showName ? "opacity-100 delay-75" : "opacity-0",
+              )}
+            >
+              {me?.name ?? t("steward.shell.account")}
+            </span>
           ) : null}
         </button>
       </PopoverTrigger>

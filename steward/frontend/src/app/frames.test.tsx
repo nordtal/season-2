@@ -346,6 +346,22 @@ describe("where the desktop sidebar collapses to a rail", () => {
     expect(workspaceButton.closest("[inert]")).toBeNull()
     expect(document.activeElement).toBe(workspaceButton)
   })
+
+  it("keeps the compact overlay scrim and rail placeholder mounted across collapse", async () => {
+    atWidth(1024)
+    drawAt("/services/smp")
+    await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
+
+    const scrim = document.querySelector(".bg-overlay\\/50")
+    expect(scrim).not.toBeNull()
+    expect(scrim?.className).toContain("opacity-0")
+    expect(scrim?.className).toContain("pointer-events-none")
+
+    fireEvent.click(screen.getByRole("button", { name: "Expand navigation" }))
+    await screen.findByRole("button", { name: "Navigation" })
+    expect(scrim?.className).toContain("opacity-100")
+    expect(scrim?.className).not.toContain("pointer-events-none")
+  })
 })
 
 describe("the frame on a phone", () => {

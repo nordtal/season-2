@@ -34,23 +34,30 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
   const places = useMemo(() => draftPlaces(allDrafts), [allDrafts])
 
   return (
-    <nav
-      aria-label={t("steward.shell.pages")}
-      className={cn("flex flex-col", collapsed ? "items-center gap-2" : "gap-3")}
-    >
-      {groups.map((group, groupIndex) => (
-        <div
-          key={group.id}
-          className={cn(
-            "flex flex-col",
-            collapsed ? "items-center gap-0.5" : "gap-0.5",
-            collapsed && groupIndex > 0 && "border-t border-sidebar-border pt-2",
-          )}
-        >
-          {group.label && !collapsed ? (
-            <div className="flex h-6 items-center px-2.5 text-caption text-muted-foreground">{group.label}</div>
+    <nav aria-label={t("steward.shell.pages")} className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <div key={group.id} className="flex flex-col gap-0.5">
+          {group.label ? (
+            <div className="relative flex h-6 items-center overflow-hidden">
+              <span
+                aria-hidden={collapsed || undefined}
+                className={cn(
+                  "truncate pl-2.5 text-caption whitespace-nowrap text-muted-foreground transition-opacity duration-(--duration-fast) ease-out",
+                  collapsed ? "opacity-0" : "opacity-100 delay-75",
+                )}
+              >
+                {group.label}
+              </span>
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-1 top-1/2 border-t border-sidebar-border transition-opacity duration-(--duration-fast) ease-out",
+                  collapsed ? "opacity-100" : "opacity-0",
+                )}
+              />
+            </div>
           ) : null}
-          <ul className={cn("flex flex-col gap-0.5", collapsed && "items-center")}>
+          <ul className="flex flex-col gap-0.5">
             {group.entries.map((entry) => {
               const isActive = entry.id === active
               const service = entry.service
@@ -93,29 +100,40 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
                   aria-label={collapsed ? (alertSummary ? `${entry.label}: ${alertSummary}` : entry.label) : undefined}
                   data-nav-entry={entry.id}
                   className={cn(
-                    "flex min-h-row pointer-coarse:min-h-control items-center rounded-md text-body duration-150 ease-out",
-                    collapsed ? "size-control justify-center" : "gap-2.5 pr-2.5 pl-3",
+                    "flex min-h-row w-full items-center overflow-hidden rounded-md text-body transition-colors duration-(--duration-base) ease-out pointer-coarse:min-h-control",
                     selectableRowClass(isActive),
                     !isActive && "text-muted-foreground",
                   )}
                 >
-                  <entry.icon className="size-3 shrink-0" aria-hidden />
-                  {collapsed ? null : <span className="min-w-0 flex-1 truncate">{entry.label}</span>}
-                  {unsaved > 0 ? (
-                    <DraftDot
-                      label={t("steward.shell.unsaved", { count: unsaved })}
-                      className={collapsed ? "absolute bottom-1 right-1" : undefined}
-                    />
-                  ) : null}
-                  {hasAlerts ? (
-                    <AlertDot alerts={entryAlerts} className={collapsed ? "absolute top-1 right-1" : undefined} />
-                  ) : entry.service && (service !== undefined || services.isPending || services.isError) ? (
-                    collapsed ? (
-                      <HealthDot service={service} className="absolute top-1 right-1" />
-                    ) : (
-                      <HealthDot service={service} tip />
-                    )
-                  ) : null}
+                  <span className="relative flex size-control shrink-0 items-center justify-center">
+                    <span className="relative inline-flex items-center justify-center">
+                      <entry.icon className="size-3 shrink-0" aria-hidden />
+                      {unsaved > 0 ? (
+                        <DraftDot
+                          label={t("steward.shell.unsaved", { count: unsaved })}
+                          className="absolute -right-1.5 -bottom-1.5"
+                        />
+                      ) : null}
+                      {hasAlerts ? (
+                        <AlertDot alerts={entryAlerts} className="absolute -top-1.5 -right-1.5" />
+                      ) : entry.service && (service !== undefined || services.isPending || services.isError) ? (
+                        collapsed ? (
+                          <HealthDot service={service} className="absolute -top-1.5 -right-1.5" />
+                        ) : (
+                          <HealthDot service={service} tip className="absolute -top-1.5 -right-1.5" />
+                        )
+                      ) : null}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden={collapsed || undefined}
+                    className={cn(
+                      "min-w-0 flex-1 truncate pr-2.5 whitespace-nowrap transition-opacity duration-(--duration-fast) ease-out",
+                      collapsed ? "opacity-0" : "opacity-100 delay-75",
+                    )}
+                  >
+                    {entry.label}
+                  </span>
                 </Link>
               )
               return (
@@ -131,15 +149,17 @@ export function NavList({ onFollow, collapsed = false }: { onFollow?: () => void
       ))}
       {alertsUnavailable ? (
         collapsed ? (
-          <Hint tip={t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })} side="right">
-            <span
-              role="img"
-              tabIndex={0}
-              aria-label={`${t("steward.overview.alerts-unavailable")}. ${t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })}`}
-              data-alerts-unavailable=""
-              className="size-2 shrink-0 rounded-full bg-warning focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            />
-          </Hint>
+          <div className="flex size-control items-center justify-center">
+            <Hint tip={t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })} side="right">
+              <span
+                role="img"
+                tabIndex={0}
+                aria-label={`${t("steward.overview.alerts-unavailable")}. ${t("steward.overview.alerts-unavailable-cause", { cause: alertsUnavailable })}`}
+                data-alerts-unavailable=""
+                className="size-2 shrink-0 rounded-full bg-warning focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              />
+            </Hint>
+          </div>
         ) : (
           <div className="px-2.5">
             <AlertsUnavailableBadge cause={alertsUnavailable} />

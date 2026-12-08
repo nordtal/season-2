@@ -1,3 +1,4 @@
+import { SECTION_GAP } from "@/app/frames"
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowRightIcon } from "@/components/ui/icons"
@@ -130,7 +131,7 @@ export function AvailableOperationsActions() {
           })
         }
       >
-        <TERM_ICON.checkForUpdates aria-hidden className={check.isPending ? "motion-safe:animate-spin" : undefined} />
+        <TERM_ICON.checkForUpdates aria-hidden className={check.isPending ? "animate-spin" : undefined} />
         {t("steward.updates.check-again")}
       </Button>
       <AskButton
@@ -173,7 +174,7 @@ export function AvailableOperationsActions() {
  */
 export function AvailableOperations() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col ${SECTION_GAP}`}>
       <Summary />
 
       <Available />

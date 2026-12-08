@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { createContext, use, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
+import { PAGE_WIDTH, SECTION_GAP } from "@/app/frames"
 import { EmptyState } from "@/components/steward/empty-state"
 import { Failure, SkeletonText } from "@/components/steward/query-state"
 import { RecreateButton } from "@/components/steward/recreate"
@@ -505,10 +506,10 @@ export function SettingsWorkspace({
   ) : fill ? (
     <div className="flex min-h-0 flex-1 flex-col">{content}</div>
   ) : embedded ? (
-    <div className={cn("flex flex-col gap-6 py-4", padX)}>{content}</div>
+    <div className={cn("flex flex-col py-4", SECTION_GAP, padX)}>{content}</div>
   ) : (
     <div data-slot="settings-scroll" className="min-w-0 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
-      <div className={cn("flex w-full max-w-4xl flex-col gap-8 py-4", padX)}>{content}</div>
+      <div className={cn("flex flex-col py-4", PAGE_WIDTH.reading, SECTION_GAP, padX)}>{content}</div>
     </div>
   )
 

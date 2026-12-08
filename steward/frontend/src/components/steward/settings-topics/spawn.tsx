@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 
+import { scrollBehavior } from "@/lib/motion"
+
 import { FormSection } from "@/components/steward/form-section"
 import { AreaEditorPanel, mergeInGameShapes, type LiveDraft } from "@/components/steward/game-groups/border-editor"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
@@ -354,7 +356,7 @@ function SpawnWorkspaceBody({
     const idx = Number(id)
     if (!Number.isInteger(idx) || idx < 0 || idx >= exceptionRows.length) return
     setSelectedException(idx)
-    exceptionsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+    exceptionsSectionRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" })
   }
 
   return (

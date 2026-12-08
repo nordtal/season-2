@@ -1,3 +1,4 @@
+import { PAGE_GAP } from "@/app/frames"
 import { useEffect, useId, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ArrowLeftIcon, ShieldWarningIcon } from "@/components/ui/icons"
@@ -399,7 +400,7 @@ export function RunPage({ id, children }: { id: string; children?: (run: Run) =>
   const backTitle = t(backLabel)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={`flex flex-col ${PAGE_GAP.standard}`}>
       <PageHead
         title={
           !numeric

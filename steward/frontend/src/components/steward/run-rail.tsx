@@ -43,7 +43,7 @@ export function Mark({ verdict, className }: { verdict: Verdict; className?: str
   if (verdict === "failed") return <TERM_ICON.failed role="img" aria-label={word} className={classes} />
   if (verdict === "warning") return <TERM_ICON.warning role="img" aria-label={word} className={classes} />
   if (verdict === "running") {
-    return <CircleNotchIcon role="img" aria-label={word} className={cn(classes, "motion-safe:animate-spin")} />
+    return <CircleNotchIcon role="img" aria-label={word} className={cn(classes, "animate-spin")} />
   }
   if (verdict === "skipped") return <MinusIcon role="img" aria-label={word} className={classes} />
   return <CircleIcon role="img" aria-label={word} className={classes} />

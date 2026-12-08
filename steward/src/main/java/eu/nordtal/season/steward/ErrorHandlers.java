@@ -10,6 +10,9 @@ import eu.nordtal.season.steward.settings.SettingsRefusal;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.config.JavalinConfig;
+import io.javalin.http.Context;
+import io.javalin.http.HttpResponseException;
+import io.javalin.http.HttpStatus;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -92,6 +95,17 @@ public final class ErrorHandlers {
                             "detail",
                             failure.body() == null ? "" : failure.body()));
         });
+
+        // Javalin's built-in HTTP exceptions default to plain text without Accept: application/json.
+        cfg.routes.exception(HttpResponseException.class, ErrorHandlers::writeHttpException);
+    }
+
+    private static void writeHttpException(final HttpResponseException refused, final Context ctx) {
+        final String message =
+                refused.getMessage() == null || refused.getMessage().isBlank()
+                        ? HttpStatus.forStatus(refused.getStatus()).getMessage()
+                        : refused.getMessage();
+        ctx.status(refused.getStatus()).json(Map.of("error", message));
     }
 
     private static Map<String, Object> requestRefusedBody(final Messages texts, final RequestRefused refused) {

@@ -25,7 +25,6 @@ final class DefaultTrack {
                     List.of(
                             handIn(
                                     "logs",
-                                    "gathering",
                                     2048,
                                     List.of(
                                             "minecraft:oak_log",
@@ -39,11 +38,10 @@ final class DefaultTrack {
                                             "minecraft:pale_oak_log")),
                             statistic(
                                     "coal",
-                                    "mining",
                                     1500,
                                     "minecraft:mine_block",
                                     List.of("minecraft:coal_ore", "minecraft:deepslate_coal_ore")),
-                            statistic("zombies", "combat", 500, "minecraft:kill_entity", List.of("minecraft:zombie")),
+                            statistic("zombies", 500, "minecraft:kill_entity", List.of("minecraft:zombie")),
                             advancement("iron-tools", 10, "minecraft:story/iron_tools"))),
             milestone(
                     "settlement",
@@ -52,11 +50,10 @@ final class DefaultTrack {
                     false,
                     new Budget(60, 20),
                     List.of(
-                            handIn("iron", "production", 512, List.of("minecraft:iron_ingot")),
-                            handIn("diamonds", "mining", 64, List.of("minecraft:diamond")),
+                            handIn("iron", 512, List.of("minecraft:iron_ingot")),
+                            handIn("diamonds", 64, List.of("minecraft:diamond")),
                             statistic(
                                     "hostiles",
-                                    "combat",
                                     2000,
                                     "minecraft:kill_entity",
                                     List.of(
@@ -84,11 +81,10 @@ final class DefaultTrack {
                     false,
                     new Budget(80, 16),
                     List.of(
-                            handIn("obsidian", "mining", 64, List.of("minecraft:obsidian")),
-                            handIn("stone-bricks", "crafting", 1024, List.of("minecraft:stone_bricks")),
+                            handIn("obsidian", 64, List.of("minecraft:obsidian")),
+                            handIn("stone-bricks", 1024, List.of("minecraft:stone_bricks")),
                             statistic(
                                     "gold",
-                                    "mining",
                                     512,
                                     "minecraft:mine_block",
                                     List.of("minecraft:gold_ore", "minecraft:deepslate_gold_ore")),
@@ -100,11 +96,10 @@ final class DefaultTrack {
                     false,
                     new Budget(80, 16),
                     List.of(
-                            handIn("blaze-rods", "combat", 64, List.of("minecraft:blaze_rod")),
-                            handIn("ender-pearls", "trade", 96, List.of("minecraft:ender_pearl")),
-                            handIn("ancient-debris", "mining", 32, List.of("minecraft:ancient_debris")),
-                            statistic(
-                                    "endermen", "combat", 400, "minecraft:kill_entity", List.of("minecraft:enderman")),
+                            handIn("blaze-rods", 64, List.of("minecraft:blaze_rod")),
+                            handIn("ender-pearls", 96, List.of("minecraft:ender_pearl")),
+                            handIn("ancient-debris", 32, List.of("minecraft:ancient_debris")),
+                            statistic("endermen", 400, "minecraft:kill_entity", List.of("minecraft:enderman")),
                             advancement("blaze-rod", 8, "minecraft:nether/obtain_blaze_rod"))),
             milestone(
                     "expanse",
@@ -113,10 +108,9 @@ final class DefaultTrack {
                     false,
                     new Budget(110, 12),
                     List.of(
-                            handIn("iron", "production", 4096, List.of("minecraft:iron_ingot")),
+                            handIn("iron", 4096, List.of("minecraft:iron_ingot")),
                             handIn(
                                     "building-blocks",
-                                    "mining",
                                     16384,
                                     List.of(
                                             "minecraft:stone",
@@ -129,10 +123,9 @@ final class DefaultTrack {
                                             "minecraft:tuff",
                                             "minecraft:sandstone",
                                             "minecraft:netherrack")),
-                            handIn("diamonds", "mining", 128, List.of("minecraft:diamond")),
+                            handIn("diamonds", 128, List.of("minecraft:diamond")),
                             statistic(
                                     "raiders",
-                                    "combat",
                                     1000,
                                     "minecraft:kill_entity",
                                     List.of(
@@ -150,11 +143,10 @@ final class DefaultTrack {
                     false,
                     new Budget(170, 10),
                     List.of(
-                            handIn("iron", "production", 8192, List.of("minecraft:iron_ingot")),
-                            handIn("netherite-scrap", "mining", 128, List.of("minecraft:netherite_scrap")),
+                            handIn("iron", 8192, List.of("minecraft:iron_ingot")),
+                            handIn("netherite-scrap", 128, List.of("minecraft:netherite_scrap")),
                             handIn(
                                     "building-blocks",
-                                    "production",
                                     32768,
                                     List.of(
                                             "minecraft:stone",
@@ -167,13 +159,13 @@ final class DefaultTrack {
                                             "minecraft:tuff",
                                             "minecraft:sandstone",
                                             "minecraft:netherrack")),
-                            handIn("shulker-shells", "exploration", 16, List.of("minecraft:shulker_shell")),
+                            handIn("shulker-shells", 16, List.of("minecraft:shulker_shell")),
                             deepslateDiamonds(),
                             advancement("netherite-armor", 5, "minecraft:nether/netherite_armor"))));
 
     private static Map<String, Object> deepslateDiamonds() {
-        final Map<String, Object> objective = statistic(
-                "deepslate-diamonds", "mining", 64, "minecraft:mine_block", List.of("minecraft:deepslate_diamond_ore"));
+        final Map<String, Object> objective =
+                statistic("deepslate-diamonds", 64, "minecraft:mine_block", List.of("minecraft:deepslate_diamond_ore"));
         objective.put(
                 "reward-item",
                 List.of(Specs.createUnsafe(
@@ -217,28 +209,22 @@ final class DefaultTrack {
         return Specs.createUnsafe(MilestonesSpec.MilestoneEntry.class, values);
     }
 
-    private static Map<String, Object> handIn(
-            final String key, final String role, final long target, final List<String> items) {
-        return objective(key, "HAND_IN", role, target, items, "", List.of(), "");
+    private static Map<String, Object> handIn(final String key, final long target, final List<String> items) {
+        return objective(key, "HAND_IN", target, items, "", List.of(), "");
     }
 
     private static Map<String, Object> statistic(
-            final String key,
-            final String role,
-            final long target,
-            final String statistic,
-            final List<String> subjects) {
-        return objective(key, "STATISTIC", role, target, List.of(), statistic, subjects, "");
+            final String key, final long target, final String statistic, final List<String> subjects) {
+        return objective(key, "STATISTIC", target, List.of(), statistic, subjects, "");
     }
 
     private static Map<String, Object> advancement(final String key, final long players, final String advancement) {
-        return objective(key, "ADVANCEMENT", "participation", players, List.of(), "", List.of(), advancement);
+        return objective(key, "ADVANCEMENT", players, List.of(), "", List.of(), advancement);
     }
 
     private static Map<String, Object> objective(
             final String key,
             final String type,
-            final String role,
             final long target,
             final List<String> items,
             final String statistic,
@@ -249,7 +235,6 @@ final class DefaultTrack {
         values.put("name", "");
         values.put("name-de", "");
         values.put("type", type);
-        values.put("role", role);
         values.put("target", target);
         values.put("items", items);
         values.put("statistic", statistic);

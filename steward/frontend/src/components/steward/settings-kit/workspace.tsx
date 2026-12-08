@@ -30,6 +30,7 @@ import {
   isGroupId,
   isJson,
   leafOf,
+  pruneChanges,
   put,
   settingEditValue,
   settingGroup,
@@ -367,8 +368,11 @@ export function SettingsWorkspace({
             })
             return
           }
+          const cleanedSnapshot = isGroupId(groupId)
+            ? pruneChanges(settingGroup(groupId).schema, structuredClone(snapshot))
+            : snapshot
           const preparedChanges =
-            groupId === "smp/milestones" ? enrichMilestonesChanges(structuredClone(snapshot)) : snapshot
+            groupId === "smp/milestones" ? enrichMilestonesChanges(cleanedSnapshot) : cleanedSnapshot
           extraEntries.push({
             groupId,
             snapshot,

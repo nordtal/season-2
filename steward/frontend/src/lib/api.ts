@@ -118,7 +118,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 
 async function send<T>(path: string, options: Options = {}): Promise<T> {
   const method = options.method ?? "GET"
-  const headers: Record<string, string> = { ...options.headers }
+  const headers: Record<string, string> = { Accept: "application/json", ...options.headers }
   const file = options.body instanceof Blob ? options.body : undefined
   if (options.body !== undefined)
     headers["Content-Type"] = file ? file.type || "application/octet-stream" : "application/json"
@@ -148,7 +148,7 @@ async function send<T>(path: string, options: Options = {}): Promise<T> {
   if (!response.ok) {
     const body: Record<string, unknown> | null = isRecord(parsed) ? parsed : null
     const where: Where = body?.where === "docker" || body?.where === "steward-agent" ? body.where : "steward"
-    const message = (body && messageOf(body)) ?? `${response.status} ${response.statusText}`
+    const message = (body && messageOf(body)) ?? plainErrorMessage(text, response)
     const detail = body ? (typeof body.detail === "string" ? body.detail : "") : text
     const code = typeof body?.code === "string" ? body.code : ""
     throw new ApiError(response.status, message, where, detail, code, body)
@@ -156,6 +156,17 @@ async function send<T>(path: string, options: Options = {}): Promise<T> {
 
   options.onHeaders?.(response.headers)
   return shapedAs(parsed, (value): value is T => value !== undefined, path)
+}
+
+/** Avoids bare HTTP/2 status numbers when a proxy or handler answers without a JSON error body. */
+function plainErrorMessage(text: string, response: Response): string {
+  const trimmed = text.trim()
+  if (trimmed !== "" && !trimmed.startsWith("<") && !trimmed.includes("\n") && trimmed.length <= 200) {
+    return trimmed
+  }
+  const statusText = response.statusText.trim()
+  if (statusText !== "") return `${response.status} ${statusText}`
+  return `${t("steward.failure.not-done")} ${t("steward.failure.http", { status: response.status })}`
 }
 
 /** The caller decides what `guard` proves. `send` only knows that a 204 is empty. */

@@ -71,6 +71,23 @@ class SettingsDocumentTest {
     }
 
     @Test
+    void aStoredSectionWithARemovedFieldStripsItOnReadAndSavesCleanly() throws Exception {
+        store.set("smp", "example", "stages", "[{\"key\":\"first\",\"kind\":\"COUNTED\",\"role\":\"obsolete\"}]");
+
+        final SettingsDocument doc = document();
+        final JsonArray stages = doc.document().values().getAsJsonArray("stages");
+        final JsonObject stage = stages.get(0).getAsJsonObject();
+
+        assertFalse(stage.has("role"));
+        assertEquals("first", stage.get("key").getAsString());
+
+        final JsonObject changes = new JsonObject();
+        changes.add("stages", stages);
+        final Map<String, String> rows = doc.rowsFor(changes);
+        assertFalse(Objects.requireNonNull(rows.get("stages")).contains("role"));
+    }
+
+    @Test
     void aSecretIsStrippedFromTypedValuesAndRefusedOnWrite() throws Exception {
         final SettingsDocument.Document doc = document().document();
 

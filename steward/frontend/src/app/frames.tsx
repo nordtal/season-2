@@ -141,7 +141,7 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const wasOverlayExpandedRef = useRef(false)
 
-  // On expand or under reduced motion, snap the spacer immediately; on desktop collapse, wait until the width transition ends so content is never covered.
+  // The spacer waits for the collapse to finish so the sidebar never covers content.
   if ((!collapsed || compact || prefersReducedMotion()) && trackCollapsed !== collapsed) {
     setTrackCollapsed(collapsed)
   }
@@ -175,7 +175,11 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
 
   return (
     <>
-      <div className={cn("shrink-0", compact || trackCollapsed ? "w-rail" : "w-sidebar")} aria-hidden />
+      <div
+        data-slot="sidebar-spacer"
+        className={cn("shrink-0", compact || trackCollapsed ? "w-rail" : "w-sidebar")}
+        aria-hidden
+      />
       {compact ? (
         <div
           data-slot="sidebar-scrim"

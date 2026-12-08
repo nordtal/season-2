@@ -151,3 +151,31 @@ describe("the step-up retry", () => {
     expect(held).not.toHaveBeenCalled()
   })
 })
+
+describe("non-JSON error responses", () => {
+  it("requests JSON answers and surfaces a plain-text server refusal", async () => {
+    const spy = vi.fn<typeof fetch>(
+      async () => new Response("milestones.objectives has no field role", { status: 400 }),
+    )
+    vi.stubGlobal("fetch", spy)
+
+    const refusal = await rejectionOf(api("/api/setting-groups/smp/milestones", { method: "PUT", body: {} }))
+
+    expect(refusal.status).toBe(400)
+    expect(refusal.message).toBe("milestones.objectives has no field role")
+    expect(headerRecord(spy.mock.calls[0]?.[1]?.headers)["Accept"]).toBe("application/json")
+  })
+
+  it("falls back to a readable HTTP message instead of a bare status code on empty HTTP/2 errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async () => new Response("", { status: 400, statusText: "" })),
+    )
+
+    const refusal = await rejectionOf(api("/api/setting-groups/smp/milestones", { method: "PUT", body: {} }))
+
+    expect(refusal.status).toBe(400)
+    expect(refusal.message).not.toMatch(/^\s*400\s*$/)
+    expect(refusal.message).toContain("400")
+  })
+})

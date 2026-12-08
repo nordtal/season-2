@@ -339,9 +339,13 @@ public final class SettingsDocument {
         return merged;
     }
 
-    /** Gives each stored list entry the fields it lacks from its template, as the server reads it. */
+    /** Aligns stored records with their schema: fills missing fields from defaults and drops removed fields. */
     private static void filled(final JsonObject node, final JsonObject values) {
-        for (final Map.Entry<String, JsonElement> child : children(node).entrySet()) {
+        final JsonObject declared = children(node);
+        if (!declared.isEmpty()) {
+            values.keySet().removeIf(key -> !declared.has(key));
+        }
+        for (final Map.Entry<String, JsonElement> child : declared.entrySet()) {
             if (!(child.getValue() instanceof final JsonObject field)) {
                 continue;
             }

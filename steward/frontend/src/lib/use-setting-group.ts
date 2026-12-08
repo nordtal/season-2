@@ -30,6 +30,7 @@ import {
   isSettingReset,
   leafOf,
   nodeAt,
+  pruneChanges,
   put,
   sameJson,
   settingEditValue,
@@ -492,7 +493,8 @@ export function useSettingGroup<G extends GroupId>(
       if (document === undefined || changes === 0) return
       const label = t("steward.settings.settings-saved", { count: changes })
       const saving = structuredClone(draft)
-      const prepared = options?.prepareChanges ? options.prepareChanges(structuredClone(saving)) : { changes: saving }
+      const cleaned = pruneChanges(group.schema, structuredClone(saving))
+      const prepared = options?.prepareChanges ? options.prepareChanges(cleaned) : { changes: cleaned }
       const revision = draftRevision(id) ?? document.revision
       setBatchError(null)
       setSent(JSON.stringify(saving))
@@ -534,9 +536,8 @@ export function useSettingGroup<G extends GroupId>(
     batchPayload: () => {
       if (document === undefined || changes === 0) return null
       const snapshot = structuredClone(draft)
-      const prepared = options?.prepareChanges
-        ? options.prepareChanges(structuredClone(snapshot))
-        : { changes: snapshot }
+      const cleaned = pruneChanges(group.schema, structuredClone(snapshot))
+      const prepared = options?.prepareChanges ? options.prepareChanges(cleaned) : { changes: cleaned }
       return {
         snapshot,
         request: {

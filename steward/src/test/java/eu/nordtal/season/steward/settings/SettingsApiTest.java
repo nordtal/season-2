@@ -56,6 +56,17 @@ class SettingsApiTest {
     }
 
     @Test
+    void aBadRequestReturnsJsonErrorEvenWithoutAnAcceptHeader() throws Exception {
+        store.settings("smp").load(EXAMPLE);
+
+        final HttpResponse<String> answer = save("{\"stages\":[{\"key\":\"first\",\"obsolete\":1}]}");
+
+        assertEquals(400, answer.statusCode());
+        final JsonObject body = JsonParser.parseString(answer.body()).getAsJsonObject();
+        assertEquals("stages has no field obsolete", body.get("error").getAsString());
+    }
+
+    @Test
     void aBrokenRuleIsRefusedWithItsSettingAndRuleBeforeTheServerIsAsked() throws Exception {
         store.settings("smp").load(EXAMPLE);
 

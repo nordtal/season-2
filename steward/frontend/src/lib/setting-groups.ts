@@ -132,6 +132,31 @@ export function settingEditValue(edit: Json): Json {
   return isSettingReset(edit) ? edit.reset : edit
 }
 
+/** Drops fields removed from `node`'s schema from stored or drafted records so saves never carry obsolete keys. */
+export function pruneUnknownFields(node: SettingNode | undefined, value: Json): Json {
+  if (node?.children === undefined || Object.keys(node.children).length === 0) return value
+  if (Array.isArray(value)) {
+    return value.map((entry) => pruneUnknownFields(node, entry))
+  }
+  if (!isJsonObject(value)) return value
+  const cleaned: JsonObject = {}
+  for (const [key, childValue] of Object.entries(value)) {
+    if (!Object.hasOwn(node.children, key)) continue
+    cleaned[key] = pruneUnknownFields(node.children[key], childValue)
+  }
+  return cleaned
+}
+
+/** Cleans each leaf entry in a changes map against `schema` without touching reset markers. */
+export function pruneChanges(schema: SettingNode, changes: Record<string, unknown>): Record<string, Json> {
+  const cleaned: Record<string, Json> = {}
+  for (const [path, edit] of Object.entries(changes)) {
+    if (!isJson(edit)) continue
+    cleaned[path] = isSettingReset(edit) ? edit : pruneUnknownFields(nodeAt(schema, path), edit)
+  }
+  return cleaned
+}
+
 /** The values a group's document holds, typed as its schema names them. A value the document lacks is its default. */
 export function valuesOf(group: SettingGroup, document: ConfigDocument): JsonObject {
   const values: JsonObject = structuredClone(group.defaults)
@@ -139,7 +164,7 @@ export function valuesOf(group: SettingGroup, document: ConfigDocument): JsonObj
   if (!isJsonObject(raw)) return values
   for (const path of leafPaths(group.schema)) {
     const held = valueAt(raw, path)
-    if (held !== undefined) put(values, path, structuredClone(held))
+    if (held !== undefined) put(values, path, pruneUnknownFields(nodeAt(group.schema, path), structuredClone(held)))
   }
   return values
 }

@@ -354,11 +354,6 @@
   .skeleton-shimmer::after {
     display: none;
   }
-
-  /* A frozen spinner arc looks broken, so reduced motion swaps rotation for a slow opacity pulse. */
-  .animate-spin {
-    animation: busy-pulse 1.6s ease-in-out infinite !important;
-  }
 }
 
 @layer base {
@@ -411,6 +406,11 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+
+    /* A frozen spinner arc looks broken, so reduced motion swaps rotation for a slow opacity pulse. */
+    .animate-spin {
+      animation: busy-pulse 1.6s ease-in-out infinite !important;
     }
   }
 }

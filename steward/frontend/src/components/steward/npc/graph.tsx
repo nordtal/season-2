@@ -25,6 +25,7 @@ import {
 } from "react"
 
 import type { Dialogue, NpcMenu } from "@/lib/api"
+import { prefersReducedMotion } from "@/lib/motion"
 import { type Language, NODE_WIDTH, type NodeSize, nodeHeight, ordered, sizeOf, stepNumbers, stepOf } from "@/lib/npc"
 import { t } from "@/lib/texts"
 import {
@@ -38,7 +39,6 @@ import {
   fitDialogueViewport,
   parseEdgeId,
   parseSourcePort,
-  prefersReducedMotion,
   syncFlowNodes,
 } from "@/components/steward/npc/canvas-toolbar"
 import {

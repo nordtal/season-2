@@ -18,8 +18,6 @@ import { Button } from "@/components/ui/button"
 export const MIN_ZOOM = 0.4
 export const MAX_ZOOM = 1
 
-export { prefersReducedMotion }
-
 export function parseSourcePort(handleId: string | null | undefined): SourcePort {
   if (handleId && handleId.startsWith("answer-")) {
     const index = Number(handleId.slice(7))

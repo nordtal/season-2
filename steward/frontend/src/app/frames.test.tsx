@@ -352,7 +352,7 @@ describe("where the desktop sidebar collapses to a rail", () => {
     drawAt("/services/smp")
     await waitFor(() => expect(screen.getByText("a page")).toBeTruthy())
 
-    const scrim = document.querySelector(".bg-overlay\\/50")
+    const scrim = document.querySelector('[data-slot="sidebar-scrim"]')
     expect(scrim).not.toBeNull()
     expect(scrim?.className).toContain("opacity-0")
     expect(scrim?.className).toContain("pointer-events-none")

@@ -14,6 +14,7 @@ import { Hint } from "@/components/steward/status"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useSidebar } from "@/components/ui/sidebar"
 import type { Me } from "@/lib/api"
+import { prefersReducedMotion } from "@/lib/motion"
 import { registerShortcut, useShortcut } from "@/lib/shortcuts"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
@@ -131,6 +132,7 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
   const { shown, compact, toggle, follow, close } = nav
   const collapsed = !shown
   const overlayExpanded = compact && shown
+  const [trackCollapsed, setTrackCollapsed] = useState(collapsed)
   const asideRef = useRef<HTMLElement>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const railBrandRef = useRef<HTMLButtonElement>(null)
@@ -138,6 +140,11 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
   const brandOwnsNextFocus = useRef(false)
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const wasOverlayExpandedRef = useRef(false)
+
+  // On expand or under reduced motion, snap the spacer immediately; on desktop collapse, wait until the width transition ends so content is never covered.
+  if ((!collapsed || compact || prefersReducedMotion()) && trackCollapsed !== collapsed) {
+    setTrackCollapsed(collapsed)
+  }
 
   const toggleFromSidebar = () => {
     brandOwnsNextFocus.current = true
@@ -168,9 +175,10 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
 
   return (
     <>
-      <div className={cn("shrink-0", compact || collapsed ? "w-rail" : "w-sidebar")} aria-hidden />
+      <div className={cn("shrink-0", compact || trackCollapsed ? "w-rail" : "w-sidebar")} aria-hidden />
       {compact ? (
         <div
+          data-slot="sidebar-scrim"
           aria-hidden
           onClick={close}
           className={cn(
@@ -183,6 +191,11 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
       <aside
         ref={asideRef}
         aria-label={t("steward.shell.navigation")}
+        onTransitionEnd={(event) => {
+          if (event.target === event.currentTarget && event.propertyName === "width" && collapsed) {
+            setTrackCollapsed(true)
+          }
+        }}
         className={cn(
           "absolute inset-y-0 left-0 flex shrink-0 flex-col overflow-hidden border-r bg-sidebar transition-[width]",
           MOTION,
@@ -504,7 +517,6 @@ function BrandText({ version }: { version: boolean }) {
   )
 }
 
-/** A build without a release, such as the dev server's, shows no version. */
 function BrandFace({ version, collapsed = false }: { version: boolean; collapsed?: boolean }) {
   return (
     <>
@@ -545,7 +557,7 @@ function SidebarSearchButton({ collapsed }: { collapsed: boolean }) {
         <span
           aria-hidden={collapsed || undefined}
           className={cn(
-            "min-w-0 flex-1 text-left text-body whitespace-nowrap transition-opacity duration-(--duration-fast) ease-out",
+            "min-w-0 flex-1 overflow-hidden text-left text-body whitespace-nowrap transition-opacity duration-(--duration-fast) ease-out",
             collapsed ? "opacity-0" : "opacity-100 delay-75",
           )}
         >

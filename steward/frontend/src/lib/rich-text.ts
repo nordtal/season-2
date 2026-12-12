@@ -75,10 +75,15 @@ export const NAMED_COLOURS: Record<string, string> = {
 export function capabilities(format: Format) {
   const mini = format === "MINIMESSAGE"
   const discord = format === "DISCORD_MARKDOWN"
+  const decorations: readonly Decoration[] = mini
+    ? DECORATIONS
+    : discord
+      ? ["bold", "italic", "underlined", "strikethrough"]
+      : []
   return {
     colour: mini,
     gradient: mini,
-    decorations: mini ? DECORATIONS : discord ? (["bold", "italic", "underlined", "strikethrough"] as const) : [],
+    decorations,
     code: discord,
     hover: mini,
     click: mini,
@@ -540,6 +545,14 @@ export function remove(runs: Run[], from: number, to: number): Run[] {
   const first = splitAt(runs, from)
   const second = splitAt(first.runs, to)
   return normalize([...second.runs.slice(0, first.index), ...second.runs.slice(second.index)])
+}
+
+/** Returns the runs covered by `[from, to)`, splitting text runs on boundaries. */
+export function sliceRuns(runs: Run[], from: number, to: number): Run[] {
+  if (from >= to) return []
+  const first = splitAt(runs, from)
+  const second = splitAt(first.runs, to)
+  return normalize(second.runs.slice(first.index, second.index))
 }
 
 /** Inserts runs at `offset`. An unstyled text run takes the style of the run it follows. */

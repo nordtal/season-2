@@ -32,11 +32,11 @@ import { MenuTrigger, ToolButton } from "@/components/steward/message-editor/too
 
 const CHOICE_HEAD = /^\{\s*([^\s,{}]+)\s*,\s*(?:plural|select)\s*,/
 
-export function rawChip(source: string): ReactNode {
-  if (source === "#") return <PlaceholderChip name="#" />
+export function rawChip(source: string, selected?: boolean): ReactNode {
+  if (source === "#") return <PlaceholderChip name="#" selected={selected} />
   const choice = CHOICE_HEAD.exec(source)
   return choice ? (
-    <PlaceholderChip name={choice[1]} className="gap-1">
+    <PlaceholderChip name={choice[1]} selected={selected} className="gap-1">
       <ArrowsSplitIcon aria-hidden className="size-3" />
     </PlaceholderChip>
   ) : null
@@ -45,19 +45,23 @@ export function rawChip(source: string): ReactNode {
 export function PlaceholderChip({
   name,
   global,
+  selected,
   className,
   children,
 }: {
   name: string
   global?: boolean
+  selected?: boolean
   className?: string
   children?: ReactNode
 }) {
   return (
     <span
+      data-chip-selected={selected || undefined}
       className={cn(
         "mx-px inline-flex items-center rounded-full border px-1.5 align-baseline font-mono text-badge whitespace-nowrap",
         global ? "border-border bg-muted text-muted-foreground" : "border-input bg-control text-mark",
+        selected && "border-primary bg-primary/25 ring-2 ring-primary/50",
         className,
       )}
       style={{ textShadow: "none" }}

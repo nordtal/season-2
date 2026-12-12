@@ -1,8 +1,25 @@
 import type { CSSProperties } from "react"
 
-import { lengthOf, normalize, plainText, totalLength, type Format, type Run, type Style } from "@/lib/rich-text"
+import {
+  capabilities,
+  cleanStyle,
+  lengthOf,
+  normalize,
+  parse,
+  plainText,
+  serialize,
+  sliceRuns,
+  textRuns,
+  totalLength,
+  type Format,
+  type Run,
+  type Style,
+} from "@/lib/rich-text"
 
 export type Range = { from: number; to: number }
+
+/** Custom clipboard MIME type carrying structured message runs across rich fields. */
+export const RUNS_MIME = "application/x-nordtal-message-runs"
 
 /** None of the three is visible in the game until used. */
 export function marksOf(style: Style, format: Format): CSSProperties {
@@ -39,6 +56,111 @@ export function textStyle(style: Style, format: Format): CSSProperties {
     })
   }
   return css
+}
+
+/** Filters styles and unsupported run kinds so pasted runs fit `format` and `multiline`. */
+export function adaptRuns(runs: Run[], format: Format, multiline: boolean): Run[] {
+  const can = capabilities(format)
+  const stripStyle = (style: Style): Style => {
+    const next: Style = {}
+    if (can.colour) {
+      if (style.tone !== undefined) next.tone = style.tone
+      if (style.colour !== undefined) next.colour = style.colour
+    }
+    if (can.gradient && style.gradient !== undefined) next.gradient = style.gradient
+    for (const decoration of can.decorations) {
+      if (style[decoration] !== undefined) next[decoration] = style[decoration]
+    }
+    if (can.code && style.code !== undefined) next.code = style.code
+    if (can.hover && style.hover !== undefined) next.hover = adaptRuns(style.hover, "MINIMESSAGE", true)
+    if (style.click !== undefined && (can.click || (can.link && style.click.action === "open_url"))) {
+      next.click = style.click
+    }
+    if (can.action && style.action !== undefined) next.action = style.action
+    return cleanStyle(next)
+  }
+  const out: Run[] = []
+  for (const run of runs) {
+    const style = stripStyle(run.style)
+    if (run.kind === "break") {
+      out.push(multiline ? { kind: "break", style } : { kind: "text", text: " ", style })
+    } else if (run.kind === "glyph") {
+      if (can.glyph) out.push({ ...run, style })
+    } else {
+      out.push({ ...run, style })
+    }
+  }
+  return normalize(out)
+}
+
+/** Serializes the selected slice for the clipboard as both source text and structured runs. */
+export function serializeClipboard(
+  runs: Run[],
+  range: Range,
+  format: Format,
+  pound: string | null = null,
+): { text: string; payload: string } | null {
+  const sliced = sliceRuns(runs, range.from, range.to)
+  if (sliced.length === 0) return null
+  return {
+    text: serialize(sliced, format, pound),
+    payload: JSON.stringify({ format, runs: sliced }),
+  }
+}
+
+function isRun(value: unknown): value is Run {
+  if (typeof value !== "object" || value === null || !("kind" in value) || !("style" in value)) return false
+  const record = value as Record<string, unknown>
+  if (typeof record.style !== "object" || record.style === null) return false
+  switch (record.kind) {
+    case "text":
+      return typeof record.text === "string"
+    case "placeholder":
+      return typeof record.name === "string"
+    case "glyph":
+      return typeof record.name === "string"
+    case "break":
+      return true
+    case "raw":
+      return typeof record.source === "string"
+    default:
+      return false
+  }
+}
+
+/** Reads pasted or dropped clipboard data into runs adapted to `format`, parsing source syntax when valid. */
+export function runsFromClipboard(
+  data: Pick<DataTransfer, "getData"> | null | undefined,
+  format: Format,
+  tones: readonly string[],
+  multiline: boolean,
+  pound: string | null = null,
+  fallbackText?: string,
+): Run[] {
+  const structured = data?.getData(RUNS_MIME)
+  if (structured) {
+    try {
+      const parsed: unknown = JSON.parse(structured)
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        "runs" in parsed &&
+        Array.isArray(parsed.runs) &&
+        parsed.runs.every(isRun)
+      ) {
+        return adaptRuns(parsed.runs, format, multiline)
+      }
+    } catch {
+      // Other origins may place non-JSON payloads under the custom MIME type.
+    }
+  }
+  const raw = data?.getData("text/plain") || fallbackText || ""
+  if (!raw) return []
+  const normalized = raw.replace(/\r\n?/g, "\n")
+  const text = multiline ? normalized : normalized.replace(/\s*\n\s*/g, " ")
+  const parsed = parse(text, format, tones, pound)
+  if (parsed !== null) return adaptRuns(parsed, format, multiline)
+  return textRuns(text, multiline)
 }
 
 /** Flattens runs up to `offset` into text, replacing non-text runs with a newline sentinel so triggers never cross chips. */
@@ -110,7 +232,23 @@ function textOffsetWithin(element: Node, node: Node, offset: number): number {
   return sum
 }
 
-export function modelOffset(root: HTMLElement, runs: Run[], node: Node, offset: number): number {
+function nonTextEdgeOffset(top: Node, node: Node, offset: number, edge: "caret" | "start" | "end"): number {
+  if (node === top) return offset === 0 ? 0 : 1
+  const within = textOffsetWithin(top, node, offset)
+  if (edge === "start") {
+    const total = (top.textContent ?? "").length
+    return total > 0 && within >= total ? 1 : 0
+  }
+  return within === 0 && offset === 0 ? 0 : 1
+}
+
+export function modelOffset(
+  root: HTMLElement,
+  runs: Run[],
+  node: Node,
+  offset: number,
+  edge: "caret" | "start" | "end" = "caret",
+): number {
   const children = Array.from(root.childNodes)
   if (node === root) return children.slice(0, offset).reduce((sum, child) => sum + lengthOfNode(child, runs), 0)
   let top: Node | null = node
@@ -123,8 +261,7 @@ export function modelOffset(root: HTMLElement, runs: Run[], node: Node, offset: 
   }
   const index = runIndex(top)
   if (index === null) return position + (top.nodeType === Node.TEXT_NODE ? offset : 0)
-  if (runs[index]?.kind !== "text")
-    return position + (offset === 0 && (node === top || node === top.firstChild) ? 0 : 1)
+  if (runs[index]?.kind !== "text") return position + nonTextEdgeOffset(top, node, offset, edge)
   return position + textOffsetWithin(top, node, offset)
 }
 
@@ -133,9 +270,13 @@ export function currentRange(root: HTMLElement, runs: Run[]): Range | null {
   if (!selection || selection.rangeCount === 0) return null
   const range = selection.getRangeAt(0)
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null
+  if (range.collapsed) {
+    const at = modelOffset(root, runs, range.startContainer, range.startOffset, "caret")
+    return { from: at, to: at }
+  }
   return {
-    from: modelOffset(root, runs, range.startContainer, range.startOffset),
-    to: modelOffset(root, runs, range.endContainer, range.endOffset),
+    from: modelOffset(root, runs, range.startContainer, range.startOffset, "start"),
+    to: modelOffset(root, runs, range.endContainer, range.endOffset, "end"),
   }
 }
 

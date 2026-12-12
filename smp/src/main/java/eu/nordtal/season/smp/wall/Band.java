@@ -56,6 +56,9 @@ final class Band {
     /** The free blocks below a player from which the wall rises to the build limit. */
     static final double RISE = 4;
 
+    /** The free blocks below an elytra glider from which a grounded wall rises, ignoring brief ground hops. */
+    static final double GLIDE_RISE = 3;
+
     /** The free blocks below a player up to which the risen wall stays, so it does not flicker at one height. */
     static final double SINK = 3;
 

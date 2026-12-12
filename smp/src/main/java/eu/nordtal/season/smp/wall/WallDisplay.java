@@ -156,7 +156,8 @@ final class WallDisplay {
         final BoundingBox body = moving.getBoundingBox();
         final boolean skyward = Band.skyward(
                 viewer.skyward(),
-                player.isFlying() || player.isGliding(),
+                player.isFlying(),
+                player.isGliding(),
                 moving.isInWater() || moving.isInLava() || player.isClimbing(),
                 free -> !world.hasCollisionsIn(new BoundingBox(
                         body.getMinX(),

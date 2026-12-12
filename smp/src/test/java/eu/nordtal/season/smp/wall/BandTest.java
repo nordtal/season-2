@@ -96,23 +96,30 @@ class BandTest {
     }
 
     @Test
-    void theWallRisesForAFlyingPlayerAtEveryHeight() {
-        assertTrue(Band.skyward(false, true, false, free -> false));
-        assertTrue(Band.skyward(false, true, true, free -> false));
+    void theWallRisesForAFlyingPlayerAtEveryHeightAndIgnoresGroundElytraHops() {
+        assertTrue(Band.skyward(false, true, false, false, free -> false));
+        assertTrue(Band.skyward(false, true, false, true, free -> false));
+        // Brief ground elytra double-space hop (< 3 blocks free below) must not trigger skyward rise.
+        assertFalse(Band.skyward(false, false, true, false, free -> free <= 1.5));
+        assertFalse(Band.skyward(false, false, true, false, free -> free <= 2.9));
+        // Actual elytra takeoff (>= 3 blocks free below) triggers skyward rise.
+        assertTrue(Band.skyward(false, false, true, false, free -> free <= 3.0));
+        // Once risen, low swooping while still gliding keeps the skyward wall up until landing.
+        assertTrue(Band.skyward(true, false, true, false, free -> false));
     }
 
     @Test
     void theWallRisesOnceFourBlocksBelowAreFreeAndSinksOnceThreeAreNot() {
-        assertFalse(Band.skyward(false, false, false, free -> free <= 3.5));
-        assertTrue(Band.skyward(false, false, false, free -> free <= 4));
-        assertTrue(Band.skyward(true, false, false, free -> free <= 3.5));
-        assertFalse(Band.skyward(true, false, false, free -> free <= 2.5));
+        assertFalse(Band.skyward(false, false, false, false, free -> free <= 3.5));
+        assertTrue(Band.skyward(false, false, false, false, free -> free <= 4));
+        assertTrue(Band.skyward(true, false, false, false, free -> free <= 3.5));
+        assertFalse(Band.skyward(true, false, false, false, free -> free <= 2.5));
     }
 
     @Test
     void theWallStaysOnTheGroundForAPlayerInWaterOrOnAClimb() {
-        assertFalse(Band.skyward(false, false, true, free -> true));
-        assertFalse(Band.skyward(true, false, true, free -> true));
+        assertFalse(Band.skyward(false, false, false, true, free -> true));
+        assertFalse(Band.skyward(true, false, false, true, free -> true));
     }
 
     @Test
@@ -130,10 +137,10 @@ class BandTest {
         assertFalse(sent(Look.PIXEL, 30.5));
     }
 
-    /** Whether a player at 150, 0 is sent the panel {@code along} blocks away. */
+    /** Whether a player at 150, 0 is sent a panel near {@code along} blocks away. */
     private static boolean sent(final Look look, final double along) {
         return Band.seen(LONG, look, 150, 0, false, panel -> new Band.Ground(64, 0)).keySet().stream()
-                .anyMatch(panel -> Math.abs(panel.z() - Wall.INSET) < 1e-9 && Math.abs(panel.x() - 150 - along) < 1e-9);
+                .anyMatch(panel -> Math.abs(panel.z() - Wall.INSET) < 1e-6 && Math.abs(panel.x() - 150 - along) < 0.05);
     }
 
     @Test

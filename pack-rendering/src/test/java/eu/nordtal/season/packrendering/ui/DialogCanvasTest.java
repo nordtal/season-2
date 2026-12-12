@@ -23,19 +23,40 @@ class DialogCanvasTest {
     private static final ClickEvent PAGE_DOWN = ClickEvent.suggestCommand("page_down");
 
     @Test
-    void theWideAndCompactPanelsFitTheirFullContentAndLandOnTheBlackBorder() {
-        for (final DialogPanel panel : List.of(DialogPanel.WIDE_161, DialogPanel.RIDE_243, DialogPanel.COMPACT_116)) {
+    void aFullPanelCanvasSpansItsPanelAndDrawsItUnderItsArt() {
+        for (final DialogPanel panel : List.of(DialogPanel.WIDE_161, DialogPanel.RIDE_242, DialogPanel.COMPACT_116)) {
             final DialogCanvas canvas = DialogCanvas.of(panel);
-            final DialogTitle title = DialogTitle.of(panel, canvas.panelTop()).header(Symbol.MEDAL, "Ziele", List.of());
-            final Component framed = canvas.build(FocusRing.Ground.BEVEL_FOOT, title);
+            final DialogTitle title = DialogTitle.of(panel).header(Symbol.MEDAL, "Ziele", List.of());
+            final Component framed = canvas.build(title);
+            final Component built = title.build();
 
-            assertEquals(DialogTitle.NET_WIDTH, Advances.of(title.build()), panel + " title");
+            assertEquals(DialogTitle.NET_WIDTH, Advances.of(built), panel + " title");
+            assertFalse(
+                    CompositionTest.text(built).contains(panel.tiles().getFirst()), panel + " title draws no panel");
+            assertTrue(
+                    CompositionTest.text(framed).contains(panel.tiles().getFirst()), panel + " line draws the panel");
             assertEquals(panel.contentWidth(), canvas.width(), panel + " content width");
             assertEquals(panel.contentHeight(), canvas.height(), panel + " content height");
-            final int boxTop = BodyColumn.PANEL_TO_CONTENT - canvas.top();
-            assertEquals(panel.height() - 1, boxTop + 9 * canvas.rows() + 7, panel + " box bottom");
+            assertEquals(BodyColumn.PANEL_TO_CONTENT, canvas.top(), panel + " content under the header");
+            assertEquals(panel.height(), 9 * canvas.rows() + 8, panel + " box from the panel's top to its foot");
             assertEquals(canvas.rows(), Advances.rows(framed).size(), panel + " framed rows");
+            assertEquals(0, Advances.rows(framed).getFirst(), panel + " row 0 advances 0");
         }
+    }
+
+    @Test
+    void aFullPanelCanvasRefusesAPanelOfNoWholeTextRowsAGroundAndAnotherPanelsTitle() {
+        assertThrows(IllegalArgumentException.class, () -> DialogCanvas.of(DialogPanel.STATION_48));
+        assertThrows(
+                IllegalStateException.class,
+                () -> DialogCanvas.of(DialogPanel.WIDE_161).build(FocusRing.Ground.PANEL));
+        final DialogTitle other = DialogTitle.of(DialogPanel.COMPACT_116);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> DialogCanvas.of(DialogPanel.WIDE_161).build(other));
+        assertThrows(
+                IllegalStateException.class,
+                () -> DialogCanvas.of(DialogPanel.WIDE_161).build(DialogTitle.of(DialogPanel.WIDE_161, 50)));
     }
 
     @Test
@@ -92,12 +113,12 @@ class DialogCanvasTest {
         final DialogCanvas canvas = DialogCanvas.of(DialogPanel.COMPACT_116);
         final ItemPicture diamond = ItemPicture.of("minecraft:diamond", Symbol.PICKAXE, Colours.ACCENT);
         // A sprite's top stands 1 px above its row's letters, 3 px under the box's top on the first row.
-        assertEquals(3, canvas.top() + canvas.spriteY(-6));
+        assertEquals(3, canvas.top() + canvas.spriteY(3 - canvas.top()));
         assertEquals(3, canvas.spriteY(3));
         assertEquals(3, canvas.spriteY(7));
         assertEquals(12, canvas.spriteY(8));
         assertEquals(21, canvas.spriteY(21));
-        assertThrows(IllegalArgumentException.class, () -> canvas.spriteY(-12));
+        assertThrows(IllegalArgumentException.class, () -> canvas.spriteY(-canvas.top() - 6));
         assertThrows(IllegalArgumentException.class, () -> canvas.spriteY(canvas.height() + 9));
 
         final List<int[]> placed = List.of(new int[] {40, -6}, new int[] {10, 3}, new int[] {60, 21});
@@ -105,7 +126,7 @@ class DialogCanvasTest {
                 .face(10, 3, new UUID(0, 1))
                 .itemPicture(60, 21, diamond, BodyLine.Press.NONE)
                 .text(0, 0, "Kit", Colours.INK);
-        final Component framed = canvas.build(FocusRing.Ground.BEVEL_FOOT);
+        final Component framed = canvas.build(DialogTitle.of(DialogPanel.COMPACT_116));
 
         final List<Integer> rows = Advances.rows(framed);
         assertEquals(canvas.rows(), rows.size());
@@ -220,15 +241,14 @@ class DialogCanvasTest {
                 .darkField(5, 29, ItemPicture.SMALL_FIELD)
                 .varBar(32, 43, 50, 0.5, 0.25, false)
                 .cardPlate(125, 82, 121, Look.DISABLED, BodyLine.Press.NONE);
-        final DialogTitle title =
-                DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop()).header(Symbol.FLAG, "Objectives", List.of());
-        final Component framed = canvas.build(FocusRing.Ground.BEVEL_FOOT, title);
+        final DialogTitle title = DialogTitle.of(DialogPanel.WIDE_161).header(Symbol.FLAG, "Objectives", List.of());
+        final Component framed = canvas.build(title);
         assertEquals(canvas.rows(), Advances.rows(framed).size());
-        assertEquals(0, Advances.rows(framed).getFirst(), "row 0 must advance 0 so the header stays centred");
+        assertEquals(0, Advances.rows(framed).getFirst(), "row 0 must advance 0 so the panel stays centred");
     }
 
     @Test
-    void aWideObjectivesCanvasRedrawsTheBoldHeaderOnTheExactColumnsOfTheTitle() {
+    void aWideObjectivesCanvasDrawsTheBoldHeaderSevenInsideThePanel() {
         final DialogCanvas canvas = DialogCanvas.of(DialogPanel.WIDE_161);
         final ItemPicture iron = ItemPicture.of("minecraft:iron_ingot", Symbol.HANDIN, Colours.ACCENT);
         final ItemPicture wood = ItemPicture.of("minecraft:oak_log", Symbol.HANDIN, Colours.FAINT);
@@ -245,18 +265,16 @@ class DialogCanvasTest {
                 .itemPicture(137, 93, wood, BodyLine.Press.NONE)
                 .itemPicture(12, 93, ItemPicture.symbol(Symbol.SWORDS, Colours.ACCENT), BodyLine.Press.NONE)
                 .scrollColumn(249, 24, scroll, UP, DOWN, PAGE_UP, PAGE_DOWN, "Up", "Down");
-        final DialogTitle title =
-                DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop()).header(Symbol.FLAG, "Objectives", List.of());
-        final Component framed = canvas.build(FocusRing.Ground.BEVEL_FOOT, title);
-        final Component builtTitle = title.build();
+        final DialogTitle title = DialogTitle.of(DialogPanel.WIDE_161).header(Symbol.FLAG, "Objectives", List.of());
+        final Component framed = canvas.build(title);
 
-        assertEquals(DialogTitle.NET_WIDTH, Advances.of(builtTitle));
+        assertEquals(DialogTitle.NET_WIDTH, Advances.of(title.build()));
         assertEquals(0, Advances.rows(framed).getFirst());
-        // The title starts 140 px left of screen centre, while framed row 0 starts on screen centre.
+        // Framed row 0 starts on the box's centre, which is the panel's.
         assertEquals(
-                Advances.firstTextX(builtTitle, "Objectives") - 140,
+                DialogTitle.MARGIN + Symbol.BEFORE_TEXT - DialogPanel.WIDE_161.width() / 2,
                 Advances.firstTextX(framed, "Objectives"),
-                "redrawn bold header must land on the exact column of the title's bold header");
+                "the header's name stands 7 and a symbol inside the panel's left edge");
     }
 
     @Test
@@ -266,7 +284,7 @@ class DialogCanvasTest {
         assertTrue(atTop.canScrollDown());
         final Component topBuilt = DialogCanvas.of(DialogPanel.WIDE_161)
                 .scrollColumn(249, 24, atTop, UP, DOWN, PAGE_UP, PAGE_DOWN, "Up", "Down")
-                .build(FocusRing.Ground.BEVEL_FOOT);
+                .build(DialogTitle.of(DialogPanel.WIDE_161));
         final List<ClickEvent> topClicks = new ArrayList<>();
         collectClicks(topBuilt, topClicks);
         assertFalse(topClicks.contains(UP), "disabled up arrow must carry no callback");
@@ -279,7 +297,7 @@ class DialogCanvasTest {
         assertFalse(atBottom.canScrollDown());
         final Component bottomBuilt = DialogCanvas.of(DialogPanel.WIDE_161)
                 .scrollColumn(249, 24, atBottom, UP, DOWN, PAGE_UP, PAGE_DOWN, "Up", "Down")
-                .build(FocusRing.Ground.BEVEL_FOOT);
+                .build(DialogTitle.of(DialogPanel.WIDE_161));
         final List<ClickEvent> bottomClicks = new ArrayList<>();
         collectClicks(bottomBuilt, bottomClicks);
         assertTrue(bottomClicks.contains(UP));

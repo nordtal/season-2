@@ -16,7 +16,6 @@ import eu.nordtal.season.packrendering.ui.Colours;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
 import eu.nordtal.season.packrendering.ui.DialogTitle;
-import eu.nordtal.season.packrendering.ui.FocusRing;
 import eu.nordtal.season.packrendering.ui.ItemPicture;
 import eu.nordtal.season.packrendering.ui.Letters;
 import eu.nordtal.season.packrendering.ui.Look;
@@ -133,9 +132,6 @@ public final class ObjectiveDialog {
     private static final int HAND_IN_PLATE_WIDTH = 62;
 
     private static final int TEXT_TOP = 50;
-
-    /** Where the words of an empty list stand: as a text line's capitals would under the first body line's box. */
-    private static final int EMPTY_TEXT = BodyColumn.BODY_TOP + 5;
 
     private final @Nullable MessageRenderer renderer;
     private final @Nullable AppliedDocuments documents;
@@ -326,7 +322,7 @@ public final class ObjectiveDialog {
         return Dialog.create(builder -> builder.empty()
                 .base(Dialogs.base(DialogTitle.of(DialogPanel.OBJECTIVES_33, TEXT_TOP)
                                 .header(Symbol.FLAG, Dialogs.plain(document.title()), List.of())
-                                .centred(EMPTY_TEXT, document.label(why.label), Colours.SOFT)
+                                .centred(BodyColumn.PANEL_TO_CONTENT, document.label(why.label), Colours.SOFT)
                                 .build())
                         .build())
                 .type(type));
@@ -334,30 +330,34 @@ public final class ObjectiveDialog {
 
     /** Opens a read-only objectives dialog at its example state in {@code drafted}'s words for Steward's preview. */
     static void example(final GameDocument drafted, final Dialogs dialogs, final Locale locale, final Player reader) {
+        example(drafted, dialogs, locale).show(reader, 0);
+    }
+
+    /** The read-only objectives dialog at its example state in {@code drafted}'s words. */
+    static ObjectiveDialog example(final GameDocument drafted, final Dialogs dialogs, final Locale locale) {
         final Milestone sampleMilestone = new Milestone(
                 "example", eu.nordtal.season.smp.milestone.Unlock.NOTHING, List.of(), false, exampleObjectives());
         final boolean german = Locale.GERMAN.getLanguage().equals(locale.getLanguage());
         final Function<Objective, String> names = objective -> exampleObjectiveName(objective.key(), german);
-        new ObjectiveDialog(
-                        null,
-                        null,
-                        dialogs,
-                        locale,
-                        sampleMilestone,
-                        0L,
-                        "",
-                        7,
-                        3,
-                        exampleRows(),
-                        exampleShare(),
-                        (p, g) -> {},
-                        Runnable::run,
-                        drafted,
-                        names,
-                        key -> "minecraft:ender_pearl",
-                        true,
-                        () -> {})
-                .show(reader, 0);
+        return new ObjectiveDialog(
+                null,
+                null,
+                dialogs,
+                locale,
+                sampleMilestone,
+                0L,
+                "",
+                7,
+                3,
+                exampleRows(),
+                exampleShare(),
+                (p, g) -> {},
+                Runnable::run,
+                drafted,
+                names,
+                key -> "minecraft:ender_pearl",
+                true,
+                () -> {});
     }
 
     private static List<Objective> exampleObjectives() {
@@ -442,6 +442,20 @@ public final class ObjectiveDialog {
 
     Dialog dialog(final int rowOffset) {
         final Dialogs.Send send = dialogs.send();
+        final DialogTitle title =
+                DialogTitle.of(DialogPanel.WIDE_161).header(Symbol.FLAG, Dialogs.plain(document.title()), List.of());
+        final List<DialogBody> body = List.of(Dialogs.line(canvas(rowOffset, send), title));
+        final var close = send.action((player, response) -> {
+            player.closeDialog();
+            onClose.run();
+        });
+        return Dialog.create(builder -> builder.empty()
+                .base(Dialogs.base(title.build()).body(body).build())
+                .type(Dialogs.bodyOnly(BodyLine.normalButton(document.label("close")), BodyLine.NATIVE_BUTTON, close)));
+    }
+
+    /** The cards, the milestone rail and the scroll column at {@code rowOffset}, whose clicks {@code send} carries. */
+    DialogCanvas canvas(final int rowOffset, final Dialogs.Send send) {
         final List<Card> cards = new ArrayList<>();
         for (final ObjectiveRow row : rows) {
             milestone.objective(row.key()).ifPresent(objective -> cards.add(new Card(objective, row)));
@@ -479,17 +493,7 @@ public final class ObjectiveDialog {
                     document.label("scroll-up"),
                     document.label("scroll-down"));
         }
-
-        final DialogTitle title = DialogTitle.of(DialogPanel.WIDE_161, canvas.panelTop())
-                .header(Symbol.FLAG, Dialogs.plain(document.title()), List.of());
-        final List<DialogBody> body = List.of(Dialogs.line(canvas, FocusRing.Ground.BEVEL_FOOT, title));
-        final var close = send.action((player, response) -> {
-            player.closeDialog();
-            onClose.run();
-        });
-        return Dialog.create(builder -> builder.empty()
-                .base(Dialogs.base(title.build()).body(body).build())
-                .type(Dialogs.bodyOnly(BodyLine.normalButton(document.label("close")), BodyLine.NATIVE_BUTTON, close)));
+        return canvas;
     }
 
     private void placeSpinsPlate(final DialogCanvas canvas) {

@@ -71,6 +71,11 @@ class CompositionTest {
     @Test
     void everyDialogTitleIsTwoHundredFiftyWideWhateverItDraws() {
         for (final DialogPanel panel : DialogPanel.values()) {
+            final DialogTitle inBody = DialogTitle.of(panel)
+                    .header(Symbol.RAIL, "Bahnhof Nordhafen", List.of(Mark.text("2/5", Colours.SOFT)))
+                    .words("Alex hat gewählt.");
+            assertEquals(DialogTitle.NET_WIDTH, Advances.of(inBody.build()), panel + " in the body");
+            assertEquals(0, Advances.of(inBody.art()), panel + " art in the body");
             for (final int top : DialogTitle.TOPS) {
                 final Component title = DialogTitle.of(panel, top)
                         .header(Symbol.RAIL, "Bahnhof Nordhafen", List.of(Mark.text("2/5", Colours.SOFT)))
@@ -189,24 +194,6 @@ class CompositionTest {
     }
 
     @Test
-    void theFirstColumnDrawsTheHeaderAgainWhereItsCoverLiesOnIt() {
-        final List<DialogPanel> panels = DialogPanel.RIDE_LIST_ROWS;
-        for (final DialogPanel panel : panels) {
-            final int count = (panel.height() - 22) / BodyColumn.STEP;
-            final BodyColumn column = BodyColumn.of(panel.width() - 16, false)
-                    .rows(count, 0, index -> line -> line.button(PREVIOUS, part -> part.star(true)));
-            final DialogTitle title =
-                    DialogTitle.of(panel, column.panelTop()).header(Symbol.RAIL, "Fahrtziel", List.of());
-            final String drawn = text(column.build(FocusRing.Ground.BEVEL_FOOT, title));
-            final int boxTop = BodyColumn.PANEL_TO_CONTENT - column.top();
-            final boolean onInk = boxTop >= DialogTitle.MARGIN && boxTop <= DialogTitle.MARGIN + 7;
-            assertEquals(onInk, drawn.contains("Fahrtziel"), panel + ", box top on panel row " + boxTop);
-            assertEquals(onInk, drawn.contains(Symbol.RAIL.glyph()), panel + ", the symbol");
-            assertEquals(onInk, columns(drawn, Glyphs.UI_RULE) > 0, panel + ", the rule");
-        }
-    }
-
-    @Test
     void aLastColumnEndsItsBoxOnThePanelsBlackBorder() {
         final List<DialogPanel> panels = DialogPanel.RIDE_LIST_ROWS;
         for (final DialogPanel panel : panels) {
@@ -221,9 +208,7 @@ class CompositionTest {
                                                     panel.width() - 36, null, null, "Hafen", "120 m", Look.NORMAL))
                                     .gap(BodyLine.SIDE_GAP)
                                     .button(NEXT, part -> part.star(true)));
-            final DialogTitle title = DialogTitle.of(panel, column.panelTop()).header(Symbol.RAIL, "Fahrt", List.of());
-            column.build(FocusRing.Ground.BEVEL_FOOT, title);
-            title.build();
+            column.build(FocusRing.Ground.BEVEL_FOOT);
 
             final int boxTop = BodyColumn.PANEL_TO_CONTENT - column.top();
             assertEquals(panel.height() - 1, boxTop + 9 * column.rows() + 7, panel + " box bottom");
@@ -243,7 +228,7 @@ class CompositionTest {
         return columns;
     }
 
-    private static String text(final Component component) {
+    static String text(final Component component) {
         final StringBuilder out = new StringBuilder();
         if (component instanceof final TextComponent text) {
             out.append(text.content());

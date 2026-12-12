@@ -74,6 +74,28 @@ class UiPanelsTest {
     }
 
     @Test
+    fun dialogPanelsFillTheTwoCornersAFullWidthBoxReachesAndKeepEveryOtherPixel() {
+        val vanilla = syntheticGeneric54()
+        for (spec in UiPanelGeometry.DIALOGS) {
+            val window = DrawUiPanels.dialogTiles(vanilla, spec.width, spec.height)
+            val panel = DrawUiPanels.dialogPanelTiles(vanilla, spec.width, spec.height)
+            val border = window.first().getRGB(2, 0)
+            var offset = 0
+            for ((index, tile) in panel.withIndex()) {
+                for (y in 0 until spec.height) {
+                    for (x in 0 until tile.width) {
+                        val column = offset + x
+                        val corner = (column == spec.width - 3 && y == 0) || (column == 2 && y == spec.height - 1)
+                        val expected = if (corner) border else window[index].getRGB(x, y)
+                        assertEquals(expected, tile.getRGB(x, y), "${spec.name} ($column,$y)")
+                    }
+                }
+                offset += tile.width
+            }
+        }
+    }
+
+    @Test
     fun guiPanelsUseVanillaCornersAndPlaceContentSlotsOnlyOnNonPlainVariants() {
         val vanilla = syntheticGeneric54()
         val fill = vanilla.getRGB(10, 10)

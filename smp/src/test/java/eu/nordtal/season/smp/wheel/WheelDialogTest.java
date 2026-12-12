@@ -40,6 +40,14 @@ class WheelDialogTest {
             "Close");
 
     @Test
+    void theBodyNeverMovesUnderThePanelTheTitleDraws() {
+        // With a footer button a 240 high screen starts the body at y 63 while it is at most 240 less 33 and 63.
+        final int body = ROWS.heights().stream().mapToInt(Integer::intValue).sum()
+                + 10 * (ROWS.heights().size() - 1);
+        assertTrue(body <= 144, "the wheel's body is " + body + " high");
+    }
+
+    @Test
     void descriptionHasTwelveLinesWithFocusCoverOnLineZero() {
         final Component desc = WheelDialog.description(TEXTS, false, null, ROWS, null);
         final List<Component> lines = splitLines(desc);

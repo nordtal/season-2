@@ -21,7 +21,7 @@ On it stand:
 | class         | draws                                                                                          |
 | ------------- | ---------------------------------------------------------------------------------------------- |
 | `ChestTitle`  | a chest window's title: the panel, the header with its marks, slot frames, plates and labels   |
-| `DialogTitle` | a dialog's title: a `DialogPanel` from the Panels table and its header, net width 250          |
+| `DialogTitle` | a `DialogPanel` and its header, drawn by the first body line or the title, net width 250       |
 | `BodyLine`    | a dialog body line: plates, rows, the star, the pager, a card with its bar, the primary button |
 | `Tooltip`     | a hover text in the `nordtal:panel` style, with the cover over a native widget's box           |
 | `Pill`        | a label pill around a short text                                                               |

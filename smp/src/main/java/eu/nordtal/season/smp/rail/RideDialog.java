@@ -12,7 +12,6 @@ import eu.nordtal.season.packrendering.ui.Colours;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
 import eu.nordtal.season.packrendering.ui.DialogTitle;
-import eu.nordtal.season.packrendering.ui.FocusRing;
 import eu.nordtal.season.packrendering.ui.Letters;
 import eu.nordtal.season.packrendering.ui.Look;
 import eu.nordtal.season.packrendering.ui.Symbol;
@@ -130,13 +129,13 @@ final class RideDialog {
 
     static final int EACH = 9;
 
-    /** Width of the ride dialog's content inside {@link DialogPanel#RIDE_243}. */
-    static final int WIDTH = DialogPanel.RIDE_243.contentWidth();
+    /** Width of the ride dialog's content inside {@link DialogPanel#RIDE_242}. */
+    static final int WIDTH = DialogPanel.RIDE_242.contentWidth();
 
     /** A list row spans the content width minus the star button and its gap. */
     static final int ROW = WIDTH - BodyLine.SIDE_GAP - BodyLine.PLATE;
 
-    /** Map frame geometry in content coordinates on {@link DialogPanel#RIDE_243}. */
+    /** Map frame geometry in content coordinates on {@link DialogPanel#RIDE_242}. */
     static final int MAP_X = 0;
 
     static final int MAP_Y = 0;
@@ -147,8 +146,8 @@ final class RideDialog {
     static final int MAP_INNER_X = 1;
     static final int MAP_INNER_Y = 1;
 
-    /** The bottom row of pan, recenter, zoom and list or map buttons, the same in both views. */
-    static final int CONTROLS_Y = MAP_Y + MAP_OUTER_H + 7;
+    /** The bottom row of pan, recenter, zoom and list or map buttons, the same in both views, 6 under the map. */
+    static final int CONTROLS_Y = MAP_Y + MAP_OUTER_H + 6;
 
     /** The itinerary column right of the map, 7 px clear of its frame, and the star and ride plates under it. */
     static final int ITIN_X = MAP_OUTER_W + 7;
@@ -186,7 +185,6 @@ final class RideDialog {
 
     private static final int LIST_Y = 1;
     private static final int TEXT_TOP = 50;
-    private static final int EMPTY_TEXT = BodyColumn.BODY_TOP + 5;
 
     private sealed interface ItinEntry permits SwitchEntry, StopEntry, MoreEntry {}
 
@@ -217,7 +215,7 @@ final class RideDialog {
     private static Dialog emptyDialog(final GameDocument document, final Dialogs.Send send, final Answers answers) {
         final DialogTitle title = DialogTitle.of(DialogPanel.RIDE_LIST_33, TEXT_TOP)
                 .header(Symbol.RAIL, Dialogs.plain(document.title()), List.of());
-        title.centred(EMPTY_TEXT, document.label("none"), Colours.SOFT);
+        title.centred(BodyColumn.PANEL_TO_CONTENT, document.label("none"), Colours.SOFT);
         return Dialog.create(builder -> builder.empty()
                 .base(Dialogs.base(title.build()).body(List.of()).build())
                 .type(closeFooter(document, send, answers)));
@@ -230,11 +228,11 @@ final class RideDialog {
             final Dialogs.Send send,
             final Answers answers) {
         final DialogCanvas canvas = buildMapCanvas(document, context, state, send, answers);
-        final DialogTitle title = DialogTitle.of(DialogPanel.RIDE_243, canvas.panelTop())
-                .header(Symbol.RAIL, Dialogs.plain(document.title()), List.of());
+        final DialogTitle title =
+                DialogTitle.of(DialogPanel.RIDE_242).header(Symbol.RAIL, Dialogs.plain(document.title()), List.of());
         return Dialog.create(builder -> builder.empty()
                 .base(Dialogs.base(title.build())
-                        .body(List.of(Dialogs.line(canvas, FocusRing.Ground.BEVEL_FOOT, title)))
+                        .body(List.of(Dialogs.line(canvas, title)))
                         .build())
                 .type(closeFooter(document, send, answers)));
     }
@@ -244,7 +242,7 @@ final class RideDialog {
         return Dialogs.bodyOnly(BodyLine.normalButton(document.label("close")), BodyLine.NATIVE_BUTTON, close);
     }
 
-    /** Builds the ride map canvas on {@link DialogPanel#RIDE_243} for {@code context} and {@code state}. */
+    /** Builds the ride map canvas on {@link DialogPanel#RIDE_242} for {@code context} and {@code state}. */
     static DialogCanvas buildMapCanvas(
             final GameDocument document,
             final Context context,
@@ -269,7 +267,7 @@ final class RideDialog {
                 context.spawnName(),
                 document.label("origin-track"));
 
-        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.RIDE_243);
+        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.RIDE_242);
         drawTerrainAndFrame(canvas, viewport);
         final List<RideMapView.Run> runs = RideMapView.rasterize(
                 context.graph(), plan.map(RideItinerary.Plan::routeRails).orElse(List.of()), viewport);
@@ -720,16 +718,16 @@ final class RideDialog {
             final Dialogs.Send send,
             final Answers answers) {
         final DialogCanvas canvas = buildListCanvas(document, context, state, send, answers);
-        final DialogTitle title = DialogTitle.of(DialogPanel.RIDE_243, canvas.panelTop())
-                .header(Symbol.RAIL, Dialogs.plain(document.title()), List.of());
+        final DialogTitle title =
+                DialogTitle.of(DialogPanel.RIDE_242).header(Symbol.RAIL, Dialogs.plain(document.title()), List.of());
         return Dialog.create(builder -> builder.empty()
                 .base(Dialogs.base(title.build())
-                        .body(List.of(Dialogs.line(canvas, FocusRing.Ground.BEVEL_FOOT, title)))
+                        .body(List.of(Dialogs.line(canvas, title)))
                         .build())
                 .type(closeFooter(document, send, answers)));
     }
 
-    /** Builds the paged station list on {@link DialogPanel#RIDE_243}, the map's panel, for {@code state}. */
+    /** Builds the paged station list on {@link DialogPanel#RIDE_242}, the map's panel, for {@code state}. */
     static DialogCanvas buildListCanvas(
             final GameDocument document,
             final Context context,
@@ -740,7 +738,7 @@ final class RideDialog {
         final Paging paging = Paging.of(stops.size(), EACH);
         final int page = Math.clamp(state.page(), 0, Math.max(0, paging.pages() - 1));
         final List<RideList.Stop> shown = paging.slice(stops, page);
-        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.RIDE_243);
+        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.RIDE_242);
         for (int index = 0; index < shown.size(); index++) {
             final RideList.Stop stop = shown.get(index);
             canvas.place(

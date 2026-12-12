@@ -66,14 +66,14 @@ class MapPackTest {
         assertEquals(2 * 2, textures(files, 16));
         assertEquals(1, textures(files, 32));
         assertEquals(1, textures(files, 64));
-        final String font = text(files, "assets/nordtal/font/terrain_v4_8.json");
+        final String font = text(files, "assets/nordtal/font/terrain_v5_8.json");
         assertEquals(3 * 3 * MapPack.ROWS, count(font, "\"type\":\"bitmap\""));
-        assertTrue(font.contains("\"ascent\":-158"), font.substring(0, 300));
-        final String closeFont = text(files, "assets/nordtal/font/terrain_v4_4.json");
+        assertTrue(font.contains("\"ascent\":-168"), font.substring(0, 300));
+        final String closeFont = text(files, "assets/nordtal/font/terrain_v5_4.json");
         assertEquals(5 * 5 * MapPack.ROWS, count(closeFont, "\"type\":\"bitmap\""));
-        final String worldFont = text(files, "assets/nordtal/font/terrain_v4_64.json");
-        assertTrue(worldFont.contains("\"ascent\":-16"), worldFont.substring(0, 300));
-        assertFalse(worldFont.contains("\"ascent\":2,"), worldFont.substring(0, 300));
+        final String worldFont = text(files, "assets/nordtal/font/terrain_v5_64.json");
+        assertTrue(worldFont.contains("\"ascent\":-26"), worldFont.substring(0, 300));
+        assertFalse(worldFont.contains("\"ascent\":-8,"), worldFont.substring(0, 300));
     }
 
     @Test

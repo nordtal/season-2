@@ -25,7 +25,7 @@ class RideMapViewTest {
         assertFalse(close.canZoomIn());
         assertTrue(close.canZoomOut());
         assertEquals(8, close.zoomOutScale());
-        assertEquals("nordtal:terrain_v6_4", close.mapFont());
+        assertEquals("nordtal:terrain_v7_4", close.mapFont());
         assertEquals(Character.toString(0xF0000), close.tileGlyph(0, 0, 0));
         assertEquals(Character.toString(0xF0000 + 3 * 0x2000 + 90 + 1), close.tileGlyph(1, 1, 3));
 
@@ -35,7 +35,7 @@ class RideMapViewTest {
         assertTrue(mid.canZoomOut());
         assertEquals(8, mid.zoomInScale());
         assertEquals(32, mid.zoomOutScale());
-        assertEquals("nordtal:terrain_v6_16", mid.mapFont());
+        assertEquals("nordtal:terrain_v7_16", mid.mapFont());
 
         final RideMapView.Viewport full = mid.zoomed(RideMapView.SCALE_MAX);
         assertEquals(RideMapView.SCALE_MAX, full.scale());

@@ -10,6 +10,7 @@ import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Viewer;
 import eu.nordtal.season.messages.document.DocumentSpec;
+import eu.nordtal.season.packbuilder.map.MapPack;
 import eu.nordtal.season.packrendering.Glyphs;
 import eu.nordtal.season.packrendering.menu.MenuFont;
 import eu.nordtal.season.packrendering.ui.Advances;
@@ -23,11 +24,13 @@ import eu.nordtal.season.papercommon.dialog.Dialogs;
 import eu.nordtal.season.papercommon.dialog.Paging;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntUnaryOperator;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import org.bukkit.entity.Player;
@@ -36,6 +39,9 @@ import org.junit.jupiter.api.Test;
 
 /** Verifies the ride map and ride list panels, layout geometry, hidden destination unpinning and font references. */
 class RideDialogTest {
+
+    /** How far the 26.3 client advances a glyph of a font it lacks. */
+    private static final int CLIENT_MISSING_ADVANCE = 6;
 
     private static final AppliedDocuments DOCUMENTS =
             new AppliedDocuments(RideDialogTest.class.getClassLoader(), Set.of("smp"));
@@ -191,7 +197,7 @@ class RideDialogTest {
         assertBodyRowsAdvanceAsComposed(listCanvas);
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_DISC_ACCENT), "visible destination is pinned on the map");
         assertFalse(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_CART), "the map view leaves the itinerary out");
-        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_v6_8"), "terrain map font is drawn");
+        assertTrue(containsFont(visibleBuilt, RideMapView.FONT + 8), "terrain map font is drawn");
         assertFalse(containsGlyph(visibleBuilt, "Recentre"), "recentre stays hidden when cart is visible");
 
         final RideDialog.Context hiddenCtx =
@@ -235,7 +241,7 @@ class RideDialogTest {
         final Component routeBuilt = routeCanvas.build(DialogTitle.of(DialogPanel.RIDE_161));
         assertTrue(containsGlyph(routeBuilt, Glyphs.UI_MAP_ITIN_CART), "itinerary origin uses 11x7 cart glyph");
         assertTrue(containsGlyph(routeBuilt, Glyphs.UI_MAP_ITIN_PIN), "itinerary destination uses 7x8 pin glyph");
-        assertFalse(containsFont(routeBuilt, "nordtal:terrain_v6_8"), "the route view draws no terrain");
+        assertFalse(containsFont(routeBuilt, RideMapView.FONT + 8), "the route view draws no terrain");
         assertTrue(containsGlyph(routeBuilt, "Map"), "the route view switches back to the map");
     }
 
@@ -500,18 +506,25 @@ class RideDialogTest {
         assertTrue(containsGlyph(built, "Station ★"), "non-small destination label falls back to vanilla text");
     }
 
-    /** The client centres the first row by its advance, so any row but the box's text row must advance 0. */
+    /**
+     * Checks that every row but the box's text row advances 0, with the map pack's terrain fonts and without them.
+     * The client centres the first row by its advance.
+     */
     private static void assertBodyRowsAdvanceAsComposed(final DialogCanvas canvas) {
         final DialogTitle title = DialogTitle.of(DialogPanel.RIDE_161).header(Symbol.RAIL, "Ride", List.of());
         final List<Integer> rows = Advances.rows(
-                canvas.build(title),
-                Map.of(
-                        "nordtal:terrain_v6_4", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v6_8", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v6_16", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v6_32", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v6_64", RideMapView.TILE_PX + 1));
+                canvas.build(title), terrainFonts(code -> MapPack.SPACES.getOrDefault(code, RideMapView.TILE_PX + 1)));
         assertEquals(0, rows.getFirst(), "first row " + rows);
+        final List<Integer> missing = Advances.rows(canvas.build(title), terrainFonts(code -> CLIENT_MISSING_ADVANCE));
+        assertEquals(rows, missing, "rows without the map pack");
+    }
+
+    private static Map<String, IntUnaryOperator> terrainFonts(final IntUnaryOperator advance) {
+        final Map<String, IntUnaryOperator> fonts = new HashMap<>();
+        for (final int scale : MapPack.SCALES) {
+            fonts.put(RideMapView.FONT + scale, advance);
+        }
+        return fonts;
     }
 
     private static boolean containsGlyph(final Component component, final String glyph) {

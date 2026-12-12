@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntUnaryOperator;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.ObjectComponent;
@@ -32,10 +33,10 @@ public final class Advances {
     }
 
     /**
-     * As {@link #rows(Component)}, with {@code outside} giving each font outside the pack one advance for all glyphs.
+     * As {@link #rows(Component)}, with {@code outside} giving each glyph's advance in each font outside the pack.
      * The nightly map pack's fonts are such fonts.
      */
-    public static List<Integer> rows(final Component component, final Map<String, Integer> outside) {
+    public static List<Integer> rows(final Component component, final Map<String, IntUnaryOperator> outside) {
         final List<Integer> rows = new ArrayList<>(List.of(0));
         walk(component, rows, new ArrayList<>(), outside);
         return rows;
@@ -52,7 +53,7 @@ public final class Advances {
             final Component component,
             final List<Integer> rows,
             final List<Spot> spots,
-            final Map<String, Integer> outside) {
+            final Map<String, IntUnaryOperator> outside) {
         if (component instanceof ObjectComponent) {
             spots.add(new Spot(rows.size() - 1, rows.getLast()));
             rows.set(rows.size() - 1, rows.getLast() + OBJECT);
@@ -131,10 +132,10 @@ public final class Advances {
         return component.style().decoration(TextDecoration.BOLD) == TextDecoration.State.TRUE ? 1 : 0;
     }
 
-    private static int advance(final String font, final int codePoint, final Map<String, Integer> outside) {
-        final Integer fixed = outside.get(font);
+    private static int advance(final String font, final int codePoint, final Map<String, IntUnaryOperator> outside) {
+        final IntUnaryOperator fixed = outside.get(font);
         if (fixed != null) {
-            return fixed;
+            return fixed.applyAsInt(codePoint);
         }
         final boolean letters = Glyphs.FONT_UI_TEXT.containsValue(font) || "minecraft:default".equals(font);
         if (letters && !Character.isSupplementaryCodePoint(codePoint)) {

@@ -4,6 +4,7 @@ import eu.nordtal.season.messagerendering.GameDocument;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.document.Slot;
 import eu.nordtal.season.messages.value.Example;
+import eu.nordtal.season.packbuilder.map.MapPack;
 import eu.nordtal.season.packrendering.Glyphs;
 import eu.nordtal.season.packrendering.ui.BodyColumn;
 import eu.nordtal.season.packrendering.ui.BodyLine;
@@ -300,6 +301,13 @@ final class RideDialog {
                 line -> line.art(Glyphs.UI_MAP_BG_LEFT, MAP_LEFT_W).art(Glyphs.UI_MAP_BG_RIGHT, MAP_RIGHT_W));
         final String font = view.mapFont();
         final int offsetX = view.offsetX();
+        final String back = Character.toString(MapPack.BACK);
+        // The client centres by the line's width, which the space glyphs keep for a client without the map pack.
+        canvas.place(
+                -MapPack.HIDDEN,
+                MAP_INNER_Y,
+                true,
+                line -> line.external(font, Character.toString(MapPack.HIDE), MapPack.HIDE_ADVANCE));
         for (int row = 0; row < RideMapView.TILE_ROWS; row++) {
             final int ty = view.tileY() + row;
             if (ty >= view.rows()) {
@@ -312,9 +320,14 @@ final class RideDialog {
                 }
                 final String glyph = view.tileGlyph(tx, ty, row);
                 final int x = MAP_INNER_X + offsetX + col * RideMapView.TILE_PX;
-                canvas.place(x, MAP_INNER_Y, true, line -> line.externalTile(font, glyph, RideMapView.TILE_PX));
+                canvas.place(x, MAP_INNER_Y, true, line -> line.external(font, glyph + back, MapPack.TILE_ADVANCE));
             }
         }
+        canvas.place(
+                MAP_INNER_X,
+                MAP_INNER_Y,
+                true,
+                line -> line.external(font, Character.toString(MapPack.SHOW), MapPack.SHOW_ADVANCE));
         canvas.place(
                 MAP_X,
                 MAP_Y,

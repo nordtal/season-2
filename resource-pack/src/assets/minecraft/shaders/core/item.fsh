@@ -35,7 +35,7 @@ layout(location = 7) in vec4 wallCoord;      // nordtal, from item.vsh
 layout(location = 8) in vec3 wallView;       // nordtal, from item.vsh
 layout(location = 9) in vec2 wallGround;     // nordtal, from item.vsh
 layout(location = 10) in vec3 wallSpan;      // nordtal, from item.vsh
-layout(location = 11) flat in ivec3 wallMeta;     // nordtal, from item.vsh: look ID, LUT tile origin
+layout(location = 11) flat in ivec3 wallMeta;     // nordtal, from item.vsh: look ID (low 4 bits) | mode (bits 4..5), LUT tile origin
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -68,6 +68,21 @@ vec3 wallLut(ivec2 p) {
     return texelFetch(Sampler0, wallMeta.yz + (p & ivec2(WALL_LUT_SIZE - 1)), 0).rgb;
 }
 
+// Bilinear lookup into the 128x128 LUT tile so drifting noise scrolls smoothly instead of stepping per LUT texel.
+vec3 wallLutSmooth(vec2 p) {
+    vec2 f = floor(p);
+    vec2 w = p - f;
+    ivec2 i0 = ivec2(f);
+    ivec2 i1 = i0 + 1;
+    ivec2 m = ivec2(WALL_LUT_SIZE - 1);
+    ivec2 o = wallMeta.yz;
+    vec3 c00 = texelFetch(Sampler0, o + (i0 & m), 0).rgb;
+    vec3 c10 = texelFetch(Sampler0, o + (ivec2(i1.x, i0.y) & m), 0).rgb;
+    vec3 c01 = texelFetch(Sampler0, o + (ivec2(i0.x, i1.y) & m), 0).rgb;
+    vec3 c11 = texelFetch(Sampler0, o + (i1 & m), 0).rgb;
+    return mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y);
+}
+
 // Distance-faded two-octave body mottling via two LUT fetches (G and B hold 8-texel-per-cell smooth noise).
 float wallBlobs(float away, vec2 fineAt, vec2 broadAt) {
     float broadW = 1.0 - smoothstep(35.0, 60.0, away);
@@ -75,9 +90,15 @@ float wallBlobs(float away, vec2 fineAt, vec2 broadAt) {
         return 0.5;
     }
     float fineW = 1.0 - smoothstep(18.0, 35.0, away);
-    float b1 = fineW > 0.005 ? mix(0.5, wallLut(ivec2(floor(fineAt)) + ivec2(13, 29)).g, fineW) : 0.5;
-    float b2 = wallLut(ivec2(floor(broadAt)) + ivec2(71, 43)).b;
+    float b1 = fineW > 0.005 ? mix(0.5, wallLutSmooth(fineAt + vec2(13.0, 29.0)).g, fineW) : 0.5;
+    float b2 = wallLutSmooth(broadAt + vec2(71.0, 43.0)).b;
     return mix(0.5, 0.55 * b1 + 0.45 * b2, broadW);
+}
+
+// Smoothly interpolates tone across the three middle body shades so drifting noise never snaps between steps.
+vec4 wallToneShade(vec4 shade[5], float tone) {
+    float t = clamp(tone, 0.0, 1.0) * 2.0;
+    return t < 1.0 ? mix(shade[1], shade[2], t) : mix(shade[2], shade[3], t - 1.0);
 }
 
 // 0 at a, 1 at b, with no slope and no bend at either end: the softest way in and out.
@@ -353,13 +374,13 @@ vec4 wallField(
     #endif
     if (needFold) {
         float x = mix(coord.x, (q.x + 0.5) / 16.0, columns);
-        float fold1 = wallLut(ivec2(int(floor(x * 2.5 - gameTime * 4864.0)), int(floor(gameTime * 2432.0)) + 11)).g;
+        float fold1 = wallLutSmooth(vec2(x * 2.5 - gameTime * 4864.0, gameTime * 2432.0 + 11.0)).g;
         float fold2W = 1.0 - smoothstep(32.0, 56.0, away);
         float fold2 = fold2W > 0.005
-            ? mix(0.5, wallLut(ivec2(int(floor(x * 6.4 + gameTime * 9600.0)), int(floor(gameTime * 3328.0)) + 53)).b, fold2W)
+            ? mix(0.5, wallLutSmooth(vec2(x * 6.4 + gameTime * 9600.0, gameTime * 3328.0 + 53.0)).b, fold2W)
             : 0.5;
         float fold3 = columns > 0.005
-            ? mix(0.5, wallLut(ivec2(int(floor(x * 16.0 - gameTime * 28800.0)), int(floor(gameTime * 4864.0)) + 97)).g, columns)
+            ? mix(0.5, wallLutSmooth(vec2(x * 16.0 - gameTime * 28800.0, gameTime * 4864.0 + 97.0)).g, columns)
             : 0.5;
         fold = smoothstep(0.24, 0.76, 0.52 * fold1 + 0.33 * fold2 + 0.15 * fold3);
     }
@@ -385,12 +406,12 @@ vec4 wallField(
             vec2(q.x + 0.5, q.y + 0.5) * 1.3333 - vec2(0.0, gameTime * 4864.0),
             vec2(q.x + 0.5, q.y + 0.5) * 0.8 + vec2(gameTime * 1024.0, -gameTime * 1920.0));
         float tone = 0.5 + (blobs - 0.5) * WALL_MOTTLE + (fold - 0.5) * WALL_FOLD_LIFT;
-        int plain = 1 + int(clamp(floor(tone * 3.0), 0.0, 2.0));
-        body = WALL_SHADE[plain];
         if (detail > 0.005) {
             float grain = wallLut(qi).r;
-            int shade = 1 + int(clamp(floor((tone + (grain - 0.5) * WALL_GRAIN) * 3.0), 0.0, 2.0));
-            body = mix(body, WALL_SHADE[shade], detail);
+            tone += (grain - 0.5) * WALL_GRAIN * detail;
+        }
+        body = wallToneShade(WALL_SHADE, tone);
+        if (detail > 0.005) {
             ivec2 inBlock = qi & 15;
             float outline = mix(WALL_OUTLINE_FAR, 1.0, 1.0 - smoothstep(WALL_OUTLINE_CLEAR, WALL_OUTLINE_FAINT, length(view))) * detail;
             if (inBlock.y == 0 || inBlock.x == 0) {
@@ -499,12 +520,12 @@ float wallBlocksAlpha(vec4 shade[5], WallTexel t, vec3 view) {
 }
 
 vec4 wallBlocks(vec4 shade[5], WallTexel t, float tone, vec3 view) {
-    int plain = 1 + int(clamp(floor(tone * 3.0), 0.0, 2.0));
-    vec4 body = shade[plain];
     if (t.detail > 0.005) {
         float grain = wallLut(t.qi).r;
-        int grained = 1 + int(clamp(floor((tone + (grain - 0.5) * WALL_GRAIN) * 3.0), 0.0, 2.0));
-        body = mix(body, shade[grained], t.detail);
+        tone += (grain - 0.5) * WALL_GRAIN * t.detail;
+    }
+    vec4 body = wallToneShade(shade, tone);
+    if (t.detail > 0.005) {
         float outline = mix(WALL_OUTLINE_FAR, 1.0, 1.0 - smoothstep(WALL_OUTLINE_CLEAR, WALL_OUTLINE_FAINT, length(view))) * t.detail;
         if (t.inBlock.y == 0 || t.inBlock.x == 0) {
             body = mix(body, shade[0], outline);
@@ -542,7 +563,7 @@ vec4 wallNetherField(vec4 coord, vec3 view, float fromTop, float fromBottom, flo
         float farE = farW > 0.005 && nearE < farW ? wallFlakes(up, gameTime, 16.0, 12.0, 0.40, 0, 0.6, 42) * farW : 0.0;
         float embers = max(nearE, farE);
         if (embers > 0.005) {
-            float lit = smoothstep(0.42, 0.66, wallLut(ivec2(floor(vec2(middle.x * 0.4, middle.y * 0.2857 + gameTime * 1024.0))) + ivec2(17, 61)).g);
+            float lit = smoothstep(0.42, 0.66, wallLutSmooth(vec2(middle.x * 0.4 + 17.0, middle.y * 0.2857 + gameTime * 1024.0 + 61.0)).g);
             ember = embers * lit * emberShow * (0.45 + 0.55 * t.detail);
         }
     }
@@ -558,14 +579,14 @@ vec4 wallNetherField(vec4 coord, vec3 view, float fromTop, float fromBottom, flo
         float jr = wallLut(ivec2(bp.x * 17 + 31, bp.y * 23 + 47)).r;
         bool seamed = (t.inBlock.y == 0 && jr < 0.125) || (t.inBlock.x == 0 && fract(jr * 8.0) < 0.125);
         if (seamed) {
-            float heat = wallLut(ivec2(floor(vec2(middle.x * 0.2, middle.y * 0.25 - gameTime * 1920.0))) + ivec2(83, 19)).b;
+            float heat = wallLutSmooth(vec2(middle.x * 0.2 + 83.0, middle.y * 0.25 - gameTime * 1920.0 + 19.0)).b;
             bodyA += 0.10 * t.detail * smoothstep(0.35, 0.75, heat);
         }
     }
     float alpha = mix(bodyA * wallEase(0.0, 3.0, depth), 0.90, ember);
     return vec4(0.0, 0.0, 0.0, min(alpha * (1.0 + 0.2 * t.close), 0.97) * reach);
     #else
-    float heat = wallLut(ivec2(floor(vec2(middle.x * 0.2, middle.y * 0.25 - gameTime * 1920.0))) + ivec2(83, 19)).b;
+    float heat = wallLutSmooth(vec2(middle.x * 0.2 + 83.0, middle.y * 0.25 - gameTime * 1920.0 + 19.0)).b;
     float glow = smoothstep(0.35, 0.75, heat);
     float blobs = wallBlobs(
         away,
@@ -670,7 +691,7 @@ vec4 wallEndField(
     #ifdef OIT_TRANSMITTANCE
     vec4 body = vec4(0.0, 0.0, 0.0, wallBlocksAlpha(WALL_END_SHADE, t, view));
     #else
-    float tide = wallLut(ivec2(floor(vec2(middle.x * 0.0625 - gameTime * 512.0, middle.y * 0.0833))) + ivec2(41, 79)).b;
+    float tide = wallLutSmooth(vec2(middle.x * 0.0625 - gameTime * 512.0 + 41.0, middle.y * 0.0833 + 79.0)).b;
     float blobs = wallBlobs(
         away,
         middle * 1.3333 + vec2(gameTime * 1664.0, 0.0),
@@ -696,15 +717,15 @@ vec4 wallEndField(
 }
 
 const float WALL_SKY_FADE = 48.0;
-const float WALL_FLOAT_START = 18.0;
-const float WALL_FLOAT_FULL = 22.0;
+const float WALL_FLOAT_START = 22.0;
+const float WALL_FLOAT_FULL = 28.0;
 const float WALL_FLOAT_WIDE = 12.0;
 const float WALL_FLOAT_EDGE = 24.0;
 const float WALL_FLOAT_FAR = 48.0;
 
 #ifdef OIT_DEPTH_BOUNDS
 // Fast band + reach bounds check for OIT_DEPTH_BOUNDS: skips all LUT fetches, noise, and snow.
-bool wallInBounds(int look, vec4 coord, vec3 view, vec2 ground, vec3 span) {
+bool wallInBounds(int look, bool skyActive, bool floatAllowed, vec4 coord, vec3 view, vec2 ground, vec3 span) {
     if (look == WALL_END && coord.y <= WALL_END_FLOOR - WALL_END_SINK) {
         return false;
     }
@@ -717,10 +738,10 @@ bool wallInBounds(int look, vec4 coord, vec3 view, vec2 ground, vec3 span) {
     float groundTop = under + above + ground.y;
     float upperEnd = span.y / max(span.x, 0.0001);
     float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
-    float baseTop = (look != WALL_NETHER && feet > under + WALL_FLOAT_START)
+    float baseTop = (look != WALL_NETHER && floatAllowed && feet > under + WALL_FLOAT_START)
         ? max(groundTop, feet + above)
         : groundTop;
-    float sky = wallEase(baseTop + 8.0, baseTop + 48.0, upperEnd);
+    float sky = skyActive ? wallEase(baseTop + 8.0, baseTop + 48.0, upperEnd) : 0.0;
     float top = mix(groundTop, max(groundTop, upperEnd), sky);
     float knownBottom = under - WALL_BELOW;
     float groundBottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);
@@ -737,7 +758,7 @@ bool wallInBounds(int look, vec4 coord, vec3 view, vec2 ground, vec3 span) {
             if (caveMask > 0.005 && coord.y <= feet + above && coord.y >= feet - WALL_BELOW && horizAway <= 25.0 && reachAway < 25.0) {
                 return true;
             }
-        } else if (feet > under + WALL_FLOAT_START) {
+        } else if (floatAllowed && feet > under + WALL_FLOAT_START) {
             float floatMask = wallEase(WALL_FLOAT_START, WALL_FLOAT_FULL, feet - under)
                             * (1.0 - wallEase(WALL_FLOAT_WIDE, WALL_FLOAT_EDGE, abs(view.x)))
                             * (1.0 - sky);
@@ -751,7 +772,7 @@ bool wallInBounds(int look, vec4 coord, vec3 view, vec2 ground, vec3 span) {
 #endif
 
 // The wall's contour: a steady band on the ground under the panel, plus optional cave or floating band.
-vec4 wallBand(int look, vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
+vec4 wallBand(int look, bool skyActive, bool floatAllowed, vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
     float camera = coord.y - view.y;
     float feet = camera - WALL_EYE;
     bool knownGround = ground.x > -100000.0;
@@ -763,10 +784,10 @@ vec4 wallBand(int look, vec4 coord, vec3 view, vec2 ground, vec3 span, float gam
 
     float upperEnd = span.y / max(span.x, 0.0001);
     float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
-    float baseTop = (look != WALL_NETHER && feet > under + WALL_FLOAT_START)
+    float baseTop = (look != WALL_NETHER && floatAllowed && feet > under + WALL_FLOAT_START)
         ? max(groundTop, feet + above)
         : groundTop;
-    float sky = wallEase(baseTop + 8.0, baseTop + 48.0, upperEnd);
+    float sky = skyActive ? wallEase(baseTop + 8.0, baseTop + 48.0, upperEnd) : 0.0;
     float top = mix(groundTop, max(groundTop, upperEnd), sky);
     float knownBottom = under - WALL_BELOW;
     float groundBottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);
@@ -800,7 +821,7 @@ vec4 wallBand(int look, vec4 coord, vec3 view, vec2 ground, vec3 span, float gam
             lFadeEnd = 25.0;
             localMask = caveMask;
         }
-    } else if (feet > under + WALL_FLOAT_START) {
+    } else if (floatAllowed && feet > under + WALL_FLOAT_START) {
         float floatMask = wallEase(WALL_FLOAT_START, WALL_FLOAT_FULL, feet - under)
                         * (1.0 - wallEase(WALL_FLOAT_WIDE, WALL_FLOAT_EDGE, abs(view.x)))
                         * (1.0 - sky);
@@ -855,7 +876,10 @@ vec4 calculateFinalColor(vec4 color, bool wall, float fogReach) {
 
 void main() {
     // nordtal: identify wall fragments by flat vertex look ID and atlas tile bounds without fetching Sampler0
-    int wallLookId = wallMeta.x;
+    int wallLookId = wallMeta.x & 15;
+    int wallMode = wallMeta.x >> 4;
+    bool wallSkyActive = wallMode == 2;
+    bool wallFloatAllowed = wallMode >= 1;
     ivec2 pixel = ivec2(floor(texCoord0 * vec2(textureSize(Sampler0, 0))));
     bool wall = wallLookId != WALL_NONE
         && all(greaterThanEqual(pixel, wallMeta.yz))
@@ -864,13 +888,13 @@ void main() {
 
     if (wall) {
         #ifdef OIT_DEPTH_BOUNDS
-        if (!wallInBounds(wallLookId, wallCoord, wallView, wallGround, wallSpan)) {
+        if (!wallInBounds(wallLookId, wallSkyActive, wallFloatAllowed, wallCoord, wallView, wallGround, wallSpan)) {
             discard;
         }
         executeAlphaOnlyPhase(gl_FragCoord.z, 0.5 * ColorModulator.a);
         return;
         #endif
-        color = wallBand(wallLookId, wallCoord, wallView, wallGround, wallSpan, GameTime);
+        color = wallBand(wallLookId, wallSkyActive, wallFloatAllowed, wallCoord, wallView, wallGround, wallSpan, GameTime);
         color.a *= ColorModulator.a;
         if (color.a < 0.012) {
             discard;

@@ -51,18 +51,20 @@ layout(location = 9) out vec2 wallGround;
 // nordtal: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
 // z = 1 - x times the lower end's, so a fragment divides both heights out again.
 layout(location = 10) out vec3 wallSpan;
-// nordtal: x = wall dimension look ID (WALL_NONE for non-wall items), yz = atlas origin of its 128x128 LUT tile.
+// nordtal: x = wall dimension look ID (low 4 bits) | display mode (bits 4..5: 0 grounded, 1 float, 2 sky), yz = LUT origin.
 layout(location = 11) flat out ivec3 wallMeta;
 
 void main() {
-    // nordtal: identify fallback strips (dropped off-screen) and field strip slivers (widened to 1 block) first.
+    // nordtal: identify fallback strips (dropped off-screen) and field strip slivers (widened to column width) first.
     ivec3 channel = ivec3(round(Color.rgb * 255.0));
     bool fallbackTint = wallIsFallbackTint(channel);
     int wallLookId = WALL_NONE;
     ivec2 wallLutOrigin = ivec2(0);
     float wallUpper = 0.0;
     bool wallRightU = false;
-    // nordtal: field strips glow at full light, so no other item needs the atlas lookup
+    float wallColWidth = 1.0;
+    int wallMode = 0;
+    // nordtal: field strips encode skyward state and column width in UV2 with block light >= 1
     if (fallbackTint) {
         ivec2 atlas = textureSize(Sampler0, 0);
         vec2 corner = UV0 * vec2(atlas);
@@ -91,7 +93,7 @@ void main() {
                 return;
             }
         }
-    } else if (UV2 == ivec2(240)) {
+    } else if (UV2.x >= 16) {
         // nordtal: strip faces inset UVs by half a texel so each corner samples its own encoded marker
         ivec2 atlas = textureSize(Sampler0, 0);
         ivec2 at = clamp(ivec2(floor(UV0 * vec2(atlas))), ivec2(0), atlas - 1);
@@ -103,6 +105,12 @@ void main() {
             bool isUpper = (cornerBits & 2) != 0;
             ivec2 origin = at - ivec2(isRightU ? (WALL_LUT_SIZE - 1) : 0, isUpper ? 0 : (WALL_LUT_SIZE - 1));
             if (all(greaterThanEqual(origin, ivec2(0))) && all(lessThanEqual(origin + WALL_LUT_SIZE, atlas))) {
+                int code = ((UV2.x >> 4) - 1) * 16 + (UV2.y >> 4);
+                wallMode = code / 80;
+                int idx = code - wallMode * 80;
+                // nordtal: 1-column corner stubs encode a +/-0.0075 fine width offset in UV0.x sub-texel position.
+                float uSub = clamp(round(fract(UV0.x * float(atlas.x)) * 10.0) - 5.0, -4.0, 4.0);
+                wallColWidth = max(0.01, 0.01 + float(idx) * 0.015 + uSub * 0.001875);
                 wallRightU = isRightU;
                 wallUpper = isUpper ? 1.0 : 0.0;
                 wallLookId = look;
@@ -110,21 +118,22 @@ void main() {
             }
         }
     }
-    wallMeta = ivec3(wallLookId, wallLutOrigin);
+    wallMeta = ivec3(wallLookId | (wallMode << 4), wallLutOrigin);
 
-    // nordtal: the wall's horizontal tangent has one sign for both faces, so both sides share one world pattern.
-    vec2 tangent = vec2(-Normal.z, Normal.x);
+    // nordtal: normalize the horizontal tangent because 8-bit Normal quantization shrinks diagonal normals.
+    vec2 tangent = normalize(vec2(-Normal.z, Normal.x));
     if (tangent.x < -0.0001 || (abs(tangent.x) <= 0.0001 && tangent.y < 0.0)) {
         tangent = -tangent;
     }
     bool sameDir = dot(vec2(Normal.z, -Normal.x), tangent) > 0.0;
     bool plusTangent = wallRightU == sameDir;
 
-    // nordtal: field strip columns are 0.001-block slivers so shader packs rasterize zero marker pixels;
-    // widen each sliver back to its full 1-block column before projecting and computing wall coordinates.
+    // nordtal: field strip columns are 0.001-block slivers scaled by columnWidth so shader packs rasterize zero marker
+    // pixels; widen each sliver back to its exact width (0.0005 * columnWidth + 0.4995 * wallColWidth = 0.5 * width).
     vec3 pos = Position;
     if (wallLookId != WALL_NONE) {
-        pos.xz += tangent * (plusTangent ? 0.4995 : -0.4995);
+        float halfWiden = 0.4995 * wallColWidth;
+        pos.xz += tangent * (plusTangent ? halfWiden : -halfWiden);
     }
 
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);

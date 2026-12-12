@@ -370,8 +370,11 @@ public final class DialogCanvas {
         return this;
     }
 
-    /** Builds the canvas framed on {@code ground}. */
+    /** Builds the canvas framed on {@code ground}. Refuses a full-panel canvas, which draws its panel. */
     public Component build(final FocusRing.Ground ground) {
+        if (panel != null) {
+            throw new IllegalStateException("a canvas of " + panel + " draws its panel: build it with its title");
+        }
         final Pen pen = draw();
         return FocusRing.frame(pen.build(width), width, rows, ground, lower());
     }

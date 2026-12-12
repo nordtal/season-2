@@ -45,8 +45,11 @@ class DialogCanvasTest {
     }
 
     @Test
-    void aFullPanelCanvasRefusesAPanelOfNoWholeTextRowsAndAnotherPanelsTitle() {
+    void aFullPanelCanvasRefusesAPanelOfNoWholeTextRowsAGroundAndAnotherPanelsTitle() {
         assertThrows(IllegalArgumentException.class, () -> DialogCanvas.of(DialogPanel.STATION_48));
+        assertThrows(
+                IllegalStateException.class,
+                () -> DialogCanvas.of(DialogPanel.WIDE_161).build(FocusRing.Ground.PANEL));
         final DialogTitle other = DialogTitle.of(DialogPanel.COMPACT_116);
         assertThrows(
                 IllegalArgumentException.class,

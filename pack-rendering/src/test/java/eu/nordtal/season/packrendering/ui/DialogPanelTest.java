@@ -18,7 +18,7 @@ class DialogPanelTest {
     /** The smallest screen less the header and the footer, 33 each. */
     private static final int TALLEST = 174;
 
-    /** The ride map's panel, wider and taller until its layout fits the smallest screen. */
+    // shortcut: the ride map's panel is wider and taller than the smallest screen, until its layout fits it.
     private static final Set<DialogPanel> TOO_LARGE = EnumSet.of(DialogPanel.RIDE_242);
 
     @Test

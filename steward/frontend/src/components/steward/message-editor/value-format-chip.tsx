@@ -1,12 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import type { Fill } from "@/components/steward/message-editor/examples"
+import { Hint } from "@/components/steward/status"
 import { CaretDownIcon, CheckIcon } from "@/components/ui/icons"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
-
-type Mode = "closed" | "hover" | "pinned"
 
 export function ValueFormatChip({
   name,
@@ -14,6 +13,8 @@ export function ValueFormatChip({
   value,
   styles,
   fill,
+  selected: isSelected,
+  onSelect,
   onChange,
   onResume,
 }: {
@@ -22,37 +23,30 @@ export function ValueFormatChip({
   value: string | undefined
   styles: readonly string[]
   fill: Fill
+  selected?: boolean
+  onSelect?: () => void
   onChange: (style: string | undefined) => void
   onResume: () => void
 }) {
   const titleId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const timer = useRef<number | undefined>(undefined)
-  const [mode, setMode] = useState<Mode>("closed")
+  const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const options = [undefined, ...styles]
-  const selected = Math.max(0, options.indexOf(value))
+  const current = Math.max(0, options.indexOf(value))
 
-  useEffect(() => () => window.clearTimeout(timer.current), [])
   useLayoutEffect(() => {
-    if (mode === "pinned") list.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')[active]?.focus()
-  }, [active, mode])
+    if (open) list.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')[active]?.focus()
+  }, [active, open])
 
-  function openPinned() {
-    window.clearTimeout(timer.current)
-    setActive(selected)
-    setMode("pinned")
-  }
-
-  function hover(next: "hover" | "closed", delay: number, pointer: string) {
-    if (pointer !== "mouse" || mode === "pinned") return
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setMode(next), delay)
+  function openMenu() {
+    setActive(current)
+    setOpen(true)
   }
 
   function choose(style: string | undefined) {
-    setMode("closed")
+    setOpen(false)
     if (style === value) onResume()
     else onChange(style)
   }
@@ -76,7 +70,7 @@ export function ValueFormatChip({
         choose(options[index])
         break
       case "Tab":
-        setMode("closed")
+        setOpen(false)
         if (event.shiftKey) trigger.current?.focus()
         else onResume()
         break
@@ -89,65 +83,61 @@ export function ValueFormatChip({
 
   return (
     <Popover
-      open={mode !== "closed"}
-      onOpenChange={(open) => {
-        if (open) openPinned()
-        else {
-          window.clearTimeout(timer.current)
-          setMode("closed")
-        }
+      open={open}
+      onOpenChange={(next) => {
+        if (next) openMenu()
+        else setOpen(false)
       }}
     >
-      <PopoverTrigger asChild>
-        <button
-          ref={trigger}
-          type="button"
-          data-chip-trigger
-          aria-label={name}
-          aria-haspopup="dialog"
-          className="group mx-px inline-flex items-center gap-1 rounded-full border border-input bg-control px-1.5 align-middle text-badge whitespace-nowrap text-mark focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          style={{ textShadow: "none" }}
-          onPointerEnter={(event) => hover("hover", 150, event.pointerType)}
-          onPointerLeave={(event) => hover("closed", 200, event.pointerType)}
-          onClick={(event) => {
-            if (mode !== "hover") return
-            event.preventDefault()
-            openPinned()
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowDown" && event.key !== "Enter" && event.key !== " ") return
-            event.preventDefault()
-            event.stopPropagation()
-            openPinned()
-          }}
-        >
-          {name}
-          {value === undefined ? (
-            <CaretDownIcon
-              aria-hidden
-              className="size-3 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100"
-            />
-          ) : (
-            <span className="rounded-full bg-control-hover px-1 text-caption text-primary-text">{value}</span>
-          )}
-        </button>
-      </PopoverTrigger>
+      <Hint tip={fill(name, value)}>
+        <PopoverTrigger asChild>
+          <button
+            ref={trigger}
+            type="button"
+            data-chip-trigger
+            data-chip-selected={isSelected || undefined}
+            aria-label={name}
+            aria-haspopup="dialog"
+            className={cn(
+              "group mx-px inline-flex cursor-pointer items-center gap-1 rounded-full border border-input bg-control px-1.5 align-baseline font-mono text-badge whitespace-nowrap text-mark transition-colors hover:bg-control-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              isSelected && "border-primary bg-primary/25 ring-2 ring-primary/50",
+            )}
+            style={{ textShadow: "none" }}
+            onMouseDown={(event) => {
+              event.preventDefault()
+              onSelect?.()
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "Enter" && event.key !== " ") return
+              event.preventDefault()
+              event.stopPropagation()
+              openMenu()
+            }}
+          >
+            {name}
+            {value === undefined ? (
+              <CaretDownIcon
+                aria-hidden
+                className="size-3 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100"
+              />
+            ) : (
+              <span className="rounded-full bg-control-hover px-1 text-caption text-primary-text">{value}</span>
+            )}
+          </button>
+        </PopoverTrigger>
+      </Hint>
       <PopoverContent
-        role={mode === "hover" ? "group" : "dialog"}
+        role="dialog"
         aria-labelledby={titleId}
         align="start"
         collisionPadding={8}
         className="w-64 max-w-[calc(100vw-(--spacing(4)))] p-1"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          if (mode === "pinned") list.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus()
+          list.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus()
         }}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeyDown={() => {
-          if (mode === "pinned") trigger.current?.focus()
-        }}
-        onPointerEnter={() => window.clearTimeout(timer.current)}
-        onPointerLeave={(event) => hover("closed", 200, event.pointerType)}
+        onEscapeKeyDown={() => trigger.current?.focus()}
       >
         <div id={titleId} className="flex items-center justify-between gap-2 px-2 py-1 text-caption">
           <span>{name}</span>
@@ -160,7 +150,7 @@ export function ValueFormatChip({
               type="button"
               role="option"
               aria-selected={value === style}
-              tabIndex={mode === "pinned" && index === active ? 0 : -1}
+              tabIndex={open && index === active ? 0 : -1}
               className={cn(
                 "flex min-h-control w-full items-center gap-2 rounded-md px-2 text-start text-caption hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                 value === style && "bg-accent",

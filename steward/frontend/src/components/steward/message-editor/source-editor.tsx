@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 
 import type { GlyphInfo, MessageArg, TranslationBlock } from "@/lib/api"
 import { argumentText, marksOf, type Mark } from "@/lib/message-tree"
-import { capabilities, hexOf, isColour, parse, serialize } from "@/lib/rich-text"
+import { capabilities, commonStyle, hexOf, isColour, parse, serialize, totalLength } from "@/lib/rich-text"
 import type { Format, Style } from "@/lib/rich-text"
 import type { TextNode } from "@/lib/texts"
 import type { Fill } from "@/components/steward/message-editor/examples"
@@ -76,7 +76,8 @@ export function SourceEditor({
 }: SourceEditorProps) {
   const area = useRef<HTMLTextAreaElement>(null)
   const under = useRef<HTMLPreElement>(null)
-  const [caret, setCaret] = useState<number | null>(null)
+  const [selection, setSelection] = useState<{ from: number; to: number }>({ from: 0, to: 0 })
+  const [focused, setFocused] = useState(false)
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
   const [completionIndex, setCompletionIndex] = useState(0)
   const can = capabilities(format)
@@ -84,6 +85,19 @@ export function SourceEditor({
   const allArgs = useMemo(() => [...args, ...slotLabels], [args, slotLabels])
   const used = useMemo(() => usedPlaceholders(null, text), [text])
   const pieces = useMemo(() => highlight(text, format === "MINIMESSAGE", tones), [text, format, tones])
+
+  const syncSelection = (element: HTMLTextAreaElement) => {
+    const next = { from: element.selectionStart, to: element.selectionEnd }
+    setSelection((old) => (old.from === next.from && old.to === next.to ? old : next))
+  }
+
+  const caret = focused && selection.from === selection.to ? selection.from : null
+  const selected = selection.from < selection.to
+  const sharedStyle = useMemo(() => {
+    if (!selected) return {}
+    const parsed = parse(text.slice(selection.from, selection.to), format, toneTags)
+    return parsed ? commonStyle(parsed, 0, totalLength(parsed)) : {}
+  }, [selected, text, selection.from, selection.to, format, toneTags])
 
   const inlineTrigger = useMemo(() => {
     if (disabled || caret === null || dismissedAt === caret) return null
@@ -96,23 +110,25 @@ export function SourceEditor({
   )
   const activeCompletion = candidates.length === 0 ? 0 : Math.min(completionIndex, candidates.length - 1)
 
-  function replaceRange(from: number, to: number, inserted: string) {
+  function replaceRange(from: number, to: number, inserted: string, selectInserted = false) {
     const element = area.current
     onChange(text.slice(0, from) + inserted + text.slice(to))
-    const nextCaret = from + inserted.length
-    setCaret(nextCaret)
+    const nextFrom = selectInserted ? from : from + inserted.length
+    const nextTo = from + inserted.length
+    setSelection({ from: nextFrom, to: nextTo })
     setDismissedAt(null)
     requestAnimationFrame(() => {
       element?.focus()
-      element?.setSelectionRange(nextCaret, nextCaret)
+      element?.setSelectionRange(nextFrom, nextTo)
     })
   }
 
-  function replaceSelection(make: (selected: string) => string) {
+  function replaceSelection(make: (selectedText: string) => string, selectInserted = false) {
     const element = area.current
     if (!element) return
-    const { selectionStart: from, selectionEnd: to } = element
-    replaceRange(from, to, make(text.slice(from, to)))
+    const from = document.activeElement === element ? element.selectionStart : selection.from
+    const to = document.activeElement === element ? element.selectionEnd : selection.to
+    replaceRange(from, to, make(text.slice(from, to)), selectInserted)
   }
 
   function handleInsert(payload: InsertPayload) {
@@ -135,6 +151,32 @@ export function SourceEditor({
         : formatBlockRef(candidate.block.key, defaultBindingsFor(candidate.block, allArgs))
     replaceRange(inlineTrigger.start, caret, token)
     setCompletionIndex(0)
+  }
+
+  /** They restyle the selection through the runs when the selection reads on its own. */
+  function restyle(change: (style: Style) => Style) {
+    const element = area.current
+    if (!element) return
+    const from = document.activeElement === element ? element.selectionStart : selection.from
+    const to = document.activeElement === element ? element.selectionEnd : selection.to
+    if (from === to) return
+    const runs = parse(text.slice(from, to), format, toneTags)
+    if (runs === null) return
+    replaceRange(
+      from,
+      to,
+      serialize(
+        runs.map((run) => ({ ...run, style: change(run.style) })),
+        format,
+      ),
+      true,
+    )
+  }
+
+  function toggleDecoration(decoration: "bold" | "italic" | "underlined") {
+    if (!can.decorations.includes(decoration)) return
+    const on = sharedStyle[decoration] === true
+    restyle((style) => ({ ...style, [decoration]: on ? undefined : true }))
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -167,23 +209,27 @@ export function SourceEditor({
       onQuickNext()
       return
     }
+    if ((event.metaKey || event.ctrlKey) && selected) {
+      const key = event.key.toLowerCase()
+      if (key === "b" && can.decorations.includes("bold")) {
+        event.preventDefault()
+        toggleDecoration("bold")
+        return
+      }
+      if (key === "i" && can.decorations.includes("italic")) {
+        event.preventDefault()
+        toggleDecoration("italic")
+        return
+      }
+      if (key === "u" && can.decorations.includes("underlined")) {
+        event.preventDefault()
+        toggleDecoration("underlined")
+        return
+      }
+    }
     if (singleLine && event.key === "Enter") {
       event.preventDefault()
     }
-  }
-
-  /** They restyle the selection through the runs when the selection reads on its own. */
-  function restyle(change: (style: Style) => Style) {
-    const element = area.current
-    if (!element || element.selectionStart === element.selectionEnd) return
-    const runs = parse(text.slice(element.selectionStart, element.selectionEnd), format, toneTags)
-    if (runs === null) return
-    replaceSelection(() =>
-      serialize(
-        runs.map((run) => ({ ...run, style: change(run.style) })),
-        format,
-      ),
-    )
   }
 
   return (
@@ -211,11 +257,11 @@ export function SourceEditor({
         {format !== "PLAIN" ? (
           <StyleButtons
             format={format}
-            style={{}}
+            style={sharedStyle}
             tones={tones}
             args={allArgs}
             fill={fill}
-            disabled={disabled}
+            disabled={!selected || disabled}
             onStyle={restyle}
             nested
           />
@@ -227,12 +273,18 @@ export function SourceEditor({
           aria-hidden
           className={cn(
             MONO,
-            compact ? (singleLine ? "min-h-8 px-2 py-1" : "min-h-10 px-2 py-1") : "min-h-24 px-2.5 py-2",
+            compact
+              ? singleLine
+                ? "min-h-8 px-2 py-1"
+                : "min-h-10 max-h-36 overflow-y-auto px-2 py-1"
+              : singleLine
+                ? "min-h-8 px-2.5 py-1.5"
+                : "min-h-12 px-2.5 py-2",
             "pointer-events-none m-0 break-words whitespace-pre-wrap",
           )}
         >
           {pieces}
-          {"\n"}
+          {text.endsWith("\n") ? "\n" : null}
         </pre>
         <textarea
           ref={area}
@@ -246,21 +298,22 @@ export function SourceEditor({
           autoCapitalize="off"
           autoCorrect="off"
           onFocus={(event) => {
-            setCaret(event.currentTarget.selectionStart)
+            setFocused(true)
+            syncSelection(event.currentTarget)
             onFocus?.()
           }}
-          onBlur={() => setCaret(null)}
+          onBlur={() => setFocused(false)}
           onClick={(event) => {
-            setCaret(event.currentTarget.selectionStart)
+            syncSelection(event.currentTarget)
             setDismissedAt(null)
           }}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-          onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
+          onSelect={(event) => syncSelection(event.currentTarget)}
+          onKeyUp={(event) => syncSelection(event.currentTarget)}
           onKeyDown={handleKeyDown}
           onChange={(event) => {
             const next = singleLine ? event.target.value.replace(/\s*\n\s*/g, " ") : event.target.value
             onChange(next)
-            setCaret(event.target.selectionStart)
+            syncSelection(event.currentTarget)
             setDismissedAt(null)
             setCompletionIndex(0)
           }}
@@ -269,8 +322,9 @@ export function SourceEditor({
           }}
           className={cn(
             MONO,
-            compact ? "px-2 py-1" : "px-2.5 py-2",
-            "absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent break-words whitespace-pre-wrap text-transparent caret-foreground outline-none",
+            compact ? "px-2 py-1" : singleLine ? "px-2.5 py-1.5" : "px-2.5 py-2",
+            compact && !singleLine ? "overflow-y-auto" : "overflow-hidden",
+            "absolute inset-0 h-full w-full resize-none bg-transparent break-words whitespace-pre-wrap text-transparent caret-foreground outline-none",
             "selection:bg-primary/25 selection:text-transparent",
           )}
         />
@@ -314,12 +368,12 @@ export function highlight(text: string, markup: boolean, tones: Tones): ReactNod
 }
 
 const MARK_CLASSES: Record<Mark["kind"], string> = {
-  value: "rounded-sm bg-control text-primary-text",
+  value: "rounded-sm bg-control-hover text-primary-text",
   escape: "text-muted-foreground",
   tag: "text-chart-2",
   choice: "text-chart-4",
   pound: "text-chart-4",
-  block: "rounded-sm bg-control text-chart-3",
+  block: "rounded-sm bg-control-hover text-chart-3",
 }
 
 function styleOf(mark: Mark, tones: Tones): CSSProperties | undefined {

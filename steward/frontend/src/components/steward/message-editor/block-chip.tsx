@@ -192,6 +192,7 @@ export function BlockChip({
   args,
   language,
   disabled,
+  selected,
   openInitially,
   onOpenConsumed,
   onSelect,
@@ -203,6 +204,7 @@ export function BlockChip({
   args: readonly MessageArg[]
   language: string
   disabled?: boolean
+  selected?: boolean
   openInitially?: boolean
   onOpenConsumed?: () => void
   onSelect: () => void
@@ -252,6 +254,7 @@ export function BlockChip({
           <button
             type="button"
             disabled={disabled}
+            data-chip-selected={selected || undefined}
             onMouseDown={(event) => {
               event.preventDefault()
               onSelect()
@@ -264,6 +267,7 @@ export function BlockChip({
             className={cn(
               "mx-px inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-full border border-input bg-control px-1.5 align-baseline text-badge whitespace-nowrap text-foreground transition-colors hover:bg-control-hover",
               "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+              selected && "border-primary bg-primary/25 ring-2 ring-primary/50",
             )}
             style={{ textShadow: "none" }}
           >

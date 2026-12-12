@@ -12,10 +12,12 @@ import {
   parse,
   remove,
   serialize,
+  sliceRuns,
   totalLength,
   type Format,
   type Run,
 } from "@/lib/rich-text"
+import { adaptRuns } from "@/components/steward/message-editor/visual-dom"
 
 const TONES = ["neutral", "good", "bad", "warn", "muted", "accent", "brand", "emphasis", "faint"]
 
@@ -251,6 +253,21 @@ describe("editing runs", () => {
     const mixed = read("<red><bold>ab</bold>cd</red>")
     expect(commonStyle(mixed, 0, 4)).toEqual({ colour: "red" })
     expect(commonStyle(mixed, 0, 2)).toEqual({ colour: "red", bold: true })
+  })
+
+  it("slices across text, placeholders, building blocks and styles", () => {
+    const rich = read("<good>Buy {@terms.access} for {price}</good>!")
+    const sliced = sliceRuns(rich, 4, 11)
+    expect(serialize(sliced, "MINIMESSAGE")).toBe("<good>{@terms.access} for {price}</good>")
+  })
+
+  it("adapts pasted runs to the target format capabilities and single-line constraint", () => {
+    const mini = read("<good><bold>Hi</bold></good><glyph:coin><newline>{@terms.access}")
+    const forDiscord = adaptRuns(mini, "DISCORD_MARKDOWN", true)
+    expect(serialize(forDiscord, "DISCORD_MARKDOWN")).toBe("**Hi**\n{@terms.access}")
+
+    const forSingleLine = adaptRuns(mini, "PLAIN", false)
+    expect(serialize(forSingleLine, "PLAIN")).toBe("Hi {@terms.access}")
   })
 })
 

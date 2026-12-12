@@ -329,8 +329,8 @@ export function PaymentsTable({
       sortKey: "days",
       end: true,
       phone: { line: person ? 3 : 2, side: "end", labelled: true },
-      headClassName: "max-xl:px-2",
-      className: "tnum @rows:max-xl:px-2",
+      headClassName: "max-2xl:px-2",
+      className: "tnum @rows:max-2xl:px-2",
       render: (payment) => payment.days,
     },
     {
@@ -338,8 +338,8 @@ export function PaymentsTable({
       sortKey: "amount",
       end: true,
       phone: { line: 1, side: "end" },
-      headClassName: "max-xl:px-2",
-      className: "tnum @rows:max-xl:px-2",
+      headClassName: "max-2xl:px-2",
+      className: "tnum @rows:max-2xl:px-2",
       render: (payment) =>
         payment.status === "PAID" ? (
           payment.matchedCents == null ? (
@@ -361,8 +361,8 @@ export function PaymentsTable({
     {
       head: t("steward.payments.status"),
       phone: { line: person ? 3 : 2, side: "start" },
-      headClassName: "max-xl:px-2",
-      className: "@rows:max-xl:px-2",
+      headClassName: "max-2xl:px-2",
+      className: "@rows:max-2xl:px-2",
       waiting: <Skeleton className="h-5 w-20 rounded-full" />,
       render: (payment) => {
         const status = isOverdue(payment, now) ? (
@@ -383,8 +383,8 @@ export function PaymentsTable({
       head: t("steward.payments.deadline"),
       sortKey: "deadline",
       phone: { line: person ? 4 : 3, side: "start", labelled: true },
-      headClassName: "max-xl:px-2",
-      className: "text-caption whitespace-nowrap text-muted-foreground tnum @rows:max-xl:px-2",
+      headClassName: "max-2xl:px-2",
+      className: "text-caption whitespace-nowrap text-muted-foreground tnum @rows:max-2xl:px-2",
       render: (payment) => <Moment at={payment.expires} />,
     },
     {

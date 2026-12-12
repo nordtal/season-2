@@ -10,7 +10,7 @@ import java.time.Instant;
 /** The replies and direct messages: one text or one box of lines, filled with nothing but its values. */
 public final class Replies {
 
-    public record Refused(boolean passes) {}
+    public record Refused(boolean temporary) {}
 
     public record Reference(@Example("NT-A1B2C3") String reference) {}
 

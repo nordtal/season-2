@@ -11,28 +11,28 @@
                 "en": "No payment link was created because the bank is unavailable.",
                 "de": "Der Zahlungslink konnte nicht erstellt werden, weil die Bank nicht verfügbar ist."
               },
-              "when": "passes"
+              "when": "temporary"
             },
             {
               "text": {
                 "en": "Try again in a few minutes with “Buy {@terms.access}”.",
                 "de": "Versuch es in ein paar Minuten noch einmal mit „{@terms.access} kaufen“."
               },
-              "when": "passes"
+              "when": "temporary"
             },
             {
               "text": {
                 "en": "The payment link could not be created.",
                 "de": "Der Zahlungslink konnte nicht erstellt werden."
               },
-              "when": "!passes"
+              "when": "!temporary"
             },
             {
               "text": {
                 "en": "Ask an admin for help.",
                 "de": "Bitte einen Admin um Hilfe."
               },
-              "when": "!passes"
+              "when": "!temporary"
             }
           ]
         }

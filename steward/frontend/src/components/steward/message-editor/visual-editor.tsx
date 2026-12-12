@@ -1,4 +1,3 @@
-import { Hint } from "@/components/steward/status"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { ChatTextIcon } from "@/components/ui/icons"
@@ -21,16 +20,13 @@ import { t } from "@/lib/texts"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import type { Fill } from "@/components/steward/message-editor/examples"
-import { GlyphMenu, PlaceholderChip, rawChip, StyleButtons } from "@/components/steward/message-editor/parts"
+import { GlyphMenu, StyleButtons } from "@/components/steward/message-editor/parts"
 import { BreakButton, MenuTrigger, NumberButton, Toolbar } from "@/components/steward/message-editor/tools"
-import { BlockLink, Glyph, type Tones } from "@/components/steward/message-editor/preview"
-import { ValueFormatChip } from "@/components/steward/message-editor/value-format-chip"
-import { BlockChip } from "@/components/steward/message-editor/block-chip"
+import type { Tones } from "@/components/steward/message-editor/preview"
 import {
   defaultBindingsFor,
   findInlineTrigger,
   formatBlockRef,
-  parseBlockRef,
   usedPlaceholders,
 } from "@/components/steward/message-editor/block-utils"
 import {
@@ -45,14 +41,15 @@ import {
   backward,
   currentRange,
   forward,
-  marksOf,
-  modelOffset,
   placeCaret,
   readDom,
+  RUNS_MIME,
+  runsFromClipboard,
+  serializeClipboard,
   textBeforeCaret,
-  textStyle,
   type Range,
 } from "@/components/steward/message-editor/visual-dom"
+import { RunView } from "@/components/steward/message-editor/visual-runs"
 
 export type VisualEditorProps = {
   runs: Run[]
@@ -120,11 +117,25 @@ export function VisualEditor({
   const [openChipOffset, setOpenChipOffset] = useState<number | null>(null)
   const last = useRef<Range>(range)
   const caret = useRef<Range | null>(null)
-  const history = useRef<{ past: Run[][]; future: Run[][] }>({ past: [], future: [] })
+  const refocus = useRef(false)
+  const history = useRef<{ past: { runs: Run[]; range: Range }[]; future: { runs: Run[]; range: Range }[] }>({
+    past: [],
+    future: [],
+  })
   const composing = useRef(false)
   const can = capabilities(format)
   const multiline = !nested && !singleLine
+  const toneTags = useMemo(() => Object.keys(tones), [tones])
   const shown = around ? runs.map((run) => ({ ...run, style: inside(around, run.style) })) : runs
+  const offsets = useMemo(() => {
+    const starts: number[] = []
+    let at = 0
+    for (const run of shown) {
+      starts.push(at)
+      at += lengthOf(run)
+    }
+    return starts
+  }, [shown])
   const allArgs = useMemo(() => [...args, ...slotLabels], [args, slotLabels])
   const used = useMemo(() => usedPlaceholders(runs, ""), [runs])
 
@@ -141,7 +152,7 @@ export function VisualEditor({
 
   const commit = useCallback(
     (next: Run[], at: Range) => {
-      history.current.past.push(runs)
+      history.current.past.push({ runs, range: last.current })
       history.current.future = []
       caret.current = at
       last.current = at
@@ -154,23 +165,21 @@ export function VisualEditor({
   function undo() {
     const previous = history.current.past.pop()
     if (!previous) return
-    history.current.future.push(runs)
-    const at = { from: totalLength(previous), to: totalLength(previous) }
-    caret.current = at
-    last.current = at
-    setRange(at)
-    onChange(previous)
+    history.current.future.push({ runs, range: last.current })
+    caret.current = previous.range
+    last.current = previous.range
+    setRange(previous.range)
+    onChange(previous.runs)
   }
 
   function redo() {
     const next = history.current.future.pop()
     if (!next) return
-    history.current.past.push(runs)
-    const at = { from: totalLength(next), to: totalLength(next) }
-    caret.current = at
-    last.current = at
-    setRange(at)
-    onChange(next)
+    history.current.past.push({ runs, range: last.current })
+    caret.current = next.range
+    last.current = next.range
+    setRange(next.range)
+    onChange(next.runs)
   }
 
   function restyle(change: (style: Style) => Style, at: Range = last.current) {
@@ -179,6 +188,7 @@ export function VisualEditor({
   }
 
   function toggle(decoration: "bold" | "italic" | "underlined", at: Range) {
+    if (!can.decorations.includes(decoration)) return
     const on = commonStyle(runs, at.from, at.to)[decoration] === true
     restyle((style) => ({ ...style, [decoration]: on ? undefined : true }), at)
   }
@@ -194,7 +204,12 @@ export function VisualEditor({
 
   useLayoutEffect(() => {
     const element = root.current
-    if (!element || !caret.current || document.activeElement !== element) return
+    if (!element) return
+    if (refocus.current) {
+      refocus.current = false
+      element.focus()
+    }
+    if (!caret.current || document.activeElement !== element) return
     placeCaret(element, runs, caret.current)
     caret.current = null
   })
@@ -203,12 +218,9 @@ export function VisualEditor({
   useEffect(() => {
     const update = () => {
       const element = root.current
-      const selection = document.getSelection()
-      if (!element || !selection || selection.rangeCount === 0 || composing.current) return
-      if (!element.contains(selection.anchorNode) || !element.contains(selection.focusNode)) return
-      const a = modelOffset(element, runs, selection.anchorNode!, selection.anchorOffset)
-      const b = modelOffset(element, runs, selection.focusNode!, selection.focusOffset)
-      const next = { from: Math.min(a, b), to: Math.max(a, b) }
+      if (!element || composing.current) return
+      const next = currentRange(element, runs)
+      if (!next) return
       last.current = next
       setRange((old) => (old.from === next.from && old.to === next.to ? old : next))
     }
@@ -217,10 +229,10 @@ export function VisualEditor({
   }, [runs])
 
   const insertAt = useCallback(
-    (inserted: Run[], at: Range = last.current) => {
+    (inserted: Run[], at: Range = last.current, inherit = true) => {
       const cleared = remove(runs, at.from, at.to)
       const length = inserted.reduce((sum, run) => sum + lengthOf(run), 0)
-      commit(insert(cleared, at.from, inserted), { from: at.from + length, to: at.from + length })
+      commit(insert(cleared, at.from, inserted, inherit), { from: at.from + length, to: at.from + length })
       setDismissedAt(null)
       setCompletionIndex(0)
       root.current?.focus()
@@ -274,11 +286,23 @@ export function VisualEditor({
       const collapsed = at.from === at.to
       switch (event.inputType) {
         case "insertText":
-        case "insertReplacementText":
-        case "insertFromPaste":
-        case "insertFromDrop": {
+        case "insertReplacementText": {
           const text = event.data ?? event.dataTransfer?.getData("text/plain") ?? ""
           insertAt(textRuns(text, multiline), at)
+          return
+        }
+        case "insertFromPaste":
+        case "insertFromDrop": {
+          const inserted = runsFromClipboard(
+            event.dataTransfer,
+            format,
+            toneTags,
+            multiline,
+            pound ?? null,
+            event.data ?? undefined,
+            Boolean(nested),
+          )
+          if (inserted.length > 0 || at.from < at.to) insertAt(inserted, at, false)
           return
         }
         case "insertParagraph":
@@ -326,17 +350,46 @@ export function VisualEditor({
     const onCompositionEnd = () => {
       composing.current = false
       const read = readDom(element, runs)
+      history.current.past.push({ runs, range: last.current })
+      history.current.future = []
       caret.current = read.caret
       last.current = read.caret
-      history.current.past.push(runs)
+      setRange(read.caret)
+      refocus.current = true
       setGeneration((value) => value + 1)
       onChange(read.runs)
     }
+    const onCopy = (event: ClipboardEvent) => {
+      const at = currentRange(element, runs) ?? last.current
+      const data = serializeClipboard(runs, at, format, pound ?? null)
+      if (!data) return
+      event.preventDefault()
+      event.clipboardData?.setData("text/plain", data.text)
+      event.clipboardData?.setData(RUNS_MIME, data.payload)
+    }
+    const onCut = (event: ClipboardEvent) => {
+      const at = currentRange(element, runs) ?? last.current
+      const data = serializeClipboard(runs, at, format, pound ?? null)
+      if (!data) return
+      event.preventDefault()
+      event.clipboardData?.setData("text/plain", data.text)
+      event.clipboardData?.setData(RUNS_MIME, data.payload)
+      if (!disabled) commit(remove(runs, at.from, at.to), { from: at.from, to: at.from })
+    }
     const onPaste = (event: ClipboardEvent) => {
       event.preventDefault()
-      const raw = event.clipboardData?.getData("text/plain") ?? ""
-      const text = singleLine ? raw.replace(/\s*\n\s*/g, " ") : raw
-      insertAt(textRuns(text, multiline), currentRange(element, runs) ?? last.current)
+      if (disabled) return
+      const at = currentRange(element, runs) ?? last.current
+      const inserted = runsFromClipboard(
+        event.clipboardData,
+        format,
+        toneTags,
+        multiline,
+        pound ?? null,
+        undefined,
+        Boolean(nested),
+      )
+      if (inserted.length > 0 || at.from < at.to) insertAt(inserted, at, false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target !== element) return
@@ -368,25 +421,49 @@ export function VisualEditor({
         onQuickNext()
         return
       }
-      if (singleLine && event.key === "Enter") {
+      if (!multiline && event.key === "Enter") {
         event.preventDefault()
         return
       }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
-        event.preventDefault()
-        if (event.shiftKey) redo()
-        else undo()
+      if (event.ctrlKey || event.metaKey) {
+        const key = event.key.toLowerCase()
+        if (key === "z") {
+          event.preventDefault()
+          if (event.shiftKey) redo()
+          else undo()
+          return
+        }
+        if (key === "y" && !event.shiftKey) {
+          event.preventDefault()
+          redo()
+          return
+        }
+        const at = currentRange(element, runs) ?? last.current
+        if (key === "b" && can.decorations.includes("bold")) {
+          event.preventDefault()
+          toggle("bold", at)
+        } else if (key === "i" && can.decorations.includes("italic")) {
+          event.preventDefault()
+          toggle("italic", at)
+        } else if (key === "u" && can.decorations.includes("underlined")) {
+          event.preventDefault()
+          toggle("underlined", at)
+        }
       }
     }
     element.addEventListener("beforeinput", onBeforeInput)
     element.addEventListener("compositionstart", onCompositionStart)
     element.addEventListener("compositionend", onCompositionEnd)
+    element.addEventListener("copy", onCopy)
+    element.addEventListener("cut", onCut)
     element.addEventListener("paste", onPaste)
     element.addEventListener("keydown", onKeyDown)
     return () => {
       element.removeEventListener("beforeinput", onBeforeInput)
       element.removeEventListener("compositionstart", onCompositionStart)
       element.removeEventListener("compositionend", onCompositionEnd)
+      element.removeEventListener("copy", onCopy)
+      element.removeEventListener("cut", onCut)
       element.removeEventListener("paste", onPaste)
       element.removeEventListener("keydown", onKeyDown)
     }
@@ -476,8 +553,10 @@ export function VisualEditor({
               ? singleLine
                 ? "min-h-8 px-2 py-1"
                 : "min-h-10 max-h-36 overflow-y-auto px-2 py-1"
-              : "min-h-12 px-2.5 py-2",
-            "w-full min-w-0 bg-control text-body text-foreground break-words whitespace-pre-wrap outline-none max-md:text-base",
+              : singleLine
+                ? "min-h-8 px-2.5 py-1.5"
+                : "min-h-12 px-2.5 py-2",
+            "w-full min-w-0 rounded-b-md bg-control text-body text-foreground break-words whitespace-pre-wrap outline-none max-md:text-base",
             "data-[empty]:before:text-muted-foreground data-[empty]:before:content-[attr(data-placeholder)]",
             nested && "rounded-md",
           )}
@@ -486,8 +565,14 @@ export function VisualEditor({
             <RunView
               key={run.kind === "raw" ? `raw:${index}:${run.source}` : index}
               index={index}
+              offset={offsets[index] ?? 0}
+              selected={
+                focused &&
+                range.from < range.to &&
+                range.from <= (offsets[index] ?? 0) &&
+                range.to >= (offsets[index] ?? 0) + lengthOf(run)
+              }
               run={run}
-              runs={shown}
               format={format}
               args={allArgs}
               kinds={kinds}
@@ -530,148 +615,6 @@ export function VisualEditor({
     </div>
   )
 }
-
-function RunView({
-  index,
-  run,
-  runs,
-  format,
-  args,
-  kinds,
-  blocks,
-  glyphs,
-  fill,
-  language,
-  disabled,
-  openChipOffset,
-  onOpenChipConsumed,
-  onSelect,
-  onResume,
-  onFormat,
-  onUpdateBlock,
-  onRemoveRun,
-}: {
-  index: number
-  run: Run
-  runs: Run[]
-  format: Format
-  args: MessageArg[]
-  kinds: Record<string, string[]>
-  blocks: readonly TranslationBlock[]
-  glyphs: GlyphInfo[]
-  fill: Fill
-  language: string
-  disabled?: boolean
-  openChipOffset: number | null
-  onOpenChipConsumed: () => void
-  onSelect: (at: number) => void
-  onResume: (at: number) => void
-  onFormat: (index: number, at: number, kind: string, value: string | undefined) => void
-  onUpdateBlock: (runAt: number, nextSource: string) => void
-  onRemoveRun: (runAt: number, offsetAt: number) => void
-}) {
-  const marks = marksOf(run.style, format)
-  const startOf = () => runs.slice(0, index).reduce((sum, before) => sum + lengthOf(before), 0)
-  switch (run.kind) {
-    case "text": {
-      return (
-        <span data-run={index} style={{ ...textStyle(run.style, format), ...marks }}>
-          {run.text}
-        </span>
-      )
-    }
-    case "placeholder": {
-      const arg = args.find((candidate) => candidate.name === run.name)
-      const kind = arg?.kind
-      const styles = kind ? kinds[kind] : undefined
-      if (kind && styles?.length && !disabled) {
-        const after = startOf() + 1
-        return (
-          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format), ...marks }}>
-            <ValueFormatChip
-              name={run.name}
-              kind={kind}
-              value={run.s}
-              styles={styles}
-              fill={fill}
-              onChange={(value) => onFormat(index, after, kind, value)}
-              onResume={() => onResume(after)}
-            />
-          </span>
-        )
-      }
-      return (
-        <Hint tip={fill(run.name, run.s)}>
-          <span
-            data-run={index}
-            contentEditable={false}
-            style={{ ...textStyle(run.style, format), ...marks }}
-            onMouseDown={(event) => {
-              event.preventDefault()
-              if (!disabled) onSelect(startOf())
-            }}
-          >
-            <PlaceholderChip name={run.s ? `${run.name} ${run.s}` : run.name} global={arg?.global} />
-          </span>
-        </Hint>
-      )
-    }
-    case "glyph":
-      return (
-        <span data-run={index} contentEditable={false} style={marks}>
-          <Glyph name={run.name} glyphs={glyphs} />
-        </span>
-      )
-    case "break":
-      return (
-        <span data-run={index} contentEditable={false}>
-          <span aria-hidden className="text-inline opacity-40 select-none">
-            {"↵"}
-          </span>
-          <br />
-        </span>
-      )
-    case "raw": {
-      if (parseBlockRef(run.source)) {
-        const at = startOf()
-        return (
-          <span data-run={index} contentEditable={false} style={{ ...textStyle(run.style, format), ...marks }}>
-            <BlockChip
-              source={run.source}
-              blocks={blocks}
-              args={args}
-              language={language}
-              disabled={disabled}
-              openInitially={openChipOffset === at}
-              onOpenConsumed={onOpenChipConsumed}
-              onSelect={() => onSelect(at)}
-              onUpdate={(nextSource) => onUpdateBlock(index, nextSource)}
-              onRemove={() => onRemoveRun(index, at)}
-            />
-          </span>
-        )
-      }
-      const chip = rawChip(run.source)
-      return (
-        <span
-          data-run={index}
-          contentEditable={false}
-          className={chip ? undefined : "rounded-sm bg-muted px-1 font-mono text-inline text-muted-foreground"}
-          style={chip ? { ...textStyle(run.style, format), ...marks } : { textShadow: "none" }}
-        >
-          {chip ?? <BlockLink block={BLOCK_REFERENCE.exec(run.source)?.[1]}>{run.source}</BlockLink>}
-        </span>
-      )
-    }
-    default: {
-      const exhaustive: never = run
-      throw new Error(`unreachable run kind: ${JSON.stringify(exhaustive)}`)
-    }
-  }
-}
-
-/** The key a building block reference names. */
-const BLOCK_REFERENCE = /^\{@([^\s,}]+)/
 
 function HoverMenu({
   hover,

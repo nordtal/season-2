@@ -76,28 +76,6 @@ class DialogCanvasTest {
     }
 
     @Test
-    void aTwoColumnCardGridUsesTheScrollColumnsRoomWhenNotScrollableAndKeepsOddLastLeft() {
-        final CardGrid plain = CardGrid.of(0, 24, DialogPanel.WIDE_161.contentWidth(), 54, 3, false);
-        assertEquals(266, plain.cardsWidth());
-        assertEquals(131, plain.cardWidth());
-        final List<CardGrid.Slot> three = plain.visible(3, 0, 2);
-        assertEquals(3, three.size());
-        assertEquals(0, three.get(2).column());
-        assertEquals(0, three.get(2).x());
-        assertEquals(24 + 57, three.get(2).y());
-
-        final CardGrid scrolled = CardGrid.of(0, 24, DialogPanel.WIDE_161.contentWidth(), 54, 3, true);
-        assertEquals(246, scrolled.cardsWidth());
-        assertEquals(121, scrolled.cardWidth());
-        assertEquals(249, scrolled.scrollColumnX());
-        final List<CardGrid.Slot> pageTwo = scrolled.visible(5, 1, 2);
-        assertEquals(3, pageTwo.size());
-        assertEquals(2, pageTwo.get(0).index());
-        assertEquals(4, pageTwo.get(2).index());
-        assertEquals(0, pageTwo.get(2).column());
-    }
-
-    @Test
     void anItemPictureFallsBackToASymbolWhenNoAtlasSpriteExists() {
         final ItemPicture missing = ItemPicture.of("minecraft:no_such_item", Symbol.PICKAXE, Colours.ACCENT);
         assertFalse(missing.hasSprite());
@@ -155,7 +133,6 @@ class DialogCanvasTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> canvas.row(0, 0, 120, null, null, "Hafen", "120 m", Look.DISABLED, click));
-        assertThrows(IllegalArgumentException.class, () -> canvas.cardPlate(0, 0, 121, Look.DISABLED, click));
 
         // BodyLine.button itself enforces the guard even when called directly outside DialogCanvas.
         assertThrows(
@@ -181,66 +158,97 @@ class DialogCanvasTest {
     }
 
     @Test
-    void theMilestoneRailNeverSqueezesFocusesOnCurrentAndNextFadesPastAndFarAndAlwaysShowsLast() {
-        // 1 milestone: single current node at x 0.
-        final List<MilestoneRail.Node> one = MilestoneRail.nodes(1, 0, 223);
+    void theMilestoneRailShowsAllMilestonesWhenTheyFit() {
+        final List<MilestoneRail.Node> one = MilestoneRail.nodes(1, 0, 207);
         assertEquals(1, one.size());
         assertEquals(MilestoneRail.State.CURRENT, one.getFirst().state());
         assertFalse(one.getFirst().faded());
 
-        // 7 milestones with current 3: all 7 shown, past faded, current and future not faded.
-        final List<MilestoneRail.Node> seven = MilestoneRail.nodes(7, 3, 223);
+        final List<MilestoneRail.Node> seven = MilestoneRail.nodes(7, 3, 207);
         assertEquals(
                 List.of(0, 1, 2, 3, 4, 5, 6),
                 seven.stream().map(MilestoneRail.Node::index).toList());
+        assertEquals(0, seven.getFirst().x());
+        assertEquals(207, seven.getLast().x() + seven.getLast().width());
         assertTrue(seven.get(0).faded());
         assertTrue(seven.get(2).faded());
         assertFalse(seven.get(3).faded());
         assertFalse(seven.get(6).faded());
-
-        // 12 milestones, current 0: 0..4 and last (11) with a dotted gap; 3 and 4 faded, 11 never faded.
-        final List<MilestoneRail.Node> twelveFirst = MilestoneRail.nodes(12, 0, 223);
-        assertEquals(
-                List.of(0, 1, 2, 3, 4, 11),
-                twelveFirst.stream().map(MilestoneRail.Node::index).toList());
-        assertFalse(twelveFirst.get(0).faded());
-        assertFalse(twelveFirst.get(2).faded());
-        assertTrue(twelveFirst.get(3).faded());
-        assertTrue(twelveFirst.get(4).faded());
-        assertFalse(twelveFirst.get(5).faded(), "last milestone is never faded");
-        final List<MilestoneRail.Segment> firstSegs = MilestoneRail.segments(twelveFirst, 12, 0);
-        assertTrue(firstSegs.getLast().dotted());
-
-        // 12 milestones, current 5 (middle): 0, gap, 5, 6, 7, gap, 11.
-        final List<MilestoneRail.Node> twelveMid = MilestoneRail.nodes(12, 5, 223);
-        assertEquals(
-                List.of(0, 5, 6, 7, 11),
-                twelveMid.stream().map(MilestoneRail.Node::index).toList());
-        assertTrue(twelveMid.get(0).faded());
-        assertFalse(twelveMid.get(1).faded());
-        assertFalse(twelveMid.get(3).faded());
-        assertFalse(twelveMid.get(4).faded());
-        final List<MilestoneRail.Segment> midSegs = MilestoneRail.segments(twelveMid, 12, 5);
-        assertTrue(midSegs.getFirst().dotted());
-        assertTrue(midSegs.getLast().dotted());
-
-        // 12 milestones, current 11 (last): 0, gap, 7..11.
-        final List<MilestoneRail.Node> twelveLast = MilestoneRail.nodes(12, 11, 223);
-        assertEquals(
-                List.of(0, 7, 8, 9, 10, 11),
-                twelveLast.stream().map(MilestoneRail.Node::index).toList());
-        assertFalse(twelveLast.getLast().faded());
-        assertEquals(MilestoneRail.State.CURRENT, twelveLast.getLast().state());
+        assertTrue(MilestoneRail.segments(seven, 7, 3).stream().noneMatch(MilestoneRail.Segment::elided));
     }
 
     @Test
-    void theRailCardPlateAndVariableBarComposeOnTheWidePanel() {
+    void theMilestoneRailPacksTwentyMilestonesWithCompactElisionMarks() {
+        final List<MilestoneRail.Node> twentyFirst = MilestoneRail.nodes(20, 0, 207);
+        assertTrue(twentyFirst.size() >= 12, "expected at least 12 nodes, got " + twentyFirst.size());
+        assertEquals(0, twentyFirst.getFirst().index());
+        assertEquals(19, twentyFirst.getLast().index());
+        assertEquals(207, twentyFirst.getLast().x() + twentyFirst.getLast().width());
+        assertFalse(twentyFirst.getLast().faded(), "last milestone is never faded");
+        final List<MilestoneRail.Segment> firstSegs = MilestoneRail.segments(twentyFirst, 20, 0);
+        assertEquals(1, firstSegs.stream().filter(MilestoneRail.Segment::elided).count());
+        assertTrue(firstSegs.getLast().elided());
+        assertEquals(
+                MilestoneRail.ELLIPSIS_GAP,
+                firstSegs.getLast().endX() - firstSegs.getLast().startX());
+
+        final List<MilestoneRail.Node> twentyMid = MilestoneRail.nodes(20, 9, 207);
+        assertTrue(twentyMid.size() >= 11, "expected at least 11 nodes, got " + twentyMid.size());
+        assertEquals(0, twentyMid.getFirst().index());
+        assertEquals(19, twentyMid.getLast().index());
+        assertTrue(twentyMid.stream().anyMatch(n -> n.index() == 9 && n.state() == MilestoneRail.State.CURRENT));
+        assertEquals(207, twentyMid.getLast().x() + twentyMid.getLast().width());
+        final List<MilestoneRail.Segment> midSegs = MilestoneRail.segments(twentyMid, 20, 9);
+        assertTrue(midSegs.getFirst().elided());
+        assertTrue(midSegs.getLast().elided());
+        assertEquals(
+                MilestoneRail.ELLIPSIS_GAP,
+                midSegs.getFirst().endX() - midSegs.getFirst().startX());
+        assertEquals(
+                MilestoneRail.ELLIPSIS_GAP,
+                midSegs.getLast().endX() - midSegs.getLast().startX());
+        for (int i = 0; i < twentyMid.size() - 1; i++) {
+            assertTrue(
+                    twentyMid.get(i).x() + twentyMid.get(i).width() + MilestoneRail.MIN_GAP
+                            <= twentyMid.get(i + 1).x(),
+                    "nodes must not overlap at " + i);
+        }
+
+        final List<MilestoneRail.Node> twentyLast = MilestoneRail.nodes(20, 19, 207);
+        assertTrue(twentyLast.size() >= 13, "expected at least 13 nodes, got " + twentyLast.size());
+        assertEquals(0, twentyLast.getFirst().index());
+        assertEquals(19, twentyLast.getLast().index());
+        assertFalse(twentyLast.getLast().faded());
+        assertEquals(MilestoneRail.State.CURRENT, twentyLast.getLast().state());
+        final List<MilestoneRail.Segment> lastSegs = MilestoneRail.segments(twentyLast, 20, 19);
+        assertEquals(1, lastSegs.stream().filter(MilestoneRail.Segment::elided).count());
+        assertTrue(lastSegs.getFirst().elided());
+    }
+
+    @Test
+    void theHeaderBandRailCounterAndLeftFramedFocusRingComposeAgainstThePack() {
+        final DialogCanvas header = DialogCanvas.header(DialogPanel.WIDE_161, 3)
+                .rail(0, 3, 207, 20, 9)
+                .counterBadge(232, 0, 34, Symbol.WHEEL, Colours.ACCENT, "2", Colours.TITLE, BodyLine.Press.NONE);
+        final DialogTitle title = DialogTitle.of(DialogPanel.WIDE_161).header(Symbol.FLAG, "Objectives", List.of());
+        final Component framed = header.build(title);
+        assertEquals(3, Advances.rows(framed).size());
+        assertEquals(0, Advances.rows(framed).getFirst());
+
+        final Component leftOne =
+                FocusRing.frameBox(Pen.start().build(0), 248, FocusRing.SINGLE_ROW, FocusRing.Ground.PANEL);
+        assertEquals(List.of(240), Advances.rows(leftOne));
+
+        final Component leftFoot = FocusRing.frameBox(Pen.start().build(0), 248, 3, FocusRing.Ground.PANEL_FOOT);
+        assertEquals(List.of(0, 240, 0), Advances.rows(leftFoot));
+    }
+
+    @Test
+    void theRailDarkFieldAndVariableBarComposeOnTheWidePanel() {
         final DialogCanvas canvas = DialogCanvas.of(DialogPanel.WIDE_161)
                 .rail(0, 2, 223, 12, 5)
-                .cardPlate(0, 24, 121, Look.NORMAL, BodyLine.Press.NONE)
                 .darkField(5, 29, ItemPicture.SMALL_FIELD)
-                .varBar(32, 43, 50, 0.5, 0.25, false)
-                .cardPlate(125, 82, 121, Look.DISABLED, BodyLine.Press.NONE);
+                .varBar(32, 43, 50, 0.5, 0.25, false);
         final DialogTitle title = DialogTitle.of(DialogPanel.WIDE_161).header(Symbol.FLAG, "Objectives", List.of());
         final Component framed = canvas.build(title);
         assertEquals(canvas.rows(), Advances.rows(framed).size());
@@ -253,14 +261,12 @@ class DialogCanvasTest {
         final ItemPicture iron = ItemPicture.of("minecraft:iron_ingot", Symbol.HANDIN, Colours.ACCENT);
         final ItemPicture wood = ItemPicture.of("minecraft:oak_log", Symbol.HANDIN, Colours.FAINT);
         final ScrollState scroll = ScrollState.of(3, 2, 0);
-        canvas.rail(0, 2, 223, 7, 3)
-                .plate(230, 0, 36, Symbol.WHEEL, "2", Look.NORMAL, BodyLine.Press.NONE)
-                .cardPlate(0, 19, 121, Look.NORMAL, BodyLine.Press.NONE)
+        canvas.rail(0, 3, 222, 7, 3)
+                .counterBadge(232, 0, 34, Symbol.WHEEL, Colours.ACCENT, "2", Colours.TITLE, BodyLine.Press.NONE)
                 .darkField(5, 23, ItemPicture.SMALL_FIELD)
                 .itemPicture(12, 30, iron, BodyLine.Press.NONE)
                 .varBar(32, 38, 50, 0.5, 0.0, false)
                 .plate(54, 51, 62, Symbol.HANDIN, "Hand in", Look.PRIMARY, BodyLine.Press.NONE)
-                .cardPlate(125, 82, 121, Look.DISABLED, BodyLine.Press.NONE)
                 .darkField(130, 86, ItemPicture.SMALL_FIELD)
                 .itemPicture(137, 93, wood, BodyLine.Press.NONE)
                 .itemPicture(12, 93, ItemPicture.symbol(Symbol.SWORDS, Colours.ACCENT), BodyLine.Press.NONE)

@@ -12,8 +12,14 @@ public record ScrollState(int totalRows, int visibleRows, int offset) {
     /** The standard track height on a 280 by 161 panel: 112 px column minus two 17 px plates and two 3 px gaps. */
     public static final int TRACK_HEIGHT = 72;
 
+    /** The compact track height inside row 1 of a 3-row item dialog (24 px inner strip travel). */
+    public static final int COMPACT_TRACK_HEIGHT = 30;
+
     /** The inner drawable height of the standard track, inside its 1 px top and bottom borders and 1 px margin. */
     public static final int TRACK_INNER = TRACK_HEIGHT - 4;
+
+    /** The inner strip travel of the compact track, 1 px border and 2 px margin on top and bottom. */
+    public static final int COMPACT_TRACK_INNER = COMPACT_TRACK_HEIGHT - 6;
 
     /** The flat position strip's width inside the 17 px track: 1 px border and 1 px margin on each side. */
     public static final int STRIP_WIDTH = 13;

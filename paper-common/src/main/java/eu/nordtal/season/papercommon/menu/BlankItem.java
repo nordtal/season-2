@@ -87,6 +87,14 @@ public final class BlankItem {
         return styled(stack, name, List.of(Component.text(lore)));
     }
 
+    /** Gives {@code stack} Nordtal's tooltip with rendered plain {@code name} and {@code lore} lines. */
+    public static ItemStack styled(final ItemStack stack, final String name, final List<String> lore) {
+        return styled(
+                stack,
+                Component.text(name),
+                lore.stream().map(Component::text).map(Component.class::cast).toList());
+    }
+
     /** Returns the rows of Nordtal's tooltip for {@code name} and {@code lore}, each line broken and coloured. */
     static List<Component> rows(final Component name, final List<Component> lore) {
         final List<Component> rows = new ArrayList<>();

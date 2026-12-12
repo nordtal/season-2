@@ -1,7 +1,6 @@
 package eu.nordtal.season.smp.npc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.database.document.AppliedDocuments;
@@ -11,18 +10,20 @@ import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Viewer;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.packrendering.ui.Advances;
-import eu.nordtal.season.packrendering.ui.CardGrid;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
 import eu.nordtal.season.packrendering.ui.DialogTitle;
-import eu.nordtal.season.packrendering.ui.ItemPicture;
-import eu.nordtal.season.packrendering.ui.Symbol;
+import eu.nordtal.season.packrendering.ui.ScrollState;
 import eu.nordtal.season.papercommon.dialog.Dialogs;
 import eu.nordtal.season.smp.milestone.Objective;
 import eu.nordtal.season.smp.milestone.ObjectiveType;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 
 class ObjectiveDialogTest {
@@ -35,7 +36,63 @@ class ObjectiveDialogTest {
             .reading(DOCUMENTS);
 
     @Test
-    void theExampleComposesAgainstThePackAtEveryScrollOffset() {
+    void theExampleComposesAgainstThePackAtEveryScrollOffsetForSevenAndTwentyMilestones() {
+        final GameDocument document = new GameDocument(
+                RENDERER,
+                DOCUMENTS.applied(ObjectiveDialog.DOCUMENT),
+                Viewer.of(Locale.GERMAN),
+                new DocumentSpec.None());
+        final Dialogs dialogs = new Dialogs(Runnable::run, (player, feedback) -> {});
+        for (final int[] track : List.of(new int[] {7, 3}, new int[] {20, 9}, new int[] {20, 0}, new int[] {20, 19})) {
+            final ObjectiveDialog example =
+                    ObjectiveDialog.example(document, dialogs, Locale.GERMAN, track[0], track[1]);
+            final List<ObjectiveDialog.Card> cards = example.cards();
+            for (int offset = 0; offset <= 3; offset++) {
+                final ScrollState scroll = ScrollState.of(cards.size(), ObjectiveDialog.VISIBLE_ROWS, offset);
+                final DialogCanvas header = example.headerCanvas();
+                final Component framed = header.build(DialogTitle.of(DialogPanel.WIDE_161));
+                assertEquals(ObjectiveDialog.HEADER_ROWS, Advances.rows(framed).size());
+                assertEquals(0, Advances.rows(framed).getFirst(), "offset " + offset);
+
+                final Dialogs.Send send = dialogs.send();
+                int totalHeight = 9 * ObjectiveDialog.HEADER_ROWS + 8;
+                final int count = Math.min(ObjectiveDialog.VISIBLE_ROWS, cards.size() - scroll.offset());
+                for (int i = 0; i < count; i++) {
+                    final boolean last = i == count - 1;
+                    final int rowY = ObjectiveDialog.ROW_TOP + i * ObjectiveDialog.ROW_PITCH;
+                    final int descRows =
+                            last ? (DialogPanel.WIDE_161.height() - rowY - 8) / 9 : ObjectiveDialog.ROW_TEXT_ROWS;
+                    final Component desc =
+                            example.rowDescription(i, last, descRows, cards.get(scroll.offset() + i), scroll, send);
+                    final List<Integer> rows = Advances.rows(desc);
+                    assertEquals(descRows, rows.size());
+                    assertEquals(0, rows.getFirst());
+                    assertEquals(ObjectiveDialog.DESC_WIDTH - 8, rows.get(1));
+                    totalHeight += 10 + (9 * descRows + 8);
+                }
+                assertEquals(DialogPanel.WIDE_161.height(), totalHeight, "body height matches WIDE_161 exactly");
+            }
+        }
+    }
+
+    @Test
+    void everyVisibleRowCountFromOneToThreeReachesThePanelFootExactly() {
+        for (int visible = 1; visible <= ObjectiveDialog.VISIBLE_ROWS; visible++) {
+            int totalHeight = 9 * ObjectiveDialog.HEADER_ROWS + 8;
+            for (int i = 0; i < visible; i++) {
+                final boolean last = i == visible - 1;
+                final int rowY = ObjectiveDialog.ROW_TOP + i * ObjectiveDialog.ROW_PITCH;
+                final int remaining = DialogPanel.WIDE_161.height() - rowY;
+                assertEquals(0, (remaining - 8) % 9, "visible=" + visible + " row=" + i);
+                final int descRows = last ? (remaining - 8) / 9 : ObjectiveDialog.ROW_TEXT_ROWS;
+                totalHeight += 10 + (9 * descRows + 8);
+            }
+            assertEquals(DialogPanel.WIDE_161.height(), totalHeight, "visible=" + visible);
+        }
+    }
+
+    @Test
+    void disabledScrollArrowsCarryNoClickCallbacks() {
         final GameDocument document = new GameDocument(
                 RENDERER,
                 DOCUMENTS.applied(ObjectiveDialog.DOCUMENT),
@@ -43,26 +100,19 @@ class ObjectiveDialogTest {
                 new DocumentSpec.None());
         final Dialogs dialogs = new Dialogs(Runnable::run, (player, feedback) -> {});
         final ObjectiveDialog example = ObjectiveDialog.example(document, dialogs, Locale.GERMAN);
-        for (int offset = 0; offset <= 1; offset++) {
-            final DialogCanvas canvas = example.canvas(offset, dialogs.send());
-            assertEquals(
-                    0,
-                    Advances.rows(canvas.build(DialogTitle.of(DialogPanel.WIDE_161)))
-                            .getFirst(),
-                    "offset " + offset);
-        }
-    }
+        final List<ObjectiveDialog.Card> cards = example.cards();
+        final ScrollState atTop = ScrollState.of(cards.size(), ObjectiveDialog.VISIBLE_ROWS, 0);
+        final Component topRow = example.rowDescription(
+                0, false, ObjectiveDialog.ROW_TEXT_ROWS, cards.getFirst(), atTop, dialogs.send());
+        final List<ClickEvent> topClicks = new ArrayList<>();
+        collectClicks(topRow, topClicks);
+        assertTrue(topClicks.isEmpty(), "disabled up arrow and read-only hand-in carry no click callbacks");
 
-    private static Objective objective(final ObjectiveType type, final String statistic) {
-        return new Objective("key", type, "role", 10, List.of("IRON_INGOT"), statistic, List.of(), "story/root", 0, 0);
-    }
-
-    @Test
-    void eachKindOfObjectiveShowsItsOwnSymbol() {
-        assertEquals(Symbol.HANDIN, ObjectiveDialog.symbol(objective(ObjectiveType.HAND_IN, "")));
-        assertEquals(Symbol.FLAG, ObjectiveDialog.symbol(objective(ObjectiveType.ADVANCEMENT, "")));
-        assertEquals(Symbol.SWORDS, ObjectiveDialog.symbol(objective(ObjectiveType.STATISTIC, "KILL_ENTITY")));
-        assertEquals(Symbol.PICKAXE, ObjectiveDialog.symbol(objective(ObjectiveType.STATISTIC, "MINE_BLOCK")));
+        final ScrollState atBottom = ScrollState.of(cards.size(), ObjectiveDialog.VISIBLE_ROWS, 3);
+        final Component bottomRow = example.rowDescription(2, true, 4, cards.getLast(), atBottom, dialogs.send());
+        final List<ClickEvent> bottomClicks = new ArrayList<>();
+        collectClicks(bottomRow, bottomClicks);
+        assertTrue(bottomClicks.isEmpty(), "disabled down arrow carries no click callback");
     }
 
     @Test
@@ -78,24 +128,25 @@ class ObjectiveDialogTest {
     }
 
     @Test
-    void objectiveIconDerivesFromMaterialSubjectOrAdvancementWithSymbolFallback() {
+    void objectiveIconMaterialResolvesHandInAndAdvancementIcons() {
+        final java.util.function.Predicate<Material> renderable =
+                material -> material != Material.AIR && material != Material.WATER;
         final Objective handIn = new Objective(
-                "iron", ObjectiveType.HAND_IN, "", 64, List.of("IRON_INGOT", "IRON_BLOCK"), "", List.of(), "", 0, 0);
-        final ItemPicture handInIcon = ObjectiveDialog.icon(handIn, false, key -> null);
-        assertTrue(handInIcon.hasSprite());
-        assertEquals(Symbol.HANDIN, handInIcon.fallback());
+                "iron",
+                ObjectiveType.HAND_IN,
+                "",
+                64,
+                List.of("minecraft:iron_ingot", "IRON_BLOCK"),
+                "",
+                List.of(),
+                "",
+                0,
+                0);
+        assertEquals(Material.IRON_INGOT, ObjectiveIcons.material(handIn, key -> null, renderable));
 
-        final Objective statWithBlock = new Objective(
-                "mine", ObjectiveType.STATISTIC, "", 500, List.of(), "MINE_BLOCK", List.of("DIAMOND_ORE"), "", 0, 0);
-        final ItemPicture statIcon = ObjectiveDialog.icon(statWithBlock, false, key -> null);
-        assertTrue(statIcon.hasSprite());
-        assertEquals(Symbol.PICKAXE, statIcon.fallback());
-
-        final Objective killWithoutSprite = new Objective(
-                "kill", ObjectiveType.STATISTIC, "", 50, List.of(), "KILL_ENTITY", List.of("ZOMBIE"), "", 0, 0);
-        final ItemPicture killIcon = ObjectiveDialog.icon(killWithoutSprite, false, key -> null);
-        assertFalse(killIcon.hasSprite());
-        assertEquals(Symbol.SWORDS, killIcon.fallback());
+        final Objective handInNonItem =
+                new Objective("bad", ObjectiveType.HAND_IN, "", 64, List.of("WATER"), "", List.of(), "", 0, 0);
+        assertEquals(Material.CHEST, ObjectiveIcons.material(handInNonItem, key -> null, renderable));
 
         final Objective adv = new Objective(
                 "end",
@@ -108,35 +159,63 @@ class ObjectiveDialogTest {
                 "minecraft:story/enter_the_end",
                 0,
                 0);
-        final ItemPicture advWithIcon = ObjectiveDialog.icon(adv, false, key -> "minecraft:ender_pearl");
-        assertTrue(advWithIcon.hasSprite());
-        assertEquals(Symbol.FLAG, advWithIcon.fallback());
-
-        final ItemPicture advFallback = ObjectiveDialog.icon(adv, true, key -> null);
-        assertFalse(advFallback.hasSprite());
-        assertEquals(Symbol.FLAG, advFallback.fallback());
+        assertEquals(Material.ENDER_PEARL, ObjectiveIcons.material(adv, key -> Material.ENDER_PEARL, renderable));
+        assertEquals(Material.KNOWLEDGE_BOOK, ObjectiveIcons.material(adv, key -> null, renderable));
     }
 
     @Test
-    void bothCardRowsCentreTheirItemSpritesInTheirDarkFieldsOnTheNinePixelGrid() {
-        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.WIDE_161);
-        final CardGrid grid = CardGrid.of(
+    void objectiveIconMaterialResolvesStatisticBlocksMobHeadsAndFallbacks() {
+        final java.util.function.Predicate<Material> renderable =
+                material -> material != Material.AIR && material != Material.WATER;
+        final Objective mineBlock = new Objective(
+                "mine",
+                ObjectiveType.STATISTIC,
+                "",
+                500,
+                List.of(),
+                "MINE_BLOCK",
+                List.of("minecraft:diamond_ore"),
+                "",
                 0,
-                ObjectiveDialog.GRID_TOP,
-                ObjectiveDialog.WIDTH,
-                ObjectiveDialog.CARD_HEIGHT,
-                ObjectiveDialog.CARD_ROW_GAP,
-                true);
-        final List<CardGrid.Slot> slots = grid.visible(4, 0, ObjectiveDialog.VISIBLE_ROWS);
-        final int spriteInset = (ItemPicture.SMALL_FIELD - ItemPicture.SPRITE_ADVANCE) / 2;
+                0);
+        assertEquals(Material.DIAMOND_ORE, ObjectiveIcons.material(mineBlock, key -> null, renderable));
 
-        for (final CardGrid.Slot slot : slots) {
-            final int fieldY = slot.y() + ObjectiveDialog.FIELD_OFFSET;
-            final int expectedCenterY = fieldY + spriteInset;
-            assertEquals(
-                    expectedCenterY,
-                    canvas.spriteY(expectedCenterY),
-                    "row " + slot.row() + " sprite must sit centred in its 22 px dark field");
+        final Objective killZombie = new Objective(
+                "kill", ObjectiveType.STATISTIC, "", 50, List.of(), "KILL_ENTITY", List.of("ZOMBIE"), "", 0, 0);
+        assertEquals(Material.ZOMBIE_HEAD, ObjectiveIcons.material(killZombie, key -> null, renderable));
+
+        final Objective killMany = new Objective(
+                "hostiles",
+                ObjectiveType.STATISTIC,
+                "",
+                50,
+                List.of(),
+                "KILL_ENTITY",
+                List.of("ZOMBIE", "SKELETON"),
+                "",
+                0,
+                0);
+        assertEquals(Material.IRON_SWORD, ObjectiveIcons.material(killMany, key -> null, renderable));
+    }
+
+    @Test
+    void spinsLabelShowsSpinCountWhenAvailable() {
+        final GameDocument document = new GameDocument(
+                RENDERER,
+                DOCUMENTS.applied(ObjectiveDialog.DOCUMENT),
+                Viewer.of(Locale.GERMAN),
+                new DocumentSpec.None());
+        final Dialogs dialogs = new Dialogs(Runnable::run, (player, feedback) -> {});
+        final ObjectiveDialog example = ObjectiveDialog.example(document, dialogs, Locale.GERMAN);
+        assertEquals("2", example.spinsLabel());
+        assertTrue(example.spinsWidth("2") >= 34);
+    }
+
+    private static void collectClicks(final Component component, final List<ClickEvent> clicks) {
+        final ClickEvent click = component.clickEvent();
+        if (click != null && !clicks.contains(click)) {
+            clicks.add(click);
         }
+        component.children().forEach(child -> collectClicks(child, clicks));
     }
 }

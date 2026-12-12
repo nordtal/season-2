@@ -1625,11 +1625,11 @@
     {
       "font": "nordtal:ui_art_{shift}",
       "shifts": [
-        -7, -3, -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 33,
-        34, 35, 36, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
-        65, 66, 67, 68, 71, 72, 75, 76, 77, 79, 80, 82, 83, 84, 85, 86, 87, 88, 91, 92, 94, 95, 96, 99, 100, 101, 102,
-        103, 104, 105, 106, 107, 108, 111, 112, 115, 116, 117, 118, 119, 120, 124, 125, 128, 133, 135, 145, 155, 165,
-        175, 181, 191, 205, 214
+        -7, -4, -3, -2, 0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30,
+        33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 55, 56, 57, 58, 59, 60, 61, 62, 63,
+        64, 65, 66, 67, 68, 71, 72, 75, 76, 77, 79, 80, 82, 83, 84, 85, 86, 87, 88, 91, 92, 94, 95, 96, 99, 100, 101,
+        102, 103, 104, 105, 106, 107, 108, 111, 112, 115, 116, 117, 118, 119, 120, 124, 125, 128, 133, 135, 145, 155,
+        165, 175, 181, 191, 205, 214
       ],
       "constant": "FONT_UI_ART",
       "references": ["nordtal:ui_space"],
@@ -2152,9 +2152,9 @@
         {
           "range": "FE840-FE84F",
           "title": "Card plate",
-          "about": "A 54 high card plate: its left column, its right column and body runs of 1 to 256 columns.",
+          "about": "A 32 high card plate: its left column, its right column and body runs of 1 to 256 columns.",
           "texture": "nordtal:ui/kit/card_normal.png",
-          "height": 54,
+          "height": 32,
           "ascent": 7,
           "glyphs": [
             {
@@ -2217,9 +2217,9 @@
         {
           "range": "FE850-FE85F",
           "title": "Disabled card plate",
-          "about": "A 54 high greyed card plate for completed objectives.",
+          "about": "A 32 high greyed card plate for completed objectives.",
           "texture": "nordtal:ui/kit/card_disabled.png",
-          "height": 54,
+          "height": 32,
           "ascent": 7,
           "glyphs": [
             {
@@ -2372,9 +2372,9 @@
         {
           "range": "FE870-FE87F",
           "title": "Milestone rail nodes",
-          "about": "The 13 x 13 milestone rail nodes and dotted gap dot.",
+          "about": "Rounded 9 and 11 high milestone rail pills and the 8 px three-dot ellipsis mark.",
           "texture": "nordtal:ui/kit/rail_nodes.png",
-          "height": 13,
+          "height": 11,
           "ascent": 7,
           "glyphs": [
             {
@@ -2384,32 +2384,62 @@
             },
             {
               "code": "FE871",
-              "title": "Current node",
-              "constant": "UI_RAIL_NODE_CURRENT"
+              "title": "Current node 1 digit",
+              "constant": "UI_RAIL_NODE_CURRENT_1"
             },
             {
               "code": "FE872",
-              "title": "Future node",
-              "constant": "UI_RAIL_NODE_FUTURE"
+              "title": "Current node 2 digits",
+              "constant": "UI_RAIL_NODE_CURRENT_2"
             },
             {
               "code": "FE873",
-              "title": "Far node",
-              "constant": "UI_RAIL_NODE_FAR"
+              "title": "Current node 3 digits",
+              "constant": "UI_RAIL_NODE_CURRENT_3"
             },
             {
               "code": "FE874",
-              "title": "Gap dot",
-              "constant": "UI_RAIL_DOT"
+              "title": "Future node 1 digit",
+              "constant": "UI_RAIL_NODE_FUTURE_1"
+            },
+            {
+              "code": "FE875",
+              "title": "Future node 2 digits",
+              "constant": "UI_RAIL_NODE_FUTURE_2"
+            },
+            {
+              "code": "FE876",
+              "title": "Future node 3 digits",
+              "constant": "UI_RAIL_NODE_FUTURE_3"
+            },
+            {
+              "code": "FE877",
+              "title": "Far node 1 digit",
+              "constant": "UI_RAIL_NODE_FAR_1"
+            },
+            {
+              "code": "FE878",
+              "title": "Far node 2 digits",
+              "constant": "UI_RAIL_NODE_FAR_2"
+            },
+            {
+              "code": "FE879",
+              "title": "Far node 3 digits",
+              "constant": "UI_RAIL_NODE_FAR_3"
+            },
+            {
+              "code": "FE87A",
+              "title": "Ellipsis mark",
+              "constant": "UI_RAIL_ELLIPSIS"
             }
           ]
         },
         {
           "range": "FE880-FE88F",
           "title": "Milestone rail connector",
-          "about": "White-tinted runs of 1 to 64 columns for the 3 px rail connector and its 1 px edge.",
+          "about": "White-tinted runs of 1 to 64 columns for the 2 px rail connector and its 1 px edge.",
           "texture": "nordtal:ui/kit/rail_bar.png",
-          "height": 13,
+          "height": 11,
           "ascent": 7,
           "glyphs": [
             {
@@ -2545,6 +2575,85 @@
               "about": "Right 26 x 114 tile of the 282 x 114 dark 1 px frame drawn over terrain tiles."
             }
           ]
+        },
+        {
+          "range": "FE8B0-FE8BF",
+          "title": "Counter badge",
+          "about": "A 17 high sunken counter readout: its left column, its right column and body runs of 1 to 256 columns.",
+          "texture": "nordtal:ui/kit/counter_badge.png",
+          "height": 17,
+          "ascent": 7,
+          "glyphs": [
+            {
+              "code": "FE8B0",
+              "title": "Left column",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B1",
+              "title": "Right column",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B2",
+              "title": "Body 1 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B3",
+              "title": "Body 2 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B4",
+              "title": "Body 4 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B5",
+              "title": "Body 8 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B6",
+              "title": "Body 16 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B7",
+              "title": "Body 32 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B8",
+              "title": "Body 64 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8B9",
+              "title": "Body 128 px",
+              "list": "UI_COUNTER"
+            },
+            {
+              "code": "FE8BA",
+              "title": "Body 256 px",
+              "list": "UI_COUNTER"
+            }
+          ]
+        },
+        {
+          "range": "FE8E0-FE8EF",
+          "title": "Compact scroll track",
+          "glyphs": [
+            {
+              "code": "FE8E0",
+              "title": "Scroll track 30",
+              "constant": "UI_SCROLL_TRACK_30",
+              "texture": "nordtal:ui/kit/scroll_track_30.png",
+              "height": 30,
+              "ascent": 7
+            }
+          ]
         }
       ],
       "lists": [
@@ -2592,6 +2701,9 @@
         },
         {
           "constant": "UI_RAIL_BAR_EDGE"
+        },
+        {
+          "constant": "UI_COUNTER"
         }
       ]
     },

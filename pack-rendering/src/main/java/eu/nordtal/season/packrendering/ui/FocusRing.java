@@ -132,6 +132,46 @@ public final class FocusRing {
     }
 
     /**
+     * Returns {@code line} framed inside a centered {@code boxWidth} by {@code 9 * rows + 8} box.
+     * {@code line} advances 0 and draws from the box's left edge over the cover that hides the client's focus outline.
+     */
+    public static Component frameBox(final Component line, final int boxWidth, final int rows, final Ground ground) {
+        final int left = left(boxWidth, rows);
+        final int height = ROW * rows + BOX;
+        final List<String> ring = RINGS.get(height);
+        if (ring == null) {
+            throw new IllegalArgumentException("the pack has no focus ring " + height + " px high");
+        }
+        final String font = Glyphs.FONT_UI_RING;
+        final Pen pen = Pen.start();
+        final int from = ground.bevel ? left + 1 : left;
+        final int to = ground.bevel ? left + boxWidth - 1 : left + boxWidth;
+        final int side = ground.foot ? SIDE_FOOT : SIDE;
+        if (!ground.bevel) {
+            pen.moveTo(left).art(font, ring.get(side), 1);
+        } else if (ground.foot) {
+            pen.moveTo(left).art(font, ring.get(BEVEL_FOOT), 1);
+        }
+        final int right = ground.bevel ? (ground.foot ? SHADE_FOOT : SHADE) : side;
+        pen.moveTo(left + boxWidth - 1).art(font, ring.get(right), 1);
+        pen.moveTo(from).runs(font, ring.subList(TOP_RUNS, TOP_RUNS + RUN_COUNT), to - from);
+        final int bottom = ground.foot ? FOOT_RUNS : BOTTOM_RUNS;
+        pen.moveTo(from).runs(font, ring.subList(bottom, bottom + RUN_COUNT), to - from);
+        pen.moveTo(left).append(line, 0);
+        if (rows == SINGLE_ROW) {
+            return pen.build(boxWidth - PADDING);
+        }
+        Component framed = pen.build(0);
+        for (int row = 1; row < rows; row++) {
+            framed = framed.append(Component.newline());
+            if (row == 1) {
+                framed = framed.append(Pen.start().move(boxWidth - PADDING).build());
+            }
+        }
+        return framed;
+    }
+
+    /**
      * Returns {@code line} framed by {@code panel}, the art of the panel that the line draws, in {@code rows} rows.
      * The box spans the panel from 2 inside its left edge to 3 inside its right and from its top to its foot.
      * The panel drawn over the client's outline hides all of it: the pack fills the two corners the box reaches.
@@ -147,6 +187,35 @@ public final class FocusRing {
         if (width != panel.width() - PANEL_INSET || ROW * rows + BOX != panel.height()) {
             throw new IllegalArgumentException("a box " + width + " by " + (ROW * rows + BOX) + " misses " + panel);
         }
+        return buildPanel(line, art, rows, width, drawn, below);
+    }
+
+    /**
+     * Returns {@code line} as the top band of {@code panel} in {@code rows} rows, drawing the whole panel beneath.
+     * For multi-body dialogs whose later bodies fill the rest of the panel below this band.
+     */
+    static Component panelHeader(
+            final Component line,
+            final int art,
+            final int rows,
+            final DialogPanel panel,
+            final Component drawn,
+            final Map<Integer, Component> below) {
+        final int width = box(art);
+        if (width != panel.width() - PANEL_INSET || ROW * rows + BOX > panel.height()) {
+            throw new IllegalArgumentException(
+                    "a header box " + width + " by " + (ROW * rows + BOX) + " misses " + panel);
+        }
+        return buildPanel(line, art, rows, width, drawn, below);
+    }
+
+    private static Component buildPanel(
+            final Component line,
+            final int art,
+            final int rows,
+            final int width,
+            final Component drawn,
+            final Map<Integer, Component> below) {
         final int left = left(width, rows);
         final Pen pen = Pen.start();
         pen.moveTo(left + width / 2).append(drawn, 0);

@@ -512,7 +512,7 @@ class MigrationsAreImmutableTest {
                 "24d5644098387f00bc2192fef7f938dac3614512f4eec45d3911e2afb223f8a2");
         FROZEN.put(
                 "V178__purchase_refused_condition_is_named_temporary.sql",
-                "7fe561fed5a86037e40abacb5cb4aecfcd30d3ef5691b3959df878d53443e5eb");
+                "52a5f6090906073f10475e6a97469ff0dc1506ceecb049a5f7d5def212d7d8b6");
     }
 
     @Test

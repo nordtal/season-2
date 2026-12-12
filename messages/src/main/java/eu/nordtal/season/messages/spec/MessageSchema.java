@@ -384,7 +384,7 @@ public final class MessageSchema {
                 }
                 roles.add(arg.name());
                 if (arg.context() != null) {
-                    expand(arg.name(), arg.context(), placeholders);
+                    expand(arg.name(), arg.context(), placeholders, true);
                 } else if (arg.kind() != null) {
                     placeholders.put(
                             arg.name(), new Declaration.Placeholder(arg.kind(), arg.example(), arg.takes() != null));
@@ -392,7 +392,7 @@ public final class MessageSchema {
             }
             for (final GlobalJson global : globals) {
                 if (!roles.contains(global.name())) {
-                    expand(global.name(), global.context(), placeholders);
+                    expand(global.name(), global.context(), placeholders, !"viewer".equals(global.name()));
                 }
             }
             return Declaration.of(
@@ -405,13 +405,19 @@ public final class MessageSchema {
         }
 
         private void expand(
-                final String role, final String type, final Map<String, Declaration.Placeholder> placeholders) {
+                final String role,
+                final String type,
+                final Map<String, Declaration.Placeholder> placeholders,
+                final boolean includeSelf) {
             final ContextJson context = contexts.get(type);
             if (context == null) {
                 throw new IllegalStateException(
                         "the role " + role + " has the type " + type + ", which the schema does not describe");
             }
             for (final AttributeJson attribute : context.attributes()) {
+                if (!includeSelf && "self".equals(attribute.name())) {
+                    continue;
+                }
                 placeholders.put(
                         role + "." + attribute.name(),
                         new Declaration.Placeholder(attribute.kind(), attribute.example(), false));

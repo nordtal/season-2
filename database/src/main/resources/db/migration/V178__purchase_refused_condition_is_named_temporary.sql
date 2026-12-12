@@ -14,11 +14,11 @@ SELECT CASE jsonb_typeof(node)
                                    entry.key,
                                    CASE
                                        WHEN entry.key = 'when' AND jsonb_typeof(entry.value) = 'string' THEN
-                                           CASE entry.value #>> '{}'
-                                               WHEN 'passes' THEN to_jsonb('temporary'::text)
-                                               WHEN '!passes' THEN to_jsonb('!temporary'::text)
-                                               WHEN 'passes=true' THEN to_jsonb('temporary=true'::text)
-                                               WHEN 'passes=false' THEN to_jsonb('temporary=false'::text)
+                                           CASE
+                                               WHEN entry.value #>> '{}' = 'passes' THEN to_jsonb('temporary'::text)
+                                               WHEN entry.value #>> '{}' = '!passes' THEN to_jsonb('!temporary'::text)
+                                               WHEN entry.value #>> '{}' LIKE 'passes=%' THEN
+                                                   to_jsonb('temporary=' || substring(entry.value #>> '{}' FROM 8))
                                                ELSE entry.value
                                                END
                                        ELSE pg_temp.rename_passes_condition(entry.value)

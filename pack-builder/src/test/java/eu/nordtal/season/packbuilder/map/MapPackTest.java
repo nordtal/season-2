@@ -58,22 +58,21 @@ class MapPackTest {
     }
 
     @Test
-    void everySheetOfAllFiveScalesIsInThePackSixTimesLowerEachRow() throws IOException {
+    void everySheetOfAllFiveScalesIsInThePackFourTimesLowerEachRow() throws IOException {
         final Map<String, byte[]> files = MapPack.files(MapRender.draw(tiles, MapArea.PLAY, MapPack.SCALES));
 
-        assertEquals(5 * 5, textures(files, 4));
+        assertEquals(6 * 6, textures(files, 4));
         assertEquals(3 * 3, textures(files, 8));
         assertEquals(2 * 2, textures(files, 16));
         assertEquals(1, textures(files, 32));
         assertEquals(1, textures(files, 64));
-        final String font = text(files, "assets/nordtal/font/terrain_v5_8.json");
+        final String font = text(files, "assets/nordtal/font/terrain_v6_8.json");
         assertEquals(3 * 3 * MapPack.ROWS, count(font, "\"type\":\"bitmap\""));
-        assertTrue(font.contains("\"ascent\":-168"), font.substring(0, 300));
-        final String closeFont = text(files, "assets/nordtal/font/terrain_v5_4.json");
-        assertEquals(5 * 5 * MapPack.ROWS, count(closeFont, "\"type\":\"bitmap\""));
-        final String worldFont = text(files, "assets/nordtal/font/terrain_v5_64.json");
-        assertTrue(worldFont.contains("\"ascent\":-26"), worldFont.substring(0, 300));
-        assertFalse(worldFont.contains("\"ascent\":-8,"), worldFont.substring(0, 300));
+        assertTrue(font.contains("\"ascent\":-92"), font.substring(0, 300));
+        final String closeFont = text(files, "assets/nordtal/font/terrain_v6_4.json");
+        assertEquals(6 * 6 * MapPack.ROWS, count(closeFont, "\"type\":\"bitmap\""));
+        final String worldFont = text(files, "assets/nordtal/font/terrain_v6_64.json");
+        assertTrue(worldFont.contains("\"ascent\":-8,"), worldFont.substring(0, 300));
     }
 
     @Test
@@ -82,7 +81,7 @@ class MapPackTest {
 
         final BufferedImage corner =
                 ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/8/2_2.png")));
-        assertEquals(7 * MapPack.GLYPH, corner.getWidth());
+        assertEquals(13 * MapPack.GLYPH, corner.getWidth());
         assertEquals(MapPack.EMPTY, corner.getRGB(0, 0));
         final BufferedImage padded =
                 ImageIO.read(new ByteArrayInputStream(files.get("assets/nordtal/textures/map/16/1_1.png")));

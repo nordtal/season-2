@@ -59,7 +59,7 @@ object UiPanelGeometry {
             DialogSpec("ride_list_122", 280, 122),
             DialogSpec("ride_list_33", 280, 33),
             DialogSpec("wide_161", 280, 161),
-            DialogSpec("ride_242", 512, 242),
+            DialogSpec("ride_161", 296, 161),
             DialogSpec("compact_116", 200, 116),
             DialogSpec("station_48", 200, 48),
             DialogSpec("station_57", 200, 57),

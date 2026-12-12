@@ -24,13 +24,13 @@ public final class MapPack {
     public static final List<Integer> SCALES = List.of(4, 8, 16, 32, 64);
 
     /** The pixels along each side of one glyph's texture. */
-    public static final int GLYPH = 32;
+    public static final int GLYPH = 28;
 
     /** The tiles packed along each side of one bitmap sheet, keeping provider counts small on the client. */
     static final int SHEET = 16;
 
     /** The rows of glyphs the client draws below one another from one text line, each lowered by {@link #GLYPH}. */
-    public static final int ROWS = 6;
+    public static final int ROWS = 4;
 
     /** The map viewport's inner height in pixels, used to centre shorter full-world scales vertically. */
     public static final int VIEW_HEIGHT = ROWS * GLYPH;
@@ -39,7 +39,7 @@ public final class MapPack {
      * The name of each scale's font, followed by its blocks per pixel.
      * A new glyph layout takes a new name, so a client that still holds an older map pack draws nothing wrong.
      */
-    public static final String FONT = "nordtal:terrain_v5_";
+    public static final String FONT = "nordtal:terrain_v6_";
 
     /** Aligns the first terrain row with the ride dialog's map interior. */
     private static final int ASCENT = -8;

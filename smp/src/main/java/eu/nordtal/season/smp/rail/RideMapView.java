@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Computes the ride map's tile viewport, panning, zooming and clipped rail pixel runs.
- * Supports 4 to 64 blocks per pixel over the play area inside the 288 by 192 viewport, and places station labels.
+ * Supports 4 to 64 blocks per pixel over the play area inside the 280 by 112 viewport, and places station labels.
  */
 final class RideMapView {
 
@@ -32,8 +32,8 @@ final class RideMapView {
     /** The glyph rows one text line draws, each lowered by {@link #TILE_PX}, from {@link MapPack#ROWS}. */
     static final int TILE_ROWS = MapPack.ROWS;
 
-    /** The glyph columns drawn across the 288 px viewport. */
-    static final int TILE_COLUMNS = 9;
+    /** The glyph columns drawn across the viewport. */
+    static final int TILE_COLUMNS = 10;
 
     /** The glyphs one pan moves the view. */
     static final int PAN_TILES = 2;
@@ -41,8 +41,8 @@ final class RideMapView {
     /** The map fonts' name before the blocks per pixel, from {@link MapPack#FONT}. */
     static final String FONT = MapPack.FONT;
 
-    /** Inner terrain viewport dimensions inside the 290 by 194 dark frame. */
-    static final int VIEW_WIDTH = 288;
+    /** Inner terrain viewport dimensions inside the dark frame, 1 px wider on each side. */
+    static final int VIEW_WIDTH = TILE_COLUMNS * TILE_PX;
 
     static final int VIEW_HEIGHT = MapPack.VIEW_HEIGHT;
 
@@ -93,7 +93,7 @@ final class RideMapView {
         }
     }
 
-    /** One contiguous horizontal pixel run inside the viewport, in viewport coordinates (0..175, 0..109). */
+    /** One contiguous horizontal pixel run inside the viewport, in viewport coordinates. */
     record Run(int x, int y, int width, Layer layer) {}
 
     /** A station name's box inside the viewport, its text 1 px in from the top left corner. */

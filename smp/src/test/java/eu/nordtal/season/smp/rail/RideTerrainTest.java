@@ -2,6 +2,7 @@ package eu.nordtal.season.smp.rail;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntUnaryOperator;
 import javax.imageio.ImageIO;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
@@ -30,6 +32,10 @@ import org.junit.jupiter.api.Test;
 class RideTerrainTest {
 
     private static final int TERRAIN = 0xFF329C4B;
+
+    /** How far the 26.3 client advances a glyph of a font it lacks. */
+    private static final int CLIENT_MISSING_ADVANCE = 6;
+
     private static final List<String> FRAME = List.of(
             Glyphs.UI_MAP_BG_LEFT, Glyphs.UI_MAP_BG_RIGHT, Glyphs.UI_MAP_BORDER_LEFT, Glyphs.UI_MAP_BORDER_RIGHT);
 
@@ -65,6 +71,85 @@ class RideTerrainTest {
                     () -> assertTerrainBounds(content, startX, startY, width, height, scale),
                     () -> assertFooterGap(content, scale));
         }
+    }
+
+    @Test
+    void withoutTheMapPackTheFrameKeepsItsPlaceAndTheMissingGlyphsStayLeftOfTheBody() {
+        final RideMapView.Viewport view = new RideMapView.Viewport(8, 3, 2);
+        final RailPos origin = new RailPos(400, 64, 400);
+        final RideDialog.Context context = new RideDialog.Context(
+                new RailGraph(List.of(origin), List.of(), List.of()),
+                origin,
+                List.of(),
+                Set.of(),
+                List.of(new RideList.Stop(new UUID(0, 1), "Harbour", 0, false)),
+                "Spawn");
+        final Component body = RideDialog.buildMapCanvas(
+                        RideDialogTest.rideDocument(),
+                        context,
+                        RideDialog.State.initial().withViewport(view),
+                        RideDialogTest.fakeSend(),
+                        RideDialogTest.NOOP)
+                .build(DialogTitle.of(DialogPanel.RIDE_161));
+
+        final List<int[]> withPack = new ArrayList<>();
+        place(body, view.mapFont(), code -> MapPack.SPACES.getOrDefault(code, MapPack.GLYPH + 1), withPack, new int[1]);
+        final List<int[]> without = new ArrayList<>();
+        place(body, view.mapFont(), code -> CLIENT_MISSING_ADVANCE, without, new int[1]);
+
+        final List<String> framed = frame(withPack);
+        assertEquals(4, framed.size(), "the frame's background and border");
+        assertEquals(framed, frame(without), "frame positions without the map pack");
+        final int frameX =
+                withPack.stream().filter(glyph -> glyph[2] == 0).findFirst().orElseThrow()[1];
+        final List<int[]> missing =
+                without.stream().filter(glyph -> glyph[2] == 1).toList();
+        assertEquals(RideMapView.TILE_ROWS * RideMapView.TILE_COLUMNS * 2 + 2, missing.size());
+        for (final int[] glyph : missing) {
+            assertTrue(
+                    glyph[1] + CLIENT_MISSING_ADVANCE <= frameX - RideDialog.WIDTH,
+                    "missing glyph " + Integer.toHexString(glyph[0]) + " at " + glyph[1] + ", frame at " + frameX);
+        }
+    }
+
+    private static List<String> frame(final List<int[]> glyphs) {
+        return glyphs.stream()
+                .filter(glyph -> glyph[2] == 0)
+                .map(glyph -> Integer.toHexString(glyph[0]) + "@" + glyph[1])
+                .toList();
+    }
+
+    /** Collects {codepoint, x, terrain 1 or frame 0} for the terrain glyphs and frame art of row 0. */
+    private static boolean place(
+            final Component component,
+            final String terrainFont,
+            final IntUnaryOperator terrainAdvance,
+            final List<int[]> glyphs,
+            final int[] cursor) {
+        if (component instanceof final TextComponent text && !text.content().isEmpty()) {
+            if (text.content().contains("\n")) {
+                return false;
+            }
+            final String font = text.font() == null ? "" : text.font().asString();
+            for (final int code : text.content().codePoints().toArray()) {
+                final String character = Character.toString(code);
+                if (font.equals(terrainFont)) {
+                    glyphs.add(new int[] {code, cursor[0], 1});
+                    cursor[0] += terrainAdvance.applyAsInt(code);
+                } else {
+                    if (FRAME.contains(character)) {
+                        glyphs.add(new int[] {code, cursor[0], 0});
+                    }
+                    cursor[0] += Advances.of(text.content(character).children(List.of()));
+                }
+            }
+        }
+        for (final Component child : component.children()) {
+            if (!place(child, terrainFont, terrainAdvance, glyphs, cursor)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static BufferedImage terrain(final int scale) {
@@ -142,14 +227,22 @@ class RideTerrainTest {
             }
             final String font = text.font() == null ? "" : text.font().asString();
             if (font.equals(terrainFont)) {
-                final TileMatch match = tileProvider(tiles, text.content());
-                final String texture =
-                        match.provider().get("file").getAsString().replace(":", "/textures/");
-                final BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(pack.get("assets/" + texture)));
-                final BufferedImage tile = sheet.getSubimage(
-                        match.col() * MapPack.GLYPH, match.row() * MapPack.GLYPH, MapPack.GLYPH, MapPack.GLYPH);
-                glyphs.add(new Glyph(cursor[0], match.provider(), tile));
-                cursor[0] += tile.getWidth() + 1;
+                for (final int code : text.content().codePoints().toArray()) {
+                    final JsonObject spaces = spaceProvider(tiles).getAsJsonObject("advances");
+                    final String character = Character.toString(code);
+                    if (spaces.has(character)) {
+                        cursor[0] += spaces.get(character).getAsInt();
+                        continue;
+                    }
+                    final TileMatch match = tileProvider(tiles, character);
+                    final String texture =
+                            match.provider().get("file").getAsString().replace(":", "/textures/");
+                    final BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(pack.get("assets/" + texture)));
+                    final BufferedImage tile = sheet.getSubimage(
+                            match.col() * MapPack.GLYPH, match.row() * MapPack.GLYPH, MapPack.GLYPH, MapPack.GLYPH);
+                    glyphs.add(new Glyph(cursor[0], match.provider(), tile));
+                    cursor[0] += tile.getWidth() + 1;
+                }
             } else {
                 for (final int code : text.content().codePoints().toArray()) {
                     final String character = Character.toString(code);
@@ -199,6 +292,16 @@ class RideTerrainTest {
             }
         }
         throw new AssertionError("missing bitmap for " + character);
+    }
+
+    private static JsonObject spaceProvider(final JsonObject font) {
+        for (final var entry : font.getAsJsonArray("providers")) {
+            final JsonObject provider = entry.getAsJsonObject();
+            if ("space".equals(provider.get("type").getAsString())) {
+                return provider;
+            }
+        }
+        throw new AssertionError("no space provider in " + font);
     }
 
     private static JsonObject provider(final JsonObject font, final String character) {

@@ -231,13 +231,13 @@ public final class BodyLine {
     }
 
     /**
-     * Draws a standalone glyph from a font that does not reference {@code nordtal:ui_space}, such as a map tile font.
-     * Flushes the pen around it so adjacent cursor moves stay in {@code nordtal:ui_space}.
+     * Draws {@code glyphs} of a font outside {@code nordtal:ui_space}, such as a map tile font, moving {@code advance}.
+     * Flushes the pen around them so adjacent cursor moves stay in {@code nordtal:ui_space}.
      */
-    public BodyLine externalTile(final String font, final String glyph, final int width) {
-        final Component tile =
-                Component.text(glyph).font(Key.key(font)).color(Colours.ART).shadowColor(ShadowColor.none());
-        pen.append(tile, width + 1).move(-1);
+    public BodyLine external(final String font, final String glyphs, final int advance) {
+        final Component piece =
+                Component.text(glyphs).font(Key.key(font)).color(Colours.ART).shadowColor(ShadowColor.none());
+        pen.append(piece, advance);
         return this;
     }
 

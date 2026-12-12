@@ -66,13 +66,27 @@ class MapPackTest {
         assertEquals(2 * 2, textures(files, 16));
         assertEquals(1, textures(files, 32));
         assertEquals(1, textures(files, 64));
-        final String font = text(files, "assets/nordtal/font/terrain_v6_8.json");
+        final String font = text(files, "assets/nordtal/font/terrain_v7_8.json");
         assertEquals(3 * 3 * MapPack.ROWS, count(font, "\"type\":\"bitmap\""));
         assertTrue(font.contains("\"ascent\":-92"), font.substring(0, 300));
-        final String closeFont = text(files, "assets/nordtal/font/terrain_v6_4.json");
+        final String closeFont = text(files, "assets/nordtal/font/terrain_v7_4.json");
         assertEquals(6 * 6 * MapPack.ROWS, count(closeFont, "\"type\":\"bitmap\""));
-        final String worldFont = text(files, "assets/nordtal/font/terrain_v6_64.json");
+        final String worldFont = text(files, "assets/nordtal/font/terrain_v7_64.json");
         assertTrue(worldFont.contains("\"ascent\":-8,"), worldFont.substring(0, 300));
+    }
+
+    @Test
+    void everyFontAdvancesItsSpaceGlyphsSoATileAndItsBackMatchTwoMissingGlyphs() throws IOException {
+        final Map<String, byte[]> files = MapPack.files(MapRender.draw(tiles, MapArea.PLAY, MapPack.SCALES));
+
+        for (final int scale : MapPack.SCALES) {
+            final String font = text(files, "assets/nordtal/font/terrain_v7_" + scale + ".json");
+            assertTrue(font.startsWith("{\"providers\":[{\"type\":\"space\""), font.substring(0, 120));
+            assertTrue(font.contains("\"" + Character.toString(MapPack.BACK) + "\":-17"), font.substring(0, 120));
+        }
+        assertEquals(2048 + 6, MapPack.HIDE_ADVANCE);
+        assertEquals(6 - 2048, MapPack.SHOW_ADVANCE);
+        assertEquals(0xF8000, MapPack.HIDE);
     }
 
     @Test

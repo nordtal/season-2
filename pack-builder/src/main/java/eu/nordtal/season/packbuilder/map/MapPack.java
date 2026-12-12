@@ -39,7 +39,7 @@ public final class MapPack {
      * The name of each scale's font, followed by its blocks per pixel.
      * A new glyph layout takes a new name, so a client that still holds an older map pack draws nothing wrong.
      */
-    public static final String FONT = "nordtal:terrain_v6_";
+    public static final String FONT = "nordtal:terrain_v7_";
 
     /** Aligns the first terrain row with the ride dialog's map interior. */
     private static final int ASCENT = -8;
@@ -49,6 +49,38 @@ public final class MapPack {
 
     /** The codepoint offset from one row of glyphs to the same glyphs lowered by one more {@link #GLYPH}. */
     public static final int ROW_OFFSET = 0x2000;
+
+    /**
+     * How far the client advances a glyph that no font of the client draws.
+     * A client without this map pack advances every terrain glyph by it, and the space glyphs below keep its body line
+     * as long as with the pack.
+     */
+    public static final int MISSING_ADVANCE = 6;
+
+    /** How far a client without the pack draws the terrain left of where the pack draws it, outside the body. */
+    public static final int HIDDEN = 2048;
+
+    /** The space glyph before the first tile, which moves a client without the pack {@link #HIDDEN} px left. */
+    public static final int HIDE = FIRST_CODEPOINT + ROWS * ROW_OFFSET;
+
+    /** The advance of {@link #HIDE} with the pack. */
+    public static final int HIDE_ADVANCE = MISSING_ADVANCE + HIDDEN;
+
+    /** The space glyph after the last tile, which undoes {@link #HIDE}. */
+    public static final int SHOW = HIDE + 1;
+
+    /** The advance of {@link #SHOW} with the pack. */
+    public static final int SHOW_ADVANCE = MISSING_ADVANCE - HIDDEN;
+
+    /** The space glyph after each tile, which makes the tile and itself advance as far as two missing glyphs. */
+    public static final int BACK = HIDE + 2;
+
+    /** The advance of a tile and its {@link #BACK}, with or without the pack. */
+    public static final int TILE_ADVANCE = 2 * MISSING_ADVANCE;
+
+    /** The space glyphs' advances in every terrain font. */
+    public static final Map<Integer, Integer> SPACES =
+            Map.of(HIDE, HIDE_ADVANCE, SHOW, SHOW_ADVANCE, BACK, TILE_ADVANCE - (GLYPH + 1));
 
     /**
      * The colour of a pixel no block covers.
@@ -74,6 +106,7 @@ public final class MapPack {
             final int rows = glyphs(whole.getHeight());
             final int offsetY = verticalOffset(whole.getHeight());
             final List<Object> providers = new ArrayList<>();
+            providers.add(spaces());
             for (int sy = 0; sy < rows; sy += SHEET) {
                 final int sheetRows = Math.min(SHEET, rows - sy);
                 for (int sx = 0; sx < columns; sx += SHEET) {
@@ -142,6 +175,15 @@ public final class MapPack {
             lines.add(line.toString());
         }
         return lines;
+    }
+
+    private static Map<String, Object> spaces() {
+        final Map<String, Object> advances = new TreeMap<>();
+        SPACES.forEach((codepoint, advance) -> advances.put(Character.toString(codepoint), advance));
+        final Map<String, Object> provider = new LinkedHashMap<>();
+        provider.put("type", "space");
+        provider.put("advances", advances);
+        return provider;
     }
 
     private static Map<String, Object> provider(final String file, final int ascent, final List<String> chars) {

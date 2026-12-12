@@ -197,8 +197,8 @@ object BorderFallbacks {
             frametime = 1,
             interpolate = false,
         )
-        writeSheet(texDir, "nether_embers", drawEmbers(), EMBER_W, EMBER_H, EMBER_FRAMES, frametime = 3, interpolate = false)
-        writeSheet(texDir, "end_motes", drawEndMotes(), SMALL_PARTICLE_W, SMALL_PARTICLE_H, MOTE_FRAMES, frametime = 4, interpolate = false)
+        writeSheet(texDir, "nether_embers", drawEmbers(), EMBER_W, EMBER_H, EMBER_FRAMES, frametime = 3, interpolate = true)
+        writeSheet(texDir, "end_motes", drawEndMotes(), SMALL_PARTICLE_W, SMALL_PARTICLE_H, MOTE_FRAMES, frametime = 4, interpolate = true)
     }
 
     private fun writeSheet(
@@ -849,7 +849,7 @@ object BorderFallbacks {
                 put(buf, bx, Math.floorMod(by - 2 * step, h), 115)
             }
         }
-        return animate(w, h, EMBER_FRAMES, LARGE_PARTICLE_MARKER_X, EMBER_MARKER_Y) { frame, x, y ->
+        return animate(w, h, EMBER_FRAMES, LARGE_PARTICLE_MARKER_X, EMBER_MARKER_Y, keepRgb = true) { frame, x, y ->
             argb(frames[frame][y * w + x], 0xFFFFFF)
         }
     }
@@ -1003,6 +1003,32 @@ object BorderFallbacks {
                     }
                 }
             }
+        }
+        writeFieldStubSubModels(look, modelDir, itemDir)
+    }
+
+    private fun writeFieldStubSubModels(
+        look: LookSpec,
+        modelDir: File,
+        itemDir: File,
+    ) {
+        val tex = "nordtal:item/border/${look.name}"
+        for (sub in 0..8) {
+            if (sub == 4) continue
+            val uFrac = (sub + 1) / 10.0
+            val u0 = "%.4f".format(java.util.Locale.ROOT, uFrac / 8.0)
+            val u1 = "%.4f".format(java.util.Locale.ROOT, (127.0 + uFrac) / 8.0)
+            val name = "${look.name}_strip_1_s$sub"
+            val model =
+                "{\"textures\":{\"layer0\":\"$tex\",\"particle\":\"$tex\"},\"elements\":[{" +
+                    "\"from\":[7.9995,0,8],\"to\":[8.0005,16,8],\"shade\":false,\"faces\":{" +
+                    "\"north\":{\"uv\":[$u0,0.0625,$u1,15.9375],\"texture\":\"#layer0\",\"tintindex\":0}," +
+                    "\"south\":{\"uv\":[$u0,0.0625,$u1,15.9375],\"texture\":\"#layer0\",\"tintindex\":0}}}]}\n"
+            val item =
+                "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"nordtal:item/border/$name\"," +
+                    "\"tints\":[{\"type\":\"minecraft:custom_model_data\",\"index\":0,\"default\":16777215}]}}\n"
+            File(modelDir, "$name.json").writeText(model)
+            File(itemDir, "$name.json").writeText(item)
         }
     }
 

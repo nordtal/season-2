@@ -50,7 +50,8 @@ class BorderFallbackMarkersTest {
             val parsed = JsonSlurper().parse(mcmeta) as Map<*, *>
             val anim = parsed["animation"] as Map<*, *>
             assertTrue(anim["width"] is Number && anim["height"] is Number, "${mcmeta.name} must state width and height")
-            assertEquals(false, anim["interpolate"], "${mcmeta.name} must set interpolate to false")
+            val expectInterpolate = mcmeta.name == "nether_embers.png.mcmeta" || mcmeta.name == "end_motes.png.mcmeta"
+            assertEquals(expectInterpolate, anim["interpolate"], "${mcmeta.name} must set interpolate to $expectInterpolate")
             if (mcmeta.name.startsWith("snow")) {
                 assertEquals(128, anim["width"])
                 assertEquals(128, anim["height"])
@@ -174,6 +175,12 @@ class BorderFallbackMarkersTest {
                         )
                     }
                 }
+            }
+        }
+        for (look in listOf("field", "nether", "end")) {
+            for (sub in listOf(0, 1, 2, 3, 5, 6, 7, 8)) {
+                assertTrue(modelDir.resolve("${look}_strip_1_s$sub.json").isFile, "missing sub-step model ${look}_strip_1_s$sub")
+                assertTrue(out.resolve("assets/nordtal/items/border/${look}_strip_1_s$sub.json").isFile)
             }
         }
     }

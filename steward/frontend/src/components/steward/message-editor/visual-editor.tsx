@@ -229,10 +229,10 @@ export function VisualEditor({
   }, [runs])
 
   const insertAt = useCallback(
-    (inserted: Run[], at: Range = last.current) => {
+    (inserted: Run[], at: Range = last.current, inherit = true) => {
       const cleared = remove(runs, at.from, at.to)
       const length = inserted.reduce((sum, run) => sum + lengthOf(run), 0)
-      commit(insert(cleared, at.from, inserted), { from: at.from + length, to: at.from + length })
+      commit(insert(cleared, at.from, inserted, inherit), { from: at.from + length, to: at.from + length })
       setDismissedAt(null)
       setCompletionIndex(0)
       root.current?.focus()
@@ -300,8 +300,9 @@ export function VisualEditor({
             multiline,
             pound ?? null,
             event.data ?? undefined,
+            Boolean(nested),
           )
-          if (inserted.length > 0 || at.from < at.to) insertAt(inserted, at)
+          if (inserted.length > 0 || at.from < at.to) insertAt(inserted, at, false)
           return
         }
         case "insertParagraph":
@@ -379,8 +380,16 @@ export function VisualEditor({
       event.preventDefault()
       if (disabled) return
       const at = currentRange(element, runs) ?? last.current
-      const inserted = runsFromClipboard(event.clipboardData, format, toneTags, multiline, pound ?? null)
-      if (inserted.length > 0 || at.from < at.to) insertAt(inserted, at)
+      const inserted = runsFromClipboard(
+        event.clipboardData,
+        format,
+        toneTags,
+        multiline,
+        pound ?? null,
+        undefined,
+        Boolean(nested),
+      )
+      if (inserted.length > 0 || at.from < at.to) insertAt(inserted, at, false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target !== element) return

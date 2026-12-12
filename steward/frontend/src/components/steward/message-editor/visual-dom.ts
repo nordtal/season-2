@@ -58,8 +58,8 @@ export function textStyle(style: Style, format: Format): CSSProperties {
   return css
 }
 
-/** Filters styles and unsupported run kinds so pasted runs fit `format` and `multiline`. */
-export function adaptRuns(runs: Run[], format: Format, multiline: boolean): Run[] {
+/** Filters styles and unsupported run kinds so pasted runs fit `format`, `multiline` and `nested`. */
+export function adaptRuns(runs: Run[], format: Format, multiline: boolean, nested = false): Run[] {
   const can = capabilities(format)
   const stripStyle = (style: Style): Style => {
     const next: Style = {}
@@ -72,17 +72,21 @@ export function adaptRuns(runs: Run[], format: Format, multiline: boolean): Run[
       if (style[decoration] !== undefined) next[decoration] = style[decoration]
     }
     if (can.code && style.code !== undefined) next.code = style.code
-    if (can.hover && style.hover !== undefined) next.hover = adaptRuns(style.hover, "MINIMESSAGE", true)
-    if (style.click !== undefined && (can.click || (can.link && style.click.action === "open_url"))) {
+    if (!nested && can.hover && style.hover !== undefined)
+      next.hover = adaptRuns(style.hover, "MINIMESSAGE", true, true)
+    if (!nested && style.click !== undefined && (can.click || (can.link && style.click.action === "open_url"))) {
       next.click = style.click
     }
-    if (can.action && style.action !== undefined) next.action = style.action
+    if (!nested && can.action && style.action !== undefined) next.action = style.action
     return cleanStyle(next)
   }
   const out: Run[] = []
   for (const run of runs) {
     const style = stripStyle(run.style)
-    if (run.kind === "break") {
+    if (run.kind === "text") {
+      const text = multiline ? run.text : run.text.replace(/\s*\r?\n\s*/g, " ")
+      out.push({ ...run, text, style })
+    } else if (run.kind === "break") {
       out.push(multiline ? { kind: "break", style } : { kind: "text", text: " ", style })
     } else if (run.kind === "glyph") {
       if (can.glyph) out.push({ ...run, style })
@@ -108,21 +112,63 @@ export function serializeClipboard(
   }
 }
 
-function isRun(value: unknown): value is Run {
-  if (typeof value !== "object" || value === null || !("kind" in value) || !("style" in value)) return false
-  const record = value as Record<string, unknown>
-  if (typeof record.style !== "object" || record.style === null) return false
-  switch (record.kind) {
+const CLICK_ACTIONS = new Set(["open_url", "run_command", "suggest_command", "copy_to_clipboard"])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isValidStyle(value: unknown, depth = 0): value is Style {
+  if (!isRecord(value) || depth > 2) return false
+  if (value.tone !== undefined && typeof value.tone !== "string") return false
+  if (value.colour !== undefined && typeof value.colour !== "string") return false
+  if (
+    value.gradient !== undefined &&
+    (!Array.isArray(value.gradient) || !value.gradient.every((c) => typeof c === "string"))
+  ) {
+    return false
+  }
+  for (const flag of ["bold", "italic", "underlined", "strikethrough", "obfuscated", "code"]) {
+    if (value[flag] !== undefined && typeof value[flag] !== "boolean") return false
+  }
+  if (
+    value.hover !== undefined &&
+    (!Array.isArray(value.hover) || !value.hover.every((child) => isRun(child, depth + 1)))
+  ) {
+    return false
+  }
+  if (value.click !== undefined) {
+    if (!isRecord(value.click)) return false
+    if (
+      typeof value.click.action !== "string" ||
+      !CLICK_ACTIONS.has(value.click.action) ||
+      typeof value.click.value !== "string"
+    ) {
+      return false
+    }
+  }
+  if (value.action !== undefined && typeof value.action !== "string") return false
+  return true
+}
+
+function isRun(value: unknown, depth = 0): value is Run {
+  if (!isRecord(value) || !("kind" in value) || !("style" in value)) return false
+  if (!isValidStyle(value.style, depth)) return false
+  switch (value.kind) {
     case "text":
-      return typeof record.text === "string"
+      return typeof value.text === "string"
     case "placeholder":
-      return typeof record.name === "string"
+      return (
+        typeof value.name === "string" &&
+        (value.k === undefined || typeof value.k === "string") &&
+        (value.s === undefined || typeof value.s === "string")
+      )
     case "glyph":
-      return typeof record.name === "string"
+      return typeof value.name === "string"
     case "break":
       return true
     case "raw":
-      return typeof record.source === "string"
+      return typeof value.source === "string"
     default:
       return false
   }
@@ -136,6 +182,7 @@ export function runsFromClipboard(
   multiline: boolean,
   pound: string | null = null,
   fallbackText?: string,
+  nested = false,
 ): Run[] {
   const structured = data?.getData(RUNS_MIME)
   if (structured) {
@@ -146,9 +193,9 @@ export function runsFromClipboard(
         parsed !== null &&
         "runs" in parsed &&
         Array.isArray(parsed.runs) &&
-        parsed.runs.every(isRun)
+        parsed.runs.every((run) => isRun(run))
       ) {
-        return adaptRuns(parsed.runs, format, multiline)
+        return adaptRuns(parsed.runs, format, multiline, nested)
       }
     } catch {
       // Other origins may place non-JSON payloads under the custom MIME type.
@@ -159,7 +206,7 @@ export function runsFromClipboard(
   const normalized = raw.replace(/\r\n?/g, "\n")
   const text = multiline ? normalized : normalized.replace(/\s*\n\s*/g, " ")
   const parsed = parse(text, format, tones, pound)
-  if (parsed !== null) return adaptRuns(parsed, format, multiline)
+  if (parsed !== null) return adaptRuns(parsed, format, multiline, nested)
   return textRuns(text, multiline)
 }
 

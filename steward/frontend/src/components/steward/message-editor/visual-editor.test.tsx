@@ -291,4 +291,46 @@ describe("editor capabilities and visuals", () => {
     ])
     expect(currentRange(remounted, [{ kind: "text", text: "Hi", style: {} }])).toEqual({ from: 2, to: 2 })
   })
+
+  it("does not inherit surrounding bold style onto unstyled pasted runs and strips nested/single-line disallowed styles", () => {
+    const initial = parse("**Lead**", "DISCORD_MARKDOWN", [])!
+    render(<Editor format="DISCORD_MARKDOWN" initial={initial} singleLine={false} />)
+    const editor = screen.getByRole("textbox", { name: "Message" })
+    editor.focus()
+    const leadNode = editor.querySelector('[data-run="0"]')!.firstChild!
+    const end = document.createRange()
+    end.setStart(leadNode, 4)
+    end.setEnd(leadNode, 4)
+    document.getSelection()!.removeAllRanges()
+    document.getSelection()!.addRange(end)
+    const clipboard = clipboardMock({ "text/plain": " plain" })
+    const paste = new Event("paste", { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, "clipboardData", { value: clipboard })
+    fireEvent(editor, paste)
+    expect(JSON.parse(screen.getByRole("status").textContent || "[]")).toEqual([
+      { kind: "text", text: "Lead", style: { bold: true } },
+      { kind: "text", text: " plain", style: {} },
+    ])
+
+    const badJson = clipboardMock({
+      [RUNS_MIME]: JSON.stringify({ runs: [{ kind: "text", text: "a", style: { gradient: 5 } }] }),
+      "text/plain": "safe",
+    })
+    expect(runsFromClipboard(badJson, "MINIMESSAGE", [], true)).toEqual([{ kind: "text", text: "safe", style: {} }])
+
+    const nestedClip = clipboardMock({
+      [RUNS_MIME]: JSON.stringify({
+        runs: [
+          {
+            kind: "text",
+            text: "line1\nline2",
+            style: { bold: true, click: { action: "open_url", value: "https://nordtal.eu" } },
+          },
+        ],
+      }),
+    })
+    expect(runsFromClipboard(nestedClip, "MINIMESSAGE", [], false, null, undefined, true)).toEqual([
+      { kind: "text", text: "line1 line2", style: { bold: true } },
+    ])
+  })
 })

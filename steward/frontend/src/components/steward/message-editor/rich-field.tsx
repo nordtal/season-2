@@ -147,7 +147,7 @@ export function RichField({
         {visual ? (
           <VisualEditor key={revision} {...common} runs={runs} onChange={setRuns} trailing={looks} />
         ) : (
-          <SourceEditor {...common} text={text} onChange={onText} trailing={looks} />
+          <SourceEditor key={revision} {...common} text={text} onChange={onText} trailing={looks} />
         )}
         {start || end ? (
           <InputGroupAddon align="block-end" className="flex-wrap gap-1 border-t border-input pt-1.5 pb-1.5">

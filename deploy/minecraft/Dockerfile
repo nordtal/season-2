@@ -9,7 +9,7 @@ FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee
 # The upgrade takes Ubuntu's security fixes that the pinned base image does not hold yet.
 RUN rm -f /usr/bin/pebble \
     && apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends tmux curl jq ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

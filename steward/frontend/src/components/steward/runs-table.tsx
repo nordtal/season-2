@@ -315,6 +315,8 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       sortKey: "kind",
                       initialDirection: "asc",
                       phone: { line: 2, side: "start" },
+                      headClassName: "max-2xl:px-2",
+                      className: "@rows:max-2xl:px-2",
                       render: (run) => runKind(run.kind),
                     },
                     {
@@ -322,7 +324,8 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       sortKey: "when",
                       initialDirection: "desc",
                       phone: { line: 2, side: "end" },
-                      className: "text-caption whitespace-nowrap tnum",
+                      headClassName: "max-2xl:px-2",
+                      className: "text-caption whitespace-nowrap tnum @rows:max-2xl:px-2",
                       render: (run) => dateTime(run.started || run.requested),
                     },
                     {
@@ -337,7 +340,8 @@ export function RunsTable({ kinds }: { kinds: readonly string[] }) {
                       initialDirection: "desc",
                       end: true,
                       phone: { line: 3, side: "end" },
-                      className: "whitespace-nowrap tnum",
+                      headClassName: "max-2xl:px-2",
+                      className: "whitespace-nowrap tnum @rows:max-2xl:px-2",
                       render: (run) =>
                         run.started ? (
                           span(runSeconds(run, run.status === "RUNNING" && !run.finished ? effectiveNow : undefined))

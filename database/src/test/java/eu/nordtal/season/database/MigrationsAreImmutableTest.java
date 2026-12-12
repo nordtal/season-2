@@ -510,6 +510,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V177__milestones_track_state_and_guarded_operations.sql",
                 "24d5644098387f00bc2192fef7f938dac3614512f4eec45d3911e2afb223f8a2");
+        FROZEN.put(
+                "V178__purchase_refused_condition_is_named_temporary.sql",
+                "7fe561fed5a86037e40abacb5cb4aecfcd30d3ef5691b3959df878d53443e5eb");
     }
 
     @Test

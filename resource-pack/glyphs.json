@@ -2502,47 +2502,47 @@
         {
           "range": "FE8A0-FE8A7",
           "title": "Ride map frame",
-          "about": "The ride map background and dark 1 px frame in two tiles (256 + 34 = 290 x 194).",
+          "about": "The ride map background and dark 1 px frame in two tiles (256 + 26 = 282 x 114).",
           "glyphs": [
             {
               "code": "FE8A0",
               "title": "Ride map background, left",
               "constant": "UI_MAP_BG_LEFT",
               "texture": "nordtal:ui/kit/map_bg_0.png",
-              "height": 194,
+              "height": 114,
               "ascent": 7,
               "status": "keep",
-              "about": "Left 256 x 194 tile of the 290 x 194 dark frame with #2B2B2B interior."
+              "about": "Left 256 x 114 tile of the 282 x 114 dark frame with #2B2B2B interior."
             },
             {
               "code": "FE8A1",
               "title": "Ride map background, right",
               "constant": "UI_MAP_BG_RIGHT",
               "texture": "nordtal:ui/kit/map_bg_1.png",
-              "height": 194,
+              "height": 114,
               "ascent": 7,
               "status": "keep",
-              "about": "Right 34 x 194 tile of the 290 x 194 dark frame with #2B2B2B interior."
+              "about": "Right 26 x 114 tile of the 282 x 114 dark frame with #2B2B2B interior."
             },
             {
               "code": "FE8A2",
               "title": "Ride map border, left",
               "constant": "UI_MAP_BORDER_LEFT",
               "texture": "nordtal:ui/kit/map_border_0.png",
-              "height": 194,
+              "height": 114,
               "ascent": 7,
               "status": "keep",
-              "about": "Left 256 x 194 tile of the 290 x 194 dark 1 px frame drawn over terrain tiles."
+              "about": "Left 256 x 114 tile of the 282 x 114 dark 1 px frame drawn over terrain tiles."
             },
             {
               "code": "FE8A3",
               "title": "Ride map border, right",
               "constant": "UI_MAP_BORDER_RIGHT",
               "texture": "nordtal:ui/kit/map_border_1.png",
-              "height": 194,
+              "height": 114,
               "ascent": 7,
               "status": "keep",
-              "about": "Right 34 x 194 tile of the 290 x 194 dark 1 px frame drawn over terrain tiles."
+              "about": "Right 26 x 114 tile of the 282 x 114 dark 1 px frame drawn over terrain tiles."
             }
           ]
         }
@@ -2934,18 +2934,18 @@
             },
             {
               "code": "FE3E5",
-              "title": "Ride panel, 242 high, left",
-              "list": "UI_DIALOG_RIDE_242",
-              "texture": "nordtal:ui/kit/dialog_ride_242_0.png",
-              "height": 242,
+              "title": "Ride panel, 161 high, left",
+              "list": "UI_DIALOG_RIDE_161",
+              "texture": "nordtal:ui/kit/dialog_ride_161_0.png",
+              "height": 161,
               "ascent": 20
             },
             {
               "code": "FE3E6",
-              "title": "Ride panel, 242 high, right",
-              "list": "UI_DIALOG_RIDE_242",
-              "texture": "nordtal:ui/kit/dialog_ride_242_1.png",
-              "height": 242,
+              "title": "Ride panel, 161 high, right",
+              "list": "UI_DIALOG_RIDE_161",
+              "texture": "nordtal:ui/kit/dialog_ride_161_1.png",
+              "height": 161,
               "ascent": 20
             }
           ]
@@ -3004,7 +3004,7 @@
           "constant": "UI_DIALOG_COMPACT_116"
         },
         {
-          "constant": "UI_DIALOG_RIDE_242"
+          "constant": "UI_DIALOG_RIDE_161"
         }
       ]
     },

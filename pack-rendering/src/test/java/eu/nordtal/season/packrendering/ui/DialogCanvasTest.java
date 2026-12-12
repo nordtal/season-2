@@ -24,7 +24,7 @@ class DialogCanvasTest {
 
     @Test
     void aFullPanelCanvasSpansItsPanelAndDrawsItUnderItsArt() {
-        for (final DialogPanel panel : List.of(DialogPanel.WIDE_161, DialogPanel.RIDE_242, DialogPanel.COMPACT_116)) {
+        for (final DialogPanel panel : List.of(DialogPanel.WIDE_161, DialogPanel.RIDE_161, DialogPanel.COMPACT_116)) {
             final DialogCanvas canvas = DialogCanvas.of(panel);
             final DialogTitle title = DialogTitle.of(panel).header(Symbol.MEDAL, "Ziele", List.of());
             final Component framed = canvas.build(title);

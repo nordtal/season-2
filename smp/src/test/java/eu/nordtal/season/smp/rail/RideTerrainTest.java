@@ -54,7 +54,7 @@ class RideTerrainTest {
                             RideDialog.State.initial().withViewport(view),
                             RideDialogTest.fakeSend(),
                             RideDialogTest.NOOP)
-                    .build(DialogTitle.of(DialogPanel.RIDE_242));
+                    .build(DialogTitle.of(DialogPanel.RIDE_161));
 
             final BufferedImage content = composite(body, view.mapFont(), MapPack.files(Map.of(scale, terrain(scale))));
             final int startX = 1 + view.offsetX();
@@ -98,8 +98,10 @@ class RideTerrainTest {
     }
 
     private static void assertFooterGap(final BufferedImage content, final int scale) {
-        for (int x = RideDialog.MAP_OUTER_W; x < RideDialog.ITIN_X; x++) {
-            assertEquals(0, content.getRGB(x, RideDialog.CONTROLS_Y), "footer gap at " + x + ", scale " + scale);
+        for (int y = RideDialog.MAP_OUTER_H; y < RideDialog.CONTROLS_Y; y++) {
+            for (int x = 0; x < RideDialog.MAP_OUTER_W; x++) {
+                assertEquals(0, content.getRGB(x, y), "footer gap at " + x + ", " + y + ", scale " + scale);
+            }
         }
     }
 

@@ -23,6 +23,7 @@ import eu.nordtal.season.packrendering.ui.ScrollState;
 import eu.nordtal.season.packrendering.ui.Symbol;
 import eu.nordtal.season.packrendering.ui.Tooltip;
 import eu.nordtal.season.papercommon.dialog.Dialogs;
+import eu.nordtal.season.papercommon.menu.BlankItem;
 import eu.nordtal.season.smp.TakenItems;
 import eu.nordtal.season.smp.milestone.Milestone;
 import eu.nordtal.season.smp.milestone.MilestoneNames;
@@ -30,9 +31,6 @@ import eu.nordtal.season.smp.milestone.MilestoneTrack;
 import eu.nordtal.season.smp.milestone.Objective;
 import eu.nordtal.season.smp.milestone.ObjectiveRow;
 import eu.nordtal.season.smp.milestone.ObjectiveType;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ItemLore;
-import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import java.util.ArrayList;
@@ -45,7 +43,6 @@ import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.TextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -646,35 +643,19 @@ public final class ObjectiveDialog {
         final long capped = Math.min(Math.max(0L, row.amount()), row.target());
         final long ownMine =
                 share.line(objective.key()).map(OwnShare.Line::mine).orElse(0L);
-        final ItemStack stack =
-                new ItemStack(ObjectiveIcons.material(objective, advancementIcon, ObjectiveIcons::isServerItem));
-        stack.setData(
-                DataComponentTypes.ITEM_NAME,
-                Component.text(name, Colours.TOOLTIP_TITLE).decoration(TextDecoration.ITALIC, false));
-        stack.setData(
-                DataComponentTypes.LORE,
-                ItemLore.lore(itemTooltipLines(objective, capped, row.target(), row.completed(), ownMine)));
-        stack.setData(DataComponentTypes.TOOLTIP_STYLE, Tooltip.STYLE);
-        stack.setData(
-                DataComponentTypes.TOOLTIP_DISPLAY,
-                TooltipDisplay.tooltipDisplay()
-                        .addHiddenComponents(
-                                DataComponentTypes.ATTRIBUTE_MODIFIERS,
-                                DataComponentTypes.ENCHANTMENTS,
-                                DataComponentTypes.STORED_ENCHANTMENTS,
-                                DataComponentTypes.POTION_CONTENTS)
-                        .build());
-        return stack;
+        return BlankItem.styled(
+                new ItemStack(ObjectiveIcons.material(objective, advancementIcon, ObjectiveIcons::isServerItem)),
+                name,
+                itemTooltipLines(objective, capped, row.target(), row.completed(), ownMine));
     }
 
-    private List<Component> itemTooltipLines(
+    private List<String> itemTooltipLines(
             final Objective objective, final long capped, final long target, final boolean done, final long ownMine) {
-        final List<Component> lines = new ArrayList<>();
-        final String progressLine = progressText(objective, capped, target, done);
-        lines.add(Component.text(progressLine, Colours.TOOLTIP_TEXT).decoration(TextDecoration.ITALIC, false));
+        final List<String> lines = new ArrayList<>();
+        lines.add(progressText(objective, capped, target, done));
         final @Nullable String ownLine = ownText(objective, ownMine);
         if (ownLine != null) {
-            lines.add(Component.text(ownLine, Colours.TOOLTIP_TEXT).decoration(TextDecoration.ITALIC, false));
+            lines.add(ownLine);
         }
         return lines;
     }

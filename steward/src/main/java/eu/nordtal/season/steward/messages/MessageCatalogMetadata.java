@@ -17,7 +17,7 @@ final class MessageCatalogMetadata {
         for (final String role : Contexts.GLOBAL_ROLES) {
             final Class<?> type = Objects.requireNonNull(Contexts.GLOBALS.get(role), role);
             final String contextType = Contexts.type(type);
-            for (final Contexts.Attribute attribute : Contexts.attributes(type)) {
+            for (final Contexts.Attribute attribute : Contexts.globalAttributes(role)) {
                 final Object typed = attribute.kind().typedExample(attribute.example(), false);
                 globals.add(new MessageArg(
                         role + "." + attribute.name(),

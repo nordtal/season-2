@@ -57,7 +57,7 @@ public final class OverrideCheck {
         }
         Contexts.GLOBALS.forEach((role, type) -> {
             if (!roles.contains(role)) {
-                Contexts.attributes(type)
+                Contexts.globalAttributes(role)
                         .forEach(attribute -> placeholders.putIfAbsent(
                                 role + "." + attribute.name(),
                                 new Declaration.Placeholder(attribute.kind().token(), attribute.example(), false)));

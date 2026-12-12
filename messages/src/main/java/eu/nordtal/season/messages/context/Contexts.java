@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 
@@ -83,6 +84,18 @@ public final class Contexts {
         return ATTRIBUTES.computeIfAbsent(type, t -> List.copyOf(collect(t, "", 0)));
     }
 
+    /** Returns the attributes of a global role, omitting {@code self} on {@code viewer}. */
+    public static List<Attribute> globalAttributes(final String role) {
+        final Class<?> type = Objects.requireNonNull(GLOBALS.get(role), role);
+        final List<Attribute> attributes = attributes(type);
+        if (!"viewer".equals(role)) {
+            return attributes;
+        }
+        return attributes.stream()
+                .filter(attribute -> !SELF.equals(attribute.name()))
+                .toList();
+    }
+
     private static List<Attribute> collect(final Class<?> type, final String prefix, final int depth) {
         if (!isContext(type)) {
             throw new IllegalArgumentException(type.getName() + " is not a context record");
@@ -131,18 +144,18 @@ public final class Contexts {
         final PlayerId self = reader == null ? null : reader.player();
         values.forEach((role, value) -> {
             if (value instanceof final MessageContext context) {
-                expand(flat, role + ".", context, self, 0);
+                expand(flat, role + ".", context, self, 0, true);
             } else if (value != null) {
                 flat.put(role, value);
             }
         });
         environment.globals().forEach((role, context) -> {
             if (!values.containsKey(role)) {
-                expand(flat, role + ".", context, self, 0);
+                expand(flat, role + ".", context, self, 0, true);
             }
         });
         if (reader != null && !values.containsKey("viewer")) {
-            expand(flat, "viewer.", reader, self, 0);
+            expand(flat, "viewer.", reader, self, 0, false);
         }
         return flat;
     }
@@ -152,7 +165,8 @@ public final class Contexts {
             final String prefix,
             final MessageContext context,
             final @Nullable PlayerId reader,
-            final int depth) {
+            final int depth,
+            final boolean includeSelf) {
         for (final RecordComponent component : context.getClass().getRecordComponents()) {
             final Object value;
             try {
@@ -161,12 +175,12 @@ public final class Contexts {
                 throw new IllegalStateException("cannot read " + component + " of " + context, e);
             }
             if (value instanceof final MessageContext inner && depth == 0) {
-                expand(into, prefix + component.getName() + ".", inner, reader, depth + 1);
+                expand(into, prefix + component.getName() + ".", inner, reader, depth + 1, includeSelf);
             } else if (value != null) {
                 into.put(prefix + component.getName(), value);
             }
         }
-        if (context instanceof final PlayerContext player) {
+        if (includeSelf && context instanceof final PlayerContext player) {
             into.put(prefix + SELF, player.player().equals(reader));
         }
     }

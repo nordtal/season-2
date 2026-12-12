@@ -83,7 +83,7 @@ public record DocumentDeclaration(
         for (final String role : Contexts.GLOBAL_ROLES) {
             final Class<?> type = Objects.requireNonNull(Contexts.GLOBALS.get(role), role);
             final String contextType = Contexts.type(type);
-            Contexts.attributes(type)
+            Contexts.globalAttributes(role)
                     .forEach(attribute -> globals.put(
                             role + "." + attribute.name(),
                             new Value(

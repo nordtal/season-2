@@ -1,8 +1,13 @@
 package eu.nordtal.season.messages.document;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.common.id.PlayerId;
+import eu.nordtal.season.messages.context.Contexts;
+import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.messages.context.PlayerContext;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
 import eu.nordtal.season.messages.text.MessageText;
@@ -11,6 +16,7 @@ import eu.nordtal.season.messages.value.Money;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class DocumentCheckTest {
@@ -383,5 +389,22 @@ class DocumentCheckTest {
                         "a section holds 0 text blocks, Discord draws 1 to 3",
                         "a section has not either a button or a thumbnail beside it"),
                 errors(spec, "{\"parts\": [{\"type\": \"SECTION\", \"parts\": []}]}"));
+    }
+
+    @Test
+    void globalViewerOmitsSelfWhileNamedPlayerRolesKeepIt() {
+        final Map<String, Value> globals = DocumentDeclaration.globals();
+        assertTrue(globals.containsKey("viewer.name"));
+        assertFalse(globals.containsKey("viewer.self"));
+
+        final PlayerContext alex = PlayerContext.of(PlayerId.of(new UUID(0L, 1L)), "Alex");
+        final Map<String, Object> flat = Contexts.flatten(Map.of("winner", alex), MessageEnvironment.NONE, alex);
+        assertTrue(flat.containsKey("viewer.name"));
+        assertFalse(flat.containsKey("viewer.self"));
+        assertEquals(true, flat.get("winner.self"));
+
+        final List<String> problems =
+                errors(SUMMARY, SOUND.replace("\"when\": \"donating\"", "\"when\": \"viewer.self\""));
+        assertTrue(problems.stream().anyMatch(error -> error.contains("{viewer.self}")), problems.toString());
     }
 }

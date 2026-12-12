@@ -177,7 +177,7 @@ export function Toolbar({
         onKeyDown={handleKeyDown}
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-0.5",
-          !nested && "sticky top-(--content-top,0px) z-10 rounded-t-lg border-b border-input bg-background px-1 py-1",
+          !nested && "sticky top-(--content-top,0px) z-10 rounded-t-md border-b border-input bg-background px-1 py-1",
         )}
       >
         {children}

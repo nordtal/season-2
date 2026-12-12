@@ -93,6 +93,9 @@ describe("WhenField", () => {
 
   it("renders a Select of valid choices instead of a free-text input when mode is EQUALS on a choice value", () => {
     render(<WhenField view={SAMPLE_VIEW} globals={GLOBALS} when="state=smp" onWhen={() => {}} />)
+    const [valueSelect, modeSelect] = screen.getAllByRole("combobox", { name: "Shown when" })
+    expect(valueSelect.textContent).toContain("state")
+    expect(modeSelect.textContent).toContain("equals")
     const constantSelect = screen.getByRole("combobox", { name: "Constant" })
     expect(constantSelect.textContent).toContain("smp")
     expect(screen.queryByRole("textbox", { name: "Constant" })).toBeNull()

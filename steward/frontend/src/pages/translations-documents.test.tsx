@@ -573,9 +573,9 @@ describe("an open document", { timeout: 15_000 }, () => {
     if (!within(editor).queryByText("Line shown when")) {
       fireEvent.click(within(editor).getByRole("button", { expanded: false, name: /Item/ }))
     }
-    const [mode, value] = within(editor).getAllByRole("combobox", { name: "Line shown when" })
-    expect(mode.textContent).toBe("is set")
+    const [value, mode] = within(editor).getAllByRole("combobox", { name: "Line shown when" })
     expect(value.textContent).toBe("known")
+    expect(mode.textContent).toBe("is set")
     fireEvent.keyDown(value, { key: "Enter" })
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["loot", "known"])
   })

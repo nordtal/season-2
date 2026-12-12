@@ -192,11 +192,8 @@ export function TextField({
     () => ({ ...context.view.declaration.values, ...values }),
     [context.view.declaration.values, values],
   )
-  const format: Format = context.view.game
-    ? "MINIMESSAGE"
-    : multiline && context.view.declaration.shape !== "CHANNEL_NAME"
-      ? "DISCORD_MARKDOWN"
-      : "PLAIN"
+  const singleLine = !multiline || context.view.declaration.shape === "CHANNEL_NAME"
+  const format: Format = context.view.game ? "MINIMESSAGE" : !singleLine ? "DISCORD_MARKDOWN" : "PLAIN"
   if (editLanguages.length <= 1) {
     const single = editLanguages[0] ?? context.language
     return (
@@ -204,6 +201,7 @@ export function TextField({
         <Versions
           language={single}
           format={format}
+          singleLine={singleLine}
           versions={versionsOf(text, single)}
           values={local}
           slotLabels={context.view.slotLabels}
@@ -253,6 +251,7 @@ export function TextField({
             <Versions
               language={lang}
               format={format}
+              singleLine={singleLine}
               versions={langVersions}
               values={local}
               slotLabels={context.view.slotLabels}
@@ -267,9 +266,11 @@ export function TextField({
   )
 }
 
+/** One language's document text versions in unified `RichField` controls. */
 function Versions({
   language,
   format,
+  singleLine,
   versions,
   values,
   slotLabels,
@@ -279,57 +280,13 @@ function Versions({
 }: {
   language: Language
   format: Format
+  singleLine?: boolean
   versions: string[]
   values: Record<string, DocumentValue>
   slotLabels: Record<string, DocumentValue>
   globals: Record<string, DocumentValue>
   hideSingleAdd?: boolean
   onVersions: (versions: string[]) => void
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      {versions.map((version, index) => (
-        <DocumentVersion
-          key={index}
-          language={language}
-          format={format}
-          revision={`${language}/${index}`}
-          source={version}
-          values={values}
-          slotLabels={slotLabels}
-          globals={globals}
-          onSource={(source) => onVersions(versions.map((each, at) => (at === index ? source : each)))}
-          onRemove={versions.length > 1 ? () => onVersions(versions.filter((_, at) => at !== index)) : undefined}
-        />
-      ))}
-      {!hideSingleAdd || versions.length > 1 ? (
-        <AddButton label={t("steward.message-editor.add-variant")} onPress={() => onVersions([...versions, ""])} />
-      ) : null}
-    </div>
-  )
-}
-
-/** One document text version in the unified `RichField`, supporting MiniMessage, Discord Markdown and plain text. */
-function DocumentVersion({
-  language,
-  format,
-  revision,
-  source,
-  values,
-  slotLabels,
-  globals,
-  onSource,
-  onRemove,
-}: {
-  language: Language
-  format: Format
-  revision: string
-  source: string
-  values: Record<string, DocumentValue>
-  slotLabels: Record<string, DocumentValue>
-  globals: Record<string, DocumentValue>
-  onSource: (source: string) => void
-  onRemove: (() => void) | undefined
 }) {
   const syntax = useMessageSyntax()
   const examples = useMessageExamples()
@@ -341,28 +298,39 @@ function DocumentVersion({
     [args, slotArgs, examples.data, words, language],
   )
   return (
-    <div data-document-text-field="true" className="flex min-w-0 flex-col gap-1">
-      <RichField
-        text={source}
-        stored={source}
-        onText={onSource}
-        format={format}
-        args={args}
-        slotLabels={slotArgs}
-        fill={fill}
-        tones={syntax.data?.tones ?? {}}
-        kinds={syntax.data?.kinds ?? {}}
-        label={languageName(language)}
-        language={language}
-        revision={revision}
-        end={
-          onRemove ? (
-            <IconButton label={t("steward.message-editor.remove-variant")} onPress={onRemove}>
-              <TrashIcon aria-hidden />
-            </IconButton>
-          ) : null
-        }
-      />
+    <div className="flex min-w-0 flex-col gap-1">
+      {versions.map((version, index) => (
+        <div key={index} data-document-text-field="true" className="flex min-w-0 flex-col gap-1">
+          <RichField
+            text={version}
+            stored={version}
+            onText={(source) => onVersions(versions.map((each, at) => (at === index ? source : each)))}
+            format={format}
+            singleLine={singleLine}
+            args={args}
+            slotLabels={slotArgs}
+            fill={fill}
+            tones={syntax.data?.tones ?? {}}
+            kinds={syntax.data?.kinds ?? {}}
+            label={languageName(language)}
+            language={language}
+            revision={`${language}/${index}`}
+            end={
+              versions.length > 1 ? (
+                <IconButton
+                  label={t("steward.message-editor.remove-variant")}
+                  onPress={() => onVersions(versions.filter((_, at) => at !== index))}
+                >
+                  <TrashIcon aria-hidden />
+                </IconButton>
+              ) : null
+            }
+          />
+        </div>
+      ))}
+      {!hideSingleAdd || versions.length > 1 ? (
+        <AddButton label={t("steward.message-editor.add-variant")} onPress={() => onVersions([...versions, ""])} />
+      ) : null}
     </div>
   )
 }
@@ -472,13 +440,13 @@ export function WhenField({
   when: string | undefined
   onWhen: (when: string | undefined) => void
 }) {
-  const modeTriggerRef = useRef<HTMLButtonElement>(null)
-  const focusModeRef = useRef(false)
+  const valueTriggerRef = useRef<HTMLButtonElement>(null)
+  const focusValueRef = useRef(false)
   const read = readWhen(when)
   useEffect(() => {
-    if (read.mode !== "ALWAYS" && focusModeRef.current) {
-      focusModeRef.current = false
-      modeTriggerRef.current?.focus()
+    if (read.mode !== "ALWAYS" && focusValueRef.current) {
+      focusValueRef.current = false
+      valueTriggerRef.current?.focus()
     }
   }, [read.mode])
 
@@ -508,7 +476,7 @@ export function WhenField({
           size="xs"
           className="self-start text-muted-foreground"
           onClick={() => {
-            focusModeRef.current = true
+            focusValueRef.current = true
             choose({ mode: "SET", value: first })
           }}
         >
@@ -538,6 +506,18 @@ export function WhenField({
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1" aria-label={label}>
       <span className="text-caption text-muted-foreground">{label}</span>
+      <Select value={read.value} onValueChange={handleKeyChange}>
+        <SelectTrigger ref={valueTriggerRef} aria-label={label} className="w-36 font-mono text-caption">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {entries.map(([name]) => (
+            <SelectItem key={name} value={name} className="font-mono text-caption">
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Select
         value={read.mode}
         onValueChange={(mode) =>
@@ -554,25 +534,13 @@ export function WhenField({
           )
         }
       >
-        <SelectTrigger ref={modeTriggerRef} aria-label={label}>
+        <SelectTrigger aria-label={label}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {modes.map((mode) => (
             <SelectItem key={mode} value={mode}>
               {t("steward.document-editor.condition", { condition: choice(mode) })}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={read.value} onValueChange={handleKeyChange}>
-        <SelectTrigger aria-label={label} className="w-36 font-mono text-caption">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {entries.map(([name]) => (
-            <SelectItem key={name} value={name} className="font-mono text-caption">
-              {name}
             </SelectItem>
           ))}
         </SelectContent>

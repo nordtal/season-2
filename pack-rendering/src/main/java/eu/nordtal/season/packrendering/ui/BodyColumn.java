@@ -28,9 +28,6 @@ public final class BodyColumn {
     /** From a text row's capitals to the content under it, as from the header's capitals. */
     public static final int UNDER_TEXT = 11;
 
-    /** The screen row of the first body line's box. */
-    public static final int BODY_TOP = 63;
-
     /** From the panel's top to its first row of content: the margin, the header's capitals and the header gap. */
     public static final int PANEL_TO_CONTENT = 18;
 
@@ -130,22 +127,8 @@ public final class BodyColumn {
         return followed ? AFTER : FOOT;
     }
 
-    /** The screen row of a dialog's panel top when this column is its first body line. */
-    public int panelTop() {
-        return BODY_TOP + top() - PANEL_TO_CONTENT;
-    }
-
     /** Returns the column, {@code width} wide, framed on {@code ground} with one text row for each 9 px of its box. */
     public Component build(final FocusRing.Ground ground) {
-        return build(ground, Component.empty());
-    }
-
-    /** As {@link #build(FocusRing.Ground)}, with {@code title}'s header drawn again where its cover lies on it. */
-    public Component build(final FocusRing.Ground ground, final DialogTitle title) {
-        return build(ground, title.ink(PANEL_TO_CONTENT - top(), TEXT_ROW));
-    }
-
-    private Component build(final FocusRing.Ground ground, final Component over) {
         final Pen pen = Pen.start();
         final int shift = top() - TEXT_ROW;
         for (final Piece piece : pieces) {
@@ -154,6 +137,6 @@ public final class BodyColumn {
             piece.draw().accept(line);
             pen.moveTo(0).append(line.build(), line.width());
         }
-        return FocusRing.frame(pen.build(width), width, rows(), ground, over);
+        return FocusRing.frame(pen.build(width), width, rows(), ground);
     }
 }

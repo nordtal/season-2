@@ -39,10 +39,10 @@ public final class MapPack {
      * The name of each scale's font, followed by its blocks per pixel.
      * A new glyph layout takes a new name, so a client that still holds an older map pack draws nothing wrong.
      */
-    public static final String FONT = "nordtal:terrain_v4_";
+    public static final String FONT = "nordtal:terrain_v5_";
 
     /** Aligns the first terrain row with the ride dialog's map interior. */
-    private static final int ASCENT = 2;
+    private static final int ASCENT = -8;
 
     /** The codepoint of the glyph in the north-west corner; the others follow row by row. */
     public static final int FIRST_CODEPOINT = 0xF0000;

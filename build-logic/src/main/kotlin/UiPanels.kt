@@ -59,7 +59,7 @@ object UiPanelGeometry {
             DialogSpec("ride_list_122", 280, 122),
             DialogSpec("ride_list_33", 280, 33),
             DialogSpec("wide_161", 280, 161),
-            DialogSpec("ride_243", 512, 243),
+            DialogSpec("ride_242", 512, 242),
             DialogSpec("compact_116", 200, 116),
             DialogSpec("station_48", 200, 48),
             DialogSpec("station_57", 200, 57),
@@ -119,7 +119,7 @@ abstract class DrawUiPanels : VanillaClientTask() {
         directory: File,
     ) {
         for (spec in UiPanelGeometry.DIALOGS) {
-            dialogTiles(vanilla, spec.width, spec.height).forEachIndexed { index, tile ->
+            dialogPanelTiles(vanilla, spec.width, spec.height).forEachIndexed { index, tile ->
                 ImageIO.write(tile, "png", File(directory, "dialog_${spec.name}_$index.png"))
             }
         }
@@ -145,6 +145,30 @@ abstract class DrawUiPanels : VanillaClientTask() {
         ): List<BufferedImage> {
             val full = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
             VanillaWindow.window(vanilla, full, 0, width, height)
+            return tiles(full)
+        }
+
+        /**
+         * Slices a dialog panel as [dialogTiles] does, with the two rounded corners filled in the border's black where
+         * a full-width body line's box reaches them: the box spans the panel from 2 inside its left edge to 3 inside its
+         * right, and the panel drawn over the client's focus outline hides it only where it is opaque.
+         */
+        fun dialogPanelTiles(
+            vanilla: BufferedImage,
+            width: Int,
+            height: Int,
+        ): List<BufferedImage> {
+            val full = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+            VanillaWindow.window(vanilla, full, 0, width, height)
+            val border = full.getRGB(2, 0)
+            full.setRGB(width - 3, 0, border)
+            full.setRGB(2, height - 1, border)
+            return tiles(full)
+        }
+
+        private fun tiles(full: BufferedImage): List<BufferedImage> {
+            val width = full.width
+            val height = full.height
             val tiles = mutableListOf<BufferedImage>()
             var offset = 0
             while (offset < width) {

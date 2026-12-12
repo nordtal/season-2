@@ -4,25 +4,28 @@ import eu.nordtal.season.packrendering.Glyphs;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextColor;
-import org.jspecify.annotations.Nullable;
 
 /**
- * Composes a dialog title that draws the panel behind the dialog and its header line, at a fixed net width of 250.
- * The title's text row is screen y 13; x positions here count from the panel's left edge.
+ * Composes a dialog's panel with its header, and the dialog's title, at a fixed net width of 250.
+ * A drawn first body line draws the panel, so it moves with the body, or the title draws it at a fixed screen row.
+ * x positions count from the panel's left edge, y positions from its top.
  */
 public final class DialogTitle {
 
     /** Every title's net width, so the hidden warning button and its tooltip sit at one spot. */
     public static final int NET_WIDTH = 250;
 
-    /** The screen row of the title's capitals. */
-    public static final int TITLE_ROW = 13;
-
     /** The panel's margin: from its edge to the header's capitals and to its content. */
     public static final int MARGIN = 7;
 
-    /** The panel tops the pack has a font for, as glyphs.json describes them. */
-    public static final List<Integer> TOPS = List.of(43, 45, 46, 49, 50, 51, 52, 53, 54, 55, 56, 57);
+    /** The screen rows a title draws a panel's top at, which glyphs.json lists beside the body line's. */
+    public static final List<Integer> TOPS = List.of(43, 50);
+
+    /** The screen row of the title's capitals. */
+    private static final int TITLE_ROW = 13;
+
+    /** From a body line's box top to its text row. */
+    private static final int BOX_TO_TEXT = 4;
 
     private static final int HEADER_ROW = 280;
 
@@ -34,35 +37,26 @@ public final class DialogTitle {
     /** The shortest rule drawn, so a long name stands without a stub after it. */
     private static final int SHORTEST_RULE = 9;
 
-    /** From the header's capitals to its last row of ink, a descender's. */
-    private static final int HEADER_INK = 7;
-
     private final Pen pen = Pen.start();
+    private final Pen said = Pen.start();
     private final DialogPanel panel;
-    private final int top;
+    private final boolean inBody;
+    /** The panel's top under the text row of the line that draws it. */
+    private final int rise;
+
     private final int left;
-    private @Nullable Header header;
 
-    /** What the header drew, so a body line can draw it again over its focus cover. */
-    private record Header(
-            @Nullable Symbol symbol,
-            String name,
-            List<Mark> marks,
-            int margin,
-            int nameX,
-            int right,
-            int ruleStart,
-            int ruleWidth) {}
-
-    private DialogTitle(final DialogPanel panel, final int top) {
-        final String font = Glyphs.FONT_UI_DIALOG.get(top);
+    private DialogTitle(final DialogPanel panel, final boolean inBody, final int rise) {
+        final String font = Glyphs.FONT_UI_DIALOG.get(rise + TITLE_ROW);
         if (font == null) {
-            throw new IllegalArgumentException("the pack draws a dialog panel from y " + TOPS + ", not " + top);
+            throw new IllegalArgumentException(
+                    "the pack draws a dialog panel from y " + TOPS + " or a body line, not " + (rise + TITLE_ROW));
         }
         this.panel = panel;
-        this.top = top;
-        // The title, 10 px and the 20 px warning button are centred: the title starts 140 left of the centre.
-        this.left = HEADER_ROW / 2 - panel.width() / 2;
+        this.inBody = inBody;
+        this.rise = rise;
+        // A title centres itself, 10 px and the 20 px warning button: it starts 140 left of the centre.
+        this.left = inBody ? -panel.width() / 2 : HEADER_ROW / 2 - panel.width() / 2;
         int rest = panel.width();
         pen.moveTo(left);
         for (final String tile : panel.tiles()) {
@@ -72,93 +66,90 @@ public final class DialogTitle {
         }
     }
 
-    /** Starts the title of {@code panel} whose top is at screen y {@code top}, one of {@link #TOPS}. */
+    /** Starts the panel that the first body line draws, a full-panel {@link DialogCanvas} of {@code panel}. */
+    public static DialogTitle of(final DialogPanel panel) {
+        return new DialogTitle(panel, true, -BOX_TO_TEXT);
+    }
+
+    /**
+     * Starts the title of {@code panel} whose top is at screen y {@code top}, one of {@link #TOPS}.
+     * Only for a dialog whose body never moves: the client starts it at y 63 while it is at most the screen's height
+     * less 96 with a footer button, or less 68 without.
+     */
     public static DialogTitle of(final DialogPanel panel, final int top) {
-        return new DialogTitle(panel, top);
+        return new DialogTitle(panel, false, top - TITLE_ROW);
     }
 
     /**
      * Draws the header at panel + 7: {@code symbol}, the bold {@code name}, a rule and {@code marks}.
      * The rule runs out to the marks or the right margin. The marks end 8 inside the right edge.
      */
-    public DialogTitle header(final @Nullable Symbol symbol, final String name, final List<Mark> marks) {
+    public DialogTitle header(final Symbol symbol, final String name, final List<Mark> marks) {
         return header(symbol, name, marks, MARGIN);
     }
 
     /** Draws the header {@code margin} inside the panel, for a panel with a wider margin, such as the wheel's. */
-    public DialogTitle header(
-            final @Nullable Symbol symbol, final String name, final List<Mark> marks, final int margin) {
-        final int shift = top + margin - TITLE_ROW;
-        final int nameX = margin + (symbol == null ? 0 : Symbol.BEFORE_TEXT);
+    public DialogTitle header(final Symbol symbol, final String name, final List<Mark> marks, final int margin) {
+        final int shift = rise + margin;
+        final int nameX = margin + Symbol.BEFORE_TEXT;
         final int right = panel.width() - 1 - margin;
-        final int marksLeft = Mark.draw(pen, marks, right, shift, x -> left + x);
+        final int marksLeft = Mark.draw(pen, marks, right, shift, this::local);
         final int end = marks.isEmpty() ? right : marksLeft - NAME_TO_MARK - 1;
-        if (symbol != null) {
-            pen.moveTo(left + margin).symbol(shift, symbol, Colours.TITLE);
-        }
+        pen.moveTo(local(margin)).symbol(shift, symbol, Colours.TITLE);
         final String shown = Letters.boldCut(name, end + 1 - nameX);
-        pen.moveTo(left + nameX).bold(Pen.textFont(shift), shown, Colours.TITLE);
+        pen.moveTo(local(nameX)).bold(Pen.textFont(shift), shown, Colours.TITLE);
         final int rule = nameX + Letters.boldWidth(shown) + NAME_TO_RULE;
-        final int ruleWidth = end + 1 - rule >= SHORTEST_RULE ? end + 1 - rule : 0;
-        if (ruleWidth > 0) {
-            pen.moveTo(left + rule).inkRuns(Pen.textFont(shift), Glyphs.UI_RULE, ruleWidth, Colours.FAINT);
+        if (end + 1 - rule >= SHORTEST_RULE) {
+            pen.moveTo(local(rule)).inkRuns(Pen.textFont(shift), Glyphs.UI_RULE, end + 1 - rule, Colours.FAINT);
         }
-        header = new Header(symbol, shown, List.copyOf(marks), margin, nameX, right, rule, ruleWidth);
+        if (inBody) {
+            said.append(BodyLine.silent(name), 0);
+        }
         return this;
     }
 
-    /**
-     * The header drawn again for a body line whose box's top lies on panel row {@code row}.
-     * It is empty when the line's focus cover misses the header's ink. Its capitals stand {@code textRow} under the
-     * box's top less than the line's text row does; its x counts from the panel's centre; it advances 0.
-     */
-    public Component ink(final int row, final int textRow) {
-        final Header header = this.header;
-        if (header == null || row < header.margin() || row > header.margin() + HEADER_INK) {
-            return Component.empty();
-        }
-        final int shift = header.margin() - row - textRow;
-        final int centre = panel.width() / 2;
-        final Pen ink = Pen.start(Pen.Layer.INK);
-        Mark.draw(ink, header.marks(), header.right(), shift, x -> x - centre);
-        final Symbol symbol = header.symbol();
-        if (symbol != null) {
-            ink.moveTo(header.margin() - centre).symbol(shift, symbol, Colours.TITLE);
-        }
-        ink.moveTo(header.nameX() - centre).bold(Pen.textFont(shift), header.name(), Colours.TITLE);
-        if (header.ruleWidth() > 0) {
-            ink.moveTo(header.ruleStart() - centre)
-                    .inkRuns(Pen.textFont(shift), Glyphs.UI_RULE, header.ruleWidth(), Colours.FAINT);
-        }
-        return ink.build(0);
-    }
-
-    /** Draws {@code text} centred on the panel, its capitals at screen y {@code y}. */
+    /** Draws {@code text} centred on the panel, its capitals at panel + {@code y}. */
     public DialogTitle centred(final int y, final String text, final TextColor colour) {
-        pen.moveTo(left + panel.width() / 2 - Letters.width(text) / 2).text(y - TITLE_ROW, text, colour);
-        return this;
+        return text(panel.width() / 2 - Letters.width(text) / 2, y, text, colour);
     }
 
-    /** Draws {@code text} at panel + {@code x} with its capitals at screen y {@code y}. */
+    /** Draws {@code text} at panel + {@code x}, its capitals at panel + {@code y}. */
     public DialogTitle text(final int x, final int y, final String text, final TextColor colour) {
-        pen.moveTo(left + x).text(y - TITLE_ROW, text, colour);
+        pen.moveTo(local(x)).text(rise + y, text, colour);
         return this;
     }
 
-    /** Draws the 186 by 28 wooden signboard bezel at panel + {@code x}, top at screen y {@code y}. */
+    /** Draws the 186 by 28 wooden signboard bezel at panel + ({@code x}, {@code y}). */
     public DialogTitle stationBezel(final int x, final int y) {
-        pen.moveTo(left + x).art(Pen.artFont(y - TITLE_ROW), Glyphs.UI_STATION_BEZEL, BodyLine.STATION_BEZEL);
+        pen.moveTo(local(x)).art(Pen.artFont(rise + y), Glyphs.UI_STATION_BEZEL, BodyLine.STATION_BEZEL);
         return this;
     }
 
     /** Adds {@code words} for the narrator, which it reads with the title, such as what a redraw changed. */
     public DialogTitle words(final String words) {
-        pen.append(BodyLine.silent(words), 0);
+        (inBody ? said : pen).append(BodyLine.silent(words), 0);
         return this;
     }
 
     /** Returns the title, {@link #NET_WIDTH} wide. */
     public Component build() {
-        return pen.build(NET_WIDTH);
+        return (inBody ? said : pen).build(NET_WIDTH);
+    }
+
+    /** The panel this title draws. */
+    DialogPanel panel() {
+        return panel;
+    }
+
+    /** The panel and what it carries, for the first body line: x counts from the panel's centre, it advances 0. */
+    Component art() {
+        if (!inBody) {
+            throw new IllegalStateException("the title draws " + panel + " itself");
+        }
+        return pen.build(0);
+    }
+
+    private int local(final int x) {
+        return left + x;
     }
 }

@@ -40,6 +40,7 @@ public final class DialogCanvas {
 
     private record Sprite(int x, int row, Component drawn) {}
 
+    private final @Nullable DialogPanel panel;
     private final int width;
     private final int height;
     private final int rows;
@@ -47,10 +48,12 @@ public final class DialogCanvas {
     private final List<Piece> pieces = new ArrayList<>();
     private final List<Sprite> sprites = new ArrayList<>();
 
-    private DialogCanvas(final int width, final int height, final int rows, final int top) {
+    private DialogCanvas(
+            final @Nullable DialogPanel panel, final int width, final int height, final int rows, final int top) {
         if (width <= 0 || height <= 0) {
             throw new IllegalArgumentException("canvas dimensions must be positive");
         }
+        this.panel = panel;
         this.width = width;
         this.height = height;
         this.rows = rows;
@@ -58,11 +61,20 @@ public final class DialogCanvas {
     }
 
     /**
-     * Starts a full-panel canvas for {@code panel}, its box ending on the panel's black border.
-     * Content (0, 0) lies at (panel + 7, panel + 18).
+     * Starts a full-panel canvas for {@code panel}, the dialog's first and only body line, which draws the panel.
+     * Its box starts on the panel's top and ends on its black border, so the panel moves with the body.
+     * Content (0, 0) lies at (panel + 7, panel + 18). Refuses a panel whose height is no box of whole text rows.
      */
     public static DialogCanvas of(final DialogPanel panel) {
-        return of(panel.contentWidth(), panel.contentHeight(), false);
+        if ((panel.height() - BOX) % ROW != 0) {
+            throw new IllegalArgumentException(panel + " is " + panel.height() + " high, no box of whole text rows");
+        }
+        return new DialogCanvas(
+                panel,
+                panel.contentWidth(),
+                panel.contentHeight(),
+                (panel.height() - BOX) / ROW,
+                BodyColumn.PANEL_TO_CONTENT);
     }
 
     /**
@@ -73,12 +85,12 @@ public final class DialogCanvas {
         final int below = followed ? BodyColumn.AFTER : FOOT;
         final int rows = Math.max(FocusRing.MIN_ROWS, Math.ceilDiv(TEXT_ROW + height + below - BOX, ROW));
         final int top = ROW * rows + BOX - below - height;
-        return new DialogCanvas(width, height, rows, top);
+        return new DialogCanvas(null, width, height, rows, top);
     }
 
     /** Starts a canvas with explicit {@code rows} and {@code top} inside its box, for tight multi-band layouts. */
     public static DialogCanvas exact(final int width, final int height, final int rows, final int top) {
-        return new DialogCanvas(width, height, rows, top);
+        return new DialogCanvas(null, width, height, rows, top);
     }
 
     /** The canvas's content width in pixels. */
@@ -99,11 +111,6 @@ public final class DialogCanvas {
     /** Where content y 0 stands under the box's top. */
     public int top() {
         return top;
-    }
-
-    /** The screen y of the panel's top when this canvas is the dialog's first body. */
-    public int panelTop() {
-        return BodyColumn.BODY_TOP + top - BodyColumn.PANEL_TO_CONTENT;
     }
 
     /** Places a button plate at ({@code x}, {@code y}). Refuses a click callback when {@code look} is disabled. */
@@ -365,15 +372,20 @@ public final class DialogCanvas {
 
     /** Builds the canvas framed on {@code ground}. */
     public Component build(final FocusRing.Ground ground) {
-        return build(ground, Component.empty());
+        final Pen pen = draw();
+        return FocusRing.frame(pen.build(width), width, rows, ground, lower());
     }
 
-    /** Builds the canvas framed on {@code ground}, redrawing {@code title}'s header where the cover overlaps it. */
-    public Component build(final FocusRing.Ground ground, final DialogTitle title) {
-        return build(ground, title.ink(BodyColumn.PANEL_TO_CONTENT - top, TEXT_ROW));
+    /** Builds the full-panel canvas with {@code title}'s panel and header drawn under its art. */
+    public Component build(final DialogTitle title) {
+        if (title.panel() != panel) {
+            throw new IllegalArgumentException("a canvas of " + panel + " cannot draw " + title.panel());
+        }
+        final Pen pen = draw();
+        return FocusRing.panel(pen.build(width), width, rows, title.panel(), title.art(), lower());
     }
 
-    private Component build(final FocusRing.Ground ground, final Component over) {
+    private Pen draw() {
         final Pen pen = Pen.start();
         final int shift = top - TEXT_ROW;
         for (final Piece piece : pieces) {
@@ -382,13 +394,25 @@ public final class DialogCanvas {
             piece.draw().accept(line);
             pen.moveTo(piece.x()).append(line.build(), line.width());
         }
+        for (final Sprite sprite : sprites) {
+            if (sprite.row() == 0) {
+                pen.moveTo(sprite.x()).append(sprite.drawn(), ItemPicture.SPRITE_ADVANCE);
+            }
+        }
+        return pen;
+    }
+
+    private Map<Integer, Component> lower() {
         final Map<Integer, Pen> below = new HashMap<>();
         for (final Sprite sprite : sprites) {
-            final Pen row = sprite.row() == 0 ? pen : below.computeIfAbsent(sprite.row(), key -> Pen.start());
-            row.moveTo(sprite.x()).append(sprite.drawn(), ItemPicture.SPRITE_ADVANCE);
+            if (sprite.row() > 0) {
+                below.computeIfAbsent(sprite.row(), key -> Pen.start())
+                        .moveTo(sprite.x())
+                        .append(sprite.drawn(), ItemPicture.SPRITE_ADVANCE);
+            }
         }
         final Map<Integer, Component> lower = new HashMap<>();
         below.forEach((row, rowPen) -> lower.put(row, rowPen.build(0)));
-        return FocusRing.frame(pen.build(width), width, rows, ground, over, lower);
+        return lower;
     }
 }

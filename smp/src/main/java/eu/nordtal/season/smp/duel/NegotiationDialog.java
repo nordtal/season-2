@@ -12,7 +12,6 @@ import eu.nordtal.season.packrendering.ui.Colours;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
 import eu.nordtal.season.packrendering.ui.DialogTitle;
-import eu.nordtal.season.packrendering.ui.FocusRing;
 import eu.nordtal.season.packrendering.ui.ItemPicture;
 import eu.nordtal.season.packrendering.ui.Letters;
 import eu.nordtal.season.packrendering.ui.Symbol;
@@ -116,6 +115,23 @@ final class NegotiationDialog {
             final View view,
             final Dialogs.@Nullable Send send,
             final BiConsumer<Player, Integer> picked) {
+        final DialogTitle title =
+                DialogTitle.of(PANEL).header(Symbol.SHIELD, Dialogs.plain(document.title()), List.of());
+        final List<DialogBody> body = List.of(Dialogs.line(canvas(document, view, send, picked), title));
+        if (view.redrawn()) {
+            title.words(document.label("redrawn", new Redrawn(status(document, view))));
+        }
+        return Dialog.create(builder -> builder.empty()
+                .base(Dialogs.base(title.build()).body(body).build())
+                .type(Dialogs.bodyOnly()));
+    }
+
+    /** The kit tiles, the status and the countdown bar of {@code view}. */
+    static DialogCanvas canvas(
+            final GameDocument document,
+            final View view,
+            final Dialogs.@Nullable Send send,
+            final BiConsumer<Player, Integer> picked) {
         final DialogCanvas canvas = DialogCanvas.of(PANEL);
         final int count = view.kits().size();
         final int gap = count >= KITS ? TIGHT_GAP : WIDE_GAP;
@@ -133,15 +149,7 @@ final class NegotiationDialog {
             final double done = 1 - view.seconds() / (double) Negotiation.COUNTDOWN_SECONDS;
             canvas.varBar((PANEL.contentWidth() - BAR) / 2, BAR_Y, BAR, done, done, false);
         }
-        final DialogTitle title = DialogTitle.of(PANEL, canvas.panelTop())
-                .header(Symbol.SHIELD, Dialogs.plain(document.title()), List.of());
-        final List<DialogBody> body = List.of(Dialogs.line(canvas, FocusRing.Ground.BEVEL_FOOT, title));
-        if (view.redrawn()) {
-            title.words(document.label("redrawn", new Redrawn(status)));
-        }
-        return Dialog.create(builder -> builder.empty()
-                .base(Dialogs.base(title.build()).body(body).build())
-                .type(Dialogs.bodyOnly()));
+        return canvas;
     }
 
     private static void tile(

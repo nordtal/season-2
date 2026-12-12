@@ -98,13 +98,13 @@ final class StationDialog {
                 .header(Symbol.RAIL, Dialogs.plain(document.title()), List.of())
                 .text(
                         DialogTitle.MARGIN,
-                        VISITOR_TOP + FIRST_ROW,
+                        FIRST_ROW,
                         fit(name == null ? document.label("unnamed") : name, false),
                         name == null ? Colours.SOFT : Colours.INK);
         for (int index = 0; index < Math.min(hint.size(), rows); index++) {
             title.text(
                     DialogTitle.MARGIN,
-                    VISITOR_TOP + FIRST_ROW + NAME_TO_HINT + index * HINT_STEP,
+                    FIRST_ROW + NAME_TO_HINT + index * HINT_STEP,
                     fit(hint.get(index), index == rows - 1 && hint.size() > rows),
                     Colours.SOFT);
         }
@@ -163,9 +163,9 @@ final class StationDialog {
         final DialogTitle drawn = DialogTitle.of(
                         refusal == null ? DialogPanel.STATION_78 : DialogPanel.STATION_92, PLACER_TOP)
                 .header(Symbol.RAIL, Dialogs.plain(document.title()), List.of())
-                .stationBezel(DialogTitle.MARGIN, PLACER_TOP + BEZEL_TOP);
+                .stationBezel(DialogTitle.MARGIN, BEZEL_TOP);
         if (refusal != null) {
-            drawn.text(DialogTitle.MARGIN, PLACER_TOP + REFUSAL_ROW, Letters.cut(refusal, WIDTH), Colours.REFUSAL);
+            drawn.text(DialogTitle.MARGIN, REFUSAL_ROW, Letters.cut(refusal, WIDTH), Colours.REFUSAL);
         }
         final String showLabel = document.label("show");
         final Component mapTooltip = Tooltip.hover(

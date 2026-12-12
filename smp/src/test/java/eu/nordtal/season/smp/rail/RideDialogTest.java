@@ -17,7 +17,6 @@ import eu.nordtal.season.packrendering.ui.BodyLine;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
 import eu.nordtal.season.packrendering.ui.DialogTitle;
-import eu.nordtal.season.packrendering.ui.FocusRing;
 import eu.nordtal.season.packrendering.ui.Letters;
 import eu.nordtal.season.packrendering.ui.Symbol;
 import eu.nordtal.season.papercommon.dialog.Dialogs;
@@ -77,10 +76,10 @@ class RideDialogTest {
     @Test
     void theRideDialogPanelsHaveExact512PxWidthAndFitContent() {
         assertEquals(280, DialogPanel.RIDE_LIST_33.width());
-        assertEquals(512, DialogPanel.RIDE_243.width());
-        assertEquals(243, DialogPanel.RIDE_243.height());
-        assertEquals(DialogPanel.RIDE_243.contentWidth(), RideDialog.WIDTH);
-        assertEquals(DialogPanel.RIDE_243.contentHeight(), RideDialog.CONTROLS_Y + BodyLine.PLATE);
+        assertEquals(512, DialogPanel.RIDE_242.width());
+        assertEquals(242, DialogPanel.RIDE_242.height());
+        assertEquals(DialogPanel.RIDE_242.contentWidth(), RideDialog.WIDTH);
+        assertEquals(DialogPanel.RIDE_242.contentHeight(), RideDialog.CONTROLS_Y + BodyLine.PLATE);
         assertEquals(RideDialog.MAP_Y + RideDialog.MAP_OUTER_H, RideDialog.ACTION_Y + BodyLine.PLATE);
     }
 
@@ -183,16 +182,16 @@ class RideDialogTest {
         final RideDialog.Context visibleCtx = new RideDialog.Context(graph, origin, stations, Set.of(), stops, "Spawn");
         final DialogCanvas visibleCanvas =
                 RideDialog.buildMapCanvas(rideDocument(), visibleCtx, RideDialog.State.initial(), fakeSend(), NOOP);
-        final Component visibleBuilt = visibleCanvas.build(FocusRing.Ground.BEVEL_FOOT);
+        final Component visibleBuilt = visibleCanvas.build(DialogTitle.of(DialogPanel.RIDE_242));
         assertBodyRowsAdvanceAsComposed(visibleCanvas);
         final DialogCanvas listCanvas = RideDialog.buildListCanvas(
                 rideDocument(), visibleCtx, RideDialog.State.initial().withListMode(true, 0), fakeSend(), NOOP);
-        assertEquals(visibleCanvas.panelTop(), listCanvas.panelTop(), "map and list share one panel");
+        assertEquals(visibleCanvas.rows(), listCanvas.rows(), "map and list share one panel");
         assertBodyRowsAdvanceAsComposed(listCanvas);
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_DISC_ACCENT), "visible destination is pinned on the map");
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_CART), "itinerary origin uses 11x7 cart glyph");
         assertTrue(containsGlyph(visibleBuilt, Glyphs.UI_MAP_ITIN_PIN), "itinerary destination uses 7x8 pin glyph");
-        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_v4_8"), "terrain map font is drawn");
+        assertTrue(containsFont(visibleBuilt, "nordtal:terrain_v5_8"), "terrain map font is drawn");
         assertFalse(containsGlyph(visibleBuilt, "Recentre"), "recentre stays hidden when cart is visible");
 
         final RideDialog.Context hiddenCtx =
@@ -203,7 +202,7 @@ class RideDialogTest {
                 new RideDialog.State(false, 0, destId, new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0), null),
                 fakeSend(),
                 NOOP);
-        final Component hiddenBuilt = hiddenCanvas.build(FocusRing.Ground.BEVEL_FOOT);
+        final Component hiddenBuilt = hiddenCanvas.build(DialogTitle.of(DialogPanel.RIDE_242));
         assertFalse(
                 containsGlyph(hiddenBuilt, Glyphs.UI_MAP_DISC_ACCENT),
                 "a hidden destination picked from the list must stay unpinned");
@@ -237,7 +236,7 @@ class RideDialogTest {
                         RideDialog.State.initial().withViewport(new RideMapView.Viewport(8, 0, 0)),
                         fakeSend(),
                         NOOP)
-                .build(FocusRing.Ground.BEVEL_FOOT);
+                .build(DialogTitle.of(DialogPanel.RIDE_242));
         final List<String> closeGlyphs = collectGlyphs(closeBuilt);
         assertTrue(
                 closeGlyphs.lastIndexOf(Glyphs.UI_MAP_DISC_ACCENT) > closeGlyphs.lastIndexOf(Glyphs.UI_MAP_DISC),
@@ -249,7 +248,7 @@ class RideDialogTest {
                         RideDialog.State.initial().withViewport(new RideMapView.Viewport(64, 0, 0)),
                         fakeSend(),
                         NOOP)
-                .build(FocusRing.Ground.BEVEL_FOOT);
+                .build(DialogTitle.of(DialogPanel.RIDE_242));
         assertTrue(containsGlyph(farBuilt, Glyphs.UI_MAP_DISC_SMALL), "far zooms draw small unselected markers");
         assertFalse(containsGlyph(farBuilt, Glyphs.UI_MAP_DISC), "far zooms do not draw large unselected markers");
         final List<String> farGlyphs = collectGlyphs(farBuilt);
@@ -276,7 +275,7 @@ class RideDialogTest {
                         RideDialog.State.initial().withViewport(new RideMapView.Viewport(8, 0, 0)),
                         fakeSend(),
                         NOOP)
-                .build(FocusRing.Ground.BEVEL_FOOT));
+                .build(DialogTitle.of(DialogPanel.RIDE_242)));
 
         final int station = glyphs.indexOf(Glyphs.UI_MAP_DISC);
         final int destination = glyphs.indexOf(Glyphs.UI_MAP_DISC_ACCENT);
@@ -322,7 +321,7 @@ class RideDialogTest {
                         RideDialog.State.initial().withViewport(new RideMapView.Viewport(64, 0, 0)),
                         fakeSend(),
                         NOOP)
-                .build(FocusRing.Ground.BEVEL_FOOT));
+                .build(DialogTitle.of(DialogPanel.RIDE_242)));
 
         assertFalse(glyphs.contains(Glyphs.UI_MAP_CART_BADGE), "the crowded cluster leaves the cart badge no place");
         final int firstStation = glyphs.indexOf(Glyphs.UI_MAP_DISC_SMALL);
@@ -368,7 +367,7 @@ class RideDialogTest {
                                 .withViewport(new RideMapView.Viewport(RideMapView.SCALE_MIN, 40, 40)),
                         fakeSend(),
                         NOOP)
-                .build(FocusRing.Ground.BEVEL_FOOT);
+                .build(DialogTitle.of(DialogPanel.RIDE_242));
         assertTrue(containsGlyph(pannedBuilt, "Recentre"), "recentre appears when cart leaves viewport");
 
         final RideDialog.Context outsidePlay = new RideDialog.Context(
@@ -385,7 +384,7 @@ class RideDialogTest {
                                 .withViewport(new RideMapView.Viewport(RideMapView.SCALE_DEFAULT, 0, 0)),
                         fakeSend(),
                         NOOP)
-                .build(FocusRing.Ground.BEVEL_FOOT);
+                .build(DialogTitle.of(DialogPanel.RIDE_242));
         assertFalse(containsGlyph(clampedBuilt, "Recentre"), "recentre stays hidden when clamped view cannot move");
     }
 
@@ -464,7 +463,7 @@ class RideDialogTest {
 
         final Component built = RideDialog.buildMapCanvas(
                         rideDocument(), ctx, RideDialog.State.initial(), fakeSend(), NOOP)
-                .build(FocusRing.Ground.BEVEL_FOOT);
+                .build(DialogTitle.of(DialogPanel.RIDE_242));
 
         assertTrue(containsGlyph(built, "+2"), "overflowing itinerary must show omitted count");
         assertTrue(containsGlyph(built, "Station ★"), "non-small destination label falls back to vanilla text");
@@ -472,16 +471,15 @@ class RideDialogTest {
 
     /** The client centres the first row by its advance, so any row but the box's text row must advance 0. */
     private static void assertBodyRowsAdvanceAsComposed(final DialogCanvas canvas) {
-        final DialogTitle title =
-                DialogTitle.of(DialogPanel.RIDE_243, canvas.panelTop()).header(Symbol.RAIL, "Ride", List.of());
+        final DialogTitle title = DialogTitle.of(DialogPanel.RIDE_242).header(Symbol.RAIL, "Ride", List.of());
         final List<Integer> rows = Advances.rows(
-                canvas.build(FocusRing.Ground.BEVEL_FOOT, title),
+                canvas.build(title),
                 Map.of(
-                        "nordtal:terrain_v4_4", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v4_8", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v4_16", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v4_32", RideMapView.TILE_PX + 1,
-                        "nordtal:terrain_v4_64", RideMapView.TILE_PX + 1));
+                        "nordtal:terrain_v5_4", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v5_8", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v5_16", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v5_32", RideMapView.TILE_PX + 1,
+                        "nordtal:terrain_v5_64", RideMapView.TILE_PX + 1));
         assertEquals(0, rows.getFirst(), "first row " + rows);
     }
 

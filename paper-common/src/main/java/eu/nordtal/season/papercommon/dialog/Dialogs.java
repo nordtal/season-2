@@ -99,11 +99,6 @@ public final class Dialogs {
         return DialogBody.plainMessage(column.build(ground), FocusRing.box(column.width()));
     }
 
-    /** A body line of {@code column}, framed on {@code ground} and open over {@code title}'s ink above it. */
-    public static DialogBody line(final BodyColumn column, final FocusRing.Ground ground, final DialogTitle title) {
-        return DialogBody.plainMessage(column.build(ground, title), FocusRing.box(column.width()));
-    }
-
     /** A body line of one text row (17 px box), framed on {@code ground}, for tight multi-band dialogs. */
     public static DialogBody singleLine(final Component line, final int art, final FocusRing.Ground ground) {
         return DialogBody.plainMessage(FocusRing.frame(line, art, FocusRing.SINGLE_ROW, ground), FocusRing.box(art));
@@ -114,9 +109,9 @@ public final class Dialogs {
         return DialogBody.plainMessage(canvas.build(ground), FocusRing.box(canvas.width()));
     }
 
-    /** A body line of {@code canvas}, framed on {@code ground} and open over {@code title}'s ink above it. */
-    public static DialogBody line(final DialogCanvas canvas, final FocusRing.Ground ground, final DialogTitle title) {
-        return DialogBody.plainMessage(canvas.build(ground, title), FocusRing.box(canvas.width()));
+    /** The dialog's only body line, the full-panel {@code canvas}, which draws {@code title}'s panel under its art. */
+    public static DialogBody line(final DialogCanvas canvas, final DialogTitle title) {
+        return DialogBody.plainMessage(canvas.build(title), FocusRing.box(canvas.width()));
     }
 
     /** A dialog body showing {@code stack} at {@code width} by {@code height}, without item decorations. */

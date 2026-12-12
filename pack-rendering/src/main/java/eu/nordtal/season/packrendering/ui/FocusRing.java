@@ -7,8 +7,8 @@ import net.kyori.adventure.text.Component;
 
 /**
  * Frames a dialog body line so the client's white focus outline never shows: no menu draws a focus mark.
- * The outline comes first, so a cover row in the colours under it hides all of it; the line's art follows the cover,
- * and the title's ink under it is drawn again on top. The row advances 0, centred on the box; a move keeps the width.
+ * The outline comes first, so a cover row in the colours under it hides all of it.
+ * The line's art follows the cover. The row advances 0, centred on the box; a move keeps the width.
  */
 public final class FocusRing {
 
@@ -51,6 +51,9 @@ public final class FocusRing {
     private static final int SIDE_FOOT = 30;
     private static final int BEVEL_FOOT = 31;
 
+    /** A full-width line's box is this much narrower than the panel that it draws. */
+    private static final int PANEL_INSET = 4;
+
     private static final Map<Integer, List<String>> RINGS = Map.ofEntries(
             Map.entry(17, Glyphs.UI_RING_17),
             Map.entry(26, Glyphs.UI_RING_26),
@@ -88,20 +91,11 @@ public final class FocusRing {
      * The box is {@code art} + {@link #MARGIN} wide.
      */
     public static Component frame(final Component line, final int art, final int rows, final Ground ground) {
-        return frame(line, art, rows, ground, Component.empty());
+        return frame(line, art, rows, ground, Map.of());
     }
 
     /**
-     * As {@link #frame(Component, int, int, Ground)}, with {@code over} drawn last, from the box's centre.
-     * {@code over} advances 0, such as a title's header that the cover's top row lies on.
-     */
-    public static Component frame(
-            final Component line, final int art, final int rows, final Ground ground, final Component over) {
-        return frame(line, art, rows, ground, over, Map.of());
-    }
-
-    /**
-     * As {@link #frame(Component, int, int, Ground, Component)}, with {@code below} drawn on the lower text rows.
+     * As {@link #frame(Component, int, int, Ground)}, with {@code below} drawn on the lower text rows.
      * Each entry maps a row from 1 to {@code rows - 1} to art that advances 0 from the left edge of {@code line}.
      */
     public static Component frame(
@@ -109,19 +103,14 @@ public final class FocusRing {
             final int art,
             final int rows,
             final Ground ground,
-            final Component over,
             final Map<Integer, Component> below) {
-        if (rows < SINGLE_ROW) {
-            throw new IllegalArgumentException("a framed line has at least " + SINGLE_ROW + " row, not " + rows);
-        }
         final int width = box(art);
+        final int left = left(width, rows);
         final int height = ROW * rows + BOX;
         final List<String> ring = RINGS.get(height);
         if (ring == null) {
             throw new IllegalArgumentException("the pack has no focus ring " + height + " px high");
         }
-        final boolean single = rows == SINGLE_ROW;
-        final int left = single ? -(PADDING / 2) : -(width / 2);
         final String font = Glyphs.FONT_UI_RING;
         final Pen pen = Pen.start();
         // The bevel's white column needs a cover only at the rounded foot; a side over a foot keeps its shade.
@@ -139,13 +128,48 @@ public final class FocusRing {
         final int bottom = ground.foot ? FOOT_RUNS : BOTTOM_RUNS;
         pen.moveTo(from).runs(font, ring.subList(bottom, bottom + RUN_COUNT), to - from);
         pen.moveTo(left + (width - art) / 2).append(line, art);
-        pen.moveTo(left + width / 2).append(over, 0);
+        return rows(pen, art, rows, below);
+    }
+
+    /**
+     * Returns {@code line} framed by {@code panel}, the art of the panel that the line draws, in {@code rows} rows.
+     * The box spans the panel from 2 inside its left edge to 3 inside its right and from its top to its foot.
+     * The panel drawn over the client's outline hides all of it: the pack fills the two corners the box reaches.
+     */
+    static Component panel(
+            final Component line,
+            final int art,
+            final int rows,
+            final DialogPanel panel,
+            final Component drawn,
+            final Map<Integer, Component> below) {
+        final int width = box(art);
+        if (width != panel.width() - PANEL_INSET || ROW * rows + BOX != panel.height()) {
+            throw new IllegalArgumentException("a box " + width + " by " + (ROW * rows + BOX) + " misses " + panel);
+        }
+        final int left = left(width, rows);
+        final Pen pen = Pen.start();
+        pen.moveTo(left + width / 2).append(drawn, 0);
+        pen.moveTo(left + (width - art) / 2).append(line, art);
+        return rows(pen, art, rows, below);
+    }
+
+    /** Where the box's left edge stands from where the client starts the text row. */
+    private static int left(final int width, final int rows) {
+        if (rows < SINGLE_ROW) {
+            throw new IllegalArgumentException("a framed line has at least " + SINGLE_ROW + " row, not " + rows);
+        }
+        return rows == SINGLE_ROW ? -(PADDING / 2) : -(width / 2);
+    }
+
+    private static Component rows(final Pen pen, final int art, final int rows, final Map<Integer, Component> below) {
+        final int width = box(art);
         for (final int row : below.keySet()) {
             if (row < 1 || row >= rows) {
                 throw new IllegalArgumentException("a framed line of " + rows + " rows has no lower row " + row);
             }
         }
-        if (single) {
+        if (rows == SINGLE_ROW) {
             return pen.build(width - PADDING);
         }
         // A lower row advances the box's text width, so the client starts it at the text's left edge.

@@ -4,18 +4,54 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.database.document.AppliedDocuments;
+import eu.nordtal.season.messagerendering.GameDocument;
+import eu.nordtal.season.messagerendering.MessageRenderer;
+import eu.nordtal.season.messages.Messages;
+import eu.nordtal.season.messages.Viewer;
+import eu.nordtal.season.messages.document.DocumentSpec;
+import eu.nordtal.season.packrendering.ui.Advances;
 import eu.nordtal.season.packrendering.ui.CardGrid;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
+import eu.nordtal.season.packrendering.ui.DialogTitle;
 import eu.nordtal.season.packrendering.ui.ItemPicture;
 import eu.nordtal.season.packrendering.ui.Symbol;
+import eu.nordtal.season.papercommon.dialog.Dialogs;
 import eu.nordtal.season.smp.milestone.Objective;
 import eu.nordtal.season.smp.milestone.ObjectiveType;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ObjectiveDialogTest {
+
+    private static final AppliedDocuments DOCUMENTS =
+            new AppliedDocuments(ObjectiveDialogTest.class.getClassLoader(), Set.of("smp"));
+
+    private static final MessageRenderer RENDERER = MessageRenderer.of(
+                    Messages.load("messages/database", Locale.ENGLISH, Locale.GERMAN))
+            .reading(DOCUMENTS);
+
+    @Test
+    void theExampleComposesAgainstThePackAtEveryScrollOffset() {
+        final GameDocument document = new GameDocument(
+                RENDERER,
+                DOCUMENTS.applied(ObjectiveDialog.DOCUMENT),
+                Viewer.of(Locale.GERMAN),
+                new DocumentSpec.None());
+        final Dialogs dialogs = new Dialogs(Runnable::run, (player, feedback) -> {});
+        final ObjectiveDialog example = ObjectiveDialog.example(document, dialogs, Locale.GERMAN);
+        for (int offset = 0; offset <= 1; offset++) {
+            final DialogCanvas canvas = example.canvas(offset, dialogs.send());
+            assertEquals(
+                    0,
+                    Advances.rows(canvas.build(DialogTitle.of(DialogPanel.WIDE_161)))
+                            .getFirst(),
+                    "offset " + offset);
+        }
+    }
 
     private static Objective objective(final ObjectiveType type, final String statistic) {
         return new Objective("key", type, "role", 10, List.of("IRON_INGOT"), statistic, List.of(), "story/root", 0, 0);

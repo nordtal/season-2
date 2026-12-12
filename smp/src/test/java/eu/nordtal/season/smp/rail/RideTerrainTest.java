@@ -10,7 +10,8 @@ import eu.nordtal.season.packbuilder.map.MapPack;
 import eu.nordtal.season.packrendering.FontFile;
 import eu.nordtal.season.packrendering.Glyphs;
 import eu.nordtal.season.packrendering.ui.Advances;
-import eu.nordtal.season.packrendering.ui.FocusRing;
+import eu.nordtal.season.packrendering.ui.DialogPanel;
+import eu.nordtal.season.packrendering.ui.DialogTitle;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -53,7 +54,7 @@ class RideTerrainTest {
                             RideDialog.State.initial().withViewport(view),
                             RideDialogTest.fakeSend(),
                             RideDialogTest.NOOP)
-                    .build(FocusRing.Ground.BEVEL_FOOT);
+                    .build(DialogTitle.of(DialogPanel.RIDE_242));
 
             final BufferedImage content = composite(body, view.mapFont(), MapPack.files(Map.of(scale, terrain(scale))));
             final int startX = 1 + view.offsetX();

@@ -8,11 +8,15 @@
 # step in release.yml. The Minecraft image does not use this template, because it runs Paper and Velocity.
 ARG MODULE
 
-FROM docker:29.10.1-cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 AS docker-cli
+FROM docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08 AS docker-cli
 
 FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa AS jvm
 # The services use their own entrypoints and do not use Ubuntu's Pebble supervisor.
-RUN rm -f /usr/bin/pebble
+# The upgrade takes Ubuntu's security fixes that the pinned base image does not hold yet.
+RUN rm -f /usr/bin/pebble \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY deploy/jvm/entrypoint.sh deploy/jvm/secrets.sh /app/
 ENTRYPOINT ["/app/entrypoint.sh"]

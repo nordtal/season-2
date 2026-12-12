@@ -11,19 +11,18 @@ import eu.nordtal.season.messages.value.Example;
 import eu.nordtal.season.messages.value.GameContent;
 import eu.nordtal.season.packrendering.ui.BodyColumn;
 import eu.nordtal.season.packrendering.ui.BodyLine;
-import eu.nordtal.season.packrendering.ui.CardGrid;
 import eu.nordtal.season.packrendering.ui.Colours;
 import eu.nordtal.season.packrendering.ui.DialogCanvas;
 import eu.nordtal.season.packrendering.ui.DialogPanel;
 import eu.nordtal.season.packrendering.ui.DialogTitle;
-import eu.nordtal.season.packrendering.ui.ItemPicture;
+import eu.nordtal.season.packrendering.ui.FocusRing;
 import eu.nordtal.season.packrendering.ui.Letters;
 import eu.nordtal.season.packrendering.ui.Look;
+import eu.nordtal.season.packrendering.ui.Pen;
 import eu.nordtal.season.packrendering.ui.ScrollState;
 import eu.nordtal.season.packrendering.ui.Symbol;
 import eu.nordtal.season.packrendering.ui.Tooltip;
 import eu.nordtal.season.papercommon.dialog.Dialogs;
-import eu.nordtal.season.papercommon.game.GameKeys;
 import eu.nordtal.season.smp.TakenItems;
 import eu.nordtal.season.smp.milestone.Milestone;
 import eu.nordtal.season.smp.milestone.MilestoneNames;
@@ -31,29 +30,31 @@ import eu.nordtal.season.smp.milestone.MilestoneTrack;
 import eu.nordtal.season.smp.milestone.Objective;
 import eu.nordtal.season.smp.milestone.ObjectiveRow;
 import eu.nordtal.season.smp.milestone.ObjectiveType;
-import io.papermc.paper.advancement.AdvancementDisplay;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ItemLore;
+import io.papermc.paper.datacomponent.item.TooltipDisplay;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.TextColor;
-import org.bukkit.Bukkit;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.advancement.Advancement;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The spawn NPC's objectives dialog: milestone rail, projected spins plate, and two-column objective cards.
- * Shows a vertical scroll column on the right when more than four objectives are active.
+ * The spawn NPC's objectives dialog: milestone rail, sunken spins badge, and full-width 16 px item objective rows.
+ * Shows a vertical scroll column on the right when more than three objectives are active.
  */
 public final class ObjectiveDialog {
 
@@ -105,33 +106,42 @@ public final class ObjectiveDialog {
     /** Content width of the 280 by 161 panel (7 px margin on each side). */
     static final int WIDTH = DialogPanel.WIDE_161.contentWidth();
 
-    /** Number of visible card rows at once (two columns by two rows = four cards). */
-    static final int VISIBLE_ROWS = 2;
+    /** Number of visible objective rows at once. */
+    static final int VISIBLE_ROWS = 3;
 
-    /** Width of the projected spins plate at the right end of the milestone rail. */
-    private static final int SPINS_WIDTH = 36;
+    /** Text rows of the top header band (35 px high), covering the header, rail and spins counter. */
+    static final int HEADER_ROWS = 3;
 
-    /** Width of the milestone rail left of the spins plate (7 px gap between them). */
-    private static final int RAIL_WIDTH = WIDTH - SPINS_WIDTH - 7;
+    /** Text rows of each non-final objective row (26 px high), keeping line advances well under wrap width. */
+    static final int ROW_TEXT_ROWS = 2;
 
-    /** Top of the two-column card grid in content coordinates, aligned so both rows centre sprites on the 9 px grid. */
-    static final int GRID_TOP = 19;
+    /** Size of each objective's rendered item on the left of its row. */
+    static final int ITEM_SIZE = 16;
 
-    /** Card height and vertical gap (63 px pitch, a multiple of the 9 px text-row grid: 54 + 9 + 54 = 117). */
-    static final int CARD_HEIGHT = 54;
+    /** Vertical inset of the 16 px item inside a 26 px row so every row aligns its item at rowY + 5. */
+    static final int ITEM_INSET = 5;
 
-    static final int CARD_ROW_GAP = 9;
+    /** Width of the description box right of the 16 px item and 2 px client gap (248 px). */
+    static final int DESC_WIDTH = WIDTH - ITEM_SIZE - 2;
 
-    /** Vertical offset of the 22 by 22 dark item field inside a card (19 + 4 + 7 = 30 and 82 + 4 + 7 = 93). */
-    static final int FIELD_OFFSET = 4;
+    /** Panel y where row 0's body starts (35 px header band plus 10 px DialogScreen body spacing). */
+    static final int ROW_TOP = 45;
 
-    /** Top of the 112 px scroll column, flush with the second card row's foot. */
-    private static final int SCROLL_TOP = 24;
+    /** Vertical pitch between consecutive objective rows (26 px two-row box plus 10 px spacing). */
+    static final int ROW_PITCH = 36;
 
-    /** Width of the hand-in button plate on an open hand-in objective card. */
+    /** Horizontal gap between the milestone rail and the spins counter badge. */
+    private static final int RAIL_SPINS_GAP = 10;
+
+    private static final int MIN_SPINS_WIDTH = 34;
+    private static final int MAX_SPINS_WIDTH = 56;
+
+    /** Width of the hand-in button plate on an open hand-in objective row. */
     private static final int HAND_IN_PLATE_WIDTH = 62;
 
     private static final int TEXT_TOP = 50;
+    private static final int ROW_STEP = 9;
+    private static final int BOX_PADDING = 8;
 
     private final @Nullable MessageRenderer renderer;
     private final @Nullable AppliedDocuments documents;
@@ -148,7 +158,7 @@ public final class ObjectiveDialog {
     private final Consumer<Runnable> nextTick;
     private final GameDocument document;
     private final Function<Objective, String> objectiveName;
-    private final Function<NamespacedKey, @Nullable String> advancementIcon;
+    private final Function<NamespacedKey, @Nullable Material> advancementIcon;
     private final boolean readOnly;
     private final Runnable onClose;
 
@@ -183,7 +193,7 @@ public final class ObjectiveDialog {
                 nextTick,
                 document(renderer, documents, locale),
                 objective -> MilestoneNames.objective(renderer, locale, milestone.key(), objective),
-                ObjectiveDialog::advancementIconKey,
+                ObjectiveIcons::advancementIconMaterial,
                 false,
                 onClose);
     }
@@ -233,7 +243,7 @@ public final class ObjectiveDialog {
             final Consumer<Runnable> nextTick,
             final GameDocument document,
             final Function<Objective, String> objectiveName,
-            final Function<NamespacedKey, @Nullable String> advancementIcon,
+            final Function<NamespacedKey, @Nullable Material> advancementIcon,
             final boolean readOnly,
             final Runnable onClose) {
         this.renderer = renderer;
@@ -335,105 +345,37 @@ public final class ObjectiveDialog {
 
     /** The read-only objectives dialog at its example state in {@code drafted}'s words. */
     static ObjectiveDialog example(final GameDocument drafted, final Dialogs dialogs, final Locale locale) {
-        final Milestone sampleMilestone = new Milestone(
-                "example", eu.nordtal.season.smp.milestone.Unlock.NOTHING, List.of(), false, exampleObjectives());
+        return example(drafted, dialogs, locale, 7, 3);
+    }
+
+    /** The read-only example objectives dialog with {@code total} milestones and {@code current} active. */
+    static ObjectiveDialog example(
+            final GameDocument drafted,
+            final Dialogs dialogs,
+            final Locale locale,
+            final int total,
+            final int current) {
         final boolean german = Locale.GERMAN.getLanguage().equals(locale.getLanguage());
-        final Function<Objective, String> names = objective -> exampleObjectiveName(objective.key(), german);
+        final Function<Objective, String> names = objective -> ObjectiveExamples.objectiveName(objective.key(), german);
         return new ObjectiveDialog(
                 null,
                 null,
                 dialogs,
                 locale,
-                sampleMilestone,
+                ObjectiveExamples.milestone(),
                 0L,
                 "",
-                7,
-                3,
-                exampleRows(),
-                exampleShare(),
+                total,
+                current,
+                ObjectiveExamples.rows(),
+                ObjectiveExamples.share(),
                 (p, g) -> {},
                 Runnable::run,
                 drafted,
                 names,
-                key -> "minecraft:ender_pearl",
+                key -> Material.ENDER_PEARL,
                 true,
                 () -> {});
-    }
-
-    private static List<Objective> exampleObjectives() {
-        return List.of(
-                new Objective("iron", ObjectiveType.HAND_IN, "", 256, List.of("IRON_INGOT"), "", List.of(), "", 0, 8),
-                new Objective(
-                        "end",
-                        ObjectiveType.ADVANCEMENT,
-                        "",
-                        10,
-                        List.of(),
-                        "",
-                        List.of(),
-                        "minecraft:story/enter_the_end",
-                        0,
-                        4),
-                new Objective(
-                        "zombies",
-                        ObjectiveType.STATISTIC,
-                        "",
-                        50,
-                        List.of(),
-                        "KILL_ENTITY",
-                        List.of("ZOMBIE"),
-                        "",
-                        0,
-                        4),
-                new Objective("wood", ObjectiveType.HAND_IN, "", 64, List.of("OAK_LOG"), "", List.of(), "", 0, 4),
-                new Objective(
-                        "stone",
-                        ObjectiveType.STATISTIC,
-                        "",
-                        9000,
-                        List.of(),
-                        "MINE_BLOCK",
-                        List.of("STONE"),
-                        "",
-                        0,
-                        0),
-                new Objective("diamonds", ObjectiveType.HAND_IN, "", 32, List.of("DIAMOND"), "", List.of(), "", 0, 0));
-    }
-
-    private static List<ObjectiveRow> exampleRows() {
-        return List.of(
-                new ObjectiveRow(new UUID(0, 1), "iron", 120, 256, false),
-                new ObjectiveRow(new UUID(0, 2), "end", 3, 10, false),
-                new ObjectiveRow(new UUID(0, 3), "zombies", 31, 50, false),
-                new ObjectiveRow(new UUID(0, 4), "wood", 64, 64, true),
-                new ObjectiveRow(new UUID(0, 5), "stone", 5210, 9000, false),
-                new ObjectiveRow(new UUID(0, 6), "diamonds", 6, 32, false));
-    }
-
-    private static OwnShare.Summary exampleShare() {
-        return new OwnShare.Summary(
-                List.of(
-                        new OwnShare.Line("iron", 41, 16.0, 1, 8),
-                        new OwnShare.Line("end", 1, 10.0, 1, 4),
-                        new OwnShare.Line("zombies", 4, 8.0, 0, 4),
-                        new OwnShare.Line("wood", 9, 14.0, 0, 4),
-                        new OwnShare.Line("stone", 388, 4.3, 0, 0),
-                        new OwnShare.Line("diamonds", 2, 6.25, 0, 0)),
-                10.0,
-                2,
-                20,
-                true);
-    }
-
-    private static String exampleObjectiveName(final String key, final boolean german) {
-        return switch (key) {
-            case "iron" -> german ? "Eisen" : "Iron";
-            case "end" -> german ? "Das Ende betreten" : "Enter the End";
-            case "zombies" -> german ? "Zombies töten" : "Kill zombies";
-            case "wood" -> german ? "Holz" : "Wood";
-            case "stone" -> german ? "Stein abbauen" : "Mine stone";
-            default -> german ? "Diamanten" : "Diamonds";
-        };
     }
 
     public void show(final Player player, final int rowOffset) {
@@ -444,7 +386,27 @@ public final class ObjectiveDialog {
         final Dialogs.Send send = dialogs.send();
         final DialogTitle title =
                 DialogTitle.of(DialogPanel.WIDE_161).header(Symbol.FLAG, Dialogs.plain(document.title()), List.of());
-        final List<DialogBody> body = List.of(Dialogs.line(canvas(rowOffset, send), title));
+        final List<Card> cards = cards();
+        final ScrollState scroll = ScrollState.of(cards.size(), VISIBLE_ROWS, rowOffset);
+        final List<DialogBody> body = new ArrayList<>(VISIBLE_ROWS + 1);
+        if (cards.isEmpty()) {
+            body.add(Dialogs.line(emptyCanvas(), title));
+        } else {
+            body.add(Dialogs.line(headerCanvas(), title));
+            final int end = Math.min(cards.size(), scroll.offset() + VISIBLE_ROWS);
+            final int count = end - scroll.offset();
+            for (int index = 0; index < count; index++) {
+                final Card card = cards.get(scroll.offset() + index);
+                final boolean last = index == count - 1;
+                final int rowY = ROW_TOP + index * ROW_PITCH;
+                final int remaining = DialogPanel.WIDE_161.height() - rowY;
+                final int descRows = last ? (remaining - BOX_PADDING) / ROW_STEP : ROW_TEXT_ROWS;
+                final int itemHeight = last ? remaining - 2 * ITEM_INSET : ITEM_SIZE;
+                final Component desc = rowDescription(index, last, descRows, card, scroll, send);
+                body.add(Dialogs.item(
+                        displayItem(card), ITEM_SIZE, itemHeight, true, DialogBody.plainMessage(desc, DESC_WIDTH)));
+            }
+        }
         final var close = send.action((player, response) -> {
             player.closeDialog();
             onClose.run();
@@ -454,152 +416,286 @@ public final class ObjectiveDialog {
                 .type(Dialogs.bodyOnly(BodyLine.normalButton(document.label("close")), BodyLine.NATIVE_BUTTON, close)));
     }
 
-    /** The cards, the milestone rail and the scroll column at {@code rowOffset}, whose clicks {@code send} carries. */
-    DialogCanvas canvas(final int rowOffset, final Dialogs.Send send) {
-        final List<Card> cards = new ArrayList<>();
-        for (final ObjectiveRow row : rows) {
-            milestone.objective(row.key()).ifPresent(objective -> cards.add(new Card(objective, row)));
-        }
-        final int totalRows = CardGrid.totalRows(cards.size());
-        final ScrollState scroll = ScrollState.of(totalRows, VISIBLE_ROWS, rowOffset);
-        final CardGrid grid = CardGrid.of(0, GRID_TOP, WIDTH, CARD_HEIGHT, CARD_ROW_GAP, scroll.scrollable());
-        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.WIDE_161);
-
-        // Row 1: milestone rail and projected extra spins plate.
-        canvas.rail(0, 2, RAIL_WIDTH, totalMilestones, currentMilestone);
-        placeSpinsPlate(canvas);
-
-        // Row 2: two-column objective cards and optional scroll column on the right.
-        for (final CardGrid.Slot slot : grid.visible(cards.size(), scroll.offset(), VISIBLE_ROWS)) {
-            placeCard(canvas, slot, cards.get(slot.index()), send);
-        }
-        if (scroll.scrollable()) {
-            final @Nullable ClickEvent up =
-                    scroll.canScrollUp() ? send.click(player -> show(player, scroll.stepUp())) : null;
-            final @Nullable ClickEvent down =
-                    scroll.canScrollDown() ? send.click(player -> show(player, scroll.stepDown())) : null;
-            final @Nullable ClickEvent pageUp =
-                    scroll.canScrollUp() ? send.click(player -> show(player, scroll.pageUp())) : null;
-            final @Nullable ClickEvent pageDown =
-                    scroll.canScrollDown() ? send.click(player -> show(player, scroll.pageDown())) : null;
-            canvas.scrollColumn(
-                    grid.scrollColumnX(),
-                    SCROLL_TOP,
-                    scroll,
-                    up,
-                    down,
-                    pageUp,
-                    pageDown,
-                    document.label("scroll-up"),
-                    document.label("scroll-down"));
-        }
+    /** The top header band carrying the panel, milestone rail and spins badge. */
+    DialogCanvas headerCanvas() {
+        final DialogCanvas canvas = DialogCanvas.header(DialogPanel.WIDE_161, HEADER_ROWS);
+        placeRailAndSpins(canvas);
         return canvas;
     }
 
-    private void placeSpinsPlate(final DialogCanvas canvas) {
-        final String label = share.available() ? Integer.toString(share.spins()) : "-";
+    private DialogCanvas emptyCanvas() {
+        final DialogCanvas canvas = DialogCanvas.of(DialogPanel.WIDE_161);
+        placeRailAndSpins(canvas);
+        return canvas;
+    }
+
+    private void placeRailAndSpins(final DialogCanvas canvas) {
+        final String label = spinsLabel();
+        final int spinsWidth = spinsWidth(label);
+        final int railWidth = WIDTH - spinsWidth - RAIL_SPINS_GAP;
+        canvas.rail(0, 3, railWidth, totalMilestones, currentMilestone);
         final Component tooltip = share.available()
                 ? Tooltip.hover(
                         document.label("share-expected", new ShareLine(share.spins(), share.budget())), null, null)
                 : Tooltip.hover(document.label("share-unlinked"), null, null);
-        canvas.plate(
-                WIDTH - SPINS_WIDTH,
+        canvas.counterBadge(
+                WIDTH - spinsWidth,
                 0,
-                SPINS_WIDTH,
+                spinsWidth,
                 Symbol.WHEEL,
+                Colours.ACCENT,
                 label,
-                Look.NORMAL,
+                Colours.TITLE,
                 new BodyLine.Press(null, tooltip));
     }
 
-    private void placeCard(
-            final DialogCanvas canvas, final CardGrid.Slot slot, final Card card, final Dialogs.Send send) {
+    String spinsLabel() {
+        return share.available() ? Integer.toString(share.spins()) : "-";
+    }
+
+    int spinsWidth(final String label) {
+        final int measured = Symbol.BEFORE_TEXT + Letters.boldVisibleWidth(label) + 10;
+        return Math.max(MIN_SPINS_WIDTH, Math.min(MAX_SPINS_WIDTH, measured));
+    }
+
+    /** The left-aligned description for visible row {@code index}, framed so its focus outline stays hidden. */
+    Component rowDescription(
+            final int index,
+            final boolean last,
+            final int descRows,
+            final Card card,
+            final ScrollState scroll,
+            final Dialogs.Send send) {
+        final int cardWidth =
+                scroll.scrollable() ? DESC_WIDTH - ScrollState.COLUMN_WIDTH - BodyLine.SIDE_GAP : DESC_WIDTH;
+        final Pen pen = Pen.start();
+        drawCard(pen, cardWidth, card, send);
+        if (scroll.scrollable()) {
+            drawScrollControl(pen, index, scroll, send);
+        }
+        return FocusRing.frameBox(
+                pen.build(0), DESC_WIDTH, descRows, last ? FocusRing.Ground.PANEL_FOOT : FocusRing.Ground.PANEL);
+    }
+
+    private void drawCard(final Pen pen, final int cardWidth, final Card card, final Dialogs.Send send) {
         final Objective objective = card.objective();
         final ObjectiveRow row = card.row();
         final String name = objectiveName.apply(objective);
         final boolean done = row.completed();
         final long capped = Math.min(Math.max(0L, row.amount()), row.target());
-        final Optional<OwnShare.Line> own = share.line(objective.key());
-        final long ownMine = own.map(OwnShare.Line::mine).orElse(0L);
+        final long ownMine =
+                share.line(objective.key()).map(OwnShare.Line::mine).orElse(0L);
         final TextColor ink = done ? Colours.FAINT : Colours.INK;
         final TextColor soft = done ? Colours.FAINT : Colours.SOFT;
-
-        final int cx = slot.x();
-        final int cy = slot.y();
-        final int cw = slot.width();
+        final boolean isAdv = objective.type() == ObjectiveType.ADVANCEMENT;
         final Component hover = cardTooltip(objective, name, capped, row.target(), done, ownMine);
 
-        // Card background (hoverable for tooltip; completed cards are disabled with no click callback).
-        canvas.cardPlate(cx, cy, cw, done ? Look.DISABLED : Look.NORMAL, new BodyLine.Press(null, hover));
+        final BodyLine plate = BodyLine.start(-7)
+                .button(
+                        new BodyLine.Press(null, hover),
+                        part -> part.cardPlate(cardWidth, done ? Look.DISABLED : Look.NORMAL));
+        pen.moveTo(0).append(plate.build(), plate.width());
 
-        // Dark 22 x 22 item field and derived objective icon.
-        canvas.darkField(cx + 5, cy + FIELD_OFFSET, ItemPicture.SMALL_FIELD);
-        final int spriteInset = (ItemPicture.SMALL_FIELD - ItemPicture.SPRITE_ADVANCE) / 2;
-        canvas.itemPicture(
-                cx + 5 + spriteInset,
-                cy + FIELD_OFFSET + spriteInset,
-                icon(objective, done, advancementIcon),
-                BodyLine.Press.NONE);
+        final int infoRight = cardWidth - 4 - HAND_IN_PLATE_WIDTH - 6;
+        drawOwnContribution(pen, infoRight, isAdv, ownMine, soft);
+        final int ownRoom = ownWidth(isAdv, ownMine);
+        final int nameRoom = Math.max(0, infoRight - 5 - (ownRoom > 0 ? ownRoom + 6 : 0));
+        pen.moveTo(5).text(-2, Letters.cut(name, nameRoom), ink);
 
-        // Objective name cut to its room.
-        canvas.text(cx + 32, cy + 6, Letters.cut(name, cw - 37), ink);
-
-        // Progress bar and shortened count (label measured first so the bar gives way).
         final String count = shortCount(capped, locale) + "/" + shortCount(row.target(), locale);
         final int countWidth = Letters.visibleWidth(count);
-        final boolean isAdv = objective.type() == ObjectiveType.ADVANCEMENT;
         final int countRoom = countWidth + (isAdv ? Symbol.BEFORE_TEXT : 0);
-        final int barWidth = Math.max(0, cw - 32 - 5 - countRoom - 6);
+        final int barWidth = Math.max(0, infoRight - 5 - countRoom - 5);
         if (barWidth > 0) {
-            canvas.varBar(cx + 32, cy + 19, barWidth, row.ratio(), 0.0, done);
+            final BodyLine bar = BodyLine.textRow(11).varBar(barWidth, row.ratio(), 0.0, done);
+            pen.moveTo(5).append(bar.build(), bar.width());
         }
-        final int countX = cx + cw - 6 - countWidth;
+        final int countX = infoRight - countWidth;
         if (isAdv) {
-            canvas.symbol(countX - Symbol.BEFORE_TEXT, cy + 19, Symbol.PEOPLE, soft);
+            pen.moveTo(countX - Symbol.BEFORE_TEXT).symbol(10, Symbol.PEOPLE, soft);
         }
-        canvas.text(countX, cy + 19, count, soft);
-
-        // Bottom-left: player's own contribution (distinguishing unlinked unavailable share from earned zero).
-        placeCardFooter(canvas, cx, cy, cw, objective, row, done, isAdv, ownMine, soft, send);
+        pen.moveTo(countX).text(10, count, soft);
+        drawCardAction(pen, cardWidth, objective, row, done, send);
     }
 
-    private void placeCardFooter(
-            final DialogCanvas canvas,
-            final int cx,
-            final int cy,
-            final int cw,
+    private void drawOwnContribution(
+            final Pen pen, final int right, final boolean isAdv, final long ownMine, final TextColor soft) {
+        if (!share.available()) {
+            pen.moveTo(right - Letters.visibleWidth("-")).text(-2, "-", soft);
+        } else if (isAdv) {
+            if (ownMine > 0) {
+                pen.moveTo(right - Symbol.ADVANCE + 1).symbol(-2, Symbol.TICK, soft);
+            }
+        } else {
+            final String text = shortCount(ownMine, locale);
+            pen.moveTo(right - Letters.visibleWidth(text)).text(-2, text, soft);
+        }
+    }
+
+    private int ownWidth(final boolean isAdv, final long ownMine) {
+        if (!share.available()) {
+            return Letters.visibleWidth("-");
+        }
+        if (isAdv) {
+            return ownMine > 0 ? Symbol.ADVANCE : 0;
+        }
+        return Letters.visibleWidth(shortCount(ownMine, locale));
+    }
+
+    private void drawCardAction(
+            final Pen pen,
+            final int cardWidth,
             final Objective objective,
             final ObjectiveRow row,
             final boolean done,
-            final boolean isAdv,
-            final long ownMine,
-            final TextColor soft,
             final Dialogs.Send send) {
-        if (!share.available()) {
-            canvas.text(cx + 5, cy + 38, "-", soft);
-        } else if (isAdv) {
-            if (ownMine > 0) {
-                canvas.symbol(cx + 5, cy + 38, Symbol.TICK, soft);
-            }
-        } else {
-            canvas.text(cx + 5, cy + 38, shortCount(ownMine, locale), soft);
-        }
-
         if (done) {
-            canvas.symbol(cx + cw - 12, cy + 38, Symbol.TICK, Colours.FAINT);
+            pen.moveTo(cardWidth - 13).symbol(5, Symbol.TICK, Colours.FAINT);
         } else if (objective.type() == ObjectiveType.HAND_IN) {
             final BodyLine.Press handInPress = readOnly
                     ? BodyLine.Press.NONE
                     : new BodyLine.Press(send.click(player -> openHandIn(player, objective, row)), null);
-            canvas.plate(
-                    cx + cw - 5 - HAND_IN_PLATE_WIDTH,
-                    cy + 32,
-                    HAND_IN_PLATE_WIDTH,
-                    Symbol.HANDIN,
-                    document.label("hand-in-button"),
-                    Look.PRIMARY,
-                    handInPress);
+            final BodyLine button = BodyLine.start(0)
+                    .button(
+                            handInPress,
+                            part -> part.plate(
+                                    HAND_IN_PLATE_WIDTH,
+                                    Symbol.HANDIN,
+                                    document.label("hand-in-button"),
+                                    Look.PRIMARY));
+            pen.moveTo(cardWidth - 4 - HAND_IN_PLATE_WIDTH).append(button.build(), button.width());
         }
+    }
+
+    private void drawScrollControl(final Pen pen, final int index, final ScrollState scroll, final Dialogs.Send send) {
+        final int scrollX = DESC_WIDTH - ScrollState.COLUMN_WIDTH;
+        if (index == 0) {
+            final Look look = scroll.canScrollUp() ? Look.NORMAL : Look.DISABLED;
+            final BodyLine.Press press = scroll.canScrollUp()
+                    ? new BodyLine.Press(send.click(player -> show(player, scroll.stepUp())), null)
+                    : BodyLine.Press.NONE;
+            final BodyLine up = BodyLine.start(0).button(press, part -> {
+                part.symbolPlate(Symbol.UP, look.ink(), look);
+                part.words(document.label("scroll-up"));
+            });
+            pen.moveTo(scrollX).append(up.build(), up.width());
+        } else if (index == 1) {
+            drawCompactTrack(pen, scrollX, scroll, send);
+        } else if (index == VISIBLE_ROWS - 1) {
+            final Look look = scroll.canScrollDown() ? Look.NORMAL : Look.DISABLED;
+            final BodyLine.Press press = scroll.canScrollDown()
+                    ? new BodyLine.Press(send.click(player -> show(player, scroll.stepDown())), null)
+                    : BodyLine.Press.NONE;
+            final BodyLine down = BodyLine.start(0).button(press, part -> {
+                part.symbolPlate(Symbol.DOWN, look.ink(), look);
+                part.words(document.label("scroll-down"));
+            });
+            pen.moveTo(scrollX).append(down.build(), down.width());
+        }
+    }
+
+    private void drawCompactTrack(final Pen pen, final int scrollX, final ScrollState scroll, final Dialogs.Send send) {
+        final BodyLine track = BodyLine.start(-7).scrollTrack(ScrollState.COMPACT_TRACK_HEIGHT);
+        pen.moveTo(scrollX).append(track.build(), track.width());
+        final ScrollState.Strip strip = scroll.strip(ScrollState.COMPACT_TRACK_INNER);
+        if (strip.top() > 0 && scroll.canScrollUp()) {
+            drawTrackClicks(pen, scrollX + 2, -4, strip.top(), send.click(player -> show(player, scroll.pageUp())));
+        }
+        drawTrackStrip(pen, scrollX + 2, -4 + strip.top(), strip.height());
+        final int below = ScrollState.COMPACT_TRACK_INNER - strip.bottom();
+        if (below > 0 && scroll.canScrollDown()) {
+            drawTrackClicks(
+                    pen,
+                    scrollX + 2,
+                    -4 + strip.bottom(),
+                    below,
+                    send.click(player -> show(player, scroll.pageDown())));
+        }
+    }
+
+    private static void drawTrackStrip(final Pen pen, final int x, final int startShift, final int stripHeight) {
+        int rest = stripHeight;
+        int shift = startShift;
+        for (final int size : new int[] {16, 8, 4}) {
+            while (rest >= size) {
+                final BodyLine piece = BodyLine.start(shift).scrollStrip(size);
+                pen.moveTo(x).append(piece.build(), piece.width());
+                shift += size;
+                rest -= size;
+            }
+        }
+    }
+
+    private static void drawTrackClicks(
+            final Pen pen, final int x, final int startShift, final int span, final ClickEvent click) {
+        final BodyLine.Press press = new BodyLine.Press(click, null);
+        int rest = span;
+        int shift = startShift;
+        while (rest >= ScrollState.STRIP_STEP) {
+            final BodyLine hit = BodyLine.textRow(shift).button(press, part -> part.gap(ScrollState.STRIP_WIDTH));
+            pen.moveTo(x).append(hit.build(), hit.width());
+            shift += ScrollState.STRIP_STEP;
+            rest -= ScrollState.STRIP_STEP;
+        }
+    }
+
+    private ItemStack displayItem(final Card card) {
+        final Objective objective = card.objective();
+        final ObjectiveRow row = card.row();
+        final String name = objectiveName.apply(objective);
+        final long capped = Math.min(Math.max(0L, row.amount()), row.target());
+        final long ownMine =
+                share.line(objective.key()).map(OwnShare.Line::mine).orElse(0L);
+        final ItemStack stack =
+                new ItemStack(ObjectiveIcons.material(objective, advancementIcon, ObjectiveIcons::isServerItem));
+        stack.setData(
+                DataComponentTypes.ITEM_NAME,
+                Component.text(name, Colours.TOOLTIP_TITLE).decoration(TextDecoration.ITALIC, false));
+        stack.setData(
+                DataComponentTypes.LORE,
+                ItemLore.lore(itemTooltipLines(objective, capped, row.target(), row.completed(), ownMine)));
+        stack.setData(DataComponentTypes.TOOLTIP_STYLE, Tooltip.STYLE);
+        stack.setData(
+                DataComponentTypes.TOOLTIP_DISPLAY,
+                TooltipDisplay.tooltipDisplay()
+                        .addHiddenComponents(
+                                DataComponentTypes.ATTRIBUTE_MODIFIERS,
+                                DataComponentTypes.ENCHANTMENTS,
+                                DataComponentTypes.STORED_ENCHANTMENTS,
+                                DataComponentTypes.POTION_CONTENTS)
+                        .build());
+        return stack;
+    }
+
+    private List<Component> itemTooltipLines(
+            final Objective objective, final long capped, final long target, final boolean done, final long ownMine) {
+        final List<Component> lines = new ArrayList<>();
+        final String progressLine = progressText(objective, capped, target, done);
+        lines.add(Component.text(progressLine, Colours.TOOLTIP_TEXT).decoration(TextDecoration.ITALIC, false));
+        final @Nullable String ownLine = ownText(objective, ownMine);
+        if (ownLine != null) {
+            lines.add(Component.text(ownLine, Colours.TOOLTIP_TEXT).decoration(TextDecoration.ITALIC, false));
+        }
+        return lines;
+    }
+
+    private String progressText(final Objective objective, final long capped, final long target, final boolean done) {
+        if (done) {
+            return document.label("finished");
+        }
+        return document.label(
+                objective.type() == ObjectiveType.HAND_IN ? "progress-hand-in" : "progress-counted",
+                new Count(capped, target));
+    }
+
+    private @Nullable String ownText(final Objective objective, final long ownMine) {
+        if (!share.available()) {
+            return document.label("share-unlinked");
+        }
+        if (objective.type() == ObjectiveType.ADVANCEMENT) {
+            return ownMine > 0 ? document.label("own-done") : null;
+        }
+        return document.label("own-amount", new OwnAmount(ownMine));
     }
 
     private Component cardTooltip(
@@ -609,19 +705,8 @@ public final class ObjectiveDialog {
             final long target,
             final boolean done,
             final long ownMine) {
-        final String progressLine = done
-                ? document.label("finished")
-                : document.label(
-                        objective.type() == ObjectiveType.HAND_IN ? "progress-hand-in" : "progress-counted",
-                        new Count(capped, target));
-        final @Nullable String ownLine;
-        if (!share.available()) {
-            ownLine = document.label("share-unlinked");
-        } else if (objective.type() == ObjectiveType.ADVANCEMENT) {
-            ownLine = ownMine > 0 ? document.label("own-done") : null;
-        } else {
-            ownLine = document.label("own-amount", new OwnAmount(ownMine));
-        }
+        final String progressLine = progressText(objective, capped, target, done);
+        final @Nullable String ownLine = ownText(objective, ownMine);
         final String detail = ownLine == null ? progressLine : progressLine + "\n" + ownLine;
         return objectiveHover(objective, name, detail, null);
     }
@@ -667,58 +752,15 @@ public final class ObjectiveDialog {
                 .open(player);
     }
 
-    private record Card(Objective objective, ObjectiveRow row) {}
-
-    /**
-     * Derives an objective's icon from its accepted material, statistic subject or advancement.
-     * Falls back to the objective type's symbol when no atlas sprite exists.
-     */
-    static ItemPicture icon(
-            final Objective objective,
-            final boolean done,
-            final Function<NamespacedKey, @Nullable String> advancementIcon) {
-        final TextColor fallbackColour = done ? Colours.FAINT : Colours.ACCENT;
-        final Symbol fallback = symbol(objective);
-        final @Nullable String itemKey = switch (objective.type()) {
-            case HAND_IN ->
-                objective.items().isEmpty()
-                        ? null
-                        : GameKeys.key(objective.items().getFirst());
-            case STATISTIC ->
-                objective.subjects().isEmpty()
-                        ? null
-                        : GameKeys.key(objective.subjects().getFirst());
-            case ADVANCEMENT -> objective.advancementKey().map(advancementIcon).orElse(null);
-        };
-        return ItemPicture.of(itemKey, fallback, fallbackColour);
-    }
-
-    /** Looks up the Bukkit advancement's display icon key when a server is running, or null otherwise. */
-    static @Nullable String advancementIconKey(final NamespacedKey key) {
-        try {
-            final @Nullable Advancement advancement = Bukkit.getAdvancement(key);
-            if (advancement == null) {
-                return null;
-            }
-            final @Nullable AdvancementDisplay display = advancement.getDisplay();
-            if (display == null) {
-                return null;
-            }
-            return display.icon().getType().getKey().asString();
-        } catch (final RuntimeException | LinkageError unavailable) {
-            return null;
+    List<Card> cards() {
+        final List<Card> cards = new ArrayList<>();
+        for (final ObjectiveRow row : rows) {
+            milestone.objective(row.key()).ifPresent(objective -> cards.add(new Card(objective, row)));
         }
+        return List.copyOf(cards);
     }
 
-    /** A statistic that counts kills shows the swords, any other the pickaxe; an advancement shows its flag. */
-    static Symbol symbol(final Objective objective) {
-        return switch (objective.type()) {
-            case HAND_IN -> Symbol.HANDIN;
-            case ADVANCEMENT -> Symbol.FLAG;
-            case STATISTIC ->
-                objective.statistic().toLowerCase(Locale.ROOT).contains("kill") ? Symbol.SWORDS : Symbol.PICKAXE;
-        };
-    }
+    record Card(Objective objective, ObjectiveRow row) {}
 
     /**
      * Shortens counts from 1000 up in thousands, cut and never rounded up (8999 becomes 8.9k / 8,9k, never 9k).

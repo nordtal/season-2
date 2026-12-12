@@ -1,5 +1,6 @@
 package eu.nordtal.season.packrendering.ui;
 
+import eu.nordtal.season.packrendering.menu.MenuFont;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +42,7 @@ public final class DialogCanvas {
     private record Sprite(int x, int row, Component drawn) {}
 
     private final @Nullable DialogPanel panel;
+    private final boolean headerOnly;
     private final int width;
     private final int height;
     private final int rows;
@@ -49,11 +51,17 @@ public final class DialogCanvas {
     private final List<Sprite> sprites = new ArrayList<>();
 
     private DialogCanvas(
-            final @Nullable DialogPanel panel, final int width, final int height, final int rows, final int top) {
+            final @Nullable DialogPanel panel,
+            final boolean headerOnly,
+            final int width,
+            final int height,
+            final int rows,
+            final int top) {
         if (width <= 0 || height <= 0) {
             throw new IllegalArgumentException("canvas dimensions must be positive");
         }
         this.panel = panel;
+        this.headerOnly = headerOnly;
         this.width = width;
         this.height = height;
         this.rows = rows;
@@ -71,10 +79,23 @@ public final class DialogCanvas {
         }
         return new DialogCanvas(
                 panel,
+                false,
                 panel.contentWidth(),
                 panel.contentHeight(),
                 (panel.height() - BOX) / ROW,
                 BodyColumn.PANEL_TO_CONTENT);
+    }
+
+    /**
+     * Starts the top band of {@code panel} in {@code rows} text rows, drawing the full panel beneath later bodies.
+     * Content (0, 0) lies at (panel + 7, panel + 18).
+     */
+    public static DialogCanvas header(final DialogPanel panel, final int rows) {
+        if (rows < FocusRing.SINGLE_ROW || ROW * rows + BOX > panel.height()) {
+            throw new IllegalArgumentException(rows + " header rows do not fit " + panel);
+        }
+        return new DialogCanvas(
+                panel, true, panel.contentWidth(), panel.contentHeight(), rows, BodyColumn.PANEL_TO_CONTENT);
     }
 
     /**
@@ -85,12 +106,12 @@ public final class DialogCanvas {
         final int below = followed ? BodyColumn.AFTER : FOOT;
         final int rows = Math.max(FocusRing.MIN_ROWS, Math.ceilDiv(TEXT_ROW + height + below - BOX, ROW));
         final int top = ROW * rows + BOX - below - height;
-        return new DialogCanvas(null, width, height, rows, top);
+        return new DialogCanvas(null, false, width, height, rows, top);
     }
 
     /** Starts a canvas with explicit {@code rows} and {@code top} inside its box, for tight multi-band layouts. */
     public static DialogCanvas exact(final int width, final int height, final int rows, final int top) {
-        return new DialogCanvas(null, width, height, rows, top);
+        return new DialogCanvas(null, false, width, height, rows, top);
     }
 
     /** The canvas's content width in pixels. */
@@ -207,11 +228,22 @@ public final class DialogCanvas {
         return place(x, y, true, line -> line.darkField(size));
     }
 
-    /** Places a 54 px high card plate at ({@code x}, {@code y}). Refuses a click callback when disabled. */
-    public DialogCanvas cardPlate(
-            final int x, final int y, final int cardWidth, final Look look, final BodyLine.Press press) {
-        BodyLine.Press.rejectDisabledClick(look, press);
-        return place(x, y, true, line -> line.button(press, part -> part.cardPlate(cardWidth, look)));
+    /** Places a sunken 17 px counter badge at ({@code x}, {@code y}) for a readout with optional hover. */
+    public DialogCanvas counterBadge(
+            final int x,
+            final int y,
+            final int badgeWidth,
+            final @Nullable Symbol symbol,
+            final @Nullable TextColor symbolColour,
+            final String label,
+            final TextColor labelColour,
+            final BodyLine.Press press) {
+        return place(
+                x,
+                y,
+                true,
+                line -> line.button(
+                        press, part -> part.counterBadge(badgeWidth, symbol, symbolColour, label, labelColour)));
     }
 
     /** Places a variable-width 4 px progress bar with 1 px light bottom edge at ({@code x}, {@code y}). */
@@ -234,15 +266,15 @@ public final class DialogCanvas {
         for (final MilestoneRail.Node node : nodes) {
             final int nx = x + node.x();
             place(nx, y, true, line -> line.railNode(node));
-            if (node.state() == MilestoneRail.State.DONE) {
-                symbol(nx + 3, y + 3, Symbol.TICK, Colours.RAIL_TICK);
-            } else {
+            if (node.state() == MilestoneRail.State.CURRENT) {
                 final String label = Integer.toString(node.index() + 1);
-                final TextColor colour = node.state() == MilestoneRail.State.CURRENT
-                        ? Colours.ACCENT
-                        : (node.faded() ? Colours.RAIL_NODE_FADED : Colours.RAIL_NODE);
-                final int lx = nx + (MilestoneRail.NODE - Letters.visibleWidth(label) + 1) / 2;
-                text(lx, y + 3, label, colour);
+                final int lx = nx + (node.width() - Letters.visibleWidth(label) + 1) / 2;
+                text(lx, y + 2, label, Colours.ACCENT);
+            } else if (node.state() == MilestoneRail.State.FUTURE) {
+                final String label = Integer.toString(node.index() + 1);
+                final TextColor colour = node.faded() ? Colours.RAIL_NODE_FADED : Colours.RAIL_NODE;
+                final int lx = nx + (node.width() - MenuFont.visible(MenuFont.fold(label)) + 1) / 2;
+                small(lx, y + 2, label, colour);
             }
         }
         return this;
@@ -379,12 +411,15 @@ public final class DialogCanvas {
         return FocusRing.frame(pen.build(width), width, rows, ground, lower());
     }
 
-    /** Builds the full-panel canvas with {@code title}'s panel and header drawn under its art. */
+    /** Builds the full-panel or header-band canvas with {@code title}'s panel and header drawn under its art. */
     public Component build(final DialogTitle title) {
         if (title.panel() != panel) {
             throw new IllegalArgumentException("a canvas of " + panel + " cannot draw " + title.panel());
         }
         final Pen pen = draw();
+        if (headerOnly) {
+            return FocusRing.panelHeader(pen.build(width), width, rows, title.panel(), title.art(), lower());
+        }
         return FocusRing.panel(pen.build(width), width, rows, title.panel(), title.art(), lower());
     }
 

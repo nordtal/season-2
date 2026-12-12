@@ -266,7 +266,17 @@ public final class BodyLine {
 
     /** Draws the 17 by 72 sunken scroll track. */
     public BodyLine scrollTrack() {
-        pen.art(Pen.artFont(down), Glyphs.UI_SCROLL_TRACK_72, ScrollState.COLUMN_WIDTH);
+        return scrollTrack(ScrollState.TRACK_HEIGHT);
+    }
+
+    /** Draws a 17 px wide sunken scroll track of height {@link ScrollState#TRACK_HEIGHT} or 30 px. */
+    public BodyLine scrollTrack(final int height) {
+        final String glyph = switch (height) {
+            case ScrollState.TRACK_HEIGHT -> Glyphs.UI_SCROLL_TRACK_72;
+            case ScrollState.COMPACT_TRACK_HEIGHT -> Glyphs.UI_SCROLL_TRACK_30;
+            default -> throw new IllegalArgumentException("unsupported scroll track height " + height);
+        };
+        pen.art(Pen.artFont(down), glyph, ScrollState.COLUMN_WIDTH);
         return this;
     }
 
@@ -345,7 +355,34 @@ public final class BodyLine {
         return this;
     }
 
-    /** Draws a 54 px high card plate {@code width} wide in normal or disabled look. */
+    /** Draws a sunken 17 px counter badge {@code width} wide with {@code symbol} and bold {@code label} centred. */
+    public BodyLine counterBadge(
+            final int width,
+            final @Nullable Symbol symbol,
+            final @Nullable TextColor symbolColour,
+            final String label,
+            final TextColor labelColour) {
+        if (width < 2) {
+            throw new IllegalArgumentException("a counter badge is at least 2 columns wide, not " + width);
+        }
+        final int x = pen.x();
+        final String font = Pen.artFont(down);
+        final var glyphs = Glyphs.UI_COUNTER;
+        pen.art(font, glyphs.get(0), 1);
+        pen.runs(font, glyphs.subList(2, glyphs.size()), width - 2);
+        pen.art(font, glyphs.get(1), 1);
+        final int symbolRoom = symbol == null ? 0 : Symbol.BEFORE_TEXT;
+        final String text = Letters.boldCut(label, width - 2 * PAD - symbolRoom);
+        int lx = x + (width - Letters.boldVisibleWidth(text) - symbolRoom + 1) / 2;
+        if (symbol != null) {
+            pen.moveTo(lx).symbol(down + LABEL, symbol, symbolColour == null ? labelColour : symbolColour);
+            lx += Symbol.BEFORE_TEXT;
+        }
+        pen.moveTo(lx).bold(Pen.textFont(down + LABEL), text, labelColour).moveTo(x + width);
+        return this;
+    }
+
+    /** Draws a 32 px high card plate {@code width} wide in normal or disabled look. */
     public BodyLine cardPlate(final int width, final Look look) {
         if (width < 2) {
             throw new IllegalArgumentException("a card plate is at least 2 columns wide, not " + width);
@@ -390,18 +427,34 @@ public final class BodyLine {
         return this;
     }
 
-    /** Draws a milestone rail node at the current x, 13 by 13 px. */
+    /** Draws a milestone rail node at the current x in its sized pill glyph. */
     BodyLine railNode(final MilestoneRail.Node node) {
         final String glyph = switch (node.state()) {
             case DONE -> Glyphs.UI_RAIL_NODE_DONE;
-            case CURRENT -> Glyphs.UI_RAIL_NODE_CURRENT;
-            case FUTURE -> node.faded() ? Glyphs.UI_RAIL_NODE_FAR : Glyphs.UI_RAIL_NODE_FUTURE;
+            case CURRENT ->
+                switch (node.digits()) {
+                    case 1 -> Glyphs.UI_RAIL_NODE_CURRENT_1;
+                    case 2 -> Glyphs.UI_RAIL_NODE_CURRENT_2;
+                    default -> Glyphs.UI_RAIL_NODE_CURRENT_3;
+                };
+            case FUTURE ->
+                node.faded()
+                        ? switch (node.digits()) {
+                            case 1 -> Glyphs.UI_RAIL_NODE_FAR_1;
+                            case 2 -> Glyphs.UI_RAIL_NODE_FAR_2;
+                            default -> Glyphs.UI_RAIL_NODE_FAR_3;
+                        }
+                        : switch (node.digits()) {
+                            case 1 -> Glyphs.UI_RAIL_NODE_FUTURE_1;
+                            case 2 -> Glyphs.UI_RAIL_NODE_FUTURE_2;
+                            default -> Glyphs.UI_RAIL_NODE_FUTURE_3;
+                        };
         };
-        pen.art(Pen.artFont(down), glyph, MilestoneRail.NODE);
+        pen.art(Pen.artFont(down), glyph, node.width());
         return this;
     }
 
-    /** Draws a milestone rail connector segment (solid or dotted) of {@code width} px. */
+    /** Draws a milestone rail connector segment (solid bar or a single centered three-dot elision mark). */
     BodyLine railSegment(final MilestoneRail.Segment segment) {
         final int width = segment.endX() - segment.startX();
         if (width <= 0) {
@@ -410,10 +463,9 @@ public final class BodyLine {
         final int x = pen.x();
         final String font = Pen.artFont(down);
         final TextColor barColour = railBarColour(segment.done(), segment.faded());
-        if (segment.dotted()) {
-            for (int offset = 1; offset + 2 <= width - 1; offset += 3) {
-                pen.moveTo(x + offset).art(font, Glyphs.UI_RAIL_DOT, 2, barColour);
-            }
+        if (segment.elided()) {
+            final int offset = Math.max(0, (width - MilestoneRail.ELLIPSIS_WIDTH) / 2);
+            pen.moveTo(x + offset).art(font, Glyphs.UI_RAIL_ELLIPSIS, MilestoneRail.ELLIPSIS_WIDTH, barColour);
             pen.moveTo(x + width);
             return this;
         }

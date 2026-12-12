@@ -166,6 +166,7 @@ final class GroundFallbacks {
                             (first.x() + last.x()) * 0.5,
                             (first.z() + last.z()) * 0.5,
                             first.yaw(),
+                            first.width(),
                             anchorY,
                             model,
                             chunkTier));

@@ -1,10 +1,13 @@
 package eu.nordtal.season.smp.wall;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.Test;
 
@@ -292,6 +295,55 @@ class GroundsTest {
         assertEquals(
                 new Band.Ground(64, 0),
                 Grounds.shape(panel, row(), near -> near.equals(panel) ? new Grounds.Surface(64, 64) : null));
+    }
+
+    @Test
+    void perpendicularEdgesMeetingAtASlopedCornerSmoothAcrossTheCornerSeam() {
+        final Wall square = new Wall(List.of(WallTest.area(0, 0, 20, 0, 20, 20, 0, 20)));
+        final List<Panel> nearCorner = square.near(20, 0, 3);
+        final List<Panel> atCorner = square.near(20, 0, 0.8);
+        assertEquals(2, atCorner.size());
+        final Panel pA = atCorner.get(0);
+        final Panel pB = atCorner.get(1);
+        final Band.Ground gA = Grounds.shapeCeilingWithSeams(
+                pA, nearCorner, p -> new Grounds.Surface(p.yaw() == pA.yaw() ? 64 : 68, p.yaw() == pA.yaw() ? 64 : 68));
+        final Band.Ground gB = Grounds.shapeCeilingWithSeams(
+                pB, nearCorner, p -> new Grounds.Surface(p.yaw() == pA.yaw() ? 64 : 68, p.yaw() == pA.yaw() ? 64 : 68));
+        // Each corner panel must tilt across the corner toward the adjacent perpendicular edge's height.
+        assertTrue(gA.left() == 4 || gA.right() == 4, "corner panel A must receive +4 cross-corner seam delta: " + gA);
+        assertTrue(
+                gB.left() == -4 || gB.right() == -4, "corner panel B must receive -4 cross-corner seam delta: " + gB);
+    }
+
+    @Test
+    void blockColumnCacheReusesSurfaceReadsAcrossMovingFrontStepsAndEvictsWhenFull() {
+        final Map<Grounds.ColumnKey, Grounds.ColumnRead> cols = new HashMap<>();
+        final int[] probes = {0};
+        // Two consecutive 0.25-block front steps staying inside block (200, 5) must probe Bukkit only once.
+        final int first = Grounds.readCachedColumn(cols, 200, 5, 0, 1_000L, () -> {
+            probes[0]++;
+            return 78;
+        });
+        final int second = Grounds.readCachedColumn(cols, 200, 5, 0, 1_200L, () -> {
+            probes[0]++;
+            return 99;
+        });
+        assertEquals(78, first);
+        assertEquals(78, second);
+        assertEquals(1, probes[0], "same block column within FRESH window must hit cache");
+
+        // After FRESH expires, a fresh read updates the cached value.
+        final int refreshed = Grounds.readCachedColumn(cols, 200, 5, 0, 1_000L + Grounds.FRESH, () -> {
+            probes[0]++;
+            return 80;
+        });
+        assertEquals(80, refreshed);
+        assertEquals(2, probes[0]);
+
+        // Unloaded chunks are never cached.
+        final int unloaded = Grounds.readCachedColumn(cols, 201, 5, 0, 1_000L, () -> Grounds.UNLOADED);
+        assertEquals(Grounds.UNLOADED, unloaded);
+        assertFalse(cols.containsKey(new Grounds.ColumnKey(201, 5, 0)));
     }
 
     /** The ground of the panel at block {@code x} on an edge along x whose surface at each block is {@code height}. */

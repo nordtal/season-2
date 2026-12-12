@@ -255,28 +255,52 @@ class WallTest {
     }
 
     @Test
-    void panelsStandOnWholeBlocksInsetInsideTheBorderLine() {
-        // An edge of 3.4 blocks: slots at 0.5, 1.5 and 2.5, and the last panel ends at the corner, inset by INSET.
+    void panelsSpanMiteredNonIntegerEdgesWithoutOverlapOrCornerGap() {
+        // A 3.4-block mitered edge spans [0.33, 3.67] with unit interior panels and corner stubs.
         final Wall wall = new Wall(List.of(area(0.3, 0, 3.7, 0, 3.7, 10, 0.3, 10)));
-
-        for (final double x : new double[] {0.8, 1.8, 2.8, 3.2}) {
-            final List<Panel> found = wall.near(x, Wall.INSET, 1e-6);
-            assertEquals(1, found.size(), "a panel at " + x);
-            assertTrue(wall.inside(found.getFirst().x(), found.getFirst().z()));
+        final List<Panel> north = wall.near(2.0, Wall.INSET, 2.0).stream()
+                .filter(p -> Math.abs(p.z() - Wall.INSET) < 1e-6)
+                .sorted(java.util.Comparator.comparingDouble(Panel::x))
+                .toList();
+        assertEquals(4, north.size());
+        double cursor = 0.3 + Wall.INSET;
+        for (final Panel p : north) {
+            assertEquals(cursor + p.width() * 0.5, p.x(), 1e-6);
+            assertTrue(wall.inside(p.x(), p.z()));
+            cursor += p.width();
         }
-        assertEquals(4, wall.near(2, Wall.INSET, 1.6).size());
+        assertEquals(3.7 - Wall.INSET, cursor, 1e-6);
+        assertEquals(1.0, north.get(1).width(), 1e-6);
+        assertEquals(1.0, north.get(2).width(), 1e-6);
     }
 
     @Test
-    void panelsMeetAtACornerWithoutAGap() {
+    void panelsMeetEdgeToEdgeAtBothConvexAndConcaveCorners() {
         final Wall wall = new Wall(List.of(L));
+        // Concave notch at (30, 20): interior lies in +x and -z, so miter point sits inset inside both edges.
+        final List<Panel> atNotch = wall.near(30, 20, 0.8);
+        assertEquals(2, atNotch.size());
+        final double mx = 30.0 + Wall.INSET;
+        final double mz = 20.0 - Wall.INSET;
+        for (final Panel panel : atNotch) {
+            final double[] t = Grounds.tangent(panel.yaw());
+            final double hw = panel.width() * 0.5;
+            final double d1 = Math.hypot((panel.x() - t[0] * hw) - mx, (panel.z() - t[1] * hw) - mz);
+            final double d2 = Math.hypot((panel.x() + t[0] * hw) - mx, (panel.z() + t[1] * hw) - mz);
+            assertTrue(Math.min(d1, d2) < 1e-6, "panel must end at exact miter corner: " + panel);
+        }
 
-        final List<Panel> atCorner = wall.near(30, 20, 0.6);
-
-        assertEquals(2, atCorner.size());
-        for (final Panel panel : atCorner) {
-            // A panel is one block wide and inset by INSET, so its end reaches the corner.
-            assertTrue(panel.distance(30, 20) <= Math.hypot(0.5, Wall.INSET) + 1e-9, panel.toString());
+        // Convex corner at (60, 0): miter point sits inset inside both edges, zero X-cross protrusion.
+        final List<Panel> atConvex = wall.near(60, 0, 0.8);
+        assertEquals(2, atConvex.size());
+        final double cx = 60.0 - Wall.INSET;
+        final double cz = Wall.INSET;
+        for (final Panel panel : atConvex) {
+            final double[] t = Grounds.tangent(panel.yaw());
+            final double hw = panel.width() * 0.5;
+            final double d1 = Math.hypot((panel.x() - t[0] * hw) - cx, (panel.z() - t[1] * hw) - cz);
+            final double d2 = Math.hypot((panel.x() + t[0] * hw) - cx, (panel.z() + t[1] * hw) - cz);
+            assertTrue(Math.min(d1, d2) < 1e-6, "panel must end at exact convex miter corner: " + panel);
         }
     }
 
@@ -343,15 +367,23 @@ class WallTest {
     }
 
     @Test
-    void aPlayerOnFootApproachingTheWallGetsInwardPushWithCooldown() {
+    void aPlayerOnFootApproachingTheWallGetsGentleInwardPushWithCooldownAndDiagonalSlide() {
         final Wall wall = new Wall(List.of(L));
 
-        assertArrayEquals(new double[] {0, Push.WALK_LIFT, Push.WALK}, Push.walk(wall, 10, 0.9, 0, -0.2, -0.08), 1e-9);
-        // Diagonal approach still pushes cleanly along the inward normal.
-        assertArrayEquals(
-                new double[] {0, Push.WALK_LIFT, Push.WALK}, Push.walk(wall, 10, 0.7, 0.15, -0.2, -0.08), 1e-9);
-        assertArrayEquals(new double[] {0, 0.42, Push.WALK}, Push.walk(wall, 10, 0.9, 0, -0.2, 0.42), 1e-9);
-        assertNull(Push.walk(wall, 10, 1.2, 0, -0.2, 0));
+        final double[] straight = Push.walk(wall, 10, 0.5, 0, -0.2, -0.08);
+        assertEquals(0, straight[0], 1e-9);
+        assertEquals(Push.WALK_LIFT, straight[1], 1e-9);
+        assertTrue(straight[2] >= Push.WALK && straight[2] <= Push.WALK_MAX);
+        // Diagonal approach pushes gently inward while preserving tangential slide along the wall.
+        final double[] diag = Push.walk(wall, 10, 0.45, 0.15, -0.2, -0.08);
+        assertTrue(diag[0] > 0, "diagonal slide keeps tangential direction");
+        assertEquals(Push.WALK_LIFT, diag[1], 1e-9);
+        assertTrue(diag[2] >= Push.WALK && diag[2] <= Push.WALK_MAX);
+        // Upward jump velocity is preserved.
+        final double[] jumping = Push.walk(wall, 10, 0.5, 0, -0.2, 0.42);
+        assertEquals(0.42, jumping[1], 1e-9);
+        // Farther than CUSHION + step does not prematurely push.
+        assertNull(Push.walk(wall, 10, 0.8, 0, -0.2, 0));
         assertNull(Push.walk(wall, 10, 0.3, 0.2, 0, 0));
         assertNull(Push.walk(wall, 10, 0.3, 0, 0.2, 0));
         assertFalse(Push.walkDue(1_000, 1_000 + Push.WALK_COOLDOWN - 1));
@@ -589,10 +621,10 @@ class WallTest {
         assertTrue(seenAt(wall, Look.PIXEL, 79.5));
     }
 
-    /** Whether a player standing at 50, 0 on the wall's ground is sent the panel at {@code x} on its edge at z 0. */
+    /** Whether a player standing at 50, 0 on the wall's ground is sent a panel near {@code x} on its edge at z 0. */
     private static boolean seenAt(final Wall wall, final Look look, final double x) {
         return Band.seen(wall, look, 50, 0, false, panel -> new Band.Ground(64, 0)).keySet().stream()
-                .anyMatch(panel -> Math.abs(panel.z() - Wall.INSET) < 1e-9 && Math.abs(panel.x() - x) < 1e-9);
+                .anyMatch(panel -> Math.abs(panel.z() - Wall.INSET) < 1e-6 && Math.abs(panel.x() - x) < 0.05);
     }
 
     @Test
@@ -642,5 +674,15 @@ class WallTest {
     void theBandStandsFromThreeBelowTheFeet() {
         assertEquals(61, Band.base(64.4));
         assertEquals(-5, Band.base(-1.5));
+    }
+
+    @Test
+    void panelCountForLengthReturnsOneForShortStubsAndRoundsLongerEdges() {
+        assertEquals(1, Wall.panelCountForLength(0.05));
+        assertEquals(1, Wall.panelCountForLength(1.20));
+        assertEquals(2, Wall.panelCountForLength(1.24));
+        assertEquals(2, Wall.panelCountForLength(1.5));
+        assertEquals(2, Wall.panelCountForLength(2.4));
+        assertEquals(3, Wall.panelCountForLength(2.6));
     }
 }

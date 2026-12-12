@@ -40,9 +40,9 @@ class StripsTest {
     @Test
     void fieldStripColumnsOrderAlongItemDisplayLocalPositiveXAndSpanMinMaxRange() {
         // Yaw 0: display local +X points along (-1, 0), so column 0 is at highest X.
-        final Panel p0 = new Panel(0.5, 0.03, 0f, 0, 42L, false);
-        final Panel p1 = new Panel(1.5, 0.03, 0f, 1, 42L, false);
-        final Panel p2 = new Panel(2.5, 0.03, 0f, 2, 42L, false);
+        final Panel p0 = new Panel(0.5, 0.03, 0f, 0, 42L, false, 1.0);
+        final Panel p1 = new Panel(1.5, 0.03, 0f, 1, 42L, false, 1.0);
+        final Panel p2 = new Panel(2.5, 0.03, 0f, 2, 42L, false, 1.0);
         final Band.Ground g0 = new Band.Ground(60, 0);
         final Band.Ground g1 = new Band.Ground(64, 4);
         final Band.Ground g2 = new Band.Ground(70, 0);
@@ -69,13 +69,13 @@ class StripsTest {
     void groundFallbackStripsDecomposeIntoAlignedWidthsAndSplitOnHeightChanges() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 10; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 7L, false), new Band.Ground(64, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 7L, false, 1.0), new Band.Ground(64, 0));
         }
         for (int i = 10; i < 13; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 7L, false), new Band.Ground(68, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 7L, false, 1.0), new Band.Ground(68, 0));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> fallbacks =
-                Strips.fallbackStrips(Look.FIELD, grounds, 6.5, 68, 5, false, 0, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 6.5, 68, 5, false, 0, true, -64, 320, 0, Map.of());
 
         final Set<Integer> allowedWidths = Set.of(1, 2, 4, 8);
         assertEquals(4, fallbacks.size());
@@ -98,7 +98,7 @@ class StripsTest {
                 grounds.put(p, new Band.Ground(64, 0));
             }
             final Map<Strips.FallbackKey, Strips.FallbackStrip> current =
-                    Strips.fallbackStrips(Look.FIELD, grounds, px, 64, pz, false, 0, -64, 320, 0, Map.of());
+                    Strips.fallbackStrips(Look.FIELD, grounds, px, 64, pz, false, 0, true, -64, 320, 0, Map.of());
             if (prevKeys != null) {
                 final Set<Strips.FallbackKey> added = new HashSet<>(current.keySet());
                 added.removeAll(prevKeys);
@@ -126,15 +126,15 @@ class StripsTest {
     void hillsSpawnUnstretchedFloatingFallbackWhileNetherHasNoFloatingLayer() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 4; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 9L, false), new Band.Ground(40, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 9L, false, 1.0), new Band.Ground(40, 0));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> overworld =
-                Strips.fallbackStrips(Look.FIELD, grounds, 2.0, 70.0, 5.0, false, 0, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 2.0, 70.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
         assertTrue(overworld.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.GROUND));
         assertTrue(overworld.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.FLOAT));
 
         final Map<Strips.FallbackKey, Strips.FallbackStrip> nether =
-                Strips.fallbackStrips(Look.NETHER, grounds, 2.0, 70.0, 5.0, false, 0, 0, 256, 0, Map.of());
+                Strips.fallbackStrips(Look.NETHER, grounds, 2.0, 70.0, 5.0, false, 0, true, 0, 256, 0, Map.of());
         assertTrue(nether.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.GROUND));
         assertFalse(nether.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.FLOAT));
         assertEquals(29, nether.values().iterator().next().anchorY());
@@ -144,23 +144,23 @@ class StripsTest {
     void netherGroundFallbacksBridgeShelfStepsAndEndSuppressesDeepVoid() {
         final Map<Panel, Band.Ground> netherGrounds = new HashMap<>();
         // The 12-block drop falls in the 16-block extension class.
-        netherGrounds.put(new Panel(0.5, 0.03, 0f, 0, 15L, false), new Band.Ground(70, 0));
-        netherGrounds.put(new Panel(1.5, 0.03, 0f, 1, 15L, false), new Band.Ground(58, 0));
+        netherGrounds.put(new Panel(0.5, 0.03, 0f, 0, 15L, false, 1.0), new Band.Ground(70, 0));
+        netherGrounds.put(new Panel(1.5, 0.03, 0f, 1, 15L, false, 1.0), new Band.Ground(58, 0));
         final Map<Strips.FallbackKey, Strips.FallbackStrip> nether =
-                Strips.fallbackStrips(Look.NETHER, netherGrounds, 1.0, 70.0, 5.0, false, 0, 0, 256, 0, Map.of());
+                Strips.fallbackStrips(Look.NETHER, netherGrounds, 1.0, 70.0, 5.0, false, 0, true, 0, 256, 0, Map.of());
         assertTrue(
                 nether.values().stream().anyMatch(fb -> fb.model().startsWith("border/nether_fb_ground_d16_")),
                 "expected 16-block bridging extension on shelf edge");
 
         final Map<Panel, Band.Ground> endGrounds = new HashMap<>();
-        endGrounds.put(new Panel(0.5, 0.03, 0f, 0, 16L, false), new Band.Ground(-36, 0));
+        endGrounds.put(new Panel(0.5, 0.03, 0f, 0, 16L, false, 1.0), new Band.Ground(-36, 0));
         final Map<Strips.FallbackKey, Strips.FallbackStrip> end =
-                Strips.fallbackStrips(Look.END, endGrounds, 0.5, -36.0, 5.0, false, 0, 0, 256, 0, Map.of());
+                Strips.fallbackStrips(Look.END, endGrounds, 0.5, -36.0, 5.0, false, 0, true, 0, 256, 0, Map.of());
         assertTrue(end.isEmpty(), "End ground fallback with its body top below y=-32 must be suppressed");
 
-        endGrounds.put(new Panel(0.5, 0.03, 0f, 0, 16L, false), new Band.Ground(-20, 0));
+        endGrounds.put(new Panel(0.5, 0.03, 0f, 0, 16L, false, 1.0), new Band.Ground(-20, 0));
         final Map<Strips.FallbackKey, Strips.FallbackStrip> shelf =
-                Strips.fallbackStrips(Look.END, endGrounds, 0.5, -20.0, 5.0, false, 0, 0, 256, 0, Map.of());
+                Strips.fallbackStrips(Look.END, endGrounds, 0.5, -20.0, 5.0, false, 0, true, 0, 256, 0, Map.of());
         assertEquals(1, shelf.size(), "an End island edge down to y=-20 keeps its fallback");
     }
 
@@ -168,10 +168,10 @@ class StripsTest {
     void distantGroundFallbackStripsQuantizeHeightAndUseHigherAlphaTier() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 8; i++) {
-            grounds.put(new Panel(56.5 + i, 0.03, 0f, i, 13L, false), new Band.Ground(64 + (i & 1), 0));
+            grounds.put(new Panel(56.5 + i, 0.03, 0f, i, 13L, false, 1.0), new Band.Ground(64 + (i & 1), 0));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> fallbacks =
-                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 66.0, 0.0, false, 0, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 66.0, 0.0, false, 0, true, -64, 320, 0, Map.of());
 
         assertEquals(1, fallbacks.size());
         final Strips.FallbackStrip fb = fallbacks.values().iterator().next();
@@ -195,11 +195,11 @@ class StripsTest {
     void flightFallbackEmitsWorldAnchoredNinetySixBlockSegmentsWithTopFadeAndWorldAnchoredSkySnow() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 8; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 11L, false), new Band.Ground(64, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 11L, false, 1.0), new Band.Ground(64, 0));
         }
         // High flight near Overworld build limit (y=260, range [-64, 320]) includes [224, 320] (top) and [128, 224].
         final Map<Strips.FallbackKey, Strips.FallbackStrip> full =
-                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, true, 1.0, -64, 320, 2, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, true, 1.0, true, -64, 320, 2, Map.of());
         final List<Strips.FallbackStrip> skySnowAt260 = full.values().stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.SKY_SNOW)
                 .toList();
@@ -211,7 +211,7 @@ class StripsTest {
 
         // Rising player Y keeps shared world-anchored snow segments at the exact same world anchorY.
         final Map<Strips.FallbackKey, Strips.FallbackStrip> higher =
-                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 268.0, 5.0, true, 1.0, -64, 320, 2, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 268.0, 5.0, true, 1.0, true, -64, 320, 2, Map.of());
         for (final Strips.FallbackStrip snow : skySnowAt260) {
             final Strips.FallbackStrip matching = higher.get(snow.key());
             if (matching != null) {
@@ -222,7 +222,7 @@ class StripsTest {
 
         // Partial takeoff reveals closest segment first (the one containing playerY=260, which is top).
         final Map<Strips.FallbackKey, Strips.FallbackStrip> partial =
-                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, true, 0.25, -64, 320, 1, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, true, 0.25, true, -64, 320, 1, Map.of());
         final List<String> skyModels = partial.values().stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.SKY)
                 .map(Strips.FallbackStrip::model)
@@ -234,10 +234,10 @@ class StripsTest {
     void floatingFallbacksFadeAlongTheEdgeLikeTheShaderAndHideBeyondTwentyFourBlocks() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 48; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 21L, false), new Band.Ground(40, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 21L, false, 1.0), new Band.Ground(40, 0));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> fallbacks =
-                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 70.0, 5.0, false, 0, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 70.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
         final List<Strips.FallbackStrip> floats = fallbacks.values().stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.FLOAT)
                 .toList();
@@ -258,9 +258,10 @@ class StripsTest {
         final Panel panel =
                 chunk.keySet().stream().filter(p -> p.slot() == 8).findFirst().orElseThrow();
 
-        final var full = Strips.fallbackStrips(Look.FIELD, chunk, 0.0, 64.0, 5.0, false, 0, -64, 320, 0, Map.of());
+        final var full =
+                Strips.fallbackStrips(Look.FIELD, chunk, 0.0, 64.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
         final var isolated = Strips.fallbackStrips(
-                Look.FIELD, Map.of(panel, ground), 0.0, 64.0, 5.0, false, 0, -64, 320, 0, Map.of());
+                Look.FIELD, Map.of(panel, ground), 0.0, 64.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
         assertEquals(1, full.size());
         assertEquals(
                 "border/field_fb_ground_d6_r0_1_8_m",
@@ -276,13 +277,13 @@ class StripsTest {
         // Yaw 0: local +X is (-1, 0), so slots 4..7 have phase 0 and slots 0..3 have phase 4.
         final Map<Panel, Band.Ground> yaw0 = new HashMap<>();
         for (int i = 0; i < 4; i++) {
-            yaw0.put(new Panel(i + 0.5, 0.03, 0f, i, 31L, false), new Band.Ground(64, 0));
+            yaw0.put(new Panel(i + 0.5, 0.03, 0f, i, 31L, false, 1.0), new Band.Ground(64, 0));
         }
         for (int i = 4; i < 8; i++) {
-            yaw0.put(new Panel(i + 0.5, 0.03, 0f, i, 31L, false), new Band.Ground(68, 0));
+            yaw0.put(new Panel(i + 0.5, 0.03, 0f, i, 31L, false, 1.0), new Band.Ground(68, 0));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> split0 =
-                Strips.fallbackStrips(Look.FIELD, yaw0, 4.0, 68.0, 5.0, false, 0, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, yaw0, 4.0, 68.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
         assertEquals(2, split0.size());
         final Strips.FallbackStrip lowSlots0 = split0.values().stream()
                 .filter(fb -> fb.key().firstSlot() == 0)
@@ -298,13 +299,13 @@ class StripsTest {
         // Yaw 180: display local +X is (+1, 0), so slots 0..3 sit at phase 0 and slots 4..7 at phase 4.
         final Map<Panel, Band.Ground> yaw180 = new HashMap<>();
         for (int i = 0; i < 4; i++) {
-            yaw180.put(new Panel(i + 0.5, 0.03, 180f, i, 32L, true), new Band.Ground(64, 0));
+            yaw180.put(new Panel(i + 0.5, 0.03, 180f, i, 32L, true, 1.0), new Band.Ground(64, 0));
         }
         for (int i = 4; i < 8; i++) {
-            yaw180.put(new Panel(i + 0.5, 0.03, 180f, i, 32L, true), new Band.Ground(68, 0));
+            yaw180.put(new Panel(i + 0.5, 0.03, 180f, i, 32L, true, 1.0), new Band.Ground(68, 0));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> split180 =
-                Strips.fallbackStrips(Look.FIELD, yaw180, 4.0, 68.0, 5.0, false, 0, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, yaw180, 4.0, 68.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
         assertEquals(2, split180.size());
         final Strips.FallbackStrip lowSlots180 = split180.values().stream()
                 .filter(fb -> fb.key().firstSlot() == 0)
@@ -325,10 +326,10 @@ class StripsTest {
     void endVoidPanelsUseMaxDepthAndKeepTheCrestOrientedTheSameWay() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 16; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 33L, false), Band.Ground.UNKNOWN);
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 33L, false, 1.0), Band.Ground.UNKNOWN);
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> fallbacks =
-                Strips.fallbackStrips(Look.END, grounds, 8.0, 60.0, 5.0, false, 0, 0, 256, 0, Map.of());
+                Strips.fallbackStrips(Look.END, grounds, 8.0, 60.0, 5.0, false, 0, true, 0, 256, 0, Map.of());
         assertEquals(2, fallbacks.size());
         final Strips.FallbackStrip even = fallbacks.values().stream()
                 .filter(fb -> fb.key().firstSlot() == 0)
@@ -348,9 +349,10 @@ class StripsTest {
         for (final Look look : List.of(Look.FIELD, Look.END)) {
             final Map<Panel, Band.Ground> grounds = new HashMap<>();
             for (int i = 0; i < 128; i++) {
-                grounds.put(new Panel(i + 0.5, 0.03, 180f, i, 55L, true), new Band.Ground(64, 0));
+                grounds.put(new Panel(i + 0.5, 0.03, 180f, i, 55L, true, 1.0), new Band.Ground(64, 0));
             }
-            final var ground = Strips.fallbackStrips(look, grounds, 0.0, 64.0, 5.0, false, 0, -64, 320, 0, Map.of());
+            final var ground =
+                    Strips.fallbackStrips(look, grounds, 0.0, 64.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
             assertTrue(
                     ground.values().stream().anyMatch(fb -> fb.model().contains("_r7_8_")),
                     look + " outer chunk must ramp cleanly to zero via r7_8");
@@ -369,19 +371,20 @@ class StripsTest {
     void netherShelfToChasmBridgingLiftsNearbyChasmAnchorAndExtendsDownward() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         // Player on shelf at y=70, chasm at y=58 (12 blocks down, within 16-block bridge limit).
-        grounds.put(new Panel(0.5, 0.03, 0f, 0, 35L, false), new Band.Ground(70, 0));
-        grounds.put(new Panel(1.5, 0.03, 0f, 1, 35L, false), new Band.Ground(58, 0));
+        grounds.put(new Panel(0.5, 0.03, 0f, 0, 35L, false, 1.0), new Band.Ground(70, 0));
+        grounds.put(new Panel(1.5, 0.03, 0f, 1, 35L, false, 1.0), new Band.Ground(58, 0));
         final Map<Strips.FallbackKey, Strips.FallbackStrip> bridged =
-                Strips.fallbackStrips(Look.NETHER, grounds, 1.0, 70.0, 5.0, false, 0, 0, 256, 0, Map.of());
+                Strips.fallbackStrips(Look.NETHER, grounds, 1.0, 70.0, 5.0, false, 0, true, 0, 256, 0, Map.of());
         assertEquals(1, bridged.size(), "shelf and 12-block chasm should merge at lifted anchor");
         final Strips.FallbackStrip strip = bridged.values().iterator().next();
         assertEquals(59, strip.anchorY(), "chasm anchor must lift to floorFeet minus 11");
         assertTrue(strip.model().startsWith("border/nether_fb_ground_d16_"), "must extend down to chasm floor");
 
         // The 20-block drop exceeds the bridge limit.
-        final Map<Panel, Band.Ground> deep = Map.of(new Panel(1.5, 0.03, 0f, 1, 36L, false), new Band.Ground(50, 0));
+        final Map<Panel, Band.Ground> deep =
+                Map.of(new Panel(1.5, 0.03, 0f, 1, 36L, false, 1.0), new Band.Ground(50, 0));
         final Map<Strips.FallbackKey, Strips.FallbackStrip> unlifted =
-                Strips.fallbackStrips(Look.NETHER, deep, 1.0, 70.0, 5.0, false, 0, 0, 256, 0, Map.of());
+                Strips.fallbackStrips(Look.NETHER, deep, 1.0, 70.0, 5.0, false, 0, true, 0, 256, 0, Map.of());
         assertEquals(39, unlifted.values().iterator().next().anchorY());
     }
 
@@ -390,17 +393,17 @@ class StripsTest {
         // Yaw 0 has local +X along (-1, 0), so slots 8..15 decrease in distance and need mirrored ramp r0.
         final Map<Panel, Band.Ground> yaw0Right = new HashMap<>();
         for (int i = 8; i < 16; i++) {
-            yaw0Right.put(new Panel(i + 0.5, 0.03, 0f, i, 41L, false), new Band.Ground(64, 0));
+            yaw0Right.put(new Panel(i + 0.5, 0.03, 0f, i, 41L, false, 1.0), new Band.Ground(64, 0));
         }
         final Strips.FallbackStrip rightGround = Strips.fallbackStrips(
-                        Look.FIELD, yaw0Right, 0.0, 64.0, 5.0, false, 0, -64, 320, 0, Map.of())
+                        Look.FIELD, yaw0Right, 0.0, 64.0, 5.0, false, 0, true, -64, 320, 0, Map.of())
                 .values()
                 .iterator()
                 .next();
         assertEquals("border/field_fb_ground_d6_r0_1_8_m", rightGround.model());
 
         final Strips.FallbackStrip rightSky = Strips.fallbackStrips(
-                        Look.FIELD, yaw0Right, 0.0, 260.0, 5.0, true, 1.0, -64, 320, 2, Map.of())
+                        Look.FIELD, yaw0Right, 0.0, 260.0, 5.0, true, 1.0, true, -64, 320, 2, Map.of())
                 .values()
                 .stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.SKY && fb.model().contains("_sky_top_"))
@@ -411,10 +414,10 @@ class StripsTest {
         // Yaw 180 has local +X along (+1, 0), so slots 8..15 increase in distance and need unmirrored ramp r0.
         final Map<Panel, Band.Ground> yaw180Right = new HashMap<>();
         for (int i = 8; i < 16; i++) {
-            yaw180Right.put(new Panel(i + 0.5, 0.03, 180f, i, 42L, true), new Band.Ground(64, 0));
+            yaw180Right.put(new Panel(i + 0.5, 0.03, 180f, i, 42L, true, 1.0), new Band.Ground(64, 0));
         }
         final Strips.FallbackStrip yaw180Ground = Strips.fallbackStrips(
-                        Look.FIELD, yaw180Right, 0.0, 64.0, 5.0, false, 0, -64, 320, 0, Map.of())
+                        Look.FIELD, yaw180Right, 0.0, 64.0, 5.0, false, 0, true, -64, 320, 0, Map.of())
                 .values()
                 .iterator()
                 .next();
@@ -429,12 +432,13 @@ class StripsTest {
             for (int i = 0; i < 24; i++) {
                 final double along = i + 4.0;
                 grounds.put(
-                        new Panel(-Math.cos(angle) * along, -Math.sin(angle) * along, yaw, i, 42L, true),
+                        new Panel(-Math.cos(angle) * along, -Math.sin(angle) * along, yaw, i, 42L, true, 1.0),
                         new Band.Ground(i == 17 ? 61 : 64, 0));
             }
             final var ground =
-                    Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 64.0, 0.0, false, 0, -64, 320, 0, Map.of());
-            final var sky = Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 260.0, 0.0, true, 1, -64, 320, 2, Map.of());
+                    Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 64.0, 0.0, false, 0, true, -64, 320, 0, Map.of());
+            final var sky =
+                    Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 260.0, 0.0, true, 1, true, -64, 320, 2, Map.of());
             assertTrue(ground.values().stream()
                     .anyMatch(
                             fb -> fb.key().firstSlot() == 8 && fb.model().equals("border/field_fb_ground_d6_r0_1_8")));
@@ -449,15 +453,15 @@ class StripsTest {
     void partialFloatingChunksKeepTheInteriorTierAndTaperTowardTheActualEnds() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = -32; i < 32; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 43L, false), new Band.Ground(40, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 43L, false, 1.0), new Band.Ground(40, 0));
         }
-        final List<Strips.FallbackStrip> floats =
-                Strips.fallbackStrips(Look.FIELD, grounds, 2.0, 70.0, 5.0, false, 0, -64, 320, 0, Map.of())
-                        .values()
-                        .stream()
-                        .filter(fb -> fb.key().layer() == Strips.Layer.FLOAT)
-                        .sorted(java.util.Comparator.comparingDouble(Strips.FallbackStrip::x))
-                        .toList();
+        final List<Strips.FallbackStrip> floats = Strips.fallbackStrips(
+                        Look.FIELD, grounds, 2.0, 70.0, 5.0, false, 0, true, -64, 320, 0, Map.of())
+                .values()
+                .stream()
+                .filter(fb -> fb.key().layer() == Strips.Layer.FLOAT)
+                .sorted(java.util.Comparator.comparingDouble(Strips.FallbackStrip::x))
+                .toList();
         assertEquals("border/field_fb_float_right_t0_2_p4", floats.getFirst().model());
         assertEquals("border/field_fb_float_left_t0_2_p6", floats.getLast().model());
         assertTrue(floats.subList(1, floats.size() - 1).stream()
@@ -468,10 +472,10 @@ class StripsTest {
     void skySnowKeepsItsHeightUntilTheParticleReachEndsAndSoftensAtOuterTier() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 64; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 44L, false), new Band.Ground(64, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 44L, false, 1.0), new Band.Ground(64, 0));
         }
         final List<Strips.FallbackStrip> snow = Strips.fallbackStrips(
-                        Look.FIELD, grounds, 0.0, 200.0, 5.0, true, 1.0, -64, 320, 2, Map.of())
+                        Look.FIELD, grounds, 0.0, 200.0, 5.0, true, 1.0, true, -64, 320, 2, Map.of())
                 .values()
                 .stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.SKY_SNOW)
@@ -487,10 +491,12 @@ class StripsTest {
     void floatingBandSnowStaysWorldAnchoredAcrossPlayerElevationChanges() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 8; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 45L, false), new Band.Ground(40, 0));
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 45L, false, 1.0), new Band.Ground(40, 0));
         }
-        final var at70 = Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 70.0, 5.0, false, 0, -64, 320, 0, Map.of());
-        final var at74 = Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 74.0, 5.0, false, 0, -64, 320, 0, Map.of());
+        final var at70 =
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 70.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
+        final var at74 =
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 74.0, 5.0, false, 0, true, -64, 320, 0, Map.of());
         final List<Strips.FallbackStrip> snow70 = at70.values().stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.SKY_SNOW)
                 .toList();
@@ -506,21 +512,44 @@ class StripsTest {
     void chunkLevelTierHysteresisKeepsOneUniformTierAcrossSplitSubStrips() {
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (int i = 0; i < 4; i++) {
-            grounds.put(new Panel(10.5 + i, 0.03, 0f, i, 34L, false), new Band.Ground(64, 0));
+            grounds.put(new Panel(10.5 + i, 0.03, 0f, i, 34L, false, 1.0), new Band.Ground(64, 0));
         }
         for (int i = 4; i < 8; i++) {
-            grounds.put(new Panel(10.5 + i, 0.03, 0f, i, 34L, false), new Band.Ground(68, 0));
+            grounds.put(new Panel(10.5 + i, 0.03, 0f, i, 34L, false, 1.0), new Band.Ground(68, 0));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> fresh =
-                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 68.0, 0.0, false, 0, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 68.0, 0.0, false, 0, true, -64, 320, 0, Map.of());
         assertEquals(2, fresh.size());
         assertTrue(fresh.values().stream().allMatch(fb -> fb.tier() == 1));
 
         final Map<Strips.FallbackKey, Integer> prev =
                 Map.of(fresh.keySet().iterator().next(), 0);
         final Map<Strips.FallbackKey, Strips.FallbackStrip> held =
-                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 68.0, 0.0, false, 0, -64, 320, 0, prev);
+                Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 68.0, 0.0, false, 0, true, -64, 320, 0, prev);
         assertEquals(2, held.size());
         assertTrue(held.values().stream().allMatch(fb -> fb.tier() == 0));
+    }
+
+    @Test
+    void pillarBellAlreadyCoveringPlayerHeightSuppressesOverlappingFloatingFallback() {
+        final Map<Panel, Band.Ground> grounds = new HashMap<>();
+        // Flat meadow at y=78 beside player (rise=20) with a lower valley (y=72) 20 blocks away.
+        for (int i = 0; i < 8; i++) {
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 61L, false, 1.0), new Band.Ground(78, 20));
+        }
+        for (int i = 16; i < 24; i++) {
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 61L, false, 1.0), new Band.Ground(72, 0));
+        }
+        assertFalse(
+                Strips.floatAllowed(Look.FIELD, grounds, 4.0, 100.0, 1.0),
+                "distant valley dip must not enable a detached floating needle when player stands at <= 22 above meadow");
+        assertTrue(
+                Strips.floatAllowed(Look.FIELD, grounds, 4.0, 106.0, 1.0),
+                "standing > 22 blocks above nearest meadow ground enables continuous floating band");
+        final var strips =
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 100.0, 1.0, false, 0, false, -64, 320, 0, Map.of());
+        assertFalse(
+                strips.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.FLOAT),
+                "floating fallback must stay off when floatAllowed is false");
     }
 }

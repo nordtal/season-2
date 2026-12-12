@@ -186,13 +186,18 @@ class WallDisplayTest {
     @Test
     void postSpawnSettleMetadataIncludesViewRangeShadowHeightAndItem() {
         final Strips.FieldAppearance appearance = new Strips.FieldAppearance("border/field_strip_8", List.of(0));
+        final int bright = WallPackets.fieldBright(false, false, 1.0);
         final Map<Integer, Object> fieldByIndex = new HashMap<>();
-        for (final WallPackets.MetadataField entry :
-                WallPackets.fieldSettleFields(336.0, 12f, new Band.Range(61, 87), 5, appearance)) {
+        for (final WallPackets.MetadataField entry : WallPackets.fieldSettleFields(
+                336.0, 26.565f, 12f, new Band.Range(61, 87), 1.0, 5, appearance, bright)) {
             fieldByIndex.put(entry.index(), entry.value());
         }
-        assertEquals(Set.of(8, 9, 11, 12, 16, 17, 18, 21, 23), fieldByIndex.keySet());
-        assertEquals(WallPackets.FULL_BRIGHT, fieldByIndex.get(16));
+        assertEquals(Set.of(8, 9, 10, 11, 12, 13, 16, 17, 18, 21, 23), fieldByIndex.keySet());
+        final var expectedRot = WallPackets.yawRotation(26.565f);
+        final var fieldRot = (com.github.retrooper.packetevents.util.Quaternion4f) fieldByIndex.get(13);
+        assertEquals(expectedRot.getY(), fieldRot.getY(), 1e-6f);
+        assertEquals(expectedRot.getW(), fieldRot.getW(), 1e-6f);
+        assertEquals(bright, fieldByIndex.get(16));
         assertEquals(12f, fieldByIndex.get(17));
         assertEquals(0f, fieldByIndex.get(18));
         assertEquals(0f, fieldByIndex.get(21));
@@ -202,18 +207,246 @@ class WallDisplayTest {
         for (final WallPackets.MetadataField entry : WallPackets.fallbackSettleFields(
                 Strips.Layer.GROUND,
                 336.0,
+                26.565f,
                 62,
+                1.0,
                 12f,
                 WallPackets.OVERWORLD_NIGHT_BRIGHT,
                 "border/field_fb_ground_d6_t0_8")) {
             fallbackByIndex.put(entry.index(), entry.value());
         }
-        assertEquals(Set.of(11, 12, 16, 17, 18, 21, 23), fallbackByIndex.keySet());
+        assertEquals(Set.of(10, 11, 12, 13, 16, 17, 18, 21, 23), fallbackByIndex.keySet());
+        final var fbRot = (com.github.retrooper.packetevents.util.Quaternion4f) fallbackByIndex.get(13);
+        assertEquals(expectedRot.getY(), fbRot.getY(), 1e-6f);
+        assertEquals(expectedRot.getW(), fbRot.getW(), 1e-6f);
         assertEquals(WallPackets.OVERWORLD_NIGHT_BRIGHT, fallbackByIndex.get(16));
         assertEquals(12f, fallbackByIndex.get(17));
         assertEquals(0f, fallbackByIndex.get(18));
         assertEquals(0f, fallbackByIndex.get(21));
         assertEquals("border/field_fb_ground_d6_t0_8", fallbackByIndex.get(23));
+    }
+
+    @Test
+    void fieldBrightnessEncodesModeAndColumnWidthExactlyForShader() {
+        for (final boolean sky : new boolean[] {false, true}) {
+            for (final boolean floatAllowed : new boolean[] {false, true}) {
+                for (final double w : new double[] {0.15, 0.413, 0.50, 0.738, 0.97, 1.0, 1.03, 1.127, 1.19}) {
+                    final int packed = WallPackets.fieldBright(sky, floatAllowed, w);
+                    final int blockLight = (packed >> 4) & 15;
+                    final int skyLight = (packed >> 20) & 15;
+                    assertTrue(blockLight >= 1 && blockLight <= 15);
+                    final int code = (blockLight - 1) * 16 + skyLight;
+                    final int mode = code / 80;
+                    final int idx = code - mode * 80;
+                    final int sub = WallPackets.fieldWidthSubStep(w);
+                    final double decodedW = Math.max(0.01, 0.01 + idx * 0.015 + (sub - 4) * 0.001875);
+                    assertEquals(sky ? 2 : (floatAllowed ? 1 : 0), mode);
+                    assertTrue(
+                            Math.abs(decodedW - w) <= 0.001,
+                            "encoded width " + decodedW + " must match " + w + " within 0.001 blocks");
+                }
+            }
+        }
+        // Standard miter stubs (0.97, 1.03) and full panels (1.00) use zero sub-step offset (sub == 4).
+        for (final double exact : new double[] {0.97, 1.00, 1.03}) {
+            final int packed = WallPackets.fieldBright(false, false, exact);
+            final int idx = (((packed >> 4) & 15) - 1) * 16 + ((packed >> 20) & 15);
+            assertEquals(exact, 0.01 + idx * 0.015, 1e-9);
+            assertEquals(4, WallPackets.fieldWidthSubStep(exact));
+            assertEquals("border/field_strip_1", Look.FIELD.stripModel(1, exact));
+        }
+        assertTrue(Look.FIELD.stripModel(1, 0.413).startsWith("border/field_strip_1_s"));
+    }
+
+    @Test
+    void migratingExpandingFrontStripsReuseEntityIdsAndInterpolateViaTeleport() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+
+        final Strips.FieldStrip before = fieldStrip(0);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(before.key(), before));
+        final int entityId = viewer.fieldStrips().get(before.key()).id();
+
+        // Simulate the front advancing 0.3 blocks outward (new edgeSeed, shifted Z).
+        final Strips.FieldKey nextKey = new Strips.FieldKey(2L, 0f, 0, 8);
+        final Strips.FieldStrip after = new Strips.FieldStrip(
+                nextKey, 4.0, 0.33, 0f, 8, 1.0, before.appearance(), before.grounded(), before.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(after.key(), after));
+
+        assertEquals(entityId, viewer.fieldStrips().get(nextKey).id(), "entity ID must be reused on front advance");
+        assertEquals(1, sink.teleports.size(), "front advance must smoothly teleport instead of destroy+respawn");
+        assertEquals(0, sink.removals, "no entity destruction during smooth front migration");
+    }
+
+    @Test
+    void growingCornerStubUpdatesCenterPositionAndMigratesWithoutBlankFrame() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+
+        final Strips.FieldKey stubKey = new Strips.FieldKey(1L, 0f, 10, 1);
+        final Strips.FieldStrip narrow = new Strips.FieldStrip(
+                stubKey,
+                10.15,
+                0.03,
+                0f,
+                1,
+                0.30,
+                new Strips.FieldAppearance("border/field_strip_1", List.of(0)),
+                new Band.Range(61, 87),
+                new Band.Range(61, 320));
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(stubKey, narrow));
+        final int entityId = viewer.fieldStrips().get(stubKey).id();
+
+        // Stationary edge grows its corner stub from 0.30 to 0.70 (same key, shifted center): must teleport + stretch.
+        final Strips.FieldStrip wider = new Strips.FieldStrip(
+                stubKey, 10.35, 0.03, 0f, 1, 0.70, narrow.appearance(), narrow.grounded(), narrow.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(stubKey, wider));
+        assertEquals(entityId, viewer.fieldStrips().get(stubKey).id());
+        assertEquals(1, sink.teleports.size(), "growing stationary corner stub must teleport its center");
+        assertEquals(0, sink.removals);
+
+        // Moving edge changes edgeSeed and stub width from 0.70 to 1.05: must migrate in place, not respawn.
+        final Strips.FieldKey movedKey = new Strips.FieldKey(2L, 0f, 10, 1);
+        final Strips.FieldStrip movedStub = new Strips.FieldStrip(
+                movedKey, 10.525, 0.33, 0f, 1, 1.05, narrow.appearance(), narrow.grounded(), narrow.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(movedKey, movedStub));
+        assertEquals(entityId, viewer.fieldStrips().get(movedKey).id(), "moving corner stub must reuse entity ID");
+        assertEquals(2, sink.teleports.size());
+        assertEquals(0, sink.removals);
+
+        // Splitting a strip defers old removal by 1 tick and spawns the replacement with 3-tick glide interpolation.
+        final Strips.FieldKey splitKey = new Strips.FieldKey(3L, 0f, 10, 2);
+        final Strips.FieldStrip splitStrip = new Strips.FieldStrip(
+                splitKey,
+                11.0,
+                0.63,
+                0f,
+                2,
+                1.0,
+                new Strips.FieldAppearance("border/field_strip_2", List.of(0, 0)),
+                narrow.grounded(),
+                narrow.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(splitKey, splitStrip));
+        assertEquals(1, sink.hidden, "old strip must be hidden via empty item metadata on the replacement tick");
+        assertEquals(0, sink.removals, "replacement removal must wait one tick for new display initialization");
+        assertEquals(WallPackets.SPREAD_INTERP_TICKS - 1, sink.lastFieldSpawnInterpTicks);
+        runTick(ticks);
+        assertEquals(1, sink.removals, "old strip must be destroyed on the next tick once replacement is live");
+        assertEquals(3, sink.teleports.size(), "gliding replacement must teleport on tick +1");
+    }
+
+    @Test
+    void shrinkingCornerStubStepsShaderWidthBrightnessAcrossGlideTicks() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+
+        final Strips.FieldKey stubKey = new Strips.FieldKey(1L, 0f, 8, 1);
+        final Strips.FieldStrip wide = new Strips.FieldStrip(
+                stubKey,
+                8.50,
+                0.03,
+                0f,
+                1,
+                1.00,
+                new Strips.FieldAppearance("border/field_strip_1", List.of(0)),
+                new Band.Range(61, 87),
+                new Band.Range(61, 320));
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(stubKey, wide));
+        runTick(ticks);
+        runTick(ticks);
+        sink.fieldBrightnessUpdates.clear();
+
+        final Strips.FieldStrip shrunk =
+                new Strips.FieldStrip(stubKey, 8.30, 0.03, 0f, 1, 0.60, wide.appearance(), wide.grounded(), wide.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(stubKey, shrunk));
+
+        // On tick 0 the stub keeps its old width while its center begins gliding inward.
+        assertEquals(0, sink.fieldBrightnessUpdates.size());
+
+        for (int t = 1; t <= WallPackets.SPREAD_INTERP_TICKS; t++) {
+            runTick(ticks);
+        }
+        assertEquals(WallPackets.SPREAD_INTERP_TICKS, sink.fieldBrightnessUpdates.size());
+        assertEquals(
+                WallPackets.fieldBright(false, false, 0.60),
+                sink.fieldBrightnessUpdates.getLast().light());
+    }
+
+    @Test
+    void stripSwapsBundleSpawnsWithHides() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+
+        final Strips.FieldStrip initial = fieldStrip(0);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(initial.key(), initial));
+        assertEquals(0, sink.bundles, "initial spawn with no removals needs no bundle");
+
+        final Strips.FieldKey nextKey = new Strips.FieldKey(2L, 0f, 0, 4);
+        final Strips.FieldStrip replacement = new Strips.FieldStrip(
+                nextKey,
+                2.0,
+                0.33,
+                0f,
+                4,
+                1.0,
+                new Strips.FieldAppearance("border/field_strip_4", List.of(0)),
+                new Band.Range(61, 87),
+                new Band.Range(61, 320));
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(nextKey, replacement));
+        assertEquals(1, sink.bundles, "field strip swap must wrap spawns and hides in one bundle");
+        assertEquals(1, sink.hidden);
+
+        final Strips.FallbackStrip fbInitial = fallbackStrip(0);
+        display.syncFallbackStrips(
+                playerId,
+                viewer,
+                Look.FIELD,
+                336.0,
+                12f,
+                WallPackets.OVERWORLD_DAY_BRIGHT,
+                Map.of(fbInitial.key(), fbInitial));
+        final Strips.FallbackKey fbNextKey = new Strips.FallbackKey(2L, 0f, 0, 4, Strips.Layer.GROUND, 0);
+        final Strips.FallbackStrip fbReplacement =
+                new Strips.FallbackStrip(fbNextKey, 2.0, 0.33, 0f, 1.0, 62, "border/field_fb_ground_d6_t0_4", 0);
+        display.syncFallbackStrips(
+                playerId,
+                viewer,
+                Look.FIELD,
+                336.0,
+                12f,
+                WallPackets.OVERWORLD_DAY_BRIGHT,
+                Map.of(fbNextKey, fbReplacement));
+        assertEquals(2, sink.bundles, "fallback strip swap must wrap spawns and hides in one bundle");
+    }
+
+    @Test
+    void bundleLimiterSplitsLargeBatchesAtPacketCap() {
+        final WallPackets.BundleLimiter limiter = new WallPackets.BundleLimiter(WallPackets.MAX_BUNDLE_PACKETS);
+        final int[] delimiters = {0};
+        limiter.run(
+                () -> {
+                    for (int i = 0; i < WallPackets.MAX_BUNDLE_PACKETS + 1; i++) {
+                        limiter.beforePacket(() -> delimiters[0]++);
+                    }
+                },
+                () -> delimiters[0]++);
+        assertEquals(4, delimiters[0], "exceeding MAX_BUNDLE_PACKETS splits into two valid delimiter pairs");
     }
 
     private static void runTick(final Queue<Runnable> queue) {
@@ -234,6 +467,7 @@ class WallDisplayTest {
                 0.03,
                 0f,
                 8,
+                1.0,
                 new Strips.FieldAppearance("border/field_strip_8", List.of(0)),
                 new Band.Range(61, 87),
                 new Band.Range(61, 320));
@@ -241,7 +475,7 @@ class WallDisplayTest {
 
     private static Strips.FallbackStrip fallbackStrip(final int firstSlot) {
         final Strips.FallbackKey key = new Strips.FallbackKey(1L, 0f, firstSlot, 8, Strips.Layer.GROUND, 0);
-        return new Strips.FallbackStrip(key, firstSlot + 4.0, 0.03, 0f, 62, "border/field_fb_ground_d6_t0_8", 0);
+        return new Strips.FallbackStrip(key, firstSlot + 4.0, 0.03, 0f, 1.0, 62, "border/field_fb_ground_d6_t0_8", 0);
     }
 
     private record BrightnessUpdate(int id, int light) {}
@@ -253,7 +487,13 @@ class WallDisplayTest {
     private static final class RecordingSink implements WallDisplay.Sink {
 
         private int nextEntityId = 1;
+        private int bundles;
+        private int hidden;
+        private int removals;
+        private int lastFieldSpawnInterpTicks;
+        private final List<Integer> teleports = new ArrayList<>();
         private final List<BrightnessUpdate> brightnessUpdates = new ArrayList<>();
+        private final List<BrightnessUpdate> fieldBrightnessUpdates = new ArrayList<>();
         private final Map<Integer, Integer> fallbackSpawns = new HashMap<>();
         private final List<SettledField> settledFields = new ArrayList<>();
         private final List<SettledFallback> settledFallbacks = new ArrayList<>();
@@ -274,21 +514,38 @@ class WallDisplayTest {
                 final Strips.FieldStrip strip,
                 final double y,
                 final float viewRange,
-                final Band.Range range) {}
+                final Band.Range range,
+                final int brightness,
+                final int positionInterpTicks) {
+            lastFieldSpawnInterpTicks = positionInterpTicks;
+        }
 
         @Override
         public void stretchFieldStrip(
-                final UUID viewer, final int id, final double y, final Band.Range range, final int ticks) {}
+                final UUID viewer,
+                final int id,
+                final double y,
+                final Band.Range range,
+                final double columnWidth,
+                final int ticks) {}
+
+        @Override
+        public void updateFieldBrightness(final UUID viewer, final int id, final int brightness) {
+            fieldBrightnessUpdates.add(new BrightnessUpdate(id, brightness));
+        }
 
         @Override
         public void settleFieldStrip(
                 final UUID viewer,
                 final int id,
                 final double y,
+                final float yaw,
                 final float viewRange,
                 final Band.Range range,
+                final double columnWidth,
                 final int ticks,
-                final Strips.FieldAppearance appearance) {
+                final Strips.FieldAppearance appearance,
+                final int brightness) {
             settledFields.add(new SettledField(id, viewRange, appearance));
         }
 
@@ -302,7 +559,8 @@ class WallDisplayTest {
                 final Strips.FallbackStrip strip,
                 final double y,
                 final float viewRange,
-                final int brightness) {
+                final int brightness,
+                final int positionInterpTicks) {
             fallbackSpawns.put(id, brightness);
         }
 
@@ -312,7 +570,9 @@ class WallDisplayTest {
                 final int id,
                 final Strips.Layer layer,
                 final double y,
+                final float yaw,
                 final int anchorY,
+                final double columnWidth,
                 final float viewRange,
                 final String model,
                 final int brightness) {
@@ -326,7 +586,18 @@ class WallDisplayTest {
 
         @Override
         public void moveFallbackStrip(
-                final UUID viewer, final int id, final double y, final int anchorY, final int ticks) {}
+                final UUID viewer,
+                final int id,
+                final Strips.Layer layer,
+                final double y,
+                final int anchorY,
+                final double columnWidth,
+                final int ticks) {}
+
+        @Override
+        public void teleportStrip(final UUID viewer, final int id, final double x, final double y, final double z) {
+            teleports.add(id);
+        }
 
         @Override
         public void remodelFallbackStrip(final UUID viewer, final int id, final String model) {}
@@ -338,6 +609,19 @@ class WallDisplayTest {
         public void remodel(final UUID viewer, final int id, final Band.Seen seen) {}
 
         @Override
-        public void remove(final UUID viewer, final int... ids) {}
+        public void bundle(final UUID viewer, final Runnable batch) {
+            bundles++;
+            batch.run();
+        }
+
+        @Override
+        public void hideStrips(final UUID viewer, final int... ids) {
+            hidden += ids.length;
+        }
+
+        @Override
+        public void remove(final UUID viewer, final int... ids) {
+            removals += ids.length;
+        }
     }
 }

@@ -172,7 +172,8 @@ public final class BorderWall implements Listener {
         final List<Front.Stage> more = new ArrayList<>(stages);
         more.add(new Front.Stage(fresh, clock.millis()));
         stages = List.copyOf(more);
-        redraw(online);
+        readOverworld();
+        showOverworld(online);
     }
 
     @Nullable
@@ -233,15 +234,22 @@ public final class BorderWall implements Listener {
         stages = List.copyOf(left);
     }
 
-    /** Moves each front on and sends every player the wall that changed, once a front has travelled a block. */
+    private static final long SPREAD_STEP_MS = WallPackets.SPREAD_INTERP_TICKS * 50L;
+
+    // shortcut: Rebuilds the overworld wall on the main thread every 200 ms; move off-thread past 100+ corners.
     private void spread(final Collection<? extends Player> online) {
-        // shortcut: rebuilds the wall on the main thread; move off-thread once a step shows in tick time.
-        final long step = Math.max(250, Math.round(1000 / Math.max(0.0001, speed.getAsDouble())));
-        if (stages.isEmpty() || clock.millis() - readAt < step) {
+        if (stages.isEmpty() || clock.millis() - readAt < SPREAD_STEP_MS) {
             return;
         }
         readOverworld();
-        display.clearGrounds(overworld);
+        display.clearGroundShapes(overworld);
+        if (stages.isEmpty()) {
+            display.clearGrounds(overworld);
+        }
+        showOverworld(online);
+    }
+
+    private void showOverworld(final Collection<? extends Player> online) {
         for (final Player player : online) {
             final Location at = Objects.requireNonNull(player.getLocation());
             if (at.getWorld().getName().equals(overworld)) {

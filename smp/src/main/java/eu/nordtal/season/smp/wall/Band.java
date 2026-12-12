@@ -36,7 +36,7 @@ final class Band {
     static final double CAVE_FAR = 25;
 
     /** Height above ground where the local floating band appears in open-sky worlds, matching the shader. */
-    static final double FLOAT_START = 18;
+    static final double FLOAT_START = 22;
 
     /** Horizontal reach of the local floating band, matching the shader. */
     static final double FLOAT_FAR = 48;
@@ -149,12 +149,22 @@ final class Band {
 
     /**
      * Whether a player sees the wall up to the build limit.
-     * One {@code flying} does, and one in the air whom nothing {@code held} (water, lava or a climb), from
-     * {@link #RISE} free blocks below until {@link #SINK} are no longer free.
+     * Creative flight rises at once, elytra rises past {@link #GLIDE_RISE} free blocks, and falls rise from
+     * {@link #RISE}.
      */
     static boolean skyward(
-            final boolean before, final boolean flying, final boolean held, final DoublePredicate freeBelow) {
-        return flying || (!held && freeBelow.test(before ? SINK : RISE));
+            final boolean before,
+            final boolean flying,
+            final boolean gliding,
+            final boolean held,
+            final DoublePredicate freeBelow) {
+        if (flying) {
+            return true;
+        }
+        if (gliding) {
+            return before || freeBelow.test(GLIDE_RISE);
+        }
+        return !held && freeBelow.test(before ? SINK : RISE);
     }
 
     /** The highest seam delta the tint carries in either direction (5 bits signed around 15, excluding 31). */

@@ -2,9 +2,11 @@ package eu.nordtal.season.smp.wall;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /** The panels and strips one player's client holds: entities, heights and how far they are stretched. */
 final class Viewer {
@@ -13,9 +15,12 @@ final class Viewer {
     private final Map<Panel, Shown> shown = new HashMap<>();
     private final Map<Strips.FieldKey, ShownField> fieldStrips = new HashMap<>();
     private final Map<Strips.FallbackKey, ShownFallback> fallbackStrips = new HashMap<>();
+    private final Set<Integer> pendingRemoval = new HashSet<>();
     private double base = Double.NaN;
     private int feetAnchor = Integer.MIN_VALUE;
     private boolean skyward;
+    private boolean skyActive;
+    private boolean floatAllowed;
     private int lastSkyReveal;
     private boolean fallbackNight;
     private double stretchedFrom;
@@ -50,6 +55,24 @@ final class Viewer {
     /** Whether the field's strips stretch toward the build limit, not toward the band on the ground. */
     boolean skyward() {
         return skyward;
+    }
+
+    /** Whether field strips currently carry the skyward/stretching shader flag. */
+    boolean skyActive() {
+        return skyActive;
+    }
+
+    void markSkyActive(final boolean active) {
+        this.skyActive = active;
+    }
+
+    /** Whether field strips currently allow the local floating band above high ground. */
+    boolean floatAllowed() {
+        return floatAllowed;
+    }
+
+    void markFloatAllowed(final boolean allowed) {
+        this.floatAllowed = allowed;
     }
 
     int lastSkyReveal() {
@@ -134,17 +157,79 @@ final class Viewer {
         return removed;
     }
 
-    void addField(final Strips.FieldStrip strip, final int id, final double y, final boolean targetSky) {
+    void addField(
+            final Strips.FieldStrip strip, final int id, final double y, final boolean targetSky, final int bright) {
         fieldStrips.put(
-                strip.key(), new ShownField(id, y, strip.appearance(), strip.grounded(), strip.sky(), targetSky));
+                strip.key(),
+                new ShownField(
+                        id,
+                        strip.x(),
+                        y,
+                        strip.z(),
+                        strip.yaw(),
+                        strip.columnWidth(),
+                        strip.appearance(),
+                        strip.grounded(),
+                        strip.sky(),
+                        targetSky,
+                        bright));
     }
 
-    int updateField(final Strips.FieldStrip strip, final boolean targetSky) {
+    int updateField(final Strips.FieldStrip strip, final boolean targetSky, final int bright) {
         final ShownField before = Objects.requireNonNull(fieldStrips.get(strip.key()));
         fieldStrips.put(
                 strip.key(),
-                new ShownField(before.id(), before.y(), strip.appearance(), strip.grounded(), strip.sky(), targetSky));
+                new ShownField(
+                        before.id(),
+                        strip.x(),
+                        before.y(),
+                        strip.z(),
+                        strip.yaw(),
+                        strip.columnWidth(),
+                        strip.appearance(),
+                        strip.grounded(),
+                        strip.sky(),
+                        targetSky,
+                        bright));
         return before.id();
+    }
+
+    ShownField rekeyField(
+            final Strips.FieldKey oldKey, final Strips.FieldStrip strip, final boolean targetSky, final int bright) {
+        final ShownField before = Objects.requireNonNull(fieldStrips.remove(oldKey));
+        fieldStrips.put(
+                strip.key(),
+                new ShownField(
+                        before.id(),
+                        strip.x(),
+                        before.y(),
+                        strip.z(),
+                        strip.yaw(),
+                        strip.columnWidth(),
+                        strip.appearance(),
+                        strip.grounded(),
+                        strip.sky(),
+                        targetSky,
+                        bright));
+        return before;
+    }
+
+    void updateFieldBrightness(final Strips.FieldKey key, final int bright) {
+        final ShownField before = Objects.requireNonNull(fieldStrips.get(key));
+        fieldStrips.put(
+                key,
+                new ShownField(
+                        before.id(),
+                        before.x(),
+                        before.y(),
+                        before.z(),
+                        before.yaw(),
+                        before.columnWidth(),
+                        before.appearance(),
+                        before.grounded(),
+                        before.sky(),
+                        before.targetSky(),
+                        bright));
     }
 
     int[] forgetFields(final Collection<Strips.FieldKey> keys) {
@@ -157,14 +242,52 @@ final class Viewer {
     }
 
     void addFallback(final Strips.FallbackStrip strip, final int id, final double y) {
-        fallbackStrips.put(strip.key(), new ShownFallback(id, y, strip.anchorY(), strip.model(), strip.tier()));
+        fallbackStrips.put(
+                strip.key(),
+                new ShownFallback(
+                        id,
+                        strip.x(),
+                        y,
+                        strip.z(),
+                        strip.yaw(),
+                        strip.columnWidth(),
+                        strip.anchorY(),
+                        strip.model(),
+                        strip.tier()));
     }
 
     int updateFallback(final Strips.FallbackStrip strip) {
         final ShownFallback before = Objects.requireNonNull(fallbackStrips.get(strip.key()));
         fallbackStrips.put(
-                strip.key(), new ShownFallback(before.id(), before.y(), strip.anchorY(), strip.model(), strip.tier()));
+                strip.key(),
+                new ShownFallback(
+                        before.id(),
+                        strip.x(),
+                        before.y(),
+                        strip.z(),
+                        strip.yaw(),
+                        strip.columnWidth(),
+                        strip.anchorY(),
+                        strip.model(),
+                        strip.tier()));
         return before.id();
+    }
+
+    ShownFallback rekeyFallback(final Strips.FallbackKey oldKey, final Strips.FallbackStrip strip) {
+        final ShownFallback before = Objects.requireNonNull(fallbackStrips.remove(oldKey));
+        fallbackStrips.put(
+                strip.key(),
+                new ShownFallback(
+                        before.id(),
+                        strip.x(),
+                        before.y(),
+                        strip.z(),
+                        strip.yaw(),
+                        strip.columnWidth(),
+                        strip.anchorY(),
+                        strip.model(),
+                        strip.tier()));
+        return before;
     }
 
     int[] forgetFallbacks(final Collection<Strips.FallbackKey> keys) {
@@ -177,9 +300,28 @@ final class Viewer {
         return removed;
     }
 
-    /** Drops every pixel panel, field strip and fallback strip and returns all their entity IDs. */
+    /** Records entity IDs whose destroy packet is deferred by one tick while replacement strips initialize. */
+    void deferRemoval(final int[] ids) {
+        for (final int id : ids) {
+            pendingRemoval.add(id);
+        }
+    }
+
+    /** Removes and returns the subset of {@code ids} still awaiting deferred destruction. */
+    int[] claimDeferredRemovals(final int[] ids) {
+        final int[] buffer = new int[ids.length];
+        int count = 0;
+        for (final int id : ids) {
+            if (pendingRemoval.remove(id)) {
+                buffer[count++] = id;
+            }
+        }
+        return count == ids.length ? buffer : java.util.Arrays.copyOf(buffer, count);
+    }
+
+    /** Drops every pixel panel, field strip, fallback strip and deferred removal and returns all their entity IDs. */
     int[] forgetAll() {
-        final int total = shown.size() + fieldStrips.size() + fallbackStrips.size();
+        final int total = shown.size() + fieldStrips.size() + fallbackStrips.size() + pendingRemoval.size();
         final int[] ids = new int[total];
         int i = 0;
         for (final Shown s : shown.values()) {
@@ -191,24 +333,34 @@ final class Viewer {
         for (final ShownFallback fb : fallbackStrips.values()) {
             ids[i++] = fb.id();
         }
+        for (final int id : pendingRemoval) {
+            ids[i++] = id;
+        }
         shown.clear();
         fieldStrips.clear();
         fallbackStrips.clear();
+        pendingRemoval.clear();
         return ids;
     }
 
     /** A pixel panel in the client: its entity, anchor height, appearance and grounded vertical bounds. */
     record Shown(int id, double y, Band.Seen seen, Band.Range grounded) {}
 
-    /** A field strip in the client: its entity, anchor height, appearance, ranges and current stretch target. */
+    /** A field strip in the client: its entity, pose, column width, appearance, ranges, stretch target and light. */
     record ShownField(
             int id,
+            double x,
             double y,
+            double z,
+            float yaw,
+            double columnWidth,
             Strips.FieldAppearance appearance,
             Band.Range grounded,
             Band.Range sky,
-            boolean targetSky) {}
+            boolean targetSky,
+            int brightness) {}
 
-    /** An unscaled fallback strip in the client: its entity, anchor height, model centre Y, model and tier. */
-    record ShownFallback(int id, double y, int anchorY, String model, int tier) {}
+    /** An unscaled fallback strip in the client: its entity, pose, column width, model centre Y, model and tier. */
+    record ShownFallback(
+            int id, double x, double y, double z, float yaw, double columnWidth, int anchorY, String model, int tier) {}
 }

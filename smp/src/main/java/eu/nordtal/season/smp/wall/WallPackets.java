@@ -6,9 +6,11 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.util.Quaternion4f;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3f;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBundle;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityTeleport;
@@ -34,6 +36,7 @@ final class WallPackets implements WallDisplay.Sink {
     private static final int POSITION_INTERPOLATION = 10;
     private static final int TRANSLATION = 11;
     private static final int SCALE = 12;
+    private static final int LEFT_ROTATION = 13;
     private static final int BRIGHTNESS = 16;
     private static final int VIEW_RANGE = 17;
     private static final int SHADOW_RADIUS = 18;
@@ -41,7 +44,7 @@ final class WallPackets implements WallDisplay.Sink {
     private static final int HEIGHT = 21;
     private static final int ITEM = 23;
 
-    /** Full sky and block light, so field strips and pixel panels glow evenly at every light level. */
+    /** Full sky and block light, used by pixel panels and End fallbacks. */
     static final int FULL_BRIGHT = 15 << 4 | 15 << 20;
 
     /** Overworld daytime fallback light: sky 15, block 0, keeping snow neutral under sunlight. */
@@ -63,21 +66,22 @@ final class WallPackets implements WallDisplay.Sink {
     /** The ticks a pixel panel takes to follow the player up or down. */
     private static final int FOLLOW_TICKS = 3;
 
+    /** The ticks a moving front strip interpolates across each expansion step on the client. */
+    static final int SPREAD_INTERP_TICKS = 4;
+
     /** Horizontal scale of strip entities: 1 model unit equals 1 world block. */
     private static final float STRIP_SCALE = 16f;
-
-    /** Constant scale of unscaled grounded, floating and sky-snow fallback strips (1 model unit = 1 block). */
-    private static final Vector3f FALLBACK_SCALE = new Vector3f(STRIP_SCALE, STRIP_SCALE, 1f);
-
-    /** Constant scale of 96-block flight fallback segments. */
-    private static final Vector3f SKY_FALLBACK_SCALE = new Vector3f(STRIP_SCALE * 2f, STRIP_SCALE * 4f, 1f);
 
     /** Maximum cached field strip item stacks before clearing stale ground-tint combinations. */
     private static final int FIELD_ITEM_CACHE_CAP = 2048;
 
+    /** Upper packet limit per bundle, well below Minecraft's 4096-packet client disconnect threshold. */
+    static final int MAX_BUNDLE_PACKETS = 2048;
+
     private final Map<Band.Seen, ItemStack> pixelItems = new HashMap<>();
     private final Map<Strips.FieldAppearance, ItemStack> fieldItems = new HashMap<>();
     private final Map<String, ItemStack> fallbackItems = new HashMap<>();
+    private final BundleLimiter bundler = new BundleLimiter(MAX_BUNDLE_PACKETS);
 
     @Override
     public int newId() {
@@ -99,11 +103,40 @@ final class WallPackets implements WallDisplay.Sink {
         };
     }
 
+    /**
+     * Returns a float-precision Y rotation matching {@code DisplayRenderer} without protocol yaw quantization.
+     */
+    static Quaternion4f yawRotation(final float yaw) {
+        final double half = -Math.toRadians(yaw) * 0.5;
+        return new Quaternion4f(0f, (float) Math.sin(half), 0f, (float) Math.cos(half));
+    }
+
+    /**
+     * Packs display mode and 80-step {@code columnWidth} into lightmap metadata for {@code core/item.vsh}.
+     * Mode is 0 grounded, 1 grounded with float allowed, or 2 skyward; width rounds to the nearest 0.015 step over
+     * {@code 0.01..1.195} and pairs with {@link #fieldWidthSubStep(double)} for 0.001875-block precision.
+     */
+    static int fieldBright(final boolean skyActive, final boolean floatAllowed, final double columnWidth) {
+        final int mode = skyActive ? 2 : (floatAllowed ? 1 : 0);
+        final int widthIdx = (int) Math.clamp(Math.round((columnWidth - 0.01) / 0.015), 0, 79);
+        final int code = mode * 80 + widthIdx;
+        final int blockLight = 1 + code / 16;
+        final int skyLight = code % 16;
+        return (blockLight << 4) | (skyLight << 20);
+    }
+
+    /** Returns the 0..8 fine width sub-step (4 is zero offset) around the coarse {@link #fieldBright} step. */
+    static int fieldWidthSubStep(final double columnWidth) {
+        final int widthIdx = (int) Math.clamp(Math.round((columnWidth - 0.01) / 0.015), 0, 79);
+        final double coarse = 0.01 + widthIdx * 0.015;
+        return (int) Math.clamp(Math.round((columnWidth - coarse) / 0.001875) + 4, 0, 8);
+    }
+
     /** Spawns a pixel panel that stands from {@code base} up. */
     @Override
     public void spawnPixel(
             final UUID viewer, final int id, final Panel panel, final double base, final Band.Seen seen) {
-        spawnEntity(viewer, id, panel.x(), base, panel.z(), panel.yaw());
+        spawnEntity(viewer, id, panel.x(), base, panel.z());
         final float height = Look.PIXEL.height();
         send(
                 viewer,
@@ -113,7 +146,11 @@ final class WallPackets implements WallDisplay.Sink {
                                 new EntityData<>(POSITION_INTERPOLATION, EntityDataTypes.INT, FOLLOW_TICKS),
                                 // The model is one block, centred on the entity: it stands from the base up.
                                 new EntityData<>(TRANSLATION, EntityDataTypes.VECTOR3F, new Vector3f(0, height / 2, 0)),
-                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, new Vector3f(1, height, 1)),
+                                new EntityData<>(
+                                        SCALE,
+                                        EntityDataTypes.VECTOR3F,
+                                        new Vector3f((float) panel.width(), height, 1)),
+                                new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, yawRotation(panel.yaw())),
                                 new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, FULL_BRIGHT),
                                 new EntityData<>(SHADOW_RADIUS, EntityDataTypes.FLOAT, 0f),
                                 // The box the client culls by, so the panel stays while its foot is out of view.
@@ -130,16 +167,21 @@ final class WallPackets implements WallDisplay.Sink {
             final Strips.FieldStrip strip,
             final double y,
             final float viewRange,
-            final Band.Range range) {
-        spawnEntity(viewer, id, strip.x(), y, strip.z(), strip.yaw());
+            final Band.Range range,
+            final int brightness,
+            final int positionInterpTicks) {
+        spawnEntity(viewer, id, strip.x(), y, strip.z());
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
                         id,
                         List.of(
+                                new EntityData<>(POSITION_INTERPOLATION, EntityDataTypes.INT, positionInterpTicks),
                                 new EntityData<>(TRANSLATION, EntityDataTypes.VECTOR3F, translation(y, range)),
-                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fieldScale(range)),
-                                new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, FULL_BRIGHT),
+                                new EntityData<>(
+                                        SCALE, EntityDataTypes.VECTOR3F, fieldScale(range, strip.columnWidth())),
+                                new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, yawRotation(strip.yaw())),
+                                new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, brightness),
                                 new EntityData<>(VIEW_RANGE, EntityDataTypes.FLOAT, viewRange),
                                 new EntityData<>(SHADOW_RADIUS, EntityDataTypes.FLOAT, 0f),
                                 // A box of no height is never culled: the shader decides what shows.
@@ -150,7 +192,12 @@ final class WallPackets implements WallDisplay.Sink {
     /** Stretches a field strip anchored at {@code y} over {@code range} within {@code ticks}. */
     @Override
     public void stretchFieldStrip(
-            final UUID viewer, final int id, final double y, final Band.Range range, final int ticks) {
+            final UUID viewer,
+            final int id,
+            final double y,
+            final Band.Range range,
+            final double columnWidth,
+            final int ticks) {
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
@@ -160,7 +207,16 @@ final class WallPackets implements WallDisplay.Sink {
                                 new EntityData<>(STRETCH_DELAY, EntityDataTypes.INT, 0),
                                 new EntityData<>(STRETCH_DURATION, EntityDataTypes.INT, ticks),
                                 new EntityData<>(TRANSLATION, EntityDataTypes.VECTOR3F, translation(y, range)),
-                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fieldScale(range)))));
+                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fieldScale(range, columnWidth)))));
+    }
+
+    /** Updates the packed shader flags (skyActive + columnWidth) of an existing field strip. */
+    @Override
+    public void updateFieldBrightness(final UUID viewer, final int id, final int brightness) {
+        send(
+                viewer,
+                new WrapperPlayServerEntityMetadata(
+                        id, List.of(new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, brightness))));
     }
 
     /** Resends a field strip's full metadata in case teleporting hides the initial update. */
@@ -169,29 +225,39 @@ final class WallPackets implements WallDisplay.Sink {
             final UUID viewer,
             final int id,
             final double y,
+            final float yaw,
             final float viewRange,
             final Band.Range range,
+            final double columnWidth,
             final int ticks,
-            final Strips.FieldAppearance appearance) {
+            final Strips.FieldAppearance appearance,
+            final int brightness) {
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
-                        id, toEntityData(fieldSettleFields(y, viewRange, range, ticks, appearance))));
+                        id,
+                        toEntityData(fieldSettleFields(
+                                y, yaw, viewRange, range, columnWidth, ticks, appearance, brightness))));
     }
 
     /** Returns the full post-spawn settle metadata fields for a field strip. */
     static List<MetadataField> fieldSettleFields(
             final double y,
+            final float yaw,
             final float viewRange,
             final Band.Range range,
+            final double columnWidth,
             final int ticks,
-            final Strips.FieldAppearance appearance) {
+            final Strips.FieldAppearance appearance,
+            final int brightness) {
         return List.of(
                 new MetadataField(STRETCH_DELAY, 0),
                 new MetadataField(STRETCH_DURATION, ticks),
+                new MetadataField(POSITION_INTERPOLATION, SPREAD_INTERP_TICKS),
                 new MetadataField(TRANSLATION, translation(y, range)),
-                new MetadataField(SCALE, fieldScale(range)),
-                new MetadataField(BRIGHTNESS, FULL_BRIGHT),
+                new MetadataField(SCALE, fieldScale(range, columnWidth)),
+                new MetadataField(LEFT_ROTATION, yawRotation(yaw)),
+                new MetadataField(BRIGHTNESS, brightness),
                 new MetadataField(VIEW_RANGE, viewRange),
                 new MetadataField(SHADOW_RADIUS, 0f),
                 new MetadataField(HEIGHT, 0f),
@@ -215,13 +281,15 @@ final class WallPackets implements WallDisplay.Sink {
             final Strips.FallbackStrip strip,
             final double y,
             final float viewRange,
-            final int brightness) {
-        spawnEntity(viewer, id, strip.x(), y, strip.z(), strip.yaw());
+            final int brightness,
+            final int positionInterpTicks) {
+        spawnEntity(viewer, id, strip.x(), y, strip.z());
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
                         id,
                         List.of(
+                                new EntityData<>(POSITION_INTERPOLATION, EntityDataTypes.INT, positionInterpTicks),
                                 new EntityData<>(
                                         TRANSLATION,
                                         EntityDataTypes.VECTOR3F,
@@ -229,7 +297,8 @@ final class WallPackets implements WallDisplay.Sink {
                                 new EntityData<>(
                                         SCALE,
                                         EntityDataTypes.VECTOR3F,
-                                        fallbackScale(strip.key().layer())),
+                                        fallbackScale(strip.key().layer(), strip.columnWidth())),
+                                new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, yawRotation(strip.yaw())),
                                 new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, brightness),
                                 new EntityData<>(VIEW_RANGE, EntityDataTypes.FLOAT, viewRange),
                                 new EntityData<>(SHADOW_RADIUS, EntityDataTypes.FLOAT, 0f),
@@ -245,27 +314,35 @@ final class WallPackets implements WallDisplay.Sink {
             final int id,
             final Strips.Layer layer,
             final double y,
+            final float yaw,
             final int anchorY,
+            final double columnWidth,
             final float viewRange,
             final String model,
             final int brightness) {
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
-                        id, toEntityData(fallbackSettleFields(layer, y, anchorY, viewRange, brightness, model))));
+                        id,
+                        toEntityData(fallbackSettleFields(
+                                layer, y, yaw, anchorY, columnWidth, viewRange, brightness, model))));
     }
 
     /** Returns the full post-spawn settle metadata fields for a fallback strip. */
     static List<MetadataField> fallbackSettleFields(
             final Strips.Layer layer,
             final double y,
+            final float yaw,
             final int anchorY,
+            final double columnWidth,
             final float viewRange,
             final int brightness,
             final String model) {
         return List.of(
+                new MetadataField(POSITION_INTERPOLATION, SPREAD_INTERP_TICKS),
                 new MetadataField(TRANSLATION, new Vector3f(0, (float) (anchorY - y), 0)),
-                new MetadataField(SCALE, fallbackScale(layer)),
+                new MetadataField(SCALE, fallbackScale(layer, columnWidth)),
+                new MetadataField(LEFT_ROTATION, yawRotation(yaw)),
                 new MetadataField(BRIGHTNESS, brightness),
                 new MetadataField(VIEW_RANGE, viewRange),
                 new MetadataField(SHADOW_RADIUS, 0f),
@@ -277,10 +354,12 @@ final class WallPackets implements WallDisplay.Sink {
         final List<EntityData<?>> data = new java.util.ArrayList<>(fields.size());
         for (final MetadataField field : fields) {
             final EntityData<?> entry = switch (field.index()) {
-                case STRETCH_DELAY, STRETCH_DURATION, BRIGHTNESS ->
+                case STRETCH_DELAY, STRETCH_DURATION, POSITION_INTERPOLATION, BRIGHTNESS ->
                     new EntityData<>(field.index(), EntityDataTypes.INT, (Integer) field.value());
                 case TRANSLATION, SCALE ->
                     new EntityData<>(field.index(), EntityDataTypes.VECTOR3F, (Vector3f) field.value());
+                case LEFT_ROTATION ->
+                    new EntityData<>(field.index(), EntityDataTypes.QUATERNION, (Quaternion4f) field.value());
                 case VIEW_RANGE, SHADOW_RADIUS, HEIGHT ->
                     new EntityData<>(field.index(), EntityDataTypes.FLOAT, (Float) field.value());
                 case ITEM ->
@@ -309,9 +388,16 @@ final class WallPackets implements WallDisplay.Sink {
                         id, List.of(new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, brightness))));
     }
 
-    /** Moves an unscaled fallback strip's vertical translation to {@code anchorY} over {@code ticks}. */
+    /** Moves an unscaled fallback strip's vertical translation and horizontal width scale over {@code ticks}. */
     @Override
-    public void moveFallbackStrip(final UUID viewer, final int id, final double y, final int anchorY, final int ticks) {
+    public void moveFallbackStrip(
+            final UUID viewer,
+            final int id,
+            final Strips.Layer layer,
+            final double y,
+            final int anchorY,
+            final double columnWidth,
+            final int ticks) {
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
@@ -323,7 +409,14 @@ final class WallPackets implements WallDisplay.Sink {
                                 new EntityData<>(
                                         TRANSLATION,
                                         EntityDataTypes.VECTOR3F,
-                                        new Vector3f(0, (float) (anchorY - y), 0)))));
+                                        new Vector3f(0, (float) (anchorY - y), 0)),
+                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fallbackScale(layer, columnWidth)))));
+    }
+
+    /** Moves an existing strip entity to a new world position via client-side position interpolation. */
+    @Override
+    public void teleportStrip(final UUID viewer, final int id, final double x, final double y, final double z) {
+        send(viewer, new WrapperPlayServerEntityTeleport(id, new Vector3d(x, y, z), 0f, 0f, false));
     }
 
     /** Updates the item model of an unscaled fallback strip. */
@@ -335,12 +428,14 @@ final class WallPackets implements WallDisplay.Sink {
                         id, List.of(new EntityData<>(ITEM, EntityDataTypes.ITEMSTACK, fallbackItem(model)))));
     }
 
-    private static Vector3f fallbackScale(final Strips.Layer layer) {
-        return layer == Strips.Layer.SKY ? SKY_FALLBACK_SCALE : FALLBACK_SCALE;
+    private static Vector3f fallbackScale(final Strips.Layer layer, final double columnWidth) {
+        final float sx = (float) (STRIP_SCALE * columnWidth);
+        return layer == Strips.Layer.SKY
+                ? new Vector3f(sx * 2f, STRIP_SCALE * 4f, 1f)
+                : new Vector3f(sx, STRIP_SCALE, 1f);
     }
 
-    private void spawnEntity(
-            final UUID viewer, final int id, final double x, final double y, final double z, final float yaw) {
+    private void spawnEntity(final UUID viewer, final int id, final double x, final double y, final double z) {
         send(
                 viewer,
                 new WrapperPlayServerSpawnEntity(
@@ -349,8 +444,8 @@ final class WallPackets implements WallDisplay.Sink {
                         EntityTypes.ITEM_DISPLAY,
                         new Vector3d(x, y, z),
                         0f,
-                        yaw,
-                        yaw,
+                        0f,
+                        0f,
                         0,
                         Optional.of(Vector3d.zero())));
     }
@@ -359,16 +454,13 @@ final class WallPackets implements WallDisplay.Sink {
         return new Vector3f(0, (float) ((range.bottom() + range.top()) / 2 - y), 0);
     }
 
-    private static Vector3f fieldScale(final Band.Range range) {
-        return new Vector3f(STRIP_SCALE, (float) (range.top() - range.bottom()), 1f);
+    private static Vector3f fieldScale(final Band.Range range, final double columnWidth) {
+        return new Vector3f((float) (STRIP_SCALE * columnWidth), (float) (range.top() - range.bottom()), 1f);
     }
 
     @Override
     public void move(final UUID viewer, final int id, final Panel panel, final double base) {
-        send(
-                viewer,
-                new WrapperPlayServerEntityTeleport(
-                        id, new Vector3d(panel.x(), base, panel.z()), panel.yaw(), 0f, false));
+        send(viewer, new WrapperPlayServerEntityTeleport(id, new Vector3d(panel.x(), base, panel.z()), 0f, 0f, false));
     }
 
     @Override
@@ -377,6 +469,21 @@ final class WallPackets implements WallDisplay.Sink {
                 viewer,
                 new WrapperPlayServerEntityMetadata(
                         id, List.of(new EntityData<>(ITEM, EntityDataTypes.ITEMSTACK, pixelItem(seen)))));
+    }
+
+    @Override
+    public void bundle(final UUID viewer, final Runnable batch) {
+        bundler.run(batch, () -> sendRaw(viewer, new WrapperPlayServerBundle()));
+    }
+
+    @Override
+    public void hideStrips(final UUID viewer, final int... ids) {
+        for (final int id : ids) {
+            send(
+                    viewer,
+                    new WrapperPlayServerEntityMetadata(
+                            id, List.of(new EntityData<>(ITEM, EntityDataTypes.ITEMSTACK, ItemStack.EMPTY))));
+        }
     }
 
     @Override
@@ -423,11 +530,53 @@ final class WallPackets implements WallDisplay.Sink {
         });
     }
 
-    private static void send(final UUID viewer, final PacketWrapper<?> packet) {
+    private void send(final UUID viewer, final PacketWrapper<?> packet) {
+        bundler.beforePacket(() -> sendRaw(viewer, new WrapperPlayServerBundle()));
+        sendRaw(viewer, packet);
+    }
+
+    private static void sendRaw(final UUID viewer, final PacketWrapper<?> packet) {
         final ProtocolManager protocol = PacketEvents.getAPI().getProtocolManager();
         final Object channel = protocol.getChannel(viewer);
         if (channel != null) {
             protocol.sendPacket(channel, packet);
+        }
+    }
+
+    /** Caps packets per bundle delimiter below the client limit; splits past the cap trade atomicity for stability. */
+    static final class BundleLimiter {
+
+        private final int maxPackets;
+        private int count = -1;
+
+        BundleLimiter(final int maxPackets) {
+            this.maxPackets = maxPackets;
+        }
+
+        void run(final Runnable batch, final Runnable delimiter) {
+            if (count >= 0) {
+                batch.run();
+                return;
+            }
+            delimiter.run();
+            count = 0;
+            try {
+                batch.run();
+            } finally {
+                count = -1;
+                delimiter.run();
+            }
+        }
+
+        void beforePacket(final Runnable delimiter) {
+            if (count >= maxPackets) {
+                delimiter.run();
+                delimiter.run();
+                count = 0;
+            }
+            if (count >= 0) {
+                count++;
+            }
         }
     }
 }

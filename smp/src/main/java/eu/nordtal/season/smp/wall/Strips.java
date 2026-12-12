@@ -55,8 +55,13 @@ final class Strips {
         13.0, 21.5, 30.0, 39.0, FAR_PARTICLE_DISTANCE, 70.0, 92.0, FALLBACK_MAX_DISTANCE
     };
 
+    private static final double MIN_SPACING = 0.99;
+    private static final double MAX_SPACING = 1.01;
 
     private static final double FLOAT_LATERAL_EDGE = 24.0;
+
+    /** Tiny inward offset in blocks for floating fallback strips so they never Z-fight with coplanar ground bells. */
+    private static final double FLOAT_INSET = 0.004;
 
     private Strips() {}
 
@@ -90,7 +95,7 @@ final class Strips {
         return result;
     }
 
-    /** Builds aligned fallback strips using an explicit sky segment reveal count and previous tiers for hysteresis. */
+    /** Builds aligned fallback strips with an explicit gate on whether the local floating band may appear. */
     static Map<FallbackKey, FallbackStrip> fallbackStrips(
             final Look look,
             final Map<Panel, Band.Ground> panels,
@@ -99,6 +104,7 @@ final class Strips {
             final double playerZ,
             final boolean skyward,
             final double stretched,
+            final boolean floatAllowed,
             final int minHeight,
             final int maxHeight,
             final int revealCount,
@@ -112,10 +118,42 @@ final class Strips {
             return result;
         }
         GroundFallbacks.add(result, look, runs, panels, playerX, playerY, playerZ, prevChunkTiers);
-        if (look != Look.NETHER) {
+        if (look != Look.NETHER && floatAllowed) {
             addFloatFallbacks(result, look, runs, panels, playerX, playerY, playerZ, prevChunkTiers);
         }
         return result;
+    }
+
+    /**
+     * Returns whether the player stands high enough above the nearest border ground to show the floating band.
+     * Prevents detached floating spikes over distant valleys when the player stands near higher terrain.
+     */
+    static boolean floatAllowed(
+            final Look look,
+            final Map<Panel, Band.Ground> panelGrounds,
+            final double playerX,
+            final double playerY,
+            final double playerZ) {
+        if (look == Look.NETHER) {
+            return false;
+        }
+        double minDist = Double.POSITIVE_INFINITY;
+        for (final Map.Entry<Panel, Band.Ground> entry : panelGrounds.entrySet()) {
+            if (!entry.getValue().equals(Band.Ground.UNKNOWN)) {
+                minDist = Math.min(minDist, entry.getKey().distance(playerX, playerZ));
+            }
+        }
+        if (minDist > Band.FLOAT_FAR) {
+            return false;
+        }
+        int nearestFoot = Integer.MIN_VALUE;
+        for (final Map.Entry<Panel, Band.Ground> entry : panelGrounds.entrySet()) {
+            final Band.Ground g = entry.getValue();
+            if (!g.equals(Band.Ground.UNKNOWN) && entry.getKey().distance(playerX, playerZ) <= minDist + 2.0) {
+                nearestFoot = Math.max(nearestFoot, g.foot());
+            }
+        }
+        return nearestFoot != Integer.MIN_VALUE && playerY > nearestFoot + Band.FLOAT_START;
     }
 
     private static Map<ChunkKey, Integer> chunkTiersOf(final Map<FallbackKey, Integer> prevTiers) {
@@ -180,7 +218,8 @@ final class Strips {
                 (first.z() + last.z()) * 0.5,
                 first.yaw(),
                 width,
-                new FieldAppearance(look.stripModel(width), List.copyOf(tints)),
+                first.width(),
+                new FieldAppearance(look.stripModel(width, first.width()), List.copyOf(tints)),
                 new Band.Range(groundMin, groundMax),
                 new Band.Range(skyMin, skyMax));
     }
@@ -348,8 +387,13 @@ final class Strips {
             }
             final Panel first = panels[lo];
             final Panel last = panels[hi - 1];
-            final double cx = (first.x() + last.x()) * 0.5;
-            final double cz = (first.z() + last.z()) * 0.5;
+            double cx = (first.x() + last.x()) * 0.5;
+            double cz = (first.z() + last.z()) * 0.5;
+            if (spec.layer() == Layer.FLOAT) {
+                final double rad = Math.toRadians(first.yaw());
+                cx += -Math.sin(rad) * FLOAT_INSET;
+                cz += Math.cos(rad) * FLOAT_INSET;
+            }
             final boolean leftEdge = active != null && !floatActive(active, runIndices[lo] - 1);
             final boolean rightEdge = active != null && !floatActive(active, runIndices[hi - 1] + 1);
             final FallbackKey key = new FallbackKey(
@@ -360,7 +404,7 @@ final class Strips {
                     spec.layer(),
                     spec.segmentY());
             final String model = spec.modelFactory().model(fade, size, lo, leftEdge, rightEdge);
-            out.put(key, new FallbackStrip(key, cx, cz, first.yaw(), spec.anchorY(), model, chunkTier));
+            out.put(key, new FallbackStrip(key, cx, cz, first.yaw(), first.width(), spec.anchorY(), model, chunkTier));
             return;
         }
         if (size > 1) {
@@ -410,8 +454,9 @@ final class Strips {
         final int slot = Math.floorMod(first.slot(), MAX_WIDTH);
         final int offset = ascending ? slot : MAX_WIDTH - 1 - slot;
         final double angle = Math.toRadians(first.yaw());
-        final double dx = -Math.cos(angle);
-        final double dz = -Math.sin(angle);
+        final double step = first.width();
+        final double dx = -Math.cos(angle) * step;
+        final double dz = -Math.sin(angle) * step;
         final double from = -offset - 0.5;
         return new Fade(
                 boundaryTier(first, dx * from, dz * from, playerX, playerZ),
@@ -542,7 +587,11 @@ final class Strips {
                 if (!current.isEmpty()) {
                     final Panel prev = current.getLast();
                     final double dist = panel.distance(prev.x(), prev.z());
-                    if (Math.abs(panel.slot() - prev.slot()) != 1 || dist < MIN_SPACING || dist > MAX_SPACING) {
+                    final double expected = prev.width();
+                    if (Math.abs(panel.slot() - prev.slot()) != 1
+                            || Math.abs(panel.width() - expected) > 1e-4
+                            || dist < expected * MIN_SPACING
+                            || dist > expected * MAX_SPACING) {
                         runs.add(current);
                         current = new ArrayList<>();
                     }
@@ -593,6 +642,7 @@ final class Strips {
             double z,
             float yaw,
             int width,
+            double columnWidth,
             FieldAppearance appearance,
             Band.Range grounded,
             Band.Range sky) {}
@@ -601,5 +651,6 @@ final class Strips {
     record FallbackKey(long edgeSeed, float yaw, int firstSlot, int width, Layer layer, int segmentY) {}
 
     /** Unscaled shader-pack fallback strip: model centre height, model and chunk distance tier for hysteresis. */
-    record FallbackStrip(FallbackKey key, double x, double z, float yaw, int anchorY, String model, int tier) {}
+    record FallbackStrip(
+            FallbackKey key, double x, double z, float yaw, double columnWidth, int anchorY, String model, int tier) {}
 }

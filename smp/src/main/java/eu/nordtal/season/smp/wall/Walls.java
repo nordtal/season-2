@@ -45,7 +45,7 @@ final class Walls {
                 overworldEvaluated = true;
                 final Front.Shape shape = Front.at(regions, open, stages, now, speed);
                 spreading = shape.spreading();
-                wall = new Wall(shape.region(), shape.lattice());
+                wall = new Wall(shape.region());
             } else {
                 wall = new Wall(regions.values().stream().flatMap(List::stream).toList());
             }
@@ -77,7 +77,7 @@ final class Walls {
             overworldEvaluated = true;
             final Front.Shape shape = Front.at(regionsOf(world), open, stages, now, speed);
             spreading = shape.spreading();
-            final Wall wall = new Wall(shape.region(), shape.lattice());
+            final Wall wall = new Wall(shape.region());
             if (wall.hasOutline()) {
                 walls.put(overworld, new Drawn(wall, Look.of(environments.apply(overworld))));
             }

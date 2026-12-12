@@ -1,6 +1,5 @@
 package eu.nordtal.season.smp.wall;
 
-import java.awt.geom.PathIterator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -12,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The wall of one world: the areas a player stays inside and the panels along their outline.
  * Where two areas touch, the edge between them has inside on both sides and gets no panel.
+ * Every outline loop is inset by mitered corners so adjacent edges meet edge-to-edge without gaps or overlaps.
  */
 final class Wall {
 
@@ -21,6 +21,9 @@ final class Wall {
     /** How far inside the border line each panel is drawn, in blocks, so it never coincides with a block face. */
     static final double INSET = 0.03;
 
+    /** Maximum miter offset at sharp corners, in blocks, preventing extreme spikes on razor angles. */
+    private static final double MAX_MITER = 0.20;
+
     private static final int CELL = 16;
 
     private final java.awt.geom.Area region = new java.awt.geom.Area();
@@ -29,40 +32,30 @@ final class Wall {
     private int panelCount;
 
     Wall(final List<Area> areas) {
-        this(union(areas), areas);
+        this(union(areas));
     }
 
-    /**
-     * A wall around {@code region}, with panels on the edges of {@code lattice} where they lie on its outline.
-     *
-     * @param lattice polygons whose edges together cover the region's outline
-     */
-    Wall(final java.awt.geom.Area region, final List<Area> lattice) {
+    /** A wall around {@code region}, with panels placed along its miter-inset outline loops. */
+    Wall(final java.awt.geom.Area region) {
         this.region.add(region);
-        final var outline = region.getPathIterator(null);
-        final double[] coords = new double[6];
-        Area.Point start = new Area.Point(0, 0);
-        Area.Point previous = start;
-        while (!outline.isDone()) {
-            final int segment = outline.currentSegment(coords);
-            final Area.Point point = segment == PathIterator.SEG_CLOSE ? start : new Area.Point(coords[0], coords[1]);
-            if (segment == PathIterator.SEG_MOVETO) {
-                start = point;
-            } else if (!previous.equals(point)) {
-                edges.add(new Edge(previous, point));
+        for (final Area loop : Front.outlines(region)) {
+            List<Area.Point> corners = Front.simplify(loop.corners());
+            final int n = corners.size();
+            if (n < 3) {
+                continue;
             }
-            previous = point;
-            outline.next();
-        }
-        // Keep the display lattice anchored to each configured edge's first corner.
-        for (final Area area : lattice) {
-            final List<Area.Point> corners = area.corners();
-            for (int i = 0; i < corners.size(); i++) {
-                final Edge edge = new Edge(corners.get(i), corners.get((i + 1) % corners.size()));
-                if (edge.length() > 0) {
-                    place(edge);
+            // Normalise winding to positive signed area (clockwise in x-right, z-down) so slot order is deterministic.
+            if (Front.signedArea(corners) < 0) {
+                corners = corners.reversed();
+            }
+            for (int i = 0; i < n; i++) {
+                final Area.Point a = corners.get(i);
+                final Area.Point b = corners.get((i + 1) % n);
+                if (!a.equals(b)) {
+                    edges.add(new Edge(a, b));
                 }
             }
+            placeLoop(corners);
         }
     }
 
@@ -120,9 +113,7 @@ final class Wall {
             final double distance = Math.hypot(point[0] - x, point[1] - z);
             if (distance <= best) {
                 best = distance;
-                // Area's outline is oriented with its interior to the right.
-                final double[] left = edge.normal();
-                normal = new double[] {-left[0], -left[1]};
+                normal = inwardNormal(edge);
             }
         }
         return normal;
@@ -167,7 +158,7 @@ final class Wall {
             if (distance >= best) {
                 continue;
             }
-            final double[] normal = edge.normal();
+            final double[] normal = inwardNormal(edge);
             // Move toward the edge midpoint first so a projection onto a corner also moves inside.
             final double mx = (edge.from().x() + edge.to().x()) / 2;
             final double mz = (edge.from().z() + edge.to().z()) / 2;
@@ -175,8 +166,8 @@ final class Wall {
             final double px = point[0] + along * (mx - point[0]);
             final double pz = point[1] + along * (mz - point[1]);
             for (double inset = 0.025; inset > 1e-12; inset /= 2) {
-                if (inside(px - normal[0] * inset, pz - normal[1] * inset)) {
-                    nearest = new Area.Point(px - normal[0] * inset, pz - normal[1] * inset);
+                if (inside(px + normal[0] * inset, pz + normal[1] * inset)) {
+                    nearest = new Area.Point(px + normal[0] * inset, pz + normal[1] * inset);
                     best = distance;
                     break;
                 }
@@ -229,50 +220,177 @@ final class Wall {
         if (best > 0.05) {
             return new double[] {(point[0] - x) / best, (point[1] - z) / best};
         }
-        final double[] normal = nearest.normal();
-        final boolean towardsInside = inside(point[0] + normal[0] * SIDE, point[1] + normal[1] * SIDE);
-        return towardsInside ? normal : new double[] {-normal[0], -normal[1]};
+        return inwardNormal(nearest);
     }
 
     boolean hasOutline() {
         return !edges.isEmpty();
     }
 
-    /**
-     * Panels one block wide on whole-block slots counted from the edge's first corner, so the lattice stands still.
-     *
-     * An edge of no whole length ends with a panel that overlaps the one before it.
-     */
-    private void place(final Edge edge) {
-        final double length = edge.length();
-        final int count = (int) Math.ceil(length);
-        final double[] normal = edge.normal();
-        final float yaw = (float) Math.toDegrees(Math.atan2(edge.dz(), edge.dx()));
-        final long edgeSeed = Double.doubleToLongBits(edge.from().x()) * 0x9E3779B97F4A7C15L
-                ^ Double.doubleToLongBits(edge.from().z());
-        for (int i = 0; i < count; i++) {
-            final double along = Math.max(0.5, Math.min(i + 0.5, length - 0.5)) / length;
-            final double x = edge.from().x() + edge.dx() * along;
-            final double z = edge.from().z() + edge.dz() * along;
-            final boolean left = inside(x + normal[0] * SIDE, z + normal[1] * SIDE);
-            final boolean right = inside(x - normal[0] * SIDE, z - normal[1] * SIDE);
-            if (left != right) {
-                final double sign = left ? 1 : -1;
-                final double px = x + sign * normal[0] * INSET;
-                final double pz = z + sign * normal[1] * INSET;
-                // Orient yaw so (-sin(yaw), cos(yaw)) always points inward.
-                final float orientedYaw = left ? yaw : (yaw + 180f) % 360f;
-                // Local positive X opposes the edge direction unless yaw is reversed to face inward.
-                final Panel panel = new Panel(px, pz, orientedYaw, i, edgeSeed, !left);
-                cells.computeIfAbsent(
-                                key(
-                                        Math.floorDiv((int) Math.floor(px), CELL),
-                                        Math.floorDiv((int) Math.floor(pz), CELL)),
-                                ignored -> new ArrayList<>())
-                        .add(panel);
-                panelCount++;
-            }
+    /** Computes the inward normal of an outline edge by probing inside the union region. */
+    private double[] inwardNormal(final Edge edge) {
+        final double[] left = edge.normal();
+        final double mx = (edge.from().x() + edge.to().x()) * 0.5;
+        final double mz = (edge.from().z() + edge.to().z()) * 0.5;
+        final double probe = Math.min(SIDE, Math.max(0.01, edge.length() * 0.25));
+        final boolean leftIn = inside(mx + left[0] * probe, mz + left[1] * probe);
+        final boolean rightIn = inside(mx - left[0] * probe, mz - left[1] * probe);
+        if (leftIn != rightIn) {
+            return leftIn ? left : new double[] {-left[0], -left[1]};
         }
+        // PathIterator outlines keep the interior on the right, so the negated left normal points inward.
+        return new double[] {-left[0], -left[1]};
+    }
+
+    /**
+     * Places non-overlapping panels along each miter-inset edge of {@code corners}.
+     * Adjacent edges meet edge-to-edge at convex and concave corners with zero gaps and zero overlaps.
+     */
+    private void placeLoop(final List<Area.Point> corners) {
+        final int n = corners.size();
+        final double[][] normals = new double[n][];
+        for (int i = 0; i < n; i++) {
+            final Edge e = new Edge(corners.get(i), corners.get((i + 1) % n));
+            normals[i] = e.length() > 1e-6 ? inwardNormal(e) : new double[] {0, 0};
+        }
+        final Area.Point[] miter = new Area.Point[n];
+        for (int i = 0; i < n; i++) {
+            final Area.Point v = corners.get(i);
+            final double[] nPrev = normals[(i - 1 + n) % n];
+            final double[] nCurr = normals[i];
+            final double denom = 1.0 + nPrev[0] * nCurr[0] + nPrev[1] * nCurr[1];
+            double ox;
+            double oz;
+            if (denom > 0.08) {
+                ox = INSET * (nPrev[0] + nCurr[0]) / denom;
+                oz = INSET * (nPrev[1] + nCurr[1]) / denom;
+                final double mag = Math.hypot(ox, oz);
+                if (mag > MAX_MITER) {
+                    ox *= MAX_MITER / mag;
+                    oz *= MAX_MITER / mag;
+                }
+            } else {
+                ox = INSET * nCurr[0];
+                oz = INSET * nCurr[1];
+            }
+            miter[i] = new Area.Point(v.x() + ox, v.z() + oz);
+        }
+        for (int i = 0; i < n; i++) {
+            placeMiteredEdge(miter[i], miter[(i + 1) % n], normals[i]);
+        }
+    }
+
+    private void placeMiteredEdge(final Area.Point from, final Area.Point to, final double[] inward) {
+        final double dx = to.x() - from.x();
+        final double dz = to.z() - from.z();
+        final double length = Math.hypot(dx, dz);
+        if (length < 0.04) {
+            return;
+        }
+        final float rawYaw = (float) Math.toDegrees(Math.atan2(dz, dx));
+        final boolean leftIsInward = (-dz / length) * inward[0] + (dx / length) * inward[1] > 0;
+        // Orient yaw so (-sin(yaw), cos(yaw)) always points inward.
+        final float orientedYaw = normalizeYaw(leftIsInward ? rawYaw : rawYaw + 180f);
+        final boolean slotsAscend = !leftIsInward;
+        final double ux = dx / length;
+        final double uz = dz / length;
+        final double pxAxis = -uz;
+        final double pzAxis = ux;
+        final double sFrom = from.x() * ux + from.z() * uz;
+        final double sTo = to.x() * ux + to.z() * uz;
+        final double perp = from.x() * pxAxis + from.z() * pzAxis;
+        final long edgeSeed = Double.doubleToLongBits(Math.rint(perp * 100.0) / 100.0) * 0x9E3779B97F4A7C15L
+                ^ Float.floatToIntBits(orientedYaw);
+        placeEdgePanels(ux, uz, pxAxis, pzAxis, perp, sFrom, sTo, length, orientedYaw, edgeSeed, slotsAscend);
+    }
+
+    private void placeEdgePanels(
+            final double ux,
+            final double uz,
+            final double pxAxis,
+            final double pzAxis,
+            final double perp,
+            final double sFrom,
+            final double sTo,
+            final double length,
+            final float yaw,
+            final long edgeSeed,
+            final boolean slotsAscend) {
+        final int kStart = (int) Math.ceil(sFrom + 0.15 - 1e-9);
+        final int kEnd = (int) Math.floor(sTo - 0.15 + 1e-9);
+        if (length <= 1.24 || kStart >= kEnd) {
+            final int count = panelCountForLength(length);
+            final double panelWidth = length / count;
+            final int baseSlot = (int) Math.floor(sFrom);
+            for (int i = 0; i < count; i++) {
+                final double sMid = sFrom + (i + 0.5) * panelWidth;
+                addPanel(
+                        ux * sMid + pxAxis * perp,
+                        uz * sMid + pzAxis * perp,
+                        yaw,
+                        baseSlot + i,
+                        edgeSeed,
+                        slotsAscend,
+                        panelWidth);
+            }
+            return;
+        }
+        final double wStart = kStart - sFrom;
+        if (wStart >= 0.04) {
+            final double sMid = (sFrom + kStart) * 0.5;
+            addPanel(
+                    ux * sMid + pxAxis * perp,
+                    uz * sMid + pzAxis * perp,
+                    yaw,
+                    kStart - 1,
+                    edgeSeed,
+                    slotsAscend,
+                    wStart);
+        }
+        for (int k = kStart; k < kEnd; k++) {
+            final double sMid = k + 0.5;
+            addPanel(ux * sMid + pxAxis * perp, uz * sMid + pzAxis * perp, yaw, k, edgeSeed, slotsAscend, 1.0);
+        }
+        final double wEnd = sTo - kEnd;
+        if (wEnd >= 0.04) {
+            final double sMid = (kEnd + sTo) * 0.5;
+            addPanel(ux * sMid + pxAxis * perp, uz * sMid + pzAxis * perp, yaw, kEnd, edgeSeed, slotsAscend, wEnd);
+        }
+    }
+
+    private void addPanel(
+            final double px,
+            final double pz,
+            final float yaw,
+            final int slot,
+            final long edgeSeed,
+            final boolean slotsAscend,
+            final double width) {
+        final Panel panel = new Panel(px, pz, yaw, slot, edgeSeed, slotsAscend, width);
+        cells.computeIfAbsent(
+                        key(Math.floorDiv((int) Math.floor(px), CELL), Math.floorDiv((int) Math.floor(pz), CELL)),
+                        ignored -> new ArrayList<>())
+                .add(panel);
+        panelCount++;
+    }
+
+    /** Chooses panel count so every panel width stays within {@code [0.04, 1.20]} blocks without overlap. */
+    static int panelCountForLength(final double length) {
+        if (length <= 1.20) {
+            return 1;
+        }
+        if (length < 1.50) {
+            return 2;
+        }
+        return (int) Math.round(length);
+    }
+
+    private static float normalizeYaw(final float yaw) {
+        float y = yaw % 360f;
+        if (y < 0f) {
+            y += 360f;
+        }
+        return y == 360f ? 0f : y;
     }
 
     private static long key(final int cellX, final int cellZ) {

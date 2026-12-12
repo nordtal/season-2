@@ -2,7 +2,9 @@ package eu.nordtal.season.smp.wall;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.ToIntBiFunction;
@@ -48,8 +50,12 @@ final class Grounds {
     /** Maximum height difference between adjacent Nether panels that tilts smoothly across their seam. */
     static final int NETHER_SEAM_STEP = 6;
 
-    private final Map<String, Map<Panel, Read>> surfaces = new HashMap<>();
+    /** Maximum cached block-column surface reads per world before evicting stale entries. */
+    private static final int MAX_CACHED_COLUMNS = 16_384;
+
+    private final Map<String, Map<ColumnKey, ColumnRead>> columns = new HashMap<>();
     private final Map<String, Map<Panel, Shaped>> worlds = new HashMap<>();
+    private final Set<String> ceilingWorlds = new HashSet<>();
 
     /**
      * The ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} while both inside chunks are unloaded.
@@ -58,27 +64,28 @@ final class Grounds {
     Band.Ground at(final World world, final Wall wall, final Panel panel, final int fromY, final long now) {
         final Map<Panel, Shaped> shapes = worlds.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
         final boolean ceiling = world.hasCeiling();
+        if (ceiling) {
+            ceilingWorlds.add(world.getName());
+        }
         final int height = ceiling ? fromY : 0;
         final Shaped before = shapes.get(panel);
         if (before != null && before.fromY() == height && now - before.at() < FRESH) {
             return before.ground();
         }
-        final Map<Panel, Read> reads = surfaces.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
+        final Map<ColumnKey, ColumnRead> cols = columns.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
+        final Map<Panel, @Nullable Surface> local = new HashMap<>();
         final boolean[] complete = {true};
         final Function<Panel, @Nullable Surface> reader = near -> {
-            final Read read = reads.get(near);
-            final Surface surface;
-            if (read != null && read.fromY() == height && now - read.at() < FRESH) {
-                surface = read.surface();
-            } else {
-                surface = surfaceAt(near, (x, z) -> surface(world, x, z, height));
-                if (surface != null && surface.complete()) {
-                    reads.put(near, new Read(surface, height, now));
-                } else {
-                    complete[0] = false;
-                }
+            if (local.containsKey(near)) {
+                return local.get(near);
             }
-            return surface == null || surface.empty() ? null : surface;
+            final Surface surface = surfaceAt(near, (x, z) -> readColumn(world, cols, x, z, height, now));
+            if (surface == null || !surface.complete()) {
+                complete[0] = false;
+            }
+            final Surface result = surface == null || surface.empty() ? null : surface;
+            local.put(near, result);
+            return result;
         };
         final Band.Ground ground = ceiling
                 ? shapeCeilingWithSeams(panel, wall.near(panel.x(), panel.z(), 2), reader)
@@ -93,13 +100,66 @@ final class Grounds {
         return ground;
     }
 
+    private static int readColumn(
+            final World world,
+            final Map<ColumnKey, ColumnRead> cols,
+            final double x,
+            final double z,
+            final int fromY,
+            final long now) {
+        final int blockX = (int) Math.floor(x);
+        final int blockZ = (int) Math.floor(z);
+        return readCachedColumn(cols, blockX, blockZ, fromY, now, () -> surface(world, blockX, blockZ, fromY));
+    }
+
+    static int readCachedColumn(
+            final Map<ColumnKey, ColumnRead> cols,
+            final int blockX,
+            final int blockZ,
+            final int fromY,
+            final long now,
+            final java.util.function.IntSupplier probe) {
+        final ColumnKey key = new ColumnKey(blockX, blockZ, fromY);
+        final ColumnRead cached = cols.get(key);
+        if (cached != null && now - cached.at() < FRESH) {
+            return cached.surfaceY();
+        }
+        final int y = probe.getAsInt();
+        if (y != UNLOADED) {
+            if (cols.size() >= MAX_CACHED_COLUMNS) {
+                cols.values().removeIf(read -> now - read.at() >= FRESH);
+                if (cols.size() >= MAX_CACHED_COLUMNS) {
+                    cols.clear();
+                }
+            }
+            cols.put(key, new ColumnRead(y, now));
+        }
+        return y;
+    }
+
     /** Forgets what a block change at {@code blockX}, {@code blockZ} may have changed. */
     void invalidate(final String world, final int blockX, final int blockZ) {
         final double cx = blockX + 0.5;
         final double cz = blockZ + 0.5;
-        final Map<Panel, Read> reads = surfaces.get(world);
-        if (reads != null) {
-            reads.keySet().removeIf(panel -> panel.distance(cx, cz) <= INVALIDATE_RADIUS);
+        final Map<ColumnKey, ColumnRead> cols = columns.get(world);
+        if (cols != null) {
+            final double r2 = INVALIDATE_RADIUS * INVALIDATE_RADIUS;
+            if (ceilingWorlds.contains(world)) {
+                cols.keySet().removeIf(col -> {
+                    final double dx = col.blockX() + 0.5 - cx;
+                    final double dz = col.blockZ() + 0.5 - cz;
+                    return dx * dx + dz * dz <= r2;
+                });
+            } else {
+                final int r = (int) Math.ceil(INVALIDATE_RADIUS);
+                for (int dx = -r; dx <= r; dx++) {
+                    for (int dz = -r; dz <= r; dz++) {
+                        if (dx * dx + dz * dz <= r2) {
+                            cols.remove(new ColumnKey(blockX + dx, blockZ + dz, 0));
+                        }
+                    }
+                }
+            }
         }
         final Map<Panel, Shaped> shapes = worlds.get(world);
         if (shapes != null) {
@@ -108,12 +168,19 @@ final class Grounds {
     }
 
     void clear() {
-        surfaces.clear();
+        columns.clear();
         worlds.clear();
+        ceilingWorlds.clear();
     }
 
     void clear(final String world) {
-        surfaces.remove(world);
+        columns.remove(world);
+        worlds.remove(world);
+        ceilingWorlds.remove(world);
+    }
+
+    /** Drops cached panel shapes for {@code world} while keeping raw block-column reads warm across front steps. */
+    void clearShapes(final String world) {
         worlds.remove(world);
     }
 
@@ -145,7 +212,7 @@ final class Grounds {
     }
 
     /**
-     * Anchors a ceiling-world panel directly to its own column surface so ledges and chasms step cleanly.
+     * Anchors a ceiling-world panel directly to its own column surface so ledges and chasms follow local terrain.
      * Smooths seams across steps up to {@link #NETHER_SEAM_STEP} blocks and leaves sheer drops unsloped.
      */
     static Band.Ground shapeCeilingWithSeams(
@@ -197,22 +264,55 @@ final class Grounds {
             if (perp > 0.25) {
                 continue;
             }
+            final double expected = (panel.width() + other.width()) * 0.5;
             final double along = dx * tangent[0] + dz * tangent[1];
-            if (along < -0.25 && along > -1.5) {
-                final double err = Math.abs(along + 1.0);
+            if (along < -0.15 && along > -(expected + 0.5)) {
+                final double err = Math.abs(along + expected);
                 if (err < leftBest) {
                     leftBest = err;
                     leftNeighbor = other;
                 }
-            } else if (along > 0.25 && along < 1.5) {
-                final double err = Math.abs(along - 1.0);
+            } else if (along > 0.15 && along < (expected + 0.5)) {
+                final double err = Math.abs(along - expected);
                 if (err < rightBest) {
                     rightBest = err;
                     rightNeighbor = other;
                 }
             }
         }
+        if (leftNeighbor == null || rightNeighbor == null) {
+            final double halfW = panel.width() * 0.5;
+            if (leftNeighbor == null) {
+                leftNeighbor =
+                        cornerNeighbor(panel, allNear, panel.x() - tangent[0] * halfW, panel.z() - tangent[1] * halfW);
+            }
+            if (rightNeighbor == null) {
+                rightNeighbor =
+                        cornerNeighbor(panel, allNear, panel.x() + tangent[0] * halfW, panel.z() + tangent[1] * halfW);
+            }
+        }
         return new Neighbors(leftNeighbor, rightNeighbor);
+    }
+
+    private static @Nullable Panel cornerNeighbor(
+            final Panel panel, final Collection<Panel> allNear, final double endX, final double endZ) {
+        Panel best = null;
+        double bestDist = 0.25;
+        for (final Panel other : allNear) {
+            if (other.equals(panel) || Math.abs(other.yaw() - panel.yaw()) <= 0.5f) {
+                continue;
+            }
+            final double[] ot = tangent(other.yaw());
+            final double ohw = other.width() * 0.5;
+            final double d1 = Math.hypot(endX - (other.x() - ot[0] * ohw), endZ - (other.z() - ot[1] * ohw));
+            final double d2 = Math.hypot(endX - (other.x() + ot[0] * ohw), endZ - (other.z() + ot[1] * ohw));
+            final double d = Math.min(d1, d2);
+            if (d < bestDist) {
+                bestDist = d;
+                best = other;
+            }
+        }
+        return best;
     }
 
     private record Neighbors(@Nullable Panel left, @Nullable Panel right) {}
@@ -377,9 +477,7 @@ final class Grounds {
         int surface(double x, double z);
     }
 
-    private static int surface(final World world, final double x, final double z, final int fromY) {
-        final int blockX = (int) Math.floor(x);
-        final int blockZ = (int) Math.floor(z);
+    private static int surface(final World world, final int blockX, final int blockZ, final int fromY) {
         if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) {
             return UNLOADED;
         }
@@ -458,7 +556,9 @@ final class Grounds {
         }
     }
 
-    private record Read(Surface surface, int fromY, long at) {}
+    record ColumnKey(int blockX, int blockZ, int fromY) {}
+
+    record ColumnRead(int surfaceY, long at) {}
 
     private record Shaped(Band.Ground ground, int fromY, long at) {}
 }

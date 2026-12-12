@@ -1,0 +1,161 @@
+package eu.nordtal.season.smp.wall;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/** Steps packed shader width brightness and stub sub-step models across the teleport glide. */
+final class FieldWidthRamp {
+
+    private FieldWidthRamp() {}
+
+    static void sync(
+            final Map<UUID, Viewer> viewers,
+            final WallDisplay.Sink packets,
+            final Consumer<Runnable> nextTick,
+            final UUID id,
+            final Viewer viewer,
+            final Viewer.ShownField before,
+            final Strips.FieldStrip strip,
+            final int targetBright,
+            final int left) {
+        final double oldWidth = before.columnWidth();
+        final double newWidth = strip.columnWidth();
+        final int oldBright = before.brightness();
+        final int entity = before.id();
+        final Strips.FieldAppearance targetApp = strip.appearance();
+        if (left > 0 || Math.abs(oldWidth - newWidth) <= 0.02) {
+            if (!before.appearance().equals(targetApp)) {
+                packets.remodelFieldStrip(id, entity, targetApp);
+            }
+            if (oldBright != targetBright) {
+                packets.updateFieldBrightness(id, entity, targetBright);
+            }
+            return;
+        }
+        final boolean shrinking = newWidth < oldWidth;
+        final double w0 = shrinking ? oldWidth : oldWidth + (newWidth - oldWidth) / WallPackets.SPREAD_INTERP_TICKS;
+        final int b0 = WallPackets.fieldBright(viewer.skyActive(), viewer.floatAllowed(), w0);
+        final Strips.FieldAppearance a0 = appearanceAt(targetApp, w0);
+        if (!before.appearance().equals(a0)) {
+            packets.remodelFieldStrip(id, entity, a0);
+        }
+        if (b0 != oldBright) {
+            packets.updateFieldBrightness(id, entity, b0);
+        }
+        final int steps = WallPackets.SPREAD_INTERP_TICKS;
+        step(
+                viewers,
+                packets,
+                nextTick,
+                new Ramp(
+                        id,
+                        viewer,
+                        entity,
+                        strip.key(),
+                        oldWidth,
+                        newWidth,
+                        targetBright,
+                        targetApp,
+                        steps,
+                        shrinking ? steps : steps - 1,
+                        shrinking),
+                b0,
+                a0,
+                1);
+    }
+
+    /** Steps a newly spawned corner stub's width brightness and sub-step model across its glide ticks. */
+    static void rampSpawned(
+            final Map<UUID, Viewer> viewers,
+            final WallDisplay.Sink packets,
+            final Consumer<Runnable> nextTick,
+            final UUID id,
+            final Viewer viewer,
+            final int entity,
+            final Strips.FieldStrip strip,
+            final double startWidth,
+            final int startBright,
+            final Strips.FieldAppearance startApp,
+            final int targetBright) {
+        final int steps = WallPackets.SPREAD_INTERP_TICKS - 1;
+        step(
+                viewers,
+                packets,
+                nextTick,
+                new Ramp(
+                        id,
+                        viewer,
+                        entity,
+                        strip.key(),
+                        startWidth,
+                        strip.columnWidth(),
+                        targetBright,
+                        strip.appearance(),
+                        steps,
+                        steps,
+                        true),
+                startBright,
+                startApp,
+                1);
+    }
+
+    static Strips.FieldAppearance appearanceAt(final Strips.FieldAppearance target, final double width) {
+        final String model = Look.stubSubModel(target.model(), width);
+        return model.equals(target.model()) ? target : new Strips.FieldAppearance(model, target.tints());
+    }
+
+    private static void step(
+            final Map<UUID, Viewer> viewers,
+            final WallDisplay.Sink packets,
+            final Consumer<Runnable> nextTick,
+            final Ramp ramp,
+            final int prevBright,
+            final Strips.FieldAppearance prevApp,
+            final int stepIndex) {
+        if (stepIndex > ramp.lastStep()) {
+            return;
+        }
+        nextTick.accept(() -> {
+            if (viewers.get(ramp.id()) != ramp.viewer()) {
+                return;
+            }
+            final Viewer.ShownField live = ramp.viewer().fieldStrips().get(ramp.key());
+            if (live == null
+                    || live.id() != ramp.entity()
+                    || live.brightness() != ramp.targetBright()
+                    || !live.appearance().equals(ramp.targetApp())) {
+                return;
+            }
+            final double frac =
+                    ramp.shrinking() ? (double) stepIndex / ramp.steps() : (double) (stepIndex + 1) / ramp.steps();
+            final double w = ramp.oldWidth() + (ramp.newWidth() - ramp.oldWidth()) * frac;
+            final int nextBright = stepIndex == ramp.lastStep()
+                    ? ramp.targetBright()
+                    : WallPackets.fieldBright(
+                            ramp.viewer().skyActive(), ramp.viewer().floatAllowed(), w);
+            final Strips.FieldAppearance nextApp =
+                    stepIndex == ramp.lastStep() ? ramp.targetApp() : appearanceAt(ramp.targetApp(), w);
+            if (!nextApp.equals(prevApp)) {
+                packets.remodelFieldStrip(ramp.id(), ramp.entity(), nextApp);
+            }
+            if (nextBright != prevBright) {
+                packets.updateFieldBrightness(ramp.id(), ramp.entity(), nextBright);
+            }
+            step(viewers, packets, nextTick, ramp, nextBright, nextApp, stepIndex + 1);
+        });
+    }
+
+    private record Ramp(
+            UUID id,
+            Viewer viewer,
+            int entity,
+            Strips.FieldKey key,
+            double oldWidth,
+            double newWidth,
+            int targetBright,
+            Strips.FieldAppearance targetApp,
+            int steps,
+            int lastStep,
+            boolean shrinking) {}
+}

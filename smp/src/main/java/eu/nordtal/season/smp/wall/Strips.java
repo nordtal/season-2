@@ -377,9 +377,16 @@ final class Strips {
             return Math.min(start, end) < TIER_BOUNDS.length;
         }
 
-        /** This fade {@code steps} alpha tiers fainter, invisible past the last tier. */
+        /** This fade {@code steps} alpha tiers fainter, clamping visible boundaries at the last visible tier. */
         Fade fainter(final int steps) {
-            return new Fade(Math.min(start + steps, TIER_BOUNDS.length), Math.min(end + steps, TIER_BOUNDS.length));
+            return new Fade(shiftVisible(start, steps), shiftVisible(end, steps));
+        }
+
+        private static int shiftVisible(final int tier, final int steps) {
+            if (tier >= TIER_BOUNDS.length - 1) {
+                return tier;
+            }
+            return Math.min(tier + steps, TIER_BOUNDS.length - 2);
         }
     }
 

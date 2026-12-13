@@ -36,9 +36,10 @@ final class Grounds {
     /** How far along the wall a panel's foot stays flat at a lower neighbour before ramping up. */
     static final double FOOT_FLAT = 3.0;
 
-    /** Minimum and maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
+    /** Minimum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
     static final double MIN_SMOOTH_WIDTH = 14.0;
 
+    /** Maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
     static final double SPREAD = 26.0;
 
     /** Fixed world height anchoring pure open-void End borders when no island stands within reach. */
@@ -57,10 +58,21 @@ final class Grounds {
     private final Map<String, Map<Panel, Shaped>> worlds = new HashMap<>();
     private final Set<String> ceilingWorlds = new HashSet<>();
 
-    /**
-     * Returns the ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} when unloaded or open void.
-     * Open End void is anchored later by {@link #fillUnknown} to nearby islands or {@link #END_VOID_GROUND}.
-     */
+    /** Whether {@code at} sits underground beneath a solid surface with low sky light in the Overworld. */
+    static boolean isUnderground(final Look look, final World world, final org.bukkit.Location at) {
+        if (look != Look.FIELD) {
+            return false;
+        }
+        final int bx = at.getBlockX();
+        final int bz = at.getBlockZ();
+        if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+            return false;
+        }
+        final int highest = world.getHighestBlockYAt(bx, bz, HeightMap.MOTION_BLOCKING_NO_LEAVES);
+        return highest > at.getBlockY() + 4 && at.getBlock().getLightFromSky() <= 2;
+    }
+
+    /** Returns the ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} when unloaded or open void. */
     Band.Ground at(final World world, final Wall wall, final Panel panel, final int fromY, final long now) {
         final Map<Panel, Shaped> shapes = worlds.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
         final boolean ceiling = world.hasCeiling();
@@ -75,6 +87,8 @@ final class Grounds {
         final Map<ColumnKey, ColumnRead> cols = columns.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
         final Map<Panel, @Nullable Surface> local = new HashMap<>();
         final boolean[] complete = {true};
+        final @Nullable Integer voidGround =
+                world.getEnvironment() == World.Environment.THE_END ? END_VOID_GROUND : null;
         final Function<Panel, @Nullable Surface> reader = near -> {
             if (local.containsKey(near)) {
                 return local.get(near);
@@ -86,11 +100,12 @@ final class Grounds {
             if (surface == null || !surface.complete()) {
                 complete[0] = false;
             }
-            final Surface result = surface == null || surface.empty() ? null : surface;
+            final Surface result = surface == null ? null : (surface.empty() && voidGround == null ? null : surface);
             local.put(near, result);
             return result;
         };
-        final Band.Ground ground = shapeWithSeams(panel, wall.near(panel.x(), panel.z(), SPREAD + 2), reader);
+        final Band.Ground ground =
+                shapeWithSeams(panel, wall.near(panel.x(), panel.z(), SPREAD + 2), reader, voidGround);
         if (complete[0]) {
             shapes.put(panel, new Shaped(ground, height, now));
         }
@@ -394,13 +409,21 @@ final class Grounds {
      */
     static Band.Ground shapeWithSeams(
             final Panel panel, final Collection<Panel> allNear, final Function<Panel, @Nullable Surface> surfaces) {
-        final Band.Ground own = shape(panel, within(panel, allNear, SPREAD), surfaces);
+        return shapeWithSeams(panel, allNear, surfaces, null);
+    }
+
+    static Band.Ground shapeWithSeams(
+            final Panel panel,
+            final Collection<Panel> allNear,
+            final Function<Panel, @Nullable Surface> surfaces,
+            final @Nullable Integer voidGround) {
+        final Band.Ground own = shape(panel, within(panel, allNear, SPREAD), surfaces, voidGround);
         if (own.equals(Band.Ground.UNKNOWN)) {
             return Band.Ground.UNKNOWN;
         }
         final Neighbors neighbors = neighbors(panel, allNear);
-        final int leftQ = seamDelta(neighbors.left(), own.topQ(), allNear, surfaces);
-        final int rightQ = seamDelta(neighbors.right(), own.topQ(), allNear, surfaces);
+        final int leftQ = seamDelta(neighbors.left(), own.topQ(), allNear, surfaces, voidGround);
+        final int rightQ = seamDelta(neighbors.right(), own.topQ(), allNear, surfaces, voidGround);
         return new Band.Ground(own.foot(), own.topQ(), leftQ, rightQ);
     }
 
@@ -477,11 +500,12 @@ final class Grounds {
             final @Nullable Panel neighbor,
             final int ownTopQ,
             final Collection<Panel> allNear,
-            final Function<Panel, @Nullable Surface> surfaces) {
+            final Function<Panel, @Nullable Surface> surfaces,
+            final @Nullable Integer voidGround) {
         if (neighbor == null) {
             return 0;
         }
-        final Band.Ground other = shape(neighbor, within(neighbor, allNear, SPREAD), surfaces);
+        final Band.Ground other = shape(neighbor, within(neighbor, allNear, SPREAD), surfaces, voidGround);
         if (other.equals(Band.Ground.UNKNOWN)) {
             return 0;
         }
@@ -513,15 +537,26 @@ final class Grounds {
      */
     static Band.Ground shape(
             final Panel panel, final Collection<Panel> near, final Function<Panel, @Nullable Surface> surfaces) {
+        return shape(panel, near, surfaces, null);
+    }
+
+    static Band.Ground shape(
+            final Panel panel,
+            final Collection<Panel> near,
+            final Function<Panel, @Nullable Surface> surfaces,
+            final @Nullable Integer voidGround) {
         final Surface own = surfaces.apply(panel);
         if (own == null) {
             return Band.Ground.UNKNOWN;
+        }
+        if (own.empty()) {
+            return voidGround == null ? Band.Ground.UNKNOWN : shapeVoid(panel, near, surfaces, voidGround);
         }
         int foot = own.low();
         double top = own.high();
         for (final Panel other : near) {
             final Surface surface = other.equals(panel) ? own : surfaces.apply(other);
-            if (surface == null) {
+            if (surface == null || surface.empty()) {
                 continue;
             }
             final double distance = panel.distance(other.x(), other.z());
@@ -539,6 +574,34 @@ final class Grounds {
             }
         }
         final int topQ = (int) Math.round(top * 4.0);
+        return new Band.Ground(Math.min(foot, (int) Math.floor(top)), topQ, 0, 0);
+    }
+
+    private static Band.Ground shapeVoid(
+            final Panel panel,
+            final Collection<Panel> near,
+            final Function<Panel, @Nullable Surface> surfaces,
+            final int voidGround) {
+        Surface nearest = null;
+        double nearestDist = SPREAD;
+        for (final Panel other : near) {
+            final Surface surface = surfaces.apply(other);
+            if (surface == null || surface.empty()) {
+                continue;
+            }
+            final double distance = panel.distance(other.x(), other.z());
+            if (distance < nearestDist) {
+                nearestDist = distance;
+                nearest = surface;
+            }
+        }
+        if (nearest == null) {
+            return Band.Ground.flat(voidGround);
+        }
+        final double blend = 0.5 * (1.0 + Math.cos(Math.PI * nearestDist / SPREAD));
+        final double top = voidGround + (nearest.high() - voidGround) * blend;
+        final int topQ = (int) Math.round(top * 4.0);
+        final int foot = Math.min(voidGround, nearest.low());
         return new Band.Ground(Math.min(foot, (int) Math.floor(top)), topQ, 0, 0);
     }
 

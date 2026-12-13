@@ -241,7 +241,7 @@ class BorderFallbackMarkersTest {
         val end = texture(textures, "end_body_t0")
         val nether = texture(textures, "nether_body_t0")
         val netherTop = texture(textures, "nether_top_t0")
-        for ((body, alpha) in listOf(end to 154, nether to 212)) {
+        for ((body, alpha) in listOf(end to 158, nether to 216)) {
             val marker = BorderFallbacks.BODY_MARKER_RGBS[if (body == end) 2 else 1]
             val laneCorners = (0 until 8).flatMap { lane -> listOf(lane * 16, lane * 16 + 15) }
             val interiorRows =

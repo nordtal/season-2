@@ -35,7 +35,7 @@ layout(location = 7) in vec4 wallCoord;      // nordtal, from item.vsh
 layout(location = 8) in vec3 wallView;       // nordtal, from item.vsh
 layout(location = 9) in vec2 wallGround;     // nordtal, from item.vsh
 layout(location = 10) in vec3 wallSpan;      // nordtal, from item.vsh
-layout(location = 11) flat in ivec3 wallMeta;     // nordtal, from item.vsh: look ID (low 4 bits) | mode (bits 4..5), LUT tile origin
+layout(location = 11) flat in ivec3 wallMeta;     // nordtal, from item.vsh: look ID (low 4 bits) | mode (bit 4), LUT tile origin
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;

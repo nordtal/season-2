@@ -47,6 +47,7 @@ object BorderFallbacks {
     private const val BOTTOM_FADE_BLOCKS = 14
     private const val CREST_WIDTH = 128
     private const val END_CREST_MIST = 0xAA92EE
+    private const val END_VOID_MIST = 0x05030A
     private const val SNOW_W = 128
     private const val SNOW_H = 128
     private const val SNOW_FRAMES = 64
@@ -95,13 +96,13 @@ object BorderFallbacks {
         listOf(
             LookSpec(
                 name = "field",
-                shades = intArrayOf(0x4E86F4, 0x6CA4FC, 0x98C4FF),
-                light = 0xCAE4FF,
-                mist = 0x80B6FF,
-                markerRgb = 0x74A8FA,
+                shades = intArrayOf(0x2866EC, 0x4484FA, 0x74ACFF),
+                light = 0xC2E0FF,
+                mist = 0x62A0FF,
+                markerRgb = 0x4484FA,
                 particleTint = SKY_SNOW_TINT,
                 particleSheet = null,
-                tiers = intArrayOf(164, 160, 154, 146, 136, 122, 92, 46),
+                tiers = intArrayOf(194, 190, 186, 180, 174, 166, 134, 72),
                 topBlocks = 7,
                 jaggedTop = true,
                 hasBottomFade = false,
@@ -116,7 +117,7 @@ object BorderFallbacks {
                 markerRgb = 0xD85C35,
                 particleTint = 0xFFD8A0,
                 particleSheet = "nether_embers",
-                tiers = intArrayOf(212, 204, 194, 180, 162, 134, 86, 36),
+                tiers = intArrayOf(216, 210, 202, 192, 178, 158, 112, 54),
                 topBlocks = 7,
                 jaggedTop = false,
                 hasBottomFade = false,
@@ -131,7 +132,7 @@ object BorderFallbacks {
                 markerRgb = 0x7662DD,
                 particleTint = 0xE8E2FF,
                 particleSheet = "end_motes",
-                tiers = intArrayOf(154, 144, 132, 116, 96, 70, 40, 16),
+                tiers = intArrayOf(158, 148, 136, 122, 104, 82, 56, 34),
                 topBlocks = 10,
                 jaggedTop = false,
                 hasBottomFade = true,
@@ -486,9 +487,9 @@ object BorderFallbacks {
             val fromTop = y.toDouble() / (h - 1).coerceAtLeast(1)
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
-                val reach = (0.82 + 0.018 * wave[u]).coerceIn(0.70, 0.94)
+                val reach = (0.86 + 0.020 * wave[u]).coerceIn(0.74, 0.96)
                 val progress = (fromTop / reach).coerceIn(0.0, 1.0)
-                val eased = quintic(1.0 - progress).pow(1.25)
+                val eased = quintic(1.0 - progress).pow(1.4)
                 val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * eased
                 val a = smoothAlpha(opacity, eased)
@@ -496,7 +497,9 @@ object BorderFallbacks {
                     img.setRGB(x, y, 0)
                 } else {
                     val base = bodyShade(look, u, 0, w, bodyH)
-                    img.setRGB(x, y, argb(a, applyFadeMist(base, look.mist, opacity, eased, 0.55)))
+                    // Darken RGB to black void before shader alphaTestRef (0.1 ~ 26/255) discards the edge.
+                    val voidFade = smoothstep(76.0, 26.0, opacity)
+                    img.setRGB(x, y, argb(a, blendRgb(base, END_VOID_MIST, voidFade)))
                 }
             }
         }

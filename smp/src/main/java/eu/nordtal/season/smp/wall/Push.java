@@ -17,7 +17,7 @@ final class Push {
     static final double WALK_LIFT = 0.12;
 
     /** Minimum time in milliseconds between ground pushback impulses while inside the border. */
-    static final long WALK_COOLDOWN = 300;
+    static final long WALK_COOLDOWN = 200;
 
     /** The speed in blocks per tick that turns a glider or a vehicle back, above the fastest glide into the wall. */
     static final double REBOUND = 1.4;
@@ -25,8 +25,8 @@ final class Push {
     /** The speed in blocks per tick that lifts a glider outside the wall while it turns back. */
     static final double LIFT = 0.35;
 
-    /** How far before the wall a player on foot is turned back, in blocks, just clearing the player hitbox. */
-    static final double CUSHION = 0.35;
+    /** How far before the wall a player on foot is turned back, in blocks, clearing the hitbox plus one sprint step. */
+    static final double CUSHION = 0.55;
 
     /**
      * The velocity {x, y, z} that pushes a player on foot back before the wall, or null when not approaching it.

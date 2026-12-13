@@ -307,7 +307,7 @@ final class StripMigration {
                 && !coveredOnOuterSide(olds, yaw, nx, nz, tx, tz, baseX, baseZ, bestNormal, sTarget - halfTarget, -1)) {
             final double sInner = sTarget + halfTarget;
             final double sOldOuter = sOld - halfOld;
-            final boolean fillMerged = !closest.migrated() && sOldOuter < sInner - 0.01;
+            final boolean fillMerged = !closest.kept() && sOldOuter < sInner - 0.01;
             final double startS = fillMerged ? 0.5 * (sOldOuter + sInner) : Math.min(sInner, sOldOuter);
             final double startWidth = fillMerged ? Math.max(0.01, sInner - sOldOuter) : 0.01;
             return new SpawnGlide(baseX + (startS - sTarget) * tx, baseZ + (startS - sTarget) * tz, startWidth);
@@ -318,7 +318,7 @@ final class StripMigration {
                 && !coveredOnOuterSide(olds, yaw, nx, nz, tx, tz, baseX, baseZ, bestNormal, sTarget + halfTarget, 1)) {
             final double sInner = sTarget - halfTarget;
             final double sOldOuter = sOld + halfOld;
-            final boolean fillMerged = !closest.migrated() && sOldOuter > sInner + 0.01;
+            final boolean fillMerged = !closest.kept() && sOldOuter > sInner + 0.01;
             final double startS = fillMerged ? 0.5 * (sInner + sOldOuter) : Math.max(sInner, sOldOuter);
             final double startWidth = fillMerged ? Math.max(0.01, sOldOuter - sInner) : 0.01;
             return new SpawnGlide(baseX + (startS - sTarget) * tx, baseZ + (startS - sTarget) * tz, startWidth);
@@ -347,7 +347,7 @@ final class StripMigration {
         double outerLeft = Double.POSITIVE_INFINITY;
         double outerRight = Double.NEGATIVE_INFINITY;
         for (final OldEdge old : olds) {
-            if (old.migrated() || Math.abs(old.yaw() - yaw) > 0.5f) {
+            if (old.kept() || Math.abs(old.yaw() - yaw) > 0.5f) {
                 continue;
             }
             final double normal = (refX - old.x()) * nx + (refZ - old.z()) * nz;
@@ -415,5 +415,5 @@ final class StripMigration {
     }
 
     private record OldEdge(
-            double x, double z, float yaw, int width, double colWidth, boolean disappearing, boolean migrated) {}
+            double x, double z, float yaw, int width, double colWidth, boolean disappearing, boolean kept) {}
 }

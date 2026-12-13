@@ -120,6 +120,15 @@ class GroundsTest {
                 new Grounds.Surface(60, 60, true), Grounds.surfaceAt(panel, (x, z) -> z >= 1.0 ? 60 : Grounds.EMPTY));
         assertEquals(Grounds.Surface.VOID, Grounds.surfaceAt(panel, (x, z) -> Grounds.EMPTY));
         assertNull(Grounds.surfaceAt(panel, (x, z) -> z >= 1.0 ? Grounds.EMPTY : Grounds.UNLOADED));
+
+        // End void panels blend over SPREAD from an island to fixed END_VOID_GROUND regardless of player reach.
+        final List<Panel> panels = row();
+        final java.util.function.Function<Panel, Grounds.Surface> island =
+                p -> p.x() < 20.0 ? new Grounds.Surface(75, 75) : Grounds.Surface.VOID;
+        final Band.Ground nearIsland = Grounds.shapeWithSeams(panels.get(25), panels, island, Grounds.END_VOID_GROUND);
+        final Band.Ground farVoid = Grounds.shapeWithSeams(panels.get(70), panels, island, Grounds.END_VOID_GROUND);
+        assertTrue(nearIsland.top() > Grounds.END_VOID_GROUND && nearIsland.top() < 75.0);
+        assertEquals(Grounds.END_VOID_GROUND, farVoid.top(), 1e-6);
     }
 
     @Test

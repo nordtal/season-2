@@ -265,6 +265,45 @@ class StripsTest {
         assertEquals(Strips.FADE_STEPS, Strips.groundFade(0.20));
         assertEquals(Strips.FADE_STEPS - 1, Strips.skyFade(0.20));
         assertEquals(0, Strips.skyFade(0.50));
+
+        // Mid and far chunks (e.g. 75 blocks away) stay visible on every take-off tick instead of vanishing.
+        for (final double dist : new double[] {20.0, 45.0, 75.0}) {
+            for (int tick = 0; tick <= Band.STRETCH_TICKS; tick++) {
+                final double stretched = tick / (double) Band.STRETCH_TICKS;
+                final var farStrips = Strips.fallbackStrips(
+                        Look.FIELD, grounds, 4.0, 66.0, dist, stretched, false, -64, 320, 3, Map.of());
+                assertFalse(farStrips.isEmpty(), "wall vanished at dist=" + dist + " stretched=" + stretched);
+            }
+        }
+    }
+
+    @Test
+    void groundFallbacksHonorPrecomputedCornerSeamDeltasAtRunEndpoints() {
+        final Wall square = new Wall(List.of(WallTest.area(0, 0, 20, 0, 20, 20, 0, 20)));
+        final List<Panel> nearCorner = square.near(20, 0, 18);
+        final Map<Panel, Band.Ground> grounds = new HashMap<>();
+        final java.util.function.Function<Panel, Grounds.Surface> hill =
+                p -> new Grounds.Surface(Math.abs(p.yaw()) < 45f ? 64 : 68, Math.abs(p.yaw()) < 45f ? 64 : 68);
+        for (final Panel panel : nearCorner) {
+            grounds.put(panel, Grounds.shapeWithSeams(panel, nearCorner, hill));
+        }
+        final var fallbacks =
+                Strips.fallbackStrips(Look.FIELD, grounds, 15.0, 66.0, 5.0, 0.0, false, -64, 320, 0, Map.of());
+        final List<Strips.FallbackStrip> atCorner = fallbacks.values().stream()
+                .filter(fb -> Math.hypot(fb.x() - 20.0, fb.z() - 0.0) < 0.8)
+                .toList();
+        assertEquals(2, atCorner.size(), "expected two orthogonal corner strips: " + atCorner);
+        final double h0 = topAt(atCorner.get(0), 20.0 - Wall.INSET, Wall.INSET);
+        final double h1 = topAt(atCorner.get(1), 20.0 - Wall.INSET, Wall.INSET);
+        assertEquals(h0, h1, 0.26, "orthogonal fallback strips must meet continuously at the corner vertex");
+    }
+
+    private static double topAt(final Strips.FallbackStrip fb, final double x, final double z) {
+        final double rad = Math.toRadians(fb.yaw());
+        final double dx = -Math.cos(rad);
+        final double dz = -Math.sin(rad);
+        final double along = (x - fb.x()) * dx + (z - fb.z()) * dz;
+        return fb.anchorY() + Look.FIELD.anchorBelowGround() - fb.slope() * along;
     }
 
     @Test

@@ -12,7 +12,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.bukkit.Chunk;
-import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -239,13 +238,14 @@ final class WallDisplay {
             final int minHeight,
             final int maxHeight,
             final boolean advance) {
-        if (!viewer.skyward() && stretched < Strips.GROUND_FADE_END) {
+        if (!viewer.skyward() && Strips.skyFade(stretched) >= Strips.FADE_STEPS) {
             return 0;
         }
         final int total = Strips.skySegments(playerY, minHeight, maxHeight).size();
         final int shown = Math.min(total, viewer.lastSkyReveal());
         if (viewer.skyward()) {
-            return advance ? Math.min(total, shown + 1) : shown;
+            final int minActive = Strips.skyFade(stretched) < Strips.FADE_STEPS ? 1 : 0;
+            return Math.min(total, advance ? shown + 1 : Math.max(minActive, shown));
         }
         return Math.min(total, Math.max(1, shown));
     }
@@ -267,7 +267,7 @@ final class WallDisplay {
         final float viewRange = Band.viewRange(world.getMinHeight(), world.getMaxHeight());
         final double stretched = viewer.stretched(now);
         final int left = viewer.left(now);
-        final boolean underground = isUnderground(look, world, at);
+        final boolean underground = Grounds.isUnderground(look, world, at);
         viewer.markUnderground(underground);
         final Map<Strips.FieldKey, Strips.FieldStrip> fields =
                 Strips.fieldStrips(look, panelGrounds, feetAnchor, underground, world.getMinHeight());
@@ -290,19 +290,6 @@ final class WallDisplay {
         syncLighting(id, look, world.getTime());
         syncFallbackStrips(
                 id, viewer, look, y, viewRange, WallPackets.fallbackBright(look, viewer.fallbackNight()), fallbacks);
-    }
-
-    private static boolean isUnderground(final Look look, final World world, final Location at) {
-        if (look != Look.FIELD) {
-            return false;
-        }
-        final int bx = at.getBlockX();
-        final int bz = at.getBlockZ();
-        if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
-            return false;
-        }
-        final int highest = world.getHighestBlockYAt(bx, bz, HeightMap.MOTION_BLOCKING_NO_LEAVES);
-        return highest > at.getBlockY() + 4 && at.getBlock().getLightFromSky() <= 2;
     }
 
     void syncFieldStrips(

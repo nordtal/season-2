@@ -89,13 +89,21 @@ final class GroundFallbacks {
                 ctx.active[i] = true;
             }
         }
-        // Seams sit halfway between neighbouring tops so the strips on both sides meet at one height.
+        // Precomputed left/right seam deltas join polygon corners and stub splits; interior seams average neighbours.
         final double angle = Math.toRadians(run.getFirst().yaw());
         final double alongX = -Math.cos(angle);
         final double alongZ = -Math.sin(angle);
+        final double[] tangent = Grounds.tangent(run.getFirst().yaw());
+        final boolean aligned = alongX * tangent[0] + alongZ * tangent[1] > 0;
         for (int i = 0; i < run.size(); i++) {
-            ctx.lowEdges[i] = tops[i];
-            ctx.highEdges[i] = tops[i];
+            final Band.Ground ground = grounds.getOrDefault(run.get(i), Band.Ground.UNKNOWN);
+            if (!ground.equals(Band.Ground.UNKNOWN)) {
+                ctx.lowEdges[i] = tops[i] + (aligned ? ground.leftQ() : ground.rightQ()) * 0.125;
+                ctx.highEdges[i] = tops[i] + (aligned ? ground.rightQ() : ground.leftQ()) * 0.125;
+            } else {
+                ctx.lowEdges[i] = tops[i];
+                ctx.highEdges[i] = tops[i];
+            }
         }
         for (int i = 0; i + 1 < run.size(); i++) {
             if (!ctx.active[i] || !ctx.active[i + 1]) {
@@ -203,7 +211,7 @@ final class GroundFallbacks {
                 first.edgeSeed(), first.yaw(), Math.min(first.slot(), last.slot()), size, Strips.Layer.GROUND, 0);
         final double cx = (first.x() + last.x()) * 0.5;
         final double cz = (first.z() + last.z()) * 0.5;
-        // The display's transformation +X points against the panel index direction, so its slope flips sign.
+        // Model +X runs from panels[hi - 1] toward panels[lo] after yaw rotation, so the shear slope flips sign.
         final double slope = -(end - start) / (size * first.width());
         out.put(
                 key,

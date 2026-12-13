@@ -342,6 +342,29 @@ class WallTest {
     }
 
     @Test
+    void aPlayerOutsideASliverThinnerThanTheProbesReturnsToAPointInsideIt() {
+        // About 0.1 blocks across: probes a quarter block to each side of an edge both land outside.
+        final Wall wall = new Wall(List.of(area(0, 0, 100, 10, 101, 10, 1, 0)));
+
+        final Area.Point back = wall.returnPoint(50, -2);
+
+        assertTrue(wall.inside(back.x(), back.z()));
+    }
+
+    @Test
+    void aMoveThatCutsANearlyStraightBendIsACrossing() {
+        // Simplifying the loop turns the bend at 5000, 5000 into a chord up to half a block outside the outline.
+        final Wall wall = new Wall(List.of(area(0, 0, 5000, 5000, 10000, 10001, 10000, 0)));
+
+        // Both ends and the midpoint lie inside; the move leaves the outline near the bend only.
+        assertTrue(wall.inside(100, 99.88));
+        assertTrue(wall.inside(6000, 6000.08));
+        assertTrue(wall.inside(3050, 3049.98));
+        assertFalse(wall.inside(5000, 5000.046));
+        assertTrue(Double.isFinite(wall.exit(100, 99.88, 6000, 6000.08)));
+    }
+
+    @Test
     void aBlockBeyondAnEdgeOrACornerIsOutsideAndTheLastBlockBeforeItIsNot() {
         final Wall wall = new Wall(List.of(L));
 

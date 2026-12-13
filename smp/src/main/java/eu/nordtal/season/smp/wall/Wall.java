@@ -15,9 +15,6 @@ import org.jspecify.annotations.Nullable;
  */
 final class Wall {
 
-    /** How far to each side of an edge the inside is tested, in blocks. */
-    private static final double SIDE = 0.25;
-
     /** How far inside the border line each panel is drawn, in blocks, so it never coincides with a block face. */
     static final double INSET = 0.03;
 
@@ -28,6 +25,7 @@ final class Wall {
 
     private final java.awt.geom.Area region = new java.awt.geom.Area();
     private final List<Edge> edges = new ArrayList<>();
+    private final List<Edge> exactEdges = new ArrayList<>();
     private final Map<Long, List<Panel>> cells = new HashMap<>();
     private int panelCount;
 
@@ -39,23 +37,32 @@ final class Wall {
     Wall(final java.awt.geom.Area region) {
         this.region.add(region);
         for (final Area loop : Front.outlines(region)) {
+            // PathIterator outlines keep the interior on the right of every loop, outer or hole.
+            addLoop(exactEdges, loop.corners(), false);
             List<Area.Point> corners = Front.simplify(loop.corners());
             final int n = corners.size();
             if (n < 3) {
                 continue;
             }
             // Normalise winding to positive signed area (clockwise in x-right, z-down) so slot order is deterministic.
-            if (Front.signedArea(corners) < 0) {
+            final boolean reversed = Front.signedArea(corners) < 0;
+            if (reversed) {
                 corners = corners.reversed();
             }
-            for (int i = 0; i < n; i++) {
-                final Area.Point a = corners.get(i);
-                final Area.Point b = corners.get((i + 1) % n);
-                if (!a.equals(b)) {
-                    edges.add(new Edge(a, b));
-                }
+            final int first = edges.size();
+            addLoop(edges, corners, reversed);
+            placeLoop(corners, edges.subList(first, edges.size()));
+        }
+    }
+
+    private static void addLoop(final List<Edge> out, final List<Area.Point> corners, final boolean interiorLeft) {
+        final int n = corners.size();
+        for (int i = 0; i < n; i++) {
+            final Area.Point a = corners.get(i);
+            final Area.Point b = corners.get((i + 1) % n);
+            if (!a.equals(b)) {
+                out.add(new Edge(a, b, interiorLeft));
             }
-            placeLoop(corners);
         }
     }
 
@@ -80,7 +87,7 @@ final class Wall {
         final TreeSet<Double> cuts = new TreeSet<>();
         cuts.add(0.0);
         cuts.add(1.0);
-        for (final Edge edge : edges) {
+        for (final Edge edge : exactEdges) {
             final double det = dx * edge.dz() - dz * edge.dx();
             if (det == 0) {
                 continue;
@@ -227,30 +234,22 @@ final class Wall {
         return !edges.isEmpty();
     }
 
-    /** Computes the inward normal of an outline edge by probing inside the union region. */
-    private double[] inwardNormal(final Edge edge) {
+    /** The inward unit normal of an outline edge, from the side its loop's winding keeps the interior on. */
+    private static double[] inwardNormal(final Edge edge) {
         final double[] left = edge.normal();
-        final double mx = (edge.from().x() + edge.to().x()) * 0.5;
-        final double mz = (edge.from().z() + edge.to().z()) * 0.5;
-        final double probe = Math.min(SIDE, Math.max(0.01, edge.length() * 0.25));
-        final boolean leftIn = inside(mx + left[0] * probe, mz + left[1] * probe);
-        final boolean rightIn = inside(mx - left[0] * probe, mz - left[1] * probe);
-        if (leftIn != rightIn) {
-            return leftIn ? left : new double[] {-left[0], -left[1]};
-        }
-        // PathIterator outlines keep the interior on the right, so the negated left normal points inward.
-        return new double[] {-left[0], -left[1]};
+        return edge.interiorLeft() ? left : new double[] {-left[0], -left[1]};
     }
 
     /**
      * Places non-overlapping panels along each miter-inset edge of {@code corners}.
      * Adjacent edges meet edge-to-edge at convex and concave corners with zero gaps and zero overlaps.
      */
-    private void placeLoop(final List<Area.Point> corners) {
+    private void placeLoop(final List<Area.Point> corners, final List<Edge> loopEdges) {
         final int n = corners.size();
         final double[][] normals = new double[n][];
+        final boolean interiorLeft = loopEdges.getFirst().interiorLeft();
         for (int i = 0; i < n; i++) {
-            final Edge e = new Edge(corners.get(i), corners.get((i + 1) % n));
+            final Edge e = new Edge(corners.get(i), corners.get((i + 1) % n), interiorLeft);
             normals[i] = e.length() > 1e-6 ? inwardNormal(e) : new double[] {0, 0};
         }
         final Area.Point[] miter = new Area.Point[n];
@@ -397,7 +396,8 @@ final class Wall {
         return ((long) cellX << 32) ^ (cellZ & 0xffffffffL);
     }
 
-    private record Edge(Area.Point from, Area.Point to) {
+    /** One straight piece of an outline loop, with the side of it the loop's interior lies on. */
+    private record Edge(Area.Point from, Area.Point to, boolean interiorLeft) {
 
         double dx() {
             return to.x() - from.x();

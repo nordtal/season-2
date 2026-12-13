@@ -115,7 +115,7 @@ final class Front {
             for (int i = 0; i < n; i++) {
                 final Area.Point from = corners.get(i);
                 final Area.Point to = corners.get((i + 1) % n);
-                normals[i] = outwardNormal(from, to, area);
+                normals[i] = outwardNormal(from, to);
                 if (normals[i] != null) {
                     final double nx = normals[i][0] * distance;
                     final double nz = normals[i][1] * distance;
@@ -187,25 +187,15 @@ final class Front {
     }
 
     private static double @org.jspecify.annotations.Nullable [] outwardNormal(
-            final Area.Point from, final Area.Point to, final java.awt.geom.Area area) {
+            final Area.Point from, final Area.Point to) {
         final double dx = to.x() - from.x();
         final double dz = to.z() - from.z();
         final double len = Math.hypot(dx, dz);
         if (len < 1e-6) {
             return null;
         }
-        final double lx = -dz / len;
-        final double lz = dx / len;
-        final double mx = (from.x() + to.x()) * 0.5;
-        final double mz = (from.z() + to.z()) * 0.5;
-        final double probe = Math.min(0.1, len * 0.25);
-        final boolean leftInside = area.contains(mx + lx * probe, mz + lz * probe);
-        final boolean rightInside = area.contains(mx - lx * probe, mz - lz * probe);
-        if (leftInside != rightInside) {
-            return leftInside ? new double[] {-lx, -lz} : new double[] {lx, lz};
-        }
-        // PathIterator outlines keep the interior on the right, so the left normal points outward.
-        return new double[] {lx, lz};
+        // PathIterator outlines keep the interior on the right of every loop, so the left normal points outward.
+        return new double[] {-dz / len, dx / len};
     }
 
     private static double[] unit(final double dx, final double dz) {

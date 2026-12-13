@@ -21,6 +21,7 @@ final class Viewer {
     private boolean skyward;
     private boolean underground;
     private int lastSkyReveal;
+    private int lastFallbackFade;
     private boolean fallbackNight;
     private double stretchedFrom;
     private long turnedAt = Long.MIN_VALUE / 2;
@@ -63,6 +64,15 @@ final class Viewer {
 
     void markUnderground(final boolean underground) {
         this.underground = underground;
+    }
+
+    /** The take-off fade of the fallback strips the client was last sent, from {@link Strips#fadeState(double)}. */
+    int lastFallbackFade() {
+        return lastFallbackFade;
+    }
+
+    void markFallbackFade(final int fade) {
+        this.lastFallbackFade = fade;
     }
 
     int lastSkyReveal() {

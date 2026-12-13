@@ -48,8 +48,8 @@ final class WallPackets implements WallSink {
     /** Full sky and block light, used by pixel panels and End fallbacks. */
     static final int FULL_BRIGHT = 15 << 4 | 15 << 20;
 
-    /** Overworld daytime fallback light: sky 15, block 6, softening directional corner shadows without orange glare. */
-    static final int OVERWORLD_DAY_BRIGHT = 6 << 4 | 15 << 20;
+    /** Overworld daytime fallback light: sky 15, block 10, lifting shadow contrast without orange glare. */
+    static final int OVERWORLD_DAY_BRIGHT = 10 << 4 | 15 << 20;
 
     /** Overworld nighttime fallback light: sky 15, block 8, keeping the veil legible without orange glare. */
     static final int OVERWORLD_NIGHT_BRIGHT = 8 << 4 | 15 << 20;
@@ -57,8 +57,8 @@ final class WallPackets implements WallSink {
     /** Nether fallback light: block 14, sky 0, since the Nether has no sky light. */
     static final int NETHER_FALLBACK_BRIGHT = 14 << 4;
 
-    /** End fallback light supplies the same full block and sky light to the veil and its stars. */
-    static final int END_FALLBACK_BRIGHT = FULL_BRIGHT;
+    /** End fallback light: sky 15, block 10, keeping cosmic lavender visible without pink blowout. */
+    static final int END_FALLBACK_BRIGHT = 10 << 4 | 15 << 20;
 
     private static final long DAY_LENGTH = 24_000L;
     private static final long NIGHT_START = 12_500L;

@@ -36,17 +36,17 @@ object BorderFallbacks {
     const val TIER_COUNT = 8
 
     /** Body depth classes in blocks for Overworld grounded fallbacks. */
-    val GROUND_DEPTHS = listOf(10, 16, 24, 29)
+    val GROUND_DEPTHS = listOf(10, 16, 24, 30)
 
     /** Body depth classes in blocks for End grounded fallbacks. */
-    val END_GROUND_DEPTHS = listOf(8, 14, 20)
+    val END_GROUND_DEPTHS = listOf(8, 12, 16)
 
     /** Below-foot bridging depth extensions in blocks for Nether grounded fallbacks. */
     val NETHER_EXTENSIONS = listOf(0, 4, 8, 16, 24, 28)
 
-    private const val BOTTOM_FADE_BLOCKS = 12
+    private const val BOTTOM_FADE_BLOCKS = 14
     private const val CREST_WIDTH = 128
-    private const val END_CREST_MIST = 0xB89EE8
+    private const val END_CREST_MIST = 0xAA92EE
     private const val SNOW_W = 128
     private const val SNOW_H = 128
     private const val SNOW_FRAMES = 64
@@ -57,8 +57,8 @@ object BorderFallbacks {
     private const val EMBER_FRAMES = 32
     private const val MOTE_FRAMES = 24
 
-    /** Distance of particle faces in front of each side of the body, in model units. */
-    private const val PARTICLE_Z = 0.06
+    /** Distance of particle faces in front of each side of the body, in model units (inside shader shadow bias). */
+    private const val PARTICLE_Z = 0.015
 
     private val LARGE_PARTICLE_MARKER_X = intArrayOf(0, 15, 16, 31, 32, 47, 48, 63, 64, 79, 80, 95, 96, 111, 112, 127)
     private val SNOW_MARKER_Y = intArrayOf(0, SNOW_H - 1)
@@ -95,14 +95,14 @@ object BorderFallbacks {
         listOf(
             LookSpec(
                 name = "field",
-                shades = intArrayOf(0x2252DC, 0x346EF2, 0x5894FA),
-                light = 0x8CC0FF,
-                mist = 0x5288F4,
-                markerRgb = 0x346EF3,
+                shades = intArrayOf(0x4E86F4, 0x6CA4FC, 0x98C4FF),
+                light = 0xCAE4FF,
+                mist = 0x80B6FF,
+                markerRgb = 0x74A8FA,
                 particleTint = SKY_SNOW_TINT,
                 particleSheet = null,
-                tiers = intArrayOf(216, 210, 202, 190, 174, 148, 92, 36),
-                topBlocks = 9,
+                tiers = intArrayOf(164, 160, 154, 146, 136, 122, 92, 46),
+                topBlocks = 7,
                 jaggedTop = true,
                 hasBottomFade = false,
                 starRgb = null,
@@ -116,7 +116,7 @@ object BorderFallbacks {
                 markerRgb = 0xD85C35,
                 particleTint = 0xFFD8A0,
                 particleSheet = "nether_embers",
-                tiers = intArrayOf(232, 226, 218, 206, 188, 158, 98, 38),
+                tiers = intArrayOf(212, 204, 194, 180, 162, 134, 86, 36),
                 topBlocks = 7,
                 jaggedTop = false,
                 hasBottomFade = false,
@@ -125,14 +125,14 @@ object BorderFallbacks {
             ),
             LookSpec(
                 name = "end",
-                shades = intArrayOf(0x745CD2, 0x8C74EA, 0xA892F8),
-                light = 0xCBB6FF,
-                mist = 0x947CE6,
-                markerRgb = 0x8C74EB,
+                shades = intArrayOf(0x5E4CC4, 0x7662DC, 0x927EF0),
+                light = 0xB8A6FF,
+                mist = 0x826EE0,
+                markerRgb = 0x7662DD,
                 particleTint = 0xE8E2FF,
                 particleSheet = "end_motes",
-                tiers = intArrayOf(218, 210, 200, 186, 166, 136, 82, 32),
-                topBlocks = 7,
+                tiers = intArrayOf(154, 144, 132, 116, 96, 70, 40, 16),
+                topBlocks = 10,
                 jaggedTop = false,
                 hasBottomFade = true,
                 starRgb = 0xF4F0FF,
@@ -432,15 +432,15 @@ object BorderFallbacks {
                         }
 
                         look.hasBottomFade -> {
-                            val reach = (0.82 + 0.035 * wave[u]).coerceIn(0.68, 0.94)
+                            val reach = (0.80 + 0.018 * wave[u]).coerceIn(0.68, 0.92)
                             val progress = (fromBottom / reach).coerceIn(0.0, 1.0)
-                            (1.0 - progress * progress).coerceIn(0.0, 1.0).pow(1.10)
+                            quintic(1.0 - progress).pow(1.25)
                         }
 
                         else -> {
-                            val reach = (0.82 + 0.035 * wave[u]).coerceIn(0.68, 0.94)
+                            val reach = (0.82 + 0.030 * wave[u]).coerceIn(0.68, 0.94)
                             val progress = (fromBottom / reach).coerceIn(0.0, 1.0)
-                            (1.0 - progress * progress).coerceIn(0.0, 1.0).pow(1.10)
+                            quintic(1.0 - progress)
                         }
                     }
                 val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
@@ -453,7 +453,7 @@ object BorderFallbacks {
                     val riseLift = smoothstep(0.06, 0.78, fromBottom)
                     val lit =
                         when {
-                            look.hasBottomFade -> blendRgb(baseShade, look.light, riseLift * 0.24)
+                            look.hasBottomFade -> blendRgb(baseShade, look.light, riseLift * 0.34)
                             look.jaggedTop -> blendRgb(baseShade, look.light, (0.20 + 0.28 * rayGlow[u]) * riseLift)
                             else -> blendRgb(baseShade, look.light, riseLift * 0.32)
                         }
@@ -486,9 +486,9 @@ object BorderFallbacks {
             val fromTop = y.toDouble() / (h - 1).coerceAtLeast(1)
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
-                val reach = (0.84 + 0.035 * wave[u]).coerceIn(0.70, 0.96)
+                val reach = (0.82 + 0.018 * wave[u]).coerceIn(0.70, 0.94)
                 val progress = (fromTop / reach).coerceIn(0.0, 1.0)
-                val eased = (1.0 - progress * progress).coerceIn(0.0, 1.0).pow(1.15)
+                val eased = quintic(1.0 - progress).pow(1.25)
                 val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * eased
                 val a = smoothAlpha(opacity, eased)
@@ -648,9 +648,9 @@ object BorderFallbacks {
         val nearPoints = stratified(w, h, if (far) 6 else 9, if (far) 5 else 7, 401)
         val farPoints = stratified(w, h, if (far) 6 else 9, if (far) 5 else 7, 501)
         val frames = Array(SNOW_FRAMES) { IntArray(w * h) }
-        val nearCore = if (far) 58 else 82
-        val nearWisp = if (far) 40 else 56
-        val farAlpha = if (far) 36 else 48
+        val nearCore = if (far) 92 else 132
+        val nearWisp = if (far) 62 else 86
+        val farAlpha = if (far) 54 else 76
         val fadeRows = h / 2
 
         fun put(
@@ -979,7 +979,7 @@ object BorderFallbacks {
         val x0 = 8.0 - w / 2.0
         val x1 = 8.0 + w / 2.0
         val (ua, ub) = uvRange(w, phase, mirror)
-        val bodyTop = if (look.hasBottomFade) 16 else 14
+        val bodyTop = if (look.hasBottomFade) 10 else 15
         val bodyBottom = bodyTop - depth
         elements += doubleSidedFace(x0, bodyBottom, x1, bodyTop, 8.0, ua, 0, ub, depth / 2.0, "#body", 0)
         elements += doubleSidedFace(x0, bodyTop, x1, bodyTop + look.topBlocks, 8.0, ua, 0, ub, 16, "#top", 0)
@@ -995,11 +995,11 @@ object BorderFallbacks {
                 val fadeTex = if (tier >= 3) "snow_far_fade" else "snow_fade"
                 textures["snow"] = "nordtal:item/border/$snowTex"
                 textures["snow_fade"] = "nordtal:item/border/$fadeTex"
-                appendParticleFacePair(elements, x0, 10, x1, 18, pua, 0, pub, 16, "#snow", 1)
-                appendParticleFacePair(elements, x0, 18, x1, 24, pua, 0, pub, 16, "#snow_fade", 1)
+                appendParticleFacePair(elements, x0, 11, x1, 19, pua, 0, pub, 16, "#snow", 1)
+                appendParticleFacePair(elements, x0, 19, x1, 27, pua, 0, pub, 16, "#snow_fade", 1)
             } else {
                 textures["motes"] = "nordtal:item/border/${look.particleSheet}"
-                appendParticleFacePair(elements, x0, 10, x1, 18, pua, 0, pub, 16, "#motes", 1)
+                appendParticleFacePair(elements, x0, 6, x1, 14, pua, 0, pub, 16, "#motes", 1)
             }
         }
         return modelJson(textures, elements)
@@ -1156,7 +1156,7 @@ object BorderFallbacks {
         val ribbon = periodicValueNoise1D(x * 8.0 / w, 8, look.seed + 71)
         val soft =
             if (look.hasBottomFade) {
-                (0.50 * n1 + 0.30 * n2 + 0.20 * ribbon).coerceIn(0.0, 1.0)
+                (0.58 * n1 + 0.36 * n2 + 0.06 * ribbon).coerceIn(0.0, 1.0)
             } else {
                 (0.50 * n1 + 0.30 * n2 + (if (look.jaggedTop) 0.20 * ribbon else 0.10)).coerceIn(0.0, 1.0)
             }

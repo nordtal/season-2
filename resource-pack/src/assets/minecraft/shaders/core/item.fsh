@@ -691,7 +691,7 @@ void main() {
         color = wallBand(wallLookId, wallUnderground, wallCoord, wallView, wallGround, wallSpan, GameTime);
         color.a *= ColorModulator.a;
         #if !defined(OIT_ACCUMULATE) && !defined(OIT_ALPHA_ONLY)
-        if (color.a < 0.035) {
+        if (color.a < 0.008) {
             discard;
         }
         #else

@@ -17,6 +17,15 @@ final class Strips {
     /** Maximum columns in one field strip or fallback strip. */
     static final int MAX_WIDTH = 8;
 
+    /** Alpha tiers a fallback layer fades through at take-off and landing. At this many it is gone. */
+    static final int FADE_STEPS = 8;
+
+    /** The stretch at which faded ground strips swap atomically to fading flight segments, 8 of {@link Band#STRETCH_TICKS}. */
+    static final double GROUND_FADE_END = 0.20;
+
+    /** The stretch by which flight segments finish blooming to full opacity, 20 of {@link Band#STRETCH_TICKS}. */
+    static final double SKY_FADE_END = 0.50;
+
     /** Height in blocks of one world-anchored flight fallback segment (3 stacked 32-block tiles). */
     static final int SKY_SEGMENT_HEIGHT = 96;
 
@@ -73,8 +82,7 @@ final class Strips {
                     end++;
                 }
                 final List<Panel> slice = run.subList(start, end);
-                final FieldStrip strip =
-                        buildFieldStrip(look, slice, panels, playerY, underground, minHeight);
+                final FieldStrip strip = buildFieldStrip(look, slice, panels, playerY, underground, minHeight);
                 result.put(strip.key(), strip);
                 start = end;
             }
@@ -82,14 +90,18 @@ final class Strips {
         return result;
     }
 
-    /** Builds aligned shader-pack fallback strips anchored strictly to terrain or flight height. */
+    /**
+     * Builds aligned shader-pack fallback strips anchored strictly to terrain or flight height.
+     * At take-off ground strips soften down to tier 7 before an atomic bundle swaps them to tier-7 flight segments that
+     * bloom to full opacity, and landing reverses the sequence. Never draws two translucent layers at once so
+     * depth-writing shader packs never cut holes or flip sort order.
+     */
     static Map<FallbackKey, FallbackStrip> fallbackStrips(
             final Look look,
             final Map<Panel, Band.Ground> panels,
             final double playerX,
             final double playerY,
             final double playerZ,
-            final boolean skyward,
             final double stretched,
             final boolean underground,
             final int minHeight,
@@ -99,13 +111,60 @@ final class Strips {
         final Map<FallbackKey, FallbackStrip> result = new LinkedHashMap<>();
         final List<List<Panel>> runs = contiguousRuns(panels.keySet());
         final Map<ChunkKey, Integer> prevChunkTiers = chunkTiersOf(prevTiers);
-        if (skyward || stretched > 0.05) {
+        final int skyFade = skyFade(stretched);
+        if (skyFade < FADE_STEPS) {
             addSkyFallbacks(
-                    result, look, runs, playerX, playerY, playerZ, revealCount, minHeight, maxHeight, prevChunkTiers);
+                    result,
+                    look,
+                    runs,
+                    playerX,
+                    playerY,
+                    playerZ,
+                    revealCount,
+                    minHeight,
+                    maxHeight,
+                    prevChunkTiers,
+                    skyFade);
             return result;
         }
-        GroundFallbacks.add(result, look, runs, panels, playerX, playerY, playerZ, underground, prevChunkTiers);
+        GroundFallbacks.add(
+                result,
+                look,
+                runs,
+                panels,
+                playerX,
+                playerY,
+                playerZ,
+                underground,
+                prevChunkTiers,
+                groundFade(stretched));
         return result;
+    }
+
+    /** How many alpha tiers fainter the ground strips stand at {@code stretched}, {@link #FADE_STEPS} once swapped. */
+    static int groundFade(final double stretched) {
+        if (stretched >= GROUND_FADE_END - 1e-9) {
+            return FADE_STEPS;
+        }
+        final int step = (int) Math.floor(Math.max(0.0, stretched) / GROUND_FADE_END * FADE_STEPS + 1e-9);
+        return Math.clamp(step, 0, FADE_STEPS - 1);
+    }
+
+    /** How many alpha tiers fainter the flight segments stand at {@code stretched}, {@link #FADE_STEPS} before swap. */
+    static int skyFade(final double stretched) {
+        if (stretched < GROUND_FADE_END - 1e-9) {
+            return FADE_STEPS;
+        }
+        if (stretched >= SKY_FADE_END - 1e-9) {
+            return 0;
+        }
+        final double in = (stretched - GROUND_FADE_END) / (SKY_FADE_END - GROUND_FADE_END);
+        return Math.clamp(FADE_STEPS - 1 - (int) Math.floor(in * (FADE_STEPS - 1) + 1e-9), 1, FADE_STEPS - 1);
+    }
+
+    /** One number for the take-off fade at {@code stretched}, which changes whenever a fallback layer must redraw. */
+    static int fadeState(final double stretched) {
+        return groundFade(stretched) * (FADE_STEPS + 1) + skyFade(stretched);
     }
 
     private static Map<ChunkKey, Integer> chunkTiersOf(final Map<FallbackKey, Integer> prevTiers) {
@@ -184,7 +243,8 @@ final class Strips {
             final int revealCount,
             final int minHeight,
             final int maxHeight,
-            final Map<ChunkKey, Integer> prevChunkTiers) {
+            final Map<ChunkKey, Integer> prevChunkTiers,
+            final int fadeOffset) {
         final List<Integer> segments = skySegments(playerY, minHeight, maxHeight);
         if (segments.isEmpty() || revealCount <= 0) {
             return;
@@ -201,10 +261,11 @@ final class Strips {
                     playerZ,
                     prevChunkTiers,
                     true,
+                    fadeOffset,
                     (fade, width, phase) -> look.fallbackSkyModel(fade, width, phase, top));
             emitUniformRuns(out, runs, spec);
         }
-        if (look == Look.FIELD) {
+        if (look == Look.FIELD && fadeOffset <= 2) {
             for (final int segBottom : skySnowSegments(playerY, minHeight, maxHeight)) {
                 final boolean top = segBottom + SKY_SNOW_SEGMENT_HEIGHT >= maxHeight;
                 final SimpleSpec snowSpec = new SimpleSpec(
@@ -215,6 +276,7 @@ final class Strips {
                         playerZ,
                         prevChunkTiers,
                         false,
+                        0,
                         (fade, width, phase) -> Look.fallbackSkySnowModel(fade.start(), width, phase, top));
                 emitUniformRuns(out, runs, snowSpec);
             }
@@ -241,6 +303,7 @@ final class Strips {
                 spec.playerZ(),
                 spec.prevChunkTiers(),
                 spec.ramped(),
+                spec.fadeOffset(),
                 (p, s, t, fade) -> decomposeSimple(out, p, s, 0, MAX_WIDTH, active, t, fade, spec));
     }
 
@@ -299,6 +362,7 @@ final class Strips {
             double playerZ,
             Map<ChunkKey, Integer> prevChunkTiers,
             boolean ramped,
+            int fadeOffset,
             TierModelFactory modelFactory) {}
 
     /** Alpha tiers sampled at the world-space boundaries shared by adjacent chunks. */
@@ -314,6 +378,11 @@ final class Strips {
         boolean visible() {
             return Math.min(start, end) < TIER_BOUNDS.length;
         }
+
+        /** This fade {@code steps} alpha tiers fainter, invisible past the last tier. */
+        Fade fainter(final int steps) {
+            return new Fade(Math.min(start + steps, TIER_BOUNDS.length), Math.min(end + steps, TIER_BOUNDS.length));
+        }
     }
 
     private static Fade chunkFade(
@@ -321,9 +390,9 @@ final class Strips {
         final int slot = Math.floorMod(first.slot(), MAX_WIDTH);
         final int offset = ascending ? slot : MAX_WIDTH - 1 - slot;
         final double angle = Math.toRadians(first.yaw());
-        final double step = first.width();
-        final double dx = -Math.cos(angle) * step;
-        final double dz = -Math.sin(angle) * step;
+        // Step in unit 1-block slots so corner stubs share the 8-block fade boundaries of adjacent full chunks.
+        final double dx = -Math.cos(angle);
+        final double dz = -Math.sin(angle);
         final double from = -offset - 0.5;
         return new Fade(
                 boundaryTier(first, dx * from, dz * from, playerX, playerZ),
@@ -346,6 +415,7 @@ final class Strips {
             final double playerZ,
             final Map<ChunkKey, Integer> prevChunkTiers,
             final boolean ramped,
+            final int fadeOffset,
             final ChunkEmitter emitter) {
         final boolean slotAscending = run.getFirst().slotsAscend();
         int start = 0;
@@ -362,9 +432,11 @@ final class Strips {
             final int prevTier = prevChunkTiers.getOrDefault(
                     new ChunkKey(first.edgeSeed(), first.yaw(), chunk8, layer, segmentY), -1);
             final int chunkTier = tierForDistance(midDist, prevTier);
-            final Fade fade =
-                    ramped ? chunkFade(first, slotAscending, playerX, playerZ) : new Fade(chunkTier, chunkTier);
-            if (ramped ? fade.visible() : chunkTier >= 0) {
+            final Fade fade = (ramped
+                            ? chunkFade(first, slotAscending, playerX, playerZ)
+                            : new Fade(chunkTier, chunkTier))
+                    .fainter(fadeOffset);
+            if (ramped ? fade.visible() : chunkTier >= 0 && fade.visible()) {
                 final int tier = chunkTier >= 0 ? chunkTier : TIER_BOUNDS.length - 1;
                 dispatchChunk(run, start, end, chunk8 * MAX_WIDTH, slotAscending, tier, fade, emitter);
             }

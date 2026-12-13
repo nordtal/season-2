@@ -35,14 +35,14 @@ class WallDisplayTest {
         assertFalse(WallPackets.isNight(23_500L));
         assertTrue(WallPackets.isNight(24_000L + 15_000L));
 
-        assertEquals(6 << 4 | 15 << 20, WallPackets.OVERWORLD_DAY_BRIGHT);
+        assertEquals(10 << 4 | 15 << 20, WallPackets.OVERWORLD_DAY_BRIGHT);
         assertEquals(8 << 4 | 15 << 20, WallPackets.OVERWORLD_NIGHT_BRIGHT);
         assertEquals(WallPackets.OVERWORLD_DAY_BRIGHT, WallPackets.fallbackBright(Look.FIELD, false));
         assertEquals(WallPackets.OVERWORLD_NIGHT_BRIGHT, WallPackets.fallbackBright(Look.FIELD, true));
         assertEquals(14 << 4, WallPackets.fallbackBright(Look.NETHER, false));
         assertEquals(14 << 4, WallPackets.fallbackBright(Look.NETHER, true));
-        assertEquals(WallPackets.FULL_BRIGHT, WallPackets.fallbackBright(Look.END, false));
-        assertEquals(WallPackets.FULL_BRIGHT, WallPackets.fallbackBright(Look.END, true));
+        assertEquals(10 << 4 | 15 << 20, WallPackets.fallbackBright(Look.END, false));
+        assertEquals(10 << 4 | 15 << 20, WallPackets.fallbackBright(Look.END, true));
 
         final RecordingSink sink = new RecordingSink();
         final Queue<Runnable> ticks = new ArrayDeque<>();
@@ -382,6 +382,19 @@ class WallDisplayTest {
         assertEquals(
                 WallPackets.fieldBright(false, 0.60),
                 sink.fieldBrightnessUpdates.getLast().light());
+
+        // A newly spawned corner stub with an active width glide defers its settle packet past the 3-tick glide.
+        sink.settledFields.clear();
+        final Strips.FieldKey bornKey = new Strips.FieldKey(2L, 0f, 7, 1);
+        final Strips.FieldStrip bornStub =
+                new Strips.FieldStrip(bornKey, 7.73, 0.33, 0f, 1, 0.54, wide.appearance(), wide.grounded(), wide.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(bornKey, bornStub));
+        runTick(ticks);
+        runTick(ticks);
+        assertEquals(0, sink.settledFields.size(), "width-gliding stub must not settle at T+2 mid-glide");
+        runTick(ticks);
+        runTick(ticks);
+        assertEquals(1, sink.settledFields.size(), "width-gliding stub settles at T+4 after glide completes");
     }
 
     @Test

@@ -10,16 +10,25 @@ import java.util.Map;
 final class GroundFallbacks {
 
     /** Body depth classes in blocks for Overworld grounded fallbacks. */
-    private static final int[] OVERWORLD_DEPTHS = {10, 16, 24, 29};
+    private static final int[] OVERWORLD_DEPTHS = {10, 16, 24, 30};
 
     /** Body depth classes in blocks for End grounded fallbacks. */
-    private static final int[] END_DEPTHS = {8, 14, 20};
+    private static final int[] END_DEPTHS = {8, 12, 16};
 
     /** Below-foot bridging depth extensions in blocks for Nether grounded fallbacks. */
     private static final int[] NETHER_EXTENSIONS = {0, 4, 8, 16, 24, 28};
 
     /** Nether body depth without extension, from the model's body top down. */
     private static final int NETHER_BASE_DEPTH = 8;
+
+    /** Maximum reach below ground top of the deepest Overworld grounded model (depth 30 minus 7 blocks above ground). */
+    private static final double OVERWORLD_MAX_BELOW = 23.0;
+
+    /** Height above cave floor reached by the deep-cave Overworld fallback band including its top fade. */
+    private static final double CAVE_BAND_TOP = 14.0;
+
+    /** Segment key distinguishing a deep-cave Overworld band from the surface ground band at segment 0. */
+    static final int CAVE_SEGMENT_Y = 1;
 
     private static final int END_SUPPRESS_TOP = -32;
     private static final int END_VOID_FLOOR = -48;
@@ -38,10 +47,12 @@ final class GroundFallbacks {
             final double playerY,
             final double playerZ,
             final boolean underground,
-            final Map<Strips.ChunkKey, Integer> prevChunkTiers) {
+            final Map<Strips.ChunkKey, Integer> prevChunkTiers,
+            final int fadeOffset) {
+        final int floorFeet = (int) Math.floor(playerY);
         for (final List<Panel> run : runs) {
-            final GroundContext ctx = new GroundContext(look, run.size());
-            computeAttributes(ctx, run, grounds, playerY, underground);
+            final GroundContext ctx = new GroundContext(look, floorFeet, underground, run.size());
+            computeAttributes(ctx, run, grounds);
             Strips.emitAlignedRun(
                     run,
                     Strips.Layer.GROUND,
@@ -50,18 +61,15 @@ final class GroundFallbacks {
                     playerZ,
                     prevChunkTiers,
                     true,
+                    fadeOffset,
                     (p, s, t, fade) -> decompose(out, ctx, p, s, 0, Strips.MAX_WIDTH, t, fade));
         }
     }
 
     private static void computeAttributes(
-            final GroundContext ctx,
-            final List<Panel> run,
-            final Map<Panel, Band.Ground> grounds,
-            final double playerY,
-            final boolean underground) {
+            final GroundContext ctx, final List<Panel> run, final Map<Panel, Band.Ground> grounds) {
         final Look look = ctx.look;
-        final int floorFeet = (int) Math.floor(playerY);
+        final int floorFeet = ctx.floorFeet;
         final double[] tops = new double[run.size()];
         for (int i = 0; i < run.size(); i++) {
             final Panel panel = run.get(i);
@@ -77,8 +85,7 @@ final class GroundFallbacks {
                 ctx.bottoms[i] = Math.max(minFoot - 3.0, END_VOID_FLOOR);
                 ctx.active[i] = top >= END_SUPPRESS_TOP;
             } else {
-                final double baseFoot = underground ? Math.min(minFoot, floorFeet) : minFoot;
-                ctx.bottoms[i] = baseFoot - 6.0;
+                ctx.bottoms[i] = ctx.underground ? Math.min(minFoot, floorFeet) - 6.0 : minFoot - 3.0;
                 ctx.active[i] = true;
             }
         }
@@ -194,31 +201,60 @@ final class GroundFallbacks {
         };
         final Strips.FallbackKey key = new Strips.FallbackKey(
                 first.edgeSeed(), first.yaw(), Math.min(first.slot(), last.slot()), size, Strips.Layer.GROUND, 0);
+        final double cx = (first.x() + last.x()) * 0.5;
+        final double cz = (first.z() + last.z()) * 0.5;
         // The display's transformation +X points against the panel index direction, so its slope flips sign.
         final double slope = -(end - start) / (size * first.width());
         out.put(
                 key,
                 new Strips.FallbackStrip(
                         key,
-                        (first.x() + last.x()) * 0.5,
-                        (first.z() + last.z()) * 0.5,
+                        cx,
+                        cz,
                         first.yaw(),
                         first.width(),
                         (start + end) * 0.5 - ctx.look.anchorBelowGround(),
                         slope,
                         ctx.look.fallbackGroundRampModel(depth, fade, size, lo),
                         chunkTier));
+        if (ctx.look == Look.FIELD
+                && ctx.underground
+                && Math.min(start, end) - OVERWORLD_MAX_BELOW > ctx.floorFeet + CAVE_BAND_TOP) {
+            final Strips.FallbackKey caveKey = new Strips.FallbackKey(
+                    first.edgeSeed(),
+                    first.yaw(),
+                    Math.min(first.slot(), last.slot()),
+                    size,
+                    Strips.Layer.GROUND,
+                    CAVE_SEGMENT_Y);
+            out.put(
+                    caveKey,
+                    new Strips.FallbackStrip(
+                            caveKey,
+                            cx,
+                            cz,
+                            first.yaw(),
+                            first.width(),
+                            ctx.floorFeet,
+                            0.0,
+                            ctx.look.fallbackGroundRampModel(OVERWORLD_DEPTHS[0], fade, size, lo),
+                            chunkTier));
+        }
     }
 
     private static final class GroundContext {
         final Look look;
+        final int floorFeet;
+        final boolean underground;
         final double[] lowEdges;
         final double[] highEdges;
         final double[] bottoms;
         final boolean[] active;
 
-        GroundContext(final Look look, final int size) {
+        GroundContext(final Look look, final int floorFeet, final boolean underground, final int size) {
             this.look = look;
+            this.floorFeet = floorFeet;
+            this.underground = underground;
             this.lowEdges = new double[size];
             this.highEdges = new double[size];
             this.bottoms = new double[size];

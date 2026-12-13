@@ -11,7 +11,7 @@ final class FieldWidthRamp {
 
     static void sync(
             final Map<UUID, Viewer> viewers,
-            final WallDisplay.Sink packets,
+            final WallSink packets,
             final Consumer<Runnable> nextTick,
             final UUID id,
             final Viewer viewer,
@@ -35,7 +35,7 @@ final class FieldWidthRamp {
         }
         final boolean shrinking = newWidth < oldWidth;
         final double w0 = shrinking ? oldWidth : oldWidth + (newWidth - oldWidth) / WallPackets.SPREAD_INTERP_TICKS;
-        final int b0 = WallPackets.fieldBright(viewer.skyActive(), viewer.floatAllowed(), w0);
+        final int b0 = WallPackets.fieldBright(viewer.skyActive(), viewer.underground(), w0);
         final Strips.FieldAppearance a0 = appearanceAt(targetApp, w0);
         if (!before.appearance().equals(a0)) {
             packets.remodelFieldStrip(id, entity, a0);
@@ -68,7 +68,7 @@ final class FieldWidthRamp {
     /** Steps a newly spawned corner stub's width brightness and sub-step model across its glide ticks. */
     static void rampSpawned(
             final Map<UUID, Viewer> viewers,
-            final WallDisplay.Sink packets,
+            final WallSink packets,
             final Consumer<Runnable> nextTick,
             final UUID id,
             final Viewer viewer,
@@ -107,7 +107,7 @@ final class FieldWidthRamp {
 
     private static void step(
             final Map<UUID, Viewer> viewers,
-            final WallDisplay.Sink packets,
+            final WallSink packets,
             final Consumer<Runnable> nextTick,
             final Ramp ramp,
             final int prevBright,
@@ -133,7 +133,7 @@ final class FieldWidthRamp {
             final int nextBright = stepIndex == ramp.lastStep()
                     ? ramp.targetBright()
                     : WallPackets.fieldBright(
-                            ramp.viewer().skyActive(), ramp.viewer().floatAllowed(), w);
+                            ramp.viewer().skyActive(), ramp.viewer().underground(), w);
             final Strips.FieldAppearance nextApp =
                     stepIndex == ramp.lastStep() ? ramp.targetApp() : appearanceAt(ramp.targetApp(), w);
             if (!nextApp.equals(prevApp)) {

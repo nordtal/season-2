@@ -78,22 +78,9 @@ enum Look {
         return sub == 4 ? base : base + "_s" + sub;
     }
 
-    /** Grounded fallback strip model for depth, tier, width, UV phase and mirror flag. */
-    String fallbackGroundModel(
-            final int depth, final int tier, final int width, final int phase, final boolean mirror) {
-        return model + "_fb_ground_d" + depth + "_t" + tier + variantSuffix(width, phase, mirror);
-    }
-
     /** Grounded fallback model with the shared boundary alpha tiers of an aligned chunk. */
     String fallbackGroundRampModel(final int depth, final Strips.Fade fade, final int width, final int phase) {
         return model + "_fb_ground_d" + depth + "_" + fade.suffix() + variantSuffix(width, phase, fade.mirrored());
-    }
-
-    /** Floating fallback strip with a left, right, double or absent lateral fade. */
-    String fallbackFloatModel(
-            final int tier, final int width, final int phase, final boolean leftEdge, final boolean rightEdge) {
-        final String shape = leftEdge && rightEdge ? "_cap" : leftEdge ? "_left" : rightEdge ? "_right" : "";
-        return model + "_fb_float" + shape + "_t" + tier + variantSuffix(width, phase, false);
     }
 
     /** Flight fallback segment model with a flat tier or a shared boundary ramp. */
@@ -106,13 +93,8 @@ enum Look {
 
     /** World-anchored Overworld flight snowfall model for the given tier, slice and top flag. */
     static String fallbackSkySnowModel(final int tier, final int width, final int phase, final boolean top) {
-        final String base = tier >= 4 ? "border/field_fb_sky_snow_far" : "border/field_fb_sky_snow";
+        final String base = tier >= 3 ? "border/field_fb_sky_snow_far" : "border/field_fb_sky_snow";
         return base + (top ? "_top" : "") + variantSuffix(width, phase, false);
-    }
-
-    /** World-anchored Overworld floating-band snowfall model for {@code width}, {@code phase} and {@code top}. */
-    static String fallbackFloatSnowModel(final int width, final int phase, final boolean top) {
-        return "border/field_fb_float_snow" + (top ? "_top" : "") + variantSuffix(width, phase, false);
     }
 
     private static String variantSuffix(final int width, final int phase, final boolean mirror) {

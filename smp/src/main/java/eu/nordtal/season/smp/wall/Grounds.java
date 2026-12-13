@@ -3,11 +3,11 @@ package eu.nordtal.season.smp.wall;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
-import java.util.function.ToIntBiFunction;
 import org.bukkit.HeightMap;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -15,9 +15,9 @@ import org.bukkit.block.Block;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The cached ground under each panel and how far the wall rises over what stands on it.
- * The ground is the lowest surface around the panel, so a pillar, a wall or a line of blocks overhead leaves it
- * where it is. Each of those raises the wall's upper end in a bell around it.
+ * The cached natural terrain contour under each panel.
+ * Reads the uneditable outside column for the upper contour so player-built pillars inside the border leave the wall
+ * unchanged, and uses the lowest nearby column for ground penetration so the wall reaches into terrain everywhere.
  */
 final class Grounds {
 
@@ -30,25 +30,22 @@ final class Grounds {
     /** How far from a placed or broken block the surfaces read for a panel may have changed, in blocks. */
     static final double INVALIDATE_RADIUS = 4.0;
 
-    /** How far along the wall a panel's ground stays flat at the lowest surface before ramping up 1:1. */
-    static final double FOOT_FLAT = 4;
+    /** How far along the wall a panel's foot stays flat at a lower neighbour before ramping up. */
+    static final double FOOT_FLAT = 3.0;
 
-    /** The narrowest and the widest bell, in blocks to each side: a bell is twice as wide as its obstacle is high. */
-    static final double NARROW = 6;
+    /** Minimum and maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
+    static final double MIN_SMOOTH_WIDTH = 10.0;
 
-    static final double SPREAD = 16;
+    static final double SPREAD = 20.0;
 
-    /** Maximum upward rise of the ground band above its foot, in blocks, before the floating band takes over. */
-    static final int MAX_RISE = 20;
+    /** Fixed world height anchoring pure open-void End borders when no island stands within reach. */
+    static final int END_VOID_GROUND = 62;
 
-    /** Maximum upward blocks scanned from player eye height to find a ledge or hill top in a ceiling world. */
-    static final int CEILING_UP_SCAN = 12;
+    /** Maximum upward blocks scanned from player eye height to find a ledge top in a ceiling world. */
+    static final int CEILING_UP_SCAN = 20;
 
     /** Maximum downward blocks scanned through solid rock to find an overhang opening in a ceiling world. */
     static final int CEILING_DOWN_SCAN = 16;
-
-    /** Maximum height difference between adjacent Nether panels that tilts smoothly across their seam. */
-    static final int NETHER_SEAM_STEP = 6;
 
     /** Maximum cached block-column surface reads per world before evicting stale entries. */
     private static final int MAX_CACHED_COLUMNS = 16_384;
@@ -58,8 +55,8 @@ final class Grounds {
     private final Set<String> ceilingWorlds = new HashSet<>();
 
     /**
-     * The ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} while both inside chunks are unloaded.
-     * In a world with a ceiling, anchors each column to its visible terrain surface from {@code fromY}.
+     * Returns the ground for a panel of {@code wall}, or {@link Band.Ground#UNKNOWN} when unloaded or open void.
+     * Open End void is anchored later by {@link #fillUnknown} to nearby islands or {@link #END_VOID_GROUND}.
      */
     Band.Ground at(final World world, final Wall wall, final Panel panel, final int fromY, final long now) {
         final Map<Panel, Shaped> shapes = worlds.computeIfAbsent(world.getName(), ignored -> new HashMap<>());
@@ -87,17 +84,134 @@ final class Grounds {
             local.put(near, result);
             return result;
         };
-        final Band.Ground ground = ceiling
-                ? shapeCeilingWithSeams(panel, wall.near(panel.x(), panel.z(), 2), reader)
-                : shapeWithSeams(
-                        panel,
-                        wall.near(panel.x(), panel.z(), SPREAD + 2),
-                        reader,
-                        (near, cap) -> cappedHighAt(near, cap, world));
+        final Band.Ground ground = shapeWithSeams(panel, wall.near(panel.x(), panel.z(), SPREAD + 2), reader);
         if (complete[0]) {
             shapes.put(panel, new Shaped(ground, height, now));
         }
         return ground;
+    }
+
+    /**
+     * Fills unloaded or open-void {@link Band.Ground#UNKNOWN} panels from the nearest known panel along the same edge.
+     * Falls back to {@code fallbackHeight} when no panel is known, keeping seams continuous.
+     */
+    static void fillUnknown(final Map<Panel, Band.Ground> panelGrounds, final @Nullable Integer fallbackHeight) {
+        boolean anyUnknown = false;
+        for (final Band.Ground ground : panelGrounds.values()) {
+            if (ground.equals(Band.Ground.UNKNOWN)) {
+                anyUnknown = true;
+                break;
+            }
+        }
+        if (!anyUnknown) {
+            return;
+        }
+        final List<Panel> allKnown = panelGrounds.entrySet().stream()
+                .filter(e -> !e.getValue().equals(Band.Ground.UNKNOWN))
+                .map(Map.Entry::getKey)
+                .toList();
+        if (allKnown.isEmpty()) {
+            if (fallbackHeight != null) {
+                final Band.Ground fixed = Band.Ground.flat(fallbackHeight);
+                panelGrounds.replaceAll((ignored, ignoredGround) -> fixed);
+            }
+            return;
+        }
+        for (final List<Panel> run : Strips.contiguousRuns(panelGrounds.keySet())) {
+            fillRun(run, panelGrounds, allKnown);
+        }
+    }
+
+    static void fillUnknown(final Map<Panel, Band.Ground> panelGrounds) {
+        fillUnknown(panelGrounds, null);
+    }
+
+    private static void fillRun(
+            final List<Panel> run, final Map<Panel, Band.Ground> panelGrounds, final List<Panel> allKnown) {
+        final int n = run.size();
+        final boolean[] filled = new boolean[n];
+        final int[] leftIdx = new int[n];
+        int last = -1;
+        for (int i = 0; i < n; i++) {
+            if (!panelGrounds.getOrDefault(run.get(i), Band.Ground.UNKNOWN).equals(Band.Ground.UNKNOWN)) {
+                last = i;
+            }
+            leftIdx[i] = last;
+        }
+        int next = -1;
+        for (int i = n - 1; i >= 0; i--) {
+            final Panel panel = run.get(i);
+            final Band.Ground current = panelGrounds.getOrDefault(panel, Band.Ground.UNKNOWN);
+            if (!current.equals(Band.Ground.UNKNOWN)) {
+                next = i;
+                continue;
+            }
+            filled[i] = true;
+            final int li = leftIdx[i];
+            final Band.Ground chosen;
+            if (li >= 0 && next >= 0) {
+                final Band.Ground lg = panelGrounds.getOrDefault(run.get(li), Band.Ground.UNKNOWN);
+                final Band.Ground rg = panelGrounds.getOrDefault(run.get(next), Band.Ground.UNKNOWN);
+                final double t = (double) (i - li) / (next - li);
+                final int foot = Math.min(lg.foot(), rg.foot());
+                final int topQ = (int) Math.round(lg.topQ() + (rg.topQ() - lg.topQ()) * t);
+                chosen = new Band.Ground(foot, topQ, 0, 0);
+            } else if (li >= 0 || next >= 0) {
+                final Band.Ground ref = panelGrounds.getOrDefault(run.get(li >= 0 ? li : next), Band.Ground.UNKNOWN);
+                chosen = new Band.Ground(ref.foot(), ref.topQ(), 0, 0);
+            } else {
+                final Band.Ground ref = nearestKnown(panel, panelGrounds, allKnown);
+                chosen = new Band.Ground(ref.foot(), ref.topQ(), 0, 0);
+            }
+            panelGrounds.put(panel, chosen);
+        }
+        refreshFilledSeams(run, panelGrounds, filled);
+    }
+
+    private static void refreshFilledSeams(
+            final List<Panel> run, final Map<Panel, Band.Ground> panelGrounds, final boolean[] filled) {
+        final int n = run.size();
+        // Refresh seam deltas across filled spans so interpolated voids and unloaded seams remain C0 continuous.
+        final double[] tangent = tangent(run.getFirst().yaw());
+        for (int i = 0; i < n; i++) {
+            if (!filled[i] && (i == 0 || !filled[i - 1]) && (i == n - 1 || !filled[i + 1])) {
+                continue;
+            }
+            final Panel panel = run.get(i);
+            final Band.Ground own = panelGrounds.getOrDefault(panel, Band.Ground.UNKNOWN);
+            int leftQ = own.leftQ();
+            int rightQ = own.rightQ();
+            for (final int j : new int[] {i - 1, i + 1}) {
+                if (j < 0 || j >= n) {
+                    continue;
+                }
+                final Panel neighbor = run.get(j);
+                final Band.Ground other = panelGrounds.getOrDefault(neighbor, Band.Ground.UNKNOWN);
+                final int delta = Math.clamp(other.topQ() - own.topQ(), -Band.MAX_SEAM_DELTA, Band.MAX_SEAM_DELTA);
+                final double along = (neighbor.x() - panel.x()) * tangent[0] + (neighbor.z() - panel.z()) * tangent[1];
+                if (along < 0) {
+                    leftQ = delta;
+                } else {
+                    rightQ = delta;
+                }
+            }
+            panelGrounds.put(panel, new Band.Ground(own.foot(), own.topQ(), leftQ, rightQ));
+        }
+    }
+
+    private static Band.Ground nearestKnown(
+            final Panel panel, final Map<Panel, Band.Ground> panelGrounds, final List<Panel> allKnown) {
+        Panel best = allKnown.getFirst();
+        double bestDist = panel.distance(best.x(), best.z());
+        for (int i = 1; i < allKnown.size(); i++) {
+            final Panel candidate = allKnown.get(i);
+            final double dist = panel.distance(candidate.x(), candidate.z());
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = candidate;
+            }
+        }
+        return panelGrounds.getOrDefault(best, Band.Ground.UNKNOWN);
     }
 
     private static int readColumn(
@@ -185,67 +299,19 @@ final class Grounds {
     }
 
     /**
-     * The ground of {@code panel} among the panels {@code near} it, or {@link Band.Ground#UNKNOWN} without its surface.
-     * The foot stays at the lowest surface within {@link #FOOT_FLAT} blocks and ramps upward beyond it, and every
-     * higher surface nearby raises the wall by a bell capped at {@link #MAX_RISE} blocks above the foot.
+     * Shapes {@code panel}'s ground band with quarter-block precision and matching seam deltas to adjacent panels.
+     * Follows natural terrain smoothly across hills, valleys, ledges and cliffs without plateaus or caps.
      */
-    static Band.Ground shape(
-            final Panel panel, final Collection<Panel> near, final Function<Panel, @Nullable Surface> surfaces) {
-        return shape(panel, near, surfaces, (ignored, ceiling) -> ceiling);
-    }
-
-    /** Shapes {@code panel}'s ground band with left and right seam deltas from its immediate same-edge neighbours. */
     static Band.Ground shapeWithSeams(
-            final Panel panel,
-            final Collection<Panel> allNear,
-            final Function<Panel, @Nullable Surface> surfaces,
-            final ToIntBiFunction<Panel, Integer> cappedHigh) {
-        final Band.Ground own = shape(panel, within(panel, allNear, SPREAD), surfaces, cappedHigh);
-        if (own.equals(Band.Ground.UNKNOWN)) {
-            return Band.Ground.UNKNOWN;
-        }
-        final Neighbors neighbors = neighbors(panel, allNear);
-        final int ownTop = own.foot() + own.rise();
-        final int left = seamDelta(neighbors.left(), ownTop, allNear, surfaces, cappedHigh);
-        final int right = seamDelta(neighbors.right(), ownTop, allNear, surfaces, cappedHigh);
-        return new Band.Ground(own.foot(), own.rise(), left, right);
-    }
-
-    /**
-     * Anchors a ceiling-world panel directly to its own column surface so ledges and chasms follow local terrain.
-     * Smooths seams across steps up to {@link #NETHER_SEAM_STEP} blocks and leaves sheer drops unsloped.
-     */
-    static Band.Ground shapeCeilingWithSeams(
             final Panel panel, final Collection<Panel> allNear, final Function<Panel, @Nullable Surface> surfaces) {
-        final Band.Ground own = shapeCeiling(surfaces.apply(panel));
+        final Band.Ground own = shape(panel, within(panel, allNear, SPREAD), surfaces);
         if (own.equals(Band.Ground.UNKNOWN)) {
             return Band.Ground.UNKNOWN;
         }
         final Neighbors neighbors = neighbors(panel, allNear);
-        final int ownTop = own.foot() + own.rise();
-        final int left = ceilingSeamDelta(neighbors.left(), ownTop, surfaces);
-        final int right = ceilingSeamDelta(neighbors.right(), ownTop, surfaces);
-        return new Band.Ground(own.foot(), own.rise(), left, right);
-    }
-
-    private static Band.Ground shapeCeiling(final @Nullable Surface own) {
-        if (own == null) {
-            return Band.Ground.UNKNOWN;
-        }
-        return new Band.Ground(own.low(), Math.clamp(own.high() - own.low(), 0, MAX_RISE));
-    }
-
-    private static int ceilingSeamDelta(
-            final @Nullable Panel neighbor, final int ownTop, final Function<Panel, @Nullable Surface> surfaces) {
-        if (neighbor == null) {
-            return 0;
-        }
-        final Band.Ground other = shapeCeiling(surfaces.apply(neighbor));
-        if (other.equals(Band.Ground.UNKNOWN)) {
-            return 0;
-        }
-        final int delta = (other.foot() + other.rise()) - ownTop;
-        return Math.abs(delta) <= NETHER_SEAM_STEP ? delta : 0;
+        final int leftQ = seamDelta(neighbors.left(), own.topQ(), allNear, surfaces);
+        final int rightQ = seamDelta(neighbors.right(), own.topQ(), allNear, surfaces);
+        return new Band.Ground(own.foot(), own.topQ(), leftQ, rightQ);
     }
 
     private static Neighbors neighbors(final Panel panel, final Collection<Panel> allNear) {
@@ -319,18 +385,17 @@ final class Grounds {
 
     private static int seamDelta(
             final @Nullable Panel neighbor,
-            final int ownTop,
+            final int ownTopQ,
             final Collection<Panel> allNear,
-            final Function<Panel, @Nullable Surface> surfaces,
-            final ToIntBiFunction<Panel, Integer> cappedHigh) {
+            final Function<Panel, @Nullable Surface> surfaces) {
         if (neighbor == null) {
             return 0;
         }
-        final Band.Ground other = shape(neighbor, within(neighbor, allNear, SPREAD), surfaces, cappedHigh);
+        final Band.Ground other = shape(neighbor, within(neighbor, allNear, SPREAD), surfaces);
         if (other.equals(Band.Ground.UNKNOWN)) {
             return 0;
         }
-        return Math.clamp((other.foot() + other.rise()) - ownTop, -Band.MAX_SEAM_DELTA, Band.MAX_SEAM_DELTA);
+        return Math.clamp(other.topQ() - ownTopQ, -Band.MAX_SEAM_DELTA, Band.MAX_SEAM_DELTA);
     }
 
     private static Collection<Panel> within(final Panel center, final Collection<Panel> panels, final double radius) {
@@ -352,117 +417,68 @@ final class Grounds {
     }
 
     /**
-     * Shapes {@code panel}'s ground band with a callback for surfaces above {@code foot + MAX_RISE}.
-     * Calls {@code cappedHigh} whenever a column's highest block stands above that threshold.
+     * Shapes {@code panel}'s ground band over {@code near}, or {@link Band.Ground#UNKNOWN} without its surface.
+     * The top follows a smooth cosine envelope over natural terrain in quarter-blocks with no height cap, while
+     * {@code foot} drops to the lowest nearby surface so every column reaches into the ground on slopes and cliffs.
      */
     static Band.Ground shape(
-            final Panel panel,
-            final Collection<Panel> near,
-            final Function<Panel, @Nullable Surface> surfaces,
-            final ToIntBiFunction<Panel, Integer> cappedHigh) {
+            final Panel panel, final Collection<Panel> near, final Function<Panel, @Nullable Surface> surfaces) {
         final Surface own = surfaces.apply(panel);
         if (own == null) {
             return Band.Ground.UNKNOWN;
         }
-        final Map<Panel, Surface> known = new HashMap<>();
         int foot = own.low();
+        double top = own.high();
         for (final Panel other : near) {
             final Surface surface = other.equals(panel) ? own : surfaces.apply(other);
-            if (surface != null) {
-                known.put(other, surface);
-                final double distance = panel.distance(other.x(), other.z());
-                if (distance <= SPREAD) {
-                    final int excess = Math.max(0, own.low() - surface.low() - MAX_RISE);
-                    final double slope = Math.max(1.0, excess / (SPREAD - FOOT_FLAT));
-                    final int lowered = surface.low() + (int) Math.round(Math.max(0, distance - FOOT_FLAT) * slope);
-                    foot = Math.min(foot, lowered);
+            if (surface == null) {
+                continue;
+            }
+            final double distance = panel.distance(other.x(), other.z());
+            if (distance > SPREAD) {
+                continue;
+            }
+            final int lowered = surface.low() + (int) Math.floor(Math.max(0.0, distance - FOOT_FLAT) * 1.5);
+            foot = Math.min(foot, lowered);
+            final double over = surface.high() - own.high();
+            if (over > 0) {
+                final double width = Math.clamp(over * 0.9, MIN_SMOOTH_WIDTH, SPREAD);
+                if (distance < width) {
+                    top = Math.max(top, own.high() + over * 0.5 * (1.0 + Math.cos(Math.PI * distance / width)));
                 }
             }
         }
-        final int ceiling = foot + MAX_RISE;
-        double top = effectiveHigh(panel, own.high(), foot, ceiling, cappedHigh);
-        for (final Map.Entry<Panel, Surface> other : known.entrySet()) {
-            final int high = effectiveHigh(other.getKey(), other.getValue().high(), foot, ceiling, cappedHigh);
-            final double over = high - foot;
-            final double width = Math.clamp(2 * over, NARROW, SPREAD);
-            final double away =
-                    panel.distance(other.getKey().x(), other.getKey().z()) / width;
-            if (over > 0 && away < 1) {
-                top = Math.max(top, foot + over * (1 + Math.cos(Math.PI * away)) / 2);
-            }
-        }
-        final int upper = (int) Math.round(top);
-        return new Band.Ground(foot, Math.clamp(upper - foot, 0, MAX_RISE));
-    }
-
-    private static int effectiveHigh(
-            final Panel panel,
-            final int rawHigh,
-            final int foot,
-            final int ceiling,
-            final ToIntBiFunction<Panel, Integer> cappedHigh) {
-        if (rawHigh <= ceiling) {
-            return rawHigh;
-        }
-        return Math.clamp(cappedHigh.applyAsInt(panel, ceiling), foot, ceiling);
-    }
-
-    /** Highest solid surface at or below {@code ceiling} on the two inside columns of {@code panel}. */
-    private static int cappedHighAt(final Panel panel, final int ceiling, final World world) {
-        final double yaw = Math.toRadians(panel.yaw());
-        final double inwardX = -Math.sin(yaw);
-        final double inwardZ = Math.cos(yaw);
-        int best = world.getMinHeight();
-        for (final double offset : new double[] {0.5, 1.5}) {
-            final int blockX = (int) Math.floor(panel.x() + inwardX * offset);
-            final int blockZ = (int) Math.floor(panel.z() + inwardZ * offset);
-            if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) {
-                continue;
-            }
-            best = Math.max(
-                    best,
-                    floorFrom(
-                            ceiling - 1,
-                            world.getMinHeight(),
-                            world.getMaxHeight(),
-                            y -> blocksSurface(world.getBlockAt(blockX, y, blockZ))));
-        }
-        return best;
+        final int topQ = (int) Math.round(top * 4.0);
+        return new Band.Ground(Math.min(foot, (int) Math.floor(top)), topQ, 0, 0);
     }
 
     /**
-     * The surfaces at a panel: 0.5 and 1.5 blocks inside the edge and 0.5 outside, where no player builds.
-     * Returns {@link Surface#VOID} for loaded open void, or null when no loaded inside column has ground.
+     * Reads natural ground surfaces around {@code panel} for contour height and terrain penetration.
+     * Samples 1.25 blocks outside (strictly beyond any editable block center even on diagonals) and 0.5/1.5 inside.
      */
     static @Nullable Surface surfaceAt(final Panel panel, final SurfaceReader reader) {
         final double yaw = Math.toRadians(panel.yaw());
         // Panel yaw is oriented so (-sin(yaw), cos(yaw)) points inward from the edge.
         final double inwardX = -Math.sin(yaw);
         final double inwardZ = Math.cos(yaw);
+        final int out = reader.surface(panel.x() - inwardX * 1.25, panel.z() - inwardZ * 1.25);
         final int in0 = reader.surface(panel.x() + inwardX * 0.5, panel.z() + inwardZ * 0.5);
         final int in1 = reader.surface(panel.x() + inwardX * 1.5, panel.z() + inwardZ * 1.5);
+        final boolean hasOut = out != UNLOADED && out != EMPTY;
         final boolean hasIn0 = in0 != UNLOADED && in0 != EMPTY;
         final boolean hasIn1 = in1 != UNLOADED && in1 != EMPTY;
-        if (!hasIn0 && !hasIn1) {
-            return in0 == EMPTY && in1 == EMPTY ? Surface.VOID : null;
+        if (!hasOut && !hasIn0 && !hasIn1) {
+            return out == EMPTY && in0 == EMPTY && in1 == EMPTY ? Surface.VOID : null;
         }
-        final int high;
-        int low;
-        if (!hasIn0) {
-            high = in1;
-            low = in1;
-        } else if (!hasIn1) {
-            high = in0;
-            low = in0;
-        } else {
-            high = Math.max(in0, in1);
-            low = Math.min(in0, in1);
+        final int high = hasOut ? out : (hasIn0 ? in0 : in1);
+        int low = high;
+        if (hasIn0) {
+            low = Math.min(low, in0);
         }
-        final int out = reader.surface(panel.x() - inwardX * 0.5, panel.z() - inwardZ * 0.5);
-        if (out != UNLOADED && out != EMPTY) {
-            low = Math.min(low, out);
+        if (hasIn1) {
+            low = Math.min(low, in1);
         }
-        return new Surface(high, low, in0 != UNLOADED && in1 != UNLOADED && out != UNLOADED, false);
+        return new Surface(high, low, out != UNLOADED && in0 != UNLOADED && in1 != UNLOADED, false);
     }
 
     /** What a {@link SurfaceReader} returns where the chunk is not loaded. */
@@ -525,9 +541,7 @@ final class Grounds {
         return EMPTY;
     }
 
-    /**
-     * First surface y at or below {@code fromY}, or {@code minY} when nothing holds below.
-     */
+    /** First surface y at or below {@code fromY}, or {@code minY} when nothing holds below. */
     static int floorFrom(final int fromY, final int minY, final int maxY, final IntPredicate solid) {
         final int start = Math.clamp(fromY, minY, maxY - 1);
         for (int y = start; y >= minY; y--) {
@@ -542,7 +556,7 @@ final class Grounds {
         return block.isLiquid() || (!block.isPassable() && !Tag.LEAVES.isTagged(block.getType()));
     }
 
-    /** The surfaces at one panel: higher inside, lowest overall, whether all columns loaded, and whether open void. */
+    /** The surfaces at one panel: natural outside top, lowest overall, whether all columns loaded, and open void. */
     record Surface(int high, int low, boolean complete, boolean empty) {
 
         static final Surface VOID = new Surface(EMPTY, EMPTY, true, true);

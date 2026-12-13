@@ -23,23 +23,17 @@ final class Band {
     /** How far the camera can be from the eye, in blocks: a third-person camera stands up to 4 blocks away. */
     static final double CAMERA = 4;
 
-    /** How far the band reaches below the feet or the ground, in blocks. */
-    static final double BELOW = 3;
+    /** How far the Overworld and Nether band reaches below the ground, in blocks. */
+    static final double BELOW = 8;
+
+    /** How far the End band reaches below its ground or void anchor to dissolve softly, in blocks. */
+    static final double END_BELOW = 16;
 
     /** How far the band reaches above ground in the Nether and End, matching the shader. */
-    static final double ABOVE = 13;
+    static final double ABOVE = 14;
 
-    /** How far the Overworld band reaches above ground, holding the raised wall and tall snowfall fade. */
-    static final double OVERWORLD_ABOVE = 23.5;
-
-    /** Horizontal reach of the underground cave band, matching the shader. */
-    static final double CAVE_FAR = 25;
-
-    /** Height above ground where the local floating band appears in open-sky worlds, matching the shader. */
-    static final double FLOAT_START = 22;
-
-    /** Horizontal reach of the local floating band, matching the shader. */
-    static final double FLOAT_FAR = 48;
+    /** How far the Overworld band reaches above ground, holding the aurora curtain and soft snowfall fade. */
+    static final double OVERWORLD_ABOVE = 18;
 
     /** Minimum vertical stretch above a grounded panel top so the shader still reaches full skyward fade. */
     static final double SKY_MARGIN = 48;
@@ -65,13 +59,29 @@ final class Band {
     /** How far above the world's highest block the field's entities stand, where the client skips its section check. */
     static final double OVER = 16;
 
-    /** The lowest and the highest foot the tint carries. */
+    /** Lowest ground top the 11-bit quarter-block tint carries, in blocks. */
     static final int LOWEST = -64;
 
-    static final int HIGHEST = LOWEST + (1 << 9) - 1;
+    /** Lowest ground top in quarter-blocks. */
+    static final int LOWEST_Q = LOWEST * 4;
 
-    /** The highest rise the tint carries (5 bits; {@link Grounds#MAX_RISE} is 20). */
-    static final int HIGHEST_RISE = (1 << 5) - 1;
+    /** Highest encoded 11-bit quarter-block value (2047 is reserved so 0xFFFFFF stays unique for UNKNOWN). */
+    static final int MAX_TOP_Q_ENCODED = (1 << 11) - 2;
+
+    /** Highest ground top the tint carries, in quarter-blocks. */
+    static final int HIGHEST_Q = LOWEST_Q + MAX_TOP_Q_ENCODED;
+
+    /** Highest 3-bit foot-drop step carried in the tint (each step is 4 blocks; 7 means extend to strip bottom). */
+    static final int MAX_FOOT_DROP = 7;
+
+    /** Highest seam delta the tint carries in either direction, in quarter-blocks (-15 to +15). */
+    static final int MAX_SEAM_DELTA = 15;
+
+    /** Vertical margin added to unknown and underground bands so 1-block feet hysteresis never clips the shader. */
+    static final double HYSTERESIS_MARGIN = 2;
+
+    /** Vertical depth in blocks below feet used by the pixel look. */
+    static final double PIXEL_BELOW = 3;
 
     private Band() {}
 
@@ -105,32 +115,29 @@ final class Band {
         return look == Look.FIELD ? OVERWORLD_ABOVE : ABOVE;
     }
 
-    /** Vertical margin added to cave, unknown and float bands so 1-block feet hysteresis never clips the shader. */
-    static final double HYSTERESIS_MARGIN = 2;
+    /** How far the band reaches below ground for {@code look}, in blocks. */
+    static double below(final Look look) {
+        return look == Look.END ? END_BELOW : BELOW;
+    }
 
     /**
-     * Grounded vertical bounds of one field panel: {@code [foot - BELOW, top]} over known ground outside caves.
-     * Cave, unknown and floating bands include {@link #HYSTERESIS_MARGIN} so 1-block feet hysteresis stays exact.
+     * Grounded vertical bounds of one field panel: anchored strictly to world terrain and never raised by player Y.
+     * Underground players extend only the lower bound downward so the wall remains visible inside caves.
      */
-    static Range groundedRange(final Look look, final Ground ground, final double feetY, final double distance) {
+    static Range groundedRange(final Look look, final Ground ground, final double feetY, final boolean underground) {
         final double above = above(look);
+        final double below = below(look);
         final double floorFeet = Math.floor(feetY);
         if (ground.equals(Ground.UNKNOWN)) {
-            return new Range(floorFeet - BELOW - HYSTERESIS_MARGIN, floorFeet + above + HYSTERESIS_MARGIN);
+            return new Range(floorFeet - below - HYSTERESIS_MARGIN, floorFeet + above + HYSTERESIS_MARGIN);
         }
-        // Round seam rise up to whole blocks so the shader-pack fallback stays aligned with the world's block grid.
-        final double seamUp = Math.ceil(Math.max(0, Math.max(ground.left(), ground.right())) * 0.5);
-        double top = ground.foot() + ground.rise() + above + seamUp;
-        if (look == Look.NETHER) {
-            return new Range(ground.foot() - BELOW, top);
+        final double seamUp = Math.max(0, Math.max(ground.leftQ(), ground.rightQ())) * 0.125;
+        final double top = ground.top() + above + seamUp;
+        double bottom = ground.foot() - below;
+        if (underground && look == Look.FIELD) {
+            bottom = Math.min(bottom, floorFeet - below - HYSTERESIS_MARGIN);
         }
-        if (feetY < ground.foot() - 2.0 && distance <= CAVE_FAR) {
-            return new Range(floorFeet - BELOW - HYSTERESIS_MARGIN, floorFeet + above + HYSTERESIS_MARGIN);
-        }
-        if (feetY > ground.foot() + FLOAT_START && distance <= FLOAT_FAR) {
-            top = Math.max(top, floorFeet + above + HYSTERESIS_MARGIN);
-        }
-        return new Range(ground.foot() - BELOW, top);
+        return new Range(bottom, top);
     }
 
     /** The skyward vertical bounds of a field panel stretched up to the build limit. */
@@ -167,27 +174,27 @@ final class Band {
         return !held && freeBelow.test(before ? SINK : RISE);
     }
 
-    /** The highest seam delta the tint carries in either direction (5 bits signed around 15, excluding 31). */
-    static final int MAX_SEAM_DELTA = 15;
-
     /**
-     * The tint carrying a panel's ground and seam deltas as 24-bit RGB.
-     * Packs 9 bits foot above {@link #LOWEST}, 5 rise, 5 {@code left + 15} and 5 {@code right + 15}.
+     * The tint carrying a panel's smoothed top, foot drop and quarter-block seam deltas as 24-bit RGB.
+     * Packs 11 bits {@code topQ - LOWEST_Q}, 3 bits 4-block foot drop (7 extends to strip bottom),
+     * 5 bits {@code leftQ + 15} and 5 bits {@code rightQ + 15}.
      */
     static int tint(final Ground ground) {
         if (ground.equals(Ground.UNKNOWN)) {
             return 0xFFFFFF;
         }
-        final int foot = Math.clamp(ground.foot(), LOWEST, HIGHEST) - LOWEST;
-        final int rise = Math.clamp(ground.rise(), 0, HIGHEST_RISE);
-        final int left = Math.clamp(ground.left(), -MAX_SEAM_DELTA, MAX_SEAM_DELTA) + MAX_SEAM_DELTA;
-        final int right = Math.clamp(ground.right(), -MAX_SEAM_DELTA, MAX_SEAM_DELTA) + MAX_SEAM_DELTA;
-        return foot << 15 | rise << 10 | left << 5 | right;
+        final int topBits = Math.clamp(ground.topQ() - LOWEST_Q, 0, MAX_TOP_Q_ENCODED);
+        final double decodedTop = (topBits + LOWEST_Q) * 0.25;
+        final int dropBlocks = Math.max(0, (int) Math.ceil(decodedTop - ground.foot()));
+        final int footDrop = Math.clamp((dropBlocks + 3) / 4, 0, MAX_FOOT_DROP);
+        final int left = Math.clamp(ground.leftQ(), -MAX_SEAM_DELTA, MAX_SEAM_DELTA) + MAX_SEAM_DELTA;
+        final int right = Math.clamp(ground.rightQ(), -MAX_SEAM_DELTA, MAX_SEAM_DELTA) + MAX_SEAM_DELTA;
+        return topBits << 13 | footDrop << 10 | left << 5 | right;
     }
 
     /** The height the pixel look's panels stand at for a player whose feet are at {@code feetY}. */
     static double base(final double feetY) {
-        return Math.floor(feetY) - BELOW;
+        return Math.floor(feetY) - PIXEL_BELOW;
     }
 
     /** What turns the panels {@code shown} into the panels {@code seen}. */
@@ -215,17 +222,24 @@ final class Band {
     record Seen(String model, Ground ground) {}
 
     /**
-     * The ground under a panel, where the band's foot stands.
-     * The band's upper end is {@code rise} blocks higher than over open ground, and {@code left} and {@code right}
-     * (-15 to +15) tilt its edges halfway toward adjacent panels along the canonical tangent so seams stay smooth.
+     * The ground contour under a panel, with quarter-block top precision and seam deltas to neighbours.
+     * {@code foot} sets ground penetration and {@code leftQ}/{@code rightQ} tilt edges along the canonical tangent.
      */
-    record Ground(int foot, int rise, int left, int right) {
+    record Ground(int foot, int topQ, int leftQ, int rightQ) {
 
-        /** A panel whose ground is unknown: follows feet on the ground and extends down while flying. */
+        /** A panel whose ground is unknown because no nearby border chunk is loaded yet. */
         static final Ground UNKNOWN = new Ground(Integer.MIN_VALUE, 0, 0, 0);
 
-        Ground(final int foot, final int rise) {
-            this(foot, rise, 0, 0);
+        static Ground flat(final int y) {
+            return new Ground(y, y * 4, 0, 0);
+        }
+
+        static Ground of(final int foot, final double top) {
+            return new Ground(foot, (int) Math.round(top * 4.0), 0, 0);
+        }
+
+        double top() {
+            return topQ * 0.25;
         }
     }
 

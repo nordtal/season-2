@@ -35,7 +35,7 @@ class WallDisplayTest {
         assertFalse(WallPackets.isNight(23_500L));
         assertTrue(WallPackets.isNight(24_000L + 15_000L));
 
-        assertEquals(0 << 4 | 15 << 20, WallPackets.OVERWORLD_DAY_BRIGHT);
+        assertEquals(6 << 4 | 15 << 20, WallPackets.OVERWORLD_DAY_BRIGHT);
         assertEquals(8 << 4 | 15 << 20, WallPackets.OVERWORLD_NIGHT_BRIGHT);
         assertEquals(WallPackets.OVERWORLD_DAY_BRIGHT, WallPackets.fallbackBright(Look.FIELD, false));
         assertEquals(WallPackets.OVERWORLD_NIGHT_BRIGHT, WallPackets.fallbackBright(Look.FIELD, true));
@@ -89,6 +89,7 @@ class WallDisplayTest {
                 new Class<?>[] {World.class},
                 (_, method, _) -> switch (method.getName()) {
                     case "getName" -> "nordtal";
+                    case "getEnvironment" -> World.Environment.NORMAL;
                     case "getTime" -> time.get();
                     case "getMinHeight" -> -64;
                     case "getMaxHeight" -> 320;
@@ -212,7 +213,7 @@ class WallDisplayTest {
                 1.0,
                 12f,
                 WallPackets.OVERWORLD_NIGHT_BRIGHT,
-                "border/field_fb_ground_d6_t0_8")) {
+                "border/field_fb_ground_d10_t0_8")) {
             fallbackByIndex.put(entry.index(), entry.value());
         }
         assertEquals(Set.of(10, 11, 12, 13, 16, 17, 18, 21, 23), fallbackByIndex.keySet());
@@ -223,15 +224,15 @@ class WallDisplayTest {
         assertEquals(12f, fallbackByIndex.get(17));
         assertEquals(0f, fallbackByIndex.get(18));
         assertEquals(0f, fallbackByIndex.get(21));
-        assertEquals("border/field_fb_ground_d6_t0_8", fallbackByIndex.get(23));
+        assertEquals("border/field_fb_ground_d10_t0_8", fallbackByIndex.get(23));
     }
 
     @Test
     void fieldBrightnessEncodesModeAndColumnWidthExactlyForShader() {
         for (final boolean sky : new boolean[] {false, true}) {
-            for (final boolean floatAllowed : new boolean[] {false, true}) {
+            for (final boolean underground : new boolean[] {false, true}) {
                 for (final double w : new double[] {0.15, 0.413, 0.50, 0.738, 0.97, 1.0, 1.03, 1.127, 1.19}) {
-                    final int packed = WallPackets.fieldBright(sky, floatAllowed, w);
+                    final int packed = WallPackets.fieldBright(sky, underground, w);
                     final int blockLight = (packed >> 4) & 15;
                     final int skyLight = (packed >> 20) & 15;
                     assertTrue(blockLight >= 1 && blockLight <= 15);
@@ -240,7 +241,7 @@ class WallDisplayTest {
                     final int idx = code - mode * 80;
                     final int sub = WallPackets.fieldWidthSubStep(w);
                     final double decodedW = Math.max(0.01, 0.01 + idx * 0.015 + (sub - 4) * 0.001875);
-                    assertEquals(sky ? 2 : (floatAllowed ? 1 : 0), mode);
+                    assertEquals(sky ? 2 : (underground ? 1 : 0), mode);
                     assertTrue(
                             Math.abs(decodedW - w) <= 0.001,
                             "encoded width " + decodedW + " must match " + w + " within 0.001 blocks");
@@ -423,7 +424,7 @@ class WallDisplayTest {
                 Map.of(fbInitial.key(), fbInitial));
         final Strips.FallbackKey fbNextKey = new Strips.FallbackKey(2L, 0f, 0, 4, Strips.Layer.GROUND, 0);
         final Strips.FallbackStrip fbReplacement =
-                new Strips.FallbackStrip(fbNextKey, 2.0, 0.33, 0f, 1.0, 62, "border/field_fb_ground_d6_t0_4", 0);
+                new Strips.FallbackStrip(fbNextKey, 2.0, 0.33, 0f, 1.0, 62, "border/field_fb_ground_d10_t0_4", 0);
         display.syncFallbackStrips(
                 playerId,
                 viewer,
@@ -475,7 +476,7 @@ class WallDisplayTest {
 
     private static Strips.FallbackStrip fallbackStrip(final int firstSlot) {
         final Strips.FallbackKey key = new Strips.FallbackKey(1L, 0f, firstSlot, 8, Strips.Layer.GROUND, 0);
-        return new Strips.FallbackStrip(key, firstSlot + 4.0, 0.03, 0f, 1.0, 62, "border/field_fb_ground_d6_t0_8", 0);
+        return new Strips.FallbackStrip(key, firstSlot + 4.0, 0.03, 0f, 1.0, 62, "border/field_fb_ground_d10_t0_8", 0);
     }
 
     private record BrightnessUpdate(int id, int light) {}
@@ -484,7 +485,7 @@ class WallDisplayTest {
 
     private record SettledFallback(int id, float viewRange, String model) {}
 
-    private static final class RecordingSink implements WallDisplay.Sink {
+    private static final class RecordingSink implements WallSink {
 
         private int nextEntityId = 1;
         private int bundles;
@@ -571,7 +572,7 @@ class WallDisplayTest {
                 final Strips.Layer layer,
                 final double y,
                 final float yaw,
-                final int anchorY,
+                final double anchorY,
                 final double columnWidth,
                 final float viewRange,
                 final String model,
@@ -590,7 +591,7 @@ class WallDisplayTest {
                 final int id,
                 final Strips.Layer layer,
                 final double y,
-                final int anchorY,
+                final double anchorY,
                 final double columnWidth,
                 final int ticks) {}
 

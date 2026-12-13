@@ -460,14 +460,15 @@ class WallTest {
         assertEquals("border/pixel_fade_2", Look.PIXEL.model(28.5, 2, true));
         assertEquals("border/pixel_fade_1", Look.PIXEL.model(29.5, 2, false));
         assertEquals("border/field_strip_8", Look.FIELD.stripModel(8));
-        assertEquals("border/field_fb_ground_d6_t0_4", Look.FIELD.fallbackGroundModel(6, 0, 4, 0, false));
-        assertEquals("border/field_fb_ground_d12_t5_4_p4", Look.FIELD.fallbackGroundModel(12, 5, 4, 4, false));
-        assertEquals("border/field_fb_float_left_t1_2_p2", Look.FIELD.fallbackFloatModel(1, 2, 2, true, false));
+        assertEquals(
+                "border/field_fb_ground_d10_t0_4", Look.FIELD.fallbackGroundRampModel(10, new Strips.Fade(0, 0), 4, 0));
+        assertEquals(
+                "border/field_fb_ground_d16_t5_4_p4",
+                Look.FIELD.fallbackGroundRampModel(16, new Strips.Fade(5, 5), 4, 4));
         assertEquals("border/field_fb_sky_t2_8", Look.FIELD.fallbackSkyModel(new Strips.Fade(2, 2), 8, 0, false));
         assertEquals("border/field_fb_sky_top_t3_8", Look.FIELD.fallbackSkyModel(new Strips.Fade(3, 3), 8, 0, true));
         assertEquals("border/field_fb_sky_snow_4_p4", Look.fallbackSkySnowModel(0, 4, 4, false));
-        assertEquals("border/field_fb_sky_snow_far_top_4_p4", Look.fallbackSkySnowModel(4, 4, 4, true));
-        assertEquals("border/field_fb_float_snow_top_4_p4", Look.fallbackFloatSnowModel(4, 4, true));
+        assertEquals("border/field_fb_sky_snow_far_top_4_p4", Look.fallbackSkySnowModel(3, 4, 4, true));
     }
 
     @Test
@@ -582,7 +583,7 @@ class WallTest {
     @Test
     void allFieldLooksReadTheGroundUnderTheirPanelsWhilePixelDoesNot() {
         final Wall wall = new Wall(List.of(area(0, 0, 100, 0, 100, 10, 0, 10)));
-        final Band.Ground ground = new Band.Ground(64, 2);
+        final Band.Ground ground = Band.Ground.of(64, 66.0);
 
         for (final Look look : List.of(Look.FIELD, Look.NETHER, Look.END)) {
             final Map<Panel, Band.Seen> seen = Band.seen(wall, look, 50, 0, false, panel -> ground);
@@ -623,7 +624,7 @@ class WallTest {
 
     /** Whether a player standing at 50, 0 on the wall's ground is sent a panel near {@code x} on its edge at z 0. */
     private static boolean seenAt(final Wall wall, final Look look, final double x) {
-        return Band.seen(wall, look, 50, 0, false, panel -> new Band.Ground(64, 0)).keySet().stream()
+        return Band.seen(wall, look, 50, 0, false, panel -> Band.Ground.flat(64)).keySet().stream()
                 .anyMatch(panel -> Math.abs(panel.z() - Wall.INSET) < 1e-6 && Math.abs(panel.x() - x) < 0.05);
     }
 
@@ -644,7 +645,7 @@ class WallTest {
                         gone,
                         seen("border/pixel"),
                         lower,
-                        new Band.Seen("border/field", new Band.Ground(64, 0))),
+                        new Band.Seen("border/field", Band.Ground.flat(64))),
                 Map.of(
                         kept,
                         seen("border/pixel"),
@@ -653,16 +654,12 @@ class WallTest {
                         added,
                         seen("border/pixel"),
                         lower,
-                        new Band.Seen("border/field", new Band.Ground(64, 1))));
+                        new Band.Seen("border/field", Band.Ground.flat(65))));
 
         assertEquals(Map.of(added, seen("border/pixel")), change.added());
         assertEquals(List.of(gone), change.removed());
         assertEquals(
-                Map.of(
-                        faded,
-                        seen("border/pixel_fade_1"),
-                        lower,
-                        new Band.Seen("border/field", new Band.Ground(64, 1))),
+                Map.of(faded, seen("border/pixel_fade_1"), lower, new Band.Seen("border/field", Band.Ground.flat(65))),
                 change.remodelled());
     }
 

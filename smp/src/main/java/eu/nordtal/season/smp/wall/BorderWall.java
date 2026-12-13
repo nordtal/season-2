@@ -53,6 +53,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
+import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
@@ -238,14 +239,13 @@ public final class BorderWall implements Listener {
 
     // shortcut: Rebuilds the overworld wall on the main thread every 200 ms; move off-thread past 100+ corners.
     private void spread(final Collection<? extends Player> online) {
-        if (stages.isEmpty() || clock.millis() - readAt < SPREAD_STEP_MS) {
-            return;
-        }
+        final long now = clock.millis();
+        if (stages.isEmpty() || now - readAt < SPREAD_STEP_MS) return;
+        final long scheduled = readAt + SPREAD_STEP_MS;
         readOverworld();
+        if (now - scheduled < SPREAD_STEP_MS) readAt = scheduled;
         display.clearGroundShapes(overworld);
-        if (stages.isEmpty()) {
-            display.clearGrounds(overworld);
-        }
+        if (stages.isEmpty()) display.clearGrounds(overworld);
         showOverworld(online);
     }
 
@@ -332,27 +332,25 @@ public final class BorderWall implements Listener {
     /** Refuses a block a player breaks outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void breaking(final BlockBreakEvent event) {
-        if (blocksEdit(event.getPlayer(), event.getBlock())) {
-            event.setCancelled(true);
-            feedback(event.getPlayer());
-        }
+        refuseBlock(event, event.getPlayer(), event.getBlock());
     }
 
     /** Refuses a bucket a player empties outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void emptying(final PlayerBucketEmptyEvent event) {
-        if (blocksEdit(event.getPlayer(), event.getBlock())) {
-            event.setCancelled(true);
-            feedback(event.getPlayer());
-        }
+        refuseBlock(event, event.getPlayer(), event.getBlock());
     }
 
     /** Refuses a bucket a player fills outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void filling(final PlayerBucketFillEvent event) {
-        if (blocksEdit(event.getPlayer(), event.getBlock())) {
+        refuseBlock(event, event.getPlayer(), event.getBlock());
+    }
+
+    private void refuseBlock(final Cancellable event, final Player player, final Block block) {
+        if (blocksEdit(player, block)) {
             event.setCancelled(true);
-            feedback(event.getPlayer());
+            feedback(player);
         }
     }
 
@@ -383,17 +381,13 @@ public final class BorderWall implements Listener {
     /** Refuses placing an entity such as a boat, minecart or armor stand outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void placingEntity(final EntityPlaceEvent event) {
-        if (event.getPlayer() != null) {
-            refuseEntity(event, event.getPlayer(), event.getEntity());
-        }
+        refuseEntity(event, event.getPlayer(), event.getEntity());
     }
 
     /** Refuses placing a hanging entity such as an item frame or painting outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void placingHanging(final HangingPlaceEvent event) {
-        if (event.getPlayer() != null) {
-            refuseEntity(event, event.getPlayer(), event.getEntity());
-        }
+        refuseEntity(event, event.getPlayer(), event.getEntity());
     }
 
     /** Refuses breaking a hanging entity such as an item frame or painting outside the border. */
@@ -420,8 +414,8 @@ public final class BorderWall implements Listener {
         }
     }
 
-    private void refuseEntity(final Cancellable event, final Player player, final Entity entity) {
-        if (blocksEntity(player, entity)) {
+    private void refuseEntity(final Cancellable event, final @Nullable Player player, final Entity entity) {
+        if (player != null && blocksEntity(player, entity)) {
             event.setCancelled(true);
             feedback(player);
         }
@@ -565,6 +559,11 @@ public final class BorderWall implements Listener {
             pearls.add(pearl);
             bounce(pearl);
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void chunkLoaded(final ChunkLoadEvent event) {
+        display.chunkLoaded(walls, event.getChunk());
     }
 
     @EventHandler

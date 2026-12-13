@@ -29,7 +29,7 @@ import org.bukkit.Color;
 import org.bukkit.Material;
 
 /** Sends wall panels and strips to one player each, as item displays that exist only in that player's client. */
-final class WallPackets implements WallDisplay.Sink {
+final class WallPackets implements WallSink {
 
     private static final int STRETCH_DELAY = 8;
     private static final int STRETCH_DURATION = 9;
@@ -47,8 +47,8 @@ final class WallPackets implements WallDisplay.Sink {
     /** Full sky and block light, used by pixel panels and End fallbacks. */
     static final int FULL_BRIGHT = 15 << 4 | 15 << 20;
 
-    /** Overworld daytime fallback light: sky 15, block 0, keeping snow neutral under sunlight. */
-    static final int OVERWORLD_DAY_BRIGHT = 0 << 4 | 15 << 20;
+    /** Overworld daytime fallback light: sky 15, block 6, softening directional corner shadows without orange glare. */
+    static final int OVERWORLD_DAY_BRIGHT = 6 << 4 | 15 << 20;
 
     /** Overworld nighttime fallback light: sky 15, block 8, keeping the veil legible without orange glare. */
     static final int OVERWORLD_NIGHT_BRIGHT = 8 << 4 | 15 << 20;
@@ -113,11 +113,11 @@ final class WallPackets implements WallDisplay.Sink {
 
     /**
      * Packs display mode and 80-step {@code columnWidth} into lightmap metadata for {@code core/item.vsh}.
-     * Mode is 0 grounded, 1 grounded with float allowed, or 2 skyward; width rounds to the nearest 0.015 step over
+     * Mode is 0 grounded, 1 underground cave extension, or 2 skyward; width rounds to the nearest 0.015 step over
      * {@code 0.01..1.195} and pairs with {@link #fieldWidthSubStep(double)} for 0.001875-block precision.
      */
-    static int fieldBright(final boolean skyActive, final boolean floatAllowed, final double columnWidth) {
-        final int mode = skyActive ? 2 : (floatAllowed ? 1 : 0);
+    static int fieldBright(final boolean skyActive, final boolean underground, final double columnWidth) {
+        final int mode = skyActive ? 2 : (underground ? 1 : 0);
         final int widthIdx = (int) Math.clamp(Math.round((columnWidth - 0.01) / 0.015), 0, 79);
         final int code = mode * 80 + widthIdx;
         final int blockLight = 1 + code / 16;
@@ -315,7 +315,7 @@ final class WallPackets implements WallDisplay.Sink {
             final Strips.Layer layer,
             final double y,
             final float yaw,
-            final int anchorY,
+            final double anchorY,
             final double columnWidth,
             final float viewRange,
             final String model,
@@ -333,7 +333,7 @@ final class WallPackets implements WallDisplay.Sink {
             final Strips.Layer layer,
             final double y,
             final float yaw,
-            final int anchorY,
+            final double anchorY,
             final double columnWidth,
             final float viewRange,
             final int brightness,
@@ -395,7 +395,7 @@ final class WallPackets implements WallDisplay.Sink {
             final int id,
             final Strips.Layer layer,
             final double y,
-            final int anchorY,
+            final double anchorY,
             final double columnWidth,
             final int ticks) {
         send(

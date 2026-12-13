@@ -20,7 +20,7 @@ final class Viewer {
     private int feetAnchor = Integer.MIN_VALUE;
     private boolean skyward;
     private boolean skyActive;
-    private boolean floatAllowed;
+    private boolean underground;
     private int lastSkyReveal;
     private boolean fallbackNight;
     private double stretchedFrom;
@@ -66,13 +66,13 @@ final class Viewer {
         this.skyActive = active;
     }
 
-    /** Whether field strips currently allow the local floating band above high ground. */
-    boolean floatAllowed() {
-        return floatAllowed;
+    /** Whether field strips extend downward into an underground cave for this viewer. */
+    boolean underground() {
+        return underground;
     }
 
-    void markFloatAllowed(final boolean allowed) {
-        this.floatAllowed = allowed;
+    void markUnderground(final boolean underground) {
+        this.underground = underground;
     }
 
     int lastSkyReveal() {
@@ -362,5 +362,13 @@ final class Viewer {
 
     /** An unscaled fallback strip in the client: its entity, pose, column width, model centre Y, model and tier. */
     record ShownFallback(
-            int id, double x, double y, double z, float yaw, double columnWidth, int anchorY, String model, int tier) {}
+            int id,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            double columnWidth,
+            double anchorY,
+            String model,
+            int tier) {}
 }

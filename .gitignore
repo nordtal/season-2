@@ -34,6 +34,12 @@ bunq-config.conf
 /deploy/dev.env
 # The local NORDTAL_DIR: worlds, jars, configs, database.
 /deploy/local/
+# Border Studio runtime state, downloaded jars, shader packs, worlds, and compiled harness jars.
+/tools/border-studio/cache/
+/tools/border-studio/run/
+/tools/border-studio/*/build/
+/tools/border-studio/*/*.jar
+/tools/border-studio/xorg-auto.conf
 
 ### IDE ###
 .idea/

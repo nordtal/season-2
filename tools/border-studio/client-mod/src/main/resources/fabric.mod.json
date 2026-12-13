@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "wb-client-mod",
+  "version": "1.0.0",
+  "name": "World Border Clip Studio Client",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["eu.nordtal.wbharness.client.WbClientMod"]
+  },
+  "mixins": ["wb-client-mod.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0"
+  }
+}

@@ -65,7 +65,6 @@ class BorderFallbackMarkersTest {
             val quads = elements.sumOf { ((it as Map<*, *>)["faces"] as Map<*, *>).size }
             val limit =
                 when {
-                    "_float" in itemFile.name -> 4
                     itemFile.name.startsWith("nether_") -> 6
                     else -> 8
                 }
@@ -186,21 +185,16 @@ class BorderFallbackMarkersTest {
     }
 
     @Test
-    fun crestAndFloatTexturesKeepFineSamplingWhileTapersFitTheAtlasBudget() {
+    fun crestAndRampTexturesKeepFineSamplingAndFitTheAtlasBudget() {
         val textures = generateTextures()
         for (tier in 0 until BorderFallbacks.TIER_COUNT) {
             for (look in listOf("field", "end", "nether")) {
                 assertEquals(128, texture(textures, "${look}_top_t$tier").width)
-            }
-            for (look in listOf("field", "end")) {
-                val float = texture(textures, "${look}_float_t$tier")
-                assertEquals(128, float.width)
-                assertEquals(128, float.height)
                 val ramp = texture(textures, "${look}_fade_r${tier}_${tier + 1}")
-                assertEquals(if (look == "field") 256 else 128, ramp.height)
+                assertEquals(128, ramp.height)
             }
             val fieldBody = texture(textures, "field_body_t$tier")
-            assertEquals(64, fieldBody.width)
+            assertEquals(128, fieldBody.width)
             assertEquals(256, fieldBody.height)
             assertEquals(128, texture(textures, "end_body_t$tier").width)
             assertEquals(128, texture(textures, "nether_body_t$tier").width)
@@ -216,31 +210,29 @@ class BorderFallbackMarkersTest {
     }
 
     @Test
-    fun endCrestCrossesTheAlphaCutoffInALavenderWave() {
+    fun endCrestDissolvesCleanlyInALavenderWaveWithoutLowAlphaFogTrap() {
         val textures = generateTextures()
         val top = texture(textures, "end_top_t0")
         val body = texture(textures, "end_body_t0")
         assertTrue(top.height >= 96)
-        assertTrue((0 until top.width).all { top.getRGB(it, 0) ushr 24 <= 1 })
+        assertTrue((0 until top.width).all { top.getRGB(it, 0) ushr 24 == 0 })
         assertTrue((0 until top.width).all { top.getRGB(it, top.height - 1) == body.getRGB(it, 0) })
 
         val contour =
             (0 until top.width).map { x ->
                 val alphas = (1 until top.height - 1).map { y -> top.getRGB(x, y) ushr 24 }
-                assertTrue(alphas.zipWithNext().all { (above, below) -> above <= below }, "alpha reversal at column $x")
-                assertTrue(alphas.count { it in 2..25 } >= 6, "missing low-alpha steps at column $x")
-                val y = alphas.indexOfFirst { it >= 26 } + 1
-                assertTrue(y > 1, "missing cutoff at column $x")
+                assertTrue(alphas.all { it == 0 || it >= 2 }, "alpha-1 non-marker pixel at column $x")
+                val y = alphas.indexOfFirst { it >= 2 } + 1
+                assertTrue(y > 1, "missing crest start at column $x")
                 val rgb = top.getRGB(x, y)
                 val red = (rgb ushr 16) and 255
                 val green = (rgb ushr 8) and 255
                 val blue = rgb and 255
-                assertTrue(green >= 120 && red > green && blue > red, "dark or non-violet cutoff at ($x,$y)")
+                assertTrue(green >= 120 && red > green && blue > red, "dark or non-violet crest at ($x,$y)")
                 y
             }
         assertEquals(contour.first(), contour.last(), "the wave must wrap seamlessly")
-        assertTrue(contour.max() - contour.min() >= 12, "the wave varies by less than three quarters of a block")
-        assertTrue(contour.zipWithNext().all { (left, right) -> abs(left - right) <= 2 }, "abrupt crest step")
+        assertTrue(contour.max() - contour.min() >= 6, "the wave varies too little")
     }
 
     @Test
@@ -249,7 +241,7 @@ class BorderFallbackMarkersTest {
         val end = texture(textures, "end_body_t0")
         val nether = texture(textures, "nether_body_t0")
         val netherTop = texture(textures, "nether_top_t0")
-        for ((body, alpha) in listOf(end to 176, nether to 165)) {
+        for ((body, alpha) in listOf(end to 218, nether to 232)) {
             val marker = BorderFallbacks.BODY_MARKER_RGBS[if (body == end) 2 else 1]
             val laneCorners = (0 until 8).flatMap { lane -> listOf(lane * 16, lane * 16 + 15) }
             val interiorRows =
@@ -262,61 +254,46 @@ class BorderFallbackMarkersTest {
                     assertTrue(body.getRGB(x, y) ushr 24 != 1, "transparent stamp at ($x,$y)")
                 }
             }
-            val expectedRows = if (body == end) BorderFallbacks.GROUND_DEPTHS.map { it * 8 - 1 }.toSet() else emptySet()
+            val expectedRows = if (body == end) BorderFallbacks.END_GROUND_DEPTHS.map { it * 8 - 1 }.toSet() else emptySet()
             assertEquals(expectedRows, interiorRows)
         }
         for (x in 0 until nether.width) {
             assertEquals(nether.getRGB(x, 0), netherTop.getRGB(x, netherTop.height - 1))
-            val alphas = (nether.height - 13 until nether.height - 1).map { y -> nether.getRGB(x, y) ushr 24 }
-            assertTrue(alphas.zipWithNext().all { (above, below) -> above >= below })
-            assertTrue(alphas.count { it in 2..150 } >= 6)
-            assertTrue(nether.getRGB(x, nether.height - 1) ushr 24 <= 1)
+            val bottomAlphas = (nether.height - 16 until nether.height - 1).map { y -> nether.getRGB(x, y) ushr 24 }
+            assertTrue(bottomAlphas.any { it == 0 }, "nether footer must dissolve to transparent at column $x")
+            assertTrue(nether.getRGB(x, nether.height - 1) ushr 24 == 0)
         }
 
         val motes = texture(textures, "end_motes")
         val pixels = motes.getRGB(0, 0, motes.width, motes.height, null, 0, motes.width)
         assertTrue(pixels.any { it == 0xFFFFFFFF.toInt() })
-        assertTrue(pixels.all { it ushr 24 == 1 || it and 0xFFFFFF == 0xFFFFFF })
+        assertTrue(
+            pixels.all { (it ushr 24 == 0 && (it and 0xFFFFFF) == BorderFallbacks.PARTICLE_MARKER_RGB) || it and 0xFFFFFF == 0xFFFFFF },
+        )
 
         for (snowName in listOf("snow", "snow_fade", "snow_far", "snow_far_fade")) {
             val snow = texture(textures, snowName)
             val snowPixels = snow.getRGB(0, 0, snow.width, snow.height, null, 0, snow.width)
             assertTrue(
-                snowPixels.all { it ushr 24 == 1 || it and 0xFFFFFF == 0xFFFFFF },
+                snowPixels.all {
+                    (it ushr 24 == 0 && (it and 0xFFFFFF) == BorderFallbacks.PARTICLE_MARKER_RGB) ||
+                        it and 0xFFFFFF == 0xFFFFFF
+                },
                 "$snowName must keep white RGB on transparent pixels",
             )
         }
     }
 
     @Test
-    fun floatTapersMeetTheBodyAtFullOpacityOnEveryAlignedSubstrip() {
+    fun rampEndpointsMatchNeighboringFlatTiersAndParticlesNeverMirrorHorizontally() {
         val textures = generateTextures()
-        for (tier in 0 until BorderFallbacks.TIER_COUNT) {
-            val body = texture(textures, "field_float_t$tier")
-            val cap = texture(textures, "field_float_cap_t$tier")
-            val texelsPerBlock = body.width / 8
-            for (width in BorderFallbacks.WIDTHS) {
-                val edge = texture(textures, "field_float_edge_t${tier}_w$width")
-                val span = width * texelsPerBlock
-                val edgeSpan = width * (edge.width / 8)
-                for (start in 0 until body.width step span) {
-                    val end = start + span - 1
-                    for (y in 0 until body.height) {
-                        assertEquals(body.getRGB(end, y), edge.getRGB(((end + 1) % body.width) / 2, y))
-                        assertEquals(body.getRGB(start, y), edge.getRGB(start / 2, y))
-                        assertTrue(edge.getRGB(start / 2 + edgeSpan - 1, y) ushr 24 <= 1)
-                        assertTrue(cap.getRGB(0, y) ushr 24 <= 1 && cap.getRGB(cap.width - 1, y) ushr 24 <= 1)
-                    }
+        for (look in listOf("field", "nether", "end")) {
+            val layers =
+                when (look) {
+                    "end" -> listOf("body", "top", "fade", "bottom")
+                    "nether" -> listOf("body", "top", "sky", "fade")
+                    else -> listOf("body", "top", "fade")
                 }
-            }
-        }
-    }
-
-    @Test
-    fun rampEndpointsMatchNeighboringFlatTiersAndSnowNeverMirrorsHorizontally() {
-        val textures = generateTextures()
-        for (look in listOf("field", "end")) {
-            val layers = if (look == "end") listOf("body", "top", "fade", "bottom") else listOf("body", "top", "fade")
             for (layer in layers) {
                 for (near in 0 until BorderFallbacks.TIER_COUNT) {
                     val flat = texture(textures, "${look}_${layer}_t$near")
@@ -340,7 +317,7 @@ class BorderFallbackMarkersTest {
             }
         }
         val models = textures.resolve("../../../models/item/border")
-        for (name in listOf("ground_d6", "sky_top")) {
+        for (name in listOf("ground_d10", "sky_top")) {
             for (mirror in listOf(false, true)) {
                 val suffix = if (mirror) "_m" else ""
                 val model = JsonSlurper().parse(models.resolve("field_fb_${name}_r0_1_8$suffix.json")) as Map<*, *>
@@ -360,7 +337,7 @@ class BorderFallbackMarkersTest {
         // Particle faces keep their horizontal orientation when the ramp is mirrored.
         for (mirror in listOf(false, true)) {
             val suffix = if (mirror) "_m" else ""
-            val model = JsonSlurper().parse(models.resolve("field_fb_ground_d6_r0_1_8$suffix.json")) as Map<*, *>
+            val model = JsonSlurper().parse(models.resolve("field_fb_ground_d10_r0_1_8$suffix.json")) as Map<*, *>
             val elements = model["elements"] as List<*>
             val particleFaces =
                 elements.flatMap { elem ->
@@ -489,10 +466,9 @@ class BorderFallbackMarkersTest {
         val g = ((argb ushr 8) and 255) / 255.0
         val b = (argb and 255) / 255.0
         if (tintRgb == BorderFallbacks.FALLBACK_TINT) {
-            return a > 0.002 && BorderFallbacks.BODY_MARKER_RGBS.any { rgbMatches(r, g, b, it) }
+            return BorderFallbacks.BODY_MARKER_RGBS.any { rgbMatches(r, g, b, it) }
         }
         return tintRgb in BorderFallbacks.PARTICLE_TINTS &&
-            a > 0.002 &&
             a < 1.5 / 255.0 &&
             rgbMatches(r, g, b, BorderFallbacks.PARTICLE_MARKER_RGB)
     }

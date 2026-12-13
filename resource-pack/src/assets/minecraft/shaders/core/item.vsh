@@ -46,12 +46,12 @@ layout(location = 6) out vec2 texCoordGlint;
 layout(location = 7) out vec4 wallCoord;
 // nordtal: the vertex seen from the camera, in blocks: x along the wall, y up, z at a right angle to the wall.
 layout(location = 8) out vec3 wallView;
-// nordtal: x = ground under the panel in blocks, or below -100000 when unknown, y = rise tilted across seams.
+// nordtal: x = foot in blocks (-99999 deep cliff, <-500000 unknown), y = smoothed top tilted across seams.
 layout(location = 9) out vec2 wallGround;
 // nordtal: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
 // z = 1 - x times the lower end's, so a fragment divides both heights out again.
 layout(location = 10) out vec3 wallSpan;
-// nordtal: x = wall dimension look ID (low 4 bits) | display mode (bits 4..5: 0 grounded, 1 float, 2 sky), yz = LUT origin.
+// nordtal: x = wall dimension look ID (low 4 bits) | display mode (bits 4..5: 0 grounded, 1 underground, 2 sky), yz = LUT origin.
 layout(location = 11) flat out ivec3 wallMeta;
 
 void main() {
@@ -93,7 +93,8 @@ void main() {
                 return;
             }
         }
-    } else if (UV2.x >= 16) {
+    }
+    if (UV2.x >= 16) {
         // nordtal: strip faces inset UVs by half a texel so each corner samples its own encoded marker
         ivec2 atlas = textureSize(Sampler0, 0);
         ivec2 at = clamp(ivec2(floor(UV0 * vec2(atlas))), ivec2(0), atlas - 1);
@@ -120,16 +121,16 @@ void main() {
     }
     wallMeta = ivec3(wallLookId | (wallMode << 4), wallLutOrigin);
 
-    // nordtal: normalize the horizontal tangent because 8-bit Normal quantization shrinks diagonal normals.
-    vec2 tangent = normalize(vec2(-Normal.z, Normal.x));
+    // nordtal: normalize the horizontal tangent safely so vertical normals on ordinary items never produce NaN.
+    vec2 rawTangent = vec2(-Normal.z, Normal.x);
+    vec2 tangent = rawTangent * inversesqrt(max(dot(rawTangent, rawTangent), 1e-8));
     if (tangent.x < -0.0001 || (abs(tangent.x) <= 0.0001 && tangent.y < 0.0)) {
         tangent = -tangent;
     }
     bool sameDir = dot(vec2(Normal.z, -Normal.x), tangent) > 0.0;
     bool plusTangent = wallRightU == sameDir;
 
-    // nordtal: field strip columns are 0.001-block slivers scaled by columnWidth so shader packs rasterize zero marker
-    // pixels; widen each sliver back to its exact width (0.0005 * columnWidth + 0.4995 * wallColWidth = 0.5 * width).
+    // nordtal: widen 0.001-block field strip slivers back to their exact column width before projection.
     vec3 pos = Position;
     if (wallLookId != WALL_NONE) {
         float halfWiden = 0.4995 * wallColWidth;
@@ -161,16 +162,17 @@ void main() {
     wallCoord = vec4(dot(world.xz, tangent), world.y, pos.xz);
     // nordtal: all three are linear in pos, so they are exact between the vertices
     wallView = vec3(dot(pos.xz, tangent), pos.y, dot(pos.xz, vec2(tangent.y, -tangent.x)));
-    // nordtal: the server packs 24 bits into Color.rgb:
-    // 9 bits for ground + 64, 5 bits for rise, 5 bits for left seam delta + 15, 5 bits for right seam delta + 15.
+    // nordtal: unpack 11-bit topQ above -64, 3-bit 4-block foot drop (7 extends to bottom), and 5-bit left/right seam deltas.
     bool unknown = all(equal(channel, ivec3(255)));
-    int ground = channel.r << 16 | channel.g << 8 | channel.b;
-    int foot = (ground >> 15) - 64;
-    int rise = (ground >> 10) & 31;
-    int leftDelta = ((ground >> 5) & 31) - 15;
-    int rightDelta = (ground & 31) - 15;
-    float slopeOffset = plusTangent ? 0.5 * float(rightDelta) : 0.5 * float(leftDelta);
-    wallGround = unknown ? vec2(-1000000.0, 0.0) : vec2(float(foot), float(rise) + slopeOffset);
+    int packed = channel.r << 16 | channel.g << 8 | channel.b;
+    int topQ = (packed >> 13) & 2047;
+    int footDrop = (packed >> 10) & 7;
+    int leftQ = ((packed >> 5) & 31) - 15;
+    int rightQ = (packed & 31) - 15;
+    float topBase = float(topQ) * 0.25 - 64.0;
+    float slopeOffset = (plusTangent ? 0.5 * float(rightQ) : 0.5 * float(leftQ)) * 0.25;
+    float footVal = footDrop == 7 ? -99999.0 : (topBase - float(footDrop) * 4.0);
+    wallGround = unknown ? vec2(-1000000.0, 0.0) : vec2(footVal, topBase + slopeOffset);
     wallSpan = wallLookId != WALL_NONE
         ? vec3(wallUpper, wallUpper * world.y, (1.0 - wallUpper) * world.y)
         : vec3(0.0);

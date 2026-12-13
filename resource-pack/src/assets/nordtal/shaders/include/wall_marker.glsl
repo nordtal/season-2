@@ -8,13 +8,13 @@ const vec3 WALL_MARKER = vec3(74.0, 99.0, 217.0) / 255.0;
 const vec3 WALL_MARKER_NETHER = vec3(217.0, 99.0, 74.0) / 255.0;
 const vec3 WALL_MARKER_END = vec3(154.0, 74.0, 217.0) / 255.0;
 
-// Fallback body, top, fade and float tiles carry a body-palette marker at their tier's alpha (or alpha
-// 1/255 on transparent edges) at every lane corner and the constant tint WALL_FALLBACK_TINT.
-// The particle sheets carry #F0F5FE at alpha 1/255 at every lane corner and one dimension tint.
+// Fallback body, top and fade tiles carry a body-palette marker at their local alpha (0 on transparent edges)
+// at every lane corner and the constant tint WALL_FALLBACK_TINT.
+// The particle sheets carry #F0F5FE at alpha 0 at every lane corner and one dimension tint.
 // build-logic's BorderFallbacks writes these same values.
-const vec3 WALL_FB_FIELD = vec3(82.0, 130.0, 233.0) / 255.0;
-const vec3 WALL_FB_NETHER = vec3(180.0, 94.0, 69.0) / 255.0;
-const vec3 WALL_FB_END = vec3(142.0, 122.0, 225.0) / 255.0;
+const vec3 WALL_FB_FIELD = vec3(52.0, 110.0, 243.0) / 255.0;
+const vec3 WALL_FB_NETHER = vec3(216.0, 92.0, 53.0) / 255.0;
+const vec3 WALL_FB_END = vec3(140.0, 116.0, 235.0) / 255.0;
 const vec3 WALL_FB_PARTICLE = vec3(240.0, 245.0, 254.0) / 255.0;
 
 const ivec3 WALL_FALLBACK_TINT = ivec3(254, 255, 253);
@@ -34,6 +34,10 @@ bool wallIsMarker(vec4 texel, vec3 marker) {
     return texel.a > 0.002 && all(lessThan(abs(texel.rgb - marker), vec3(0.0019)));
 }
 
+bool wallIsFallbackRgb(vec4 texel, vec3 marker) {
+    return all(lessThan(abs(texel.rgb - marker), vec3(0.0019)));
+}
+
 bool wallIsFallbackTint(ivec3 channel) {
     return channel == WALL_FALLBACK_TINT
         || channel == WALL_PARTICLE_SNOW_TINT
@@ -44,12 +48,11 @@ bool wallIsFallbackTint(ivec3 channel) {
 // core/item.vsh drops every vertex that carries both a fallback tint and its matching lane-corner marker.
 bool wallIsFallback(ivec3 channel, vec4 texel) {
     if (channel == WALL_FALLBACK_TINT) {
-        return wallIsMarker(texel, WALL_FB_FIELD)
-            || wallIsMarker(texel, WALL_FB_NETHER)
-            || wallIsMarker(texel, WALL_FB_END);
+        return wallIsFallbackRgb(texel, WALL_FB_FIELD)
+            || wallIsFallbackRgb(texel, WALL_FB_NETHER)
+            || wallIsFallbackRgb(texel, WALL_FB_END);
     }
-    return texel.a > 0.002 && texel.a < WALL_UPPER
-        && all(lessThan(abs(texel.rgb - WALL_FB_PARTICLE), vec3(0.0019)));
+    return texel.a < WALL_UPPER && wallIsFallbackRgb(texel, WALL_FB_PARTICLE);
 }
 
 // Which wall the texel marks: WALL_NONE for a texel of any other item.

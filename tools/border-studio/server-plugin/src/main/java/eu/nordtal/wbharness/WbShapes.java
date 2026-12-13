@@ -16,6 +16,9 @@ final class WbShapes {
     /** A standing point found along a ray. */
     record Stand(double x, double z, double distance) {}
 
+    /** The farthest standing distance a request may ask for, which covers every preset. */
+    static final double MAX_STAND_DISTANCE = 500.0;
+
     private static final int[] SQUARE_200 = {-200, -200, 200, -200, 200, 200, -200, 200};
     private static final int[] DIAGONAL_DEEP = {160, -12, 196, -12, 204, -2, 197, 4, 204, 12, 160, 12};
 
@@ -72,6 +75,10 @@ final class WbShapes {
             final double targetZ,
             final double requested,
             final double margin) {
+        // A request beyond the bound would never shrink at 1.0 per step once it exceeds the double precision.
+        if (!(requested <= MAX_STAND_DISTANCE)) {
+            throw new IllegalArgumentException("The distance must be at most " + MAX_STAND_DISTANCE + " blocks");
+        }
         final double length = Math.hypot(targetX - featureX, targetZ - featureZ);
         if (length == 0.0) {
             return null;

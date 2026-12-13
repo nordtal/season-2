@@ -152,7 +152,9 @@ final class WbCommands {
                                         .then(Commands.argument("tx", DoubleArgumentType.doubleArg())
                                                 .then(Commands.argument("tz", DoubleArgumentType.doubleArg())
                                                         .then(Commands.argument(
-                                                                        "distance", DoubleArgumentType.doubleArg(4.0))
+                                                                        "distance",
+                                                                        DoubleArgumentType.doubleArg(
+                                                                                4.0, WbShapes.MAX_STAND_DISTANCE))
                                                                 .executes(run(this::stand))))))));
     }
 

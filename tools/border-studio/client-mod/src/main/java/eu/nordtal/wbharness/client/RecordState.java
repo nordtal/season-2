@@ -107,12 +107,27 @@ final class RecordState {
                     inFlight.decrementAndGet();
                     return;
                 }
-                writer.execute(() -> writeFrame(image));
+                writer.execute(new FrameWrite(image));
             } catch (final Throwable t) {
                 image.close();
                 inFlight.decrementAndGet();
             }
         });
+    }
+
+    /** A queued write that owns its image until the writer runs it or abort discards it. */
+    private final class FrameWrite implements Runnable {
+
+        private final NativeImage image;
+
+        FrameWrite(final NativeImage image) {
+            this.image = image;
+        }
+
+        @Override
+        public void run() {
+            writeFrame(image);
+        }
     }
 
     private void writeFrame(final NativeImage image) {
@@ -179,10 +194,17 @@ final class RecordState {
         }
     }
 
-    /** Kills FFmpeg without touching the possibly blocked input stream and returns the recording failure. */
+    /**
+     * Kills FFmpeg without touching the possibly blocked input stream and returns the recording failure.
+     * Closes the images of the queued writes, which {@code shutdownNow} removes without running them.
+     */
     private IllegalStateException abort(final String reason) throws InterruptedException {
         ffmpeg.destroyForcibly();
-        writer.shutdownNow();
+        for (final Runnable discarded : writer.shutdownNow()) {
+            if (discarded instanceof FrameWrite write) {
+                write.image.close();
+            }
+        }
         ffmpeg.waitFor(5, TimeUnit.SECONDS);
         return new IllegalStateException("recording failed: " + reason);
     }

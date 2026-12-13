@@ -39,7 +39,6 @@ bunq-config.conf
 /tools/border-studio/run/
 /tools/border-studio/*/build/
 /tools/border-studio/*/*.jar
-/tools/border-studio/xorg-auto.conf
 
 ### IDE ###
 .idea/

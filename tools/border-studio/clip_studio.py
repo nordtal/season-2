@@ -1,31 +1,34 @@
 #!/usr/bin/env python3
 """
 Nordtal World Border Test Stack & Clip Studio on worker host (RX 5700 XT, Xorg :99).
-Runs an isolated Paper 26.3 + Fabric 26.3 client, drives real gameplay scenarios,
+Runs an isolated Paper + Fabric 26.3 client, drives real gameplay scenarios,
 records H.264 MP4 clips + keyframe contact sheets + telemetry JSON.
 """
 
 import argparse
 import glob
 import json
-import math
 import os
 import secrets
 import shutil
 import socket
 import struct
 import subprocess
+import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
+import provenance
+from scenarios import SCENARIOS, Run
+
 HARNESS_DIR = Path(__file__).resolve().parent
-BASE_CACHE = Path(os.environ.get("BORDER_STUDIO_CACHE", str(HARNESS_DIR / "cache")))
-SERVER_PLUGIN_JAR = HARNESS_DIR / "server-plugin" / "wb-driver-plugin.jar"
-CLIENT_MOD_JAR = HARNESS_DIR / "client-mod" / "wb-client-mod.jar"
+BASE_CACHE = Path(os.environ.get("BORDER_STUDIO_CACHE", str(HARNESS_DIR / "cache"))).resolve()
 MODS_DIR = BASE_CACHE / "mods"
 SHADERS_DIR = BASE_CACHE / "shaderpacks"
 SERVER_DIR = BASE_CACHE / "server"
 WORLD_CACHE_DIR = BASE_CACHE / "world-cache"
+RUN_PARENT = HARNESS_DIR / "run"
 
 GRADLE_CACHE = Path(os.environ.get("GRADLE_USER_HOME", str(Path.home() / ".gradle"))) / "caches"
 MC_INFO_JSON = GRADLE_CACHE / "fabric-loom" / "26.3" / "mojang_minecraft_info.json"
@@ -34,18 +37,11 @@ MC_ASSETS_DIR = GRADLE_CACHE / "fabric-loom" / "assets"
 
 DISPLAY = os.environ.get("DISPLAY", ":99")
 
-
-def pick_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
 COMPLEMENTARY_ZIP = "ComplementaryUnbound_r5.10.zip"
 MELLOW_ZIP = "Mellow v3.5.zip"
 SODIUM_JAR = "sodium-fabric-0.9.2+mc26.3.jar"
 IRIS_JAR = "iris-fabric-1.11.7+mc26.3.jar"
 PACKETEVENTS_JAR = "packetevents-spigot-2.14.0.jar"
-PAPER_JAR = "paper-26.3-273.jar"
 
 PROFILES = {
     "vanilla_1080p_oit_off": {"width": 1920, "height": 1080, "sodium_iris": False, "shader": None, "oit": False},
@@ -55,11 +51,36 @@ PROFILES = {
     "complementary_1080p": {"width": 1920, "height": 1080, "sodium_iris": True, "shader": COMPLEMENTARY_ZIP, "oit": False},
 }
 
-WORLD_TO_DIM = {
-    "world": "minecraft:overworld",
-    "world_nether": "minecraft:the_nether",
-    "world_the_end": "minecraft:the_end",
-}
+
+@dataclass(frozen=True)
+class Artifacts:
+    """The files a recording runs, all resolved to absolute paths."""
+
+    smp_jar: Path
+    pack_zip: Path
+    plugin_jar: Path
+    client_jar: Path
+    paper_jar: Path
+    paper_version: str
+    paper_build: int
+
+    def hashes(self) -> dict:
+        files = {
+            "smp_jar": self.smp_jar,
+            "resource_pack": self.pack_zip,
+            "wb_driver_plugin": self.plugin_jar,
+            "wb_client_mod": self.client_jar,
+            "paper": self.paper_jar,
+            "shader_mellow": SHADERS_DIR / MELLOW_ZIP,
+            "shader_complementary": SHADERS_DIR / COMPLEMENTARY_ZIP,
+        }
+        return {key: {"file": path.name, "sha256": provenance.sha256_file(path)} for key, path in files.items()}
+
+
+def pick_free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
 
 
 def log(msg: str) -> None:
@@ -92,7 +113,7 @@ def ensure_xorg(logs_dir: Path) -> tuple[subprocess.Popen | None, str]:
         raise RuntimeError("No /dev/dri/card* device found")
     card = cards[0]
     logs_dir.mkdir(parents=True, exist_ok=True)
-    xorg_conf = HARNESS_DIR / "xorg-auto.conf"
+    xorg_conf = logs_dir / "xorg-auto.conf"
     xorg_conf.write_text(f"""Section "Device"
     Identifier "amdgpu"
     Driver "modesetting"
@@ -168,8 +189,11 @@ class RconClient:
         return rid, ptype, data[8:-2].decode("utf-8", errors="replace")
 
     def cmd(self, command: str) -> str:
+        """Runs a command and raises when the driver reports an error or does not know the command."""
         self._send(2, command)
         _, _, resp = self._recv()
+        if command.startswith("wb ") and (resp.startswith("wb error") or "Unknown or incomplete" in resp):
+            raise RuntimeError(f"{command!r} failed: {resp.strip()}")
         return resp
 
     def close(self) -> None:
@@ -215,56 +239,69 @@ class ClientControl:
         return resp
 
     def close(self) -> None:
-        if self.sock:
-            try:
-                self.sock.close()
-            except Exception:
-                pass
-            self.sock = None
+        for name in ("rfile", "sock"):
+            handle = getattr(self, name)
+            if handle is not None:
+                try:
+                    handle.close()
+                except Exception:
+                    pass
+                setattr(self, name, None)
+
+
+def make_contact_sheet(mp4: Path, cols: int, rows: int) -> Path | None:
+    """Tiles evenly spaced frames of the clip into one PNG, or returns None when ffprobe or ffmpeg fails."""
+    sheet_png = mp4.with_suffix(".sheet.png")
+    sheet_png.unlink(missing_ok=True)
+    n_frames = cols * rows
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(mp4)],
+        capture_output=True, text=True, check=False,
+    )
+    try:
+        duration = float(probe.stdout.strip())
+    except ValueError:
+        duration = 0.0
+    if probe.returncode != 0 or duration <= 0.0:
+        log(f"No contact sheet for {mp4.name}: ffprobe rc={probe.returncode} {probe.stderr.strip()}")
+        return None
+    sample_fps = max(0.1, n_frames / max(duration, 0.5))
+    tile = subprocess.run(
+        [
+            "ffmpeg", "-y", "-loglevel", "error",
+            "-i", str(mp4),
+            "-vf", f"fps={sample_fps:.4f},scale=426:240,tile={cols}x{rows}",
+            "-frames:v", "1",
+            str(sheet_png),
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    if tile.returncode != 0 or not sheet_png.is_file() or sheet_png.stat().st_size == 0:
+        log(f"No contact sheet for {mp4.name}: ffmpeg rc={tile.returncode} {tile.stderr.strip()}")
+        return None
+    return sheet_png
 
 
 class ClipRecorder:
     """Records Minecraft's framebuffer via WbClientController into MP4 and a 3x2 contact sheet."""
 
-    default_ctrl: ClientControl | None = None
-
-    def __init__(self, out_mp4: Path, width: int = 1920, height: int = 1080, fps: int = 25, ctrl: ClientControl | None = None):
+    def __init__(self, out_mp4: Path, ctrl: ClientControl, fps: int = 25):
         self.out_mp4 = out_mp4
-        self.width = width
-        self.height = height
         self.fps = fps
-        self.ctrl = ctrl or ClipRecorder.default_ctrl
+        self.ctrl = ctrl
 
     def start(self) -> None:
         self.out_mp4.parent.mkdir(parents=True, exist_ok=True)
-        assert self.ctrl is not None, "ClipRecorder requires an active ClientControl"
+        self.out_mp4.unlink(missing_ok=True)
         self.ctrl.call({"op": "record_start", "path": str(self.out_mp4), "fps": self.fps})
         time.sleep(0.1)
 
-    def stop(self, sheet_cols: int = 3, sheet_rows: int = 2) -> Path:
-        assert self.ctrl is not None
-        self.ctrl.call({"op": "record_stop"})
-
-        sheet_png = self.out_mp4.with_suffix(".sheet.png")
-        n_frames = sheet_cols * sheet_rows
-        # Probe duration to evenly sample n_frames
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(self.out_mp4)],
-            capture_output=True, text=True, check=False,
-        )
-        dur = max(0.5, float(probe.stdout.strip() or "2.0"))
-        sample_fps = max(0.1, n_frames / max(dur, 0.5))
-        subprocess.run(
-            [
-                "ffmpeg", "-y", "-loglevel", "error",
-                "-i", str(self.out_mp4),
-                "-vf", f"fps={sample_fps:.4f},scale=426:240,tile={sheet_cols}x{sheet_rows}",
-                "-frames:v", "1",
-                str(sheet_png),
-            ],
-            check=False,
-        )
-        return sheet_png
+    def stop(self, sheet_cols: int = 3, sheet_rows: int = 2) -> Path | None:
+        """Finalizes the clip, raises unless it holds frames, and returns the contact sheet when one was made."""
+        resp = self.ctrl.call({"op": "record_stop"})
+        if int(resp.get("frames", 0)) <= 0 or not self.out_mp4.is_file() or self.out_mp4.stat().st_size == 0:
+            raise RuntimeError(f"Recording {self.out_mp4} produced no usable clip: {resp}")
+        return make_contact_sheet(self.out_mp4, sheet_cols, sheet_rows)
 
 
 def find_artifacts(worktree: Path) -> tuple[Path, Path]:
@@ -272,7 +309,21 @@ def find_artifacts(worktree: Path) -> tuple[Path, Path]:
     pack_zips = sorted((worktree / "resource-pack/build/distributions").glob("nordtal-resource-pack-*.zip"))
     if not smp_jars or not pack_zips:
         raise FileNotFoundError(f"Missing build artifacts in {worktree}")
-    return smp_jars[-1], pack_zips[-1]
+    return smp_jars[-1].resolve(), pack_zips[-1].resolve()
+
+
+def resolve_artifacts(worktree: Path) -> Artifacts:
+    smp_jar, pack_zip = find_artifacts(worktree)
+    harness = worktree / "tools" / "border-studio"
+    plugin_jar = harness / "server-plugin" / "wb-driver-plugin.jar"
+    client_jar = harness / "client-mod" / "wb-client-mod.jar"
+    version, build = provenance.paper_pin(worktree)
+    paper_jar = provenance.ensure_paper(SERVER_DIR, version, build)
+    required = [plugin_jar, client_jar, SERVER_DIR / PACKETEVENTS_JAR, SHADERS_DIR / MELLOW_ZIP, SHADERS_DIR / COMPLEMENTARY_ZIP]
+    missing = [str(p) for p in required if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing harness files: {missing}")
+    return Artifacts(smp_jar, pack_zip, plugin_jar.resolve(), client_jar.resolve(), paper_jar.resolve(), version, build)
 
 
 def stop_process(proc: subprocess.Popen) -> None:
@@ -286,20 +337,47 @@ def stop_process(proc: subprocess.Popen) -> None:
         proc.wait(timeout=5)
 
 
-def start_paper(
-    smp_jar: Path, run_root: Path, server_port: int, rcon_port: int, rcon_pass: str
-) -> tuple[subprocess.Popen, RconClient, dict]:
-    srv_dir = run_root / "paper-run"
-    srv_dir.mkdir(parents=True, exist_ok=True)
+def wait_for_driver(rcon: RconClient) -> None:
+    for _ in range(30):
+        try:
+            if "wb borderEnabled=" in rcon.cmd("wb status"):
+                return
+        except RuntimeError:
+            pass  # The command tree is not registered yet.
+        time.sleep(0.4)
+    raise RuntimeError("The wb driver did not answer 'wb status' within 12 s; its plugin did not load")
+
+
+def prepare_world(rcon: RconClient) -> dict:
+    """Builds the test terrain and returns the standing heights of the three dimensions."""
+    prep = rcon.cmd("wb prep_world")
+    log(f"prep_world: {prep.strip()}")
+    if "wb prep_world ok" not in prep:
+        raise RuntimeError(f"wb prep_world did not report ok: {prep.strip()!r}")
+    coords = {}
+    for tok in prep.split():
+        key, _, value = tok.partition("=")
+        if key in ("owY", "nY", "eY"):
+            coords[key] = int(value)
+    if len(coords) != 3:
+        raise RuntimeError(f"wb prep_world did not report owY, nY and eY: {prep.strip()!r}")
+    for world, radius in (("world", 8), ("world_nether", 6), ("world_the_end", 6)):
+        reply = rcon.cmd(f"wb preload {world} 12 0 {radius}")
+        if "wb preload ok" not in reply:
+            raise RuntimeError(f"wb preload {world} did not report ok: {reply.strip()!r}")
+    return coords
+
+
+def write_server_files(srv_dir: Path, plugin_jar: Path, server_port: int, rcon_port: int, rcon_pass: str) -> None:
     plugins_dir = srv_dir / "plugins"
-    plugins_dir.mkdir(exist_ok=True)
+    plugins_dir.mkdir(parents=True, exist_ok=True)
     if WORLD_CACHE_DIR.exists():
         for wn in ["world", "world_nether", "world_the_end"]:
             src, dst = WORLD_CACHE_DIR / wn, srv_dir / wn
             if src.exists() and not dst.exists():
                 shutil.copytree(src, dst)
     shutil.copy2(SERVER_DIR / PACKETEVENTS_JAR, plugins_dir / PACKETEVENTS_JAR)
-    shutil.copy2(SERVER_PLUGIN_JAR, plugins_dir / "wb-driver-plugin.jar")
+    shutil.copy2(plugin_jar, plugins_dir / "wb-driver-plugin.jar")
     (srv_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     (srv_dir / "server.properties").write_text(f"""online-mode=false
 server-ip=127.0.0.1
@@ -323,9 +401,16 @@ max-players=4
 motd=Nordtal Border Clip Studio
 """, encoding="utf-8")
 
+
+def start_paper(
+    artifacts: Artifacts, run_root: Path, server_port: int, rcon_port: int, rcon_pass: str
+) -> tuple[subprocess.Popen, RconClient, dict]:
+    srv_dir = run_root / "paper-run"
+    write_server_files(srv_dir, artifacts.plugin_jar, server_port, rcon_port, rcon_pass)
     log_file = srv_dir / "server.log"
-    cmd = ["java", "-Xms2G", "-Xmx2G", "-XX:+UseG1GC", f"-Dwb.smpJar={smp_jar}", "-jar", str(SERVER_DIR / PAPER_JAR), "--nogui"]
-    log(f"Starting Paper 26.3 on 127.0.0.1:{server_port} (RCON :{rcon_port}) ...")
+    cmd = ["java", "-Xms2G", "-Xmx2G", "-XX:+UseG1GC", f"-Dwb.smpJar={artifacts.smp_jar}",
+           "-jar", str(artifacts.paper_jar), "--nogui"]
+    log(f"Starting Paper {artifacts.paper_version} build {artifacts.paper_build} on 127.0.0.1:{server_port} (RCON :{rcon_port}) ...")
     with open(log_file, "w", encoding="utf-8") as lf:
         proc = subprocess.Popen(cmd, cwd=str(srv_dir), stdin=subprocess.PIPE, stdout=lf, stderr=subprocess.STDOUT)
 
@@ -342,24 +427,8 @@ motd=Nordtal Border Clip Studio
                 time.sleep(0.8)
         else:
             raise TimeoutError("Paper RCON timeout")
-
-        for _ in range(30):
-            if "wb borderEnabled=" in rcon.cmd("wb status"):
-                break
-            time.sleep(0.4)
-
-        prep = rcon.cmd("wb prep_world")
-        log(f"prep_world: {prep.strip()}")
-        coords = {"owY": 72, "nY": 64, "eY": 64}
-        for tok in prep.split():
-            if "=" in tok:
-                k, v = tok.split("=", 1)
-                if k in coords:
-                    coords[k] = int(v)
-        rcon.cmd("wb preload world 12 0 8")
-        rcon.cmd("wb preload world_nether 12 0 6")
-        rcon.cmd("wb preload world_the_end 12 0 6")
-        return proc, rcon, coords
+        wait_for_driver(rcon)
+        return proc, rcon, prepare_world(rcon)
     except Exception:
         rcon.close()
         stop_process(proc)
@@ -406,16 +475,10 @@ def build_client_classpath() -> str:
     return ":".join(jars)
 
 
-def start_client(
-    profile_name: str, pack_zip: Path, run_root: Path, server_port: int, control_port: int
-) -> tuple[subprocess.Popen, ClientControl, dict]:
-    prof = PROFILES[profile_name]
-    run_dir = run_root / f"client-{profile_name}"
-    if run_dir.exists():
-        shutil.rmtree(run_dir)
+def write_client_files(run_dir: Path, prof: dict, artifacts: Artifacts, server_port: int) -> None:
     for d in ["mods", "resourcepacks", "shaderpacks", "config"]:
         (run_dir / d).mkdir(parents=True)
-    shutil.copy2(CLIENT_MOD_JAR, run_dir / "mods" / "wb-client-mod.jar")
+    shutil.copy2(artifacts.client_jar, run_dir / "mods" / "wb-client-mod.jar")
     if prof["sodium_iris"]:
         shutil.copy2(MODS_DIR / SODIUM_JAR, run_dir / "mods" / SODIUM_JAR)
         shutil.copy2(MODS_DIR / IRIS_JAR, run_dir / "mods" / IRIS_JAR)
@@ -428,7 +491,7 @@ def start_client(
             f"disableUpdateMessage=true\n",
             encoding="utf-8",
         )
-    shutil.copy2(pack_zip, run_dir / "resourcepacks" / "nordtal-pack.zip")
+    shutil.copy2(artifacts.pack_zip, run_dir / "resourcepacks" / "nordtal-pack.zip")
     (run_dir / "options.txt").write_text(f"""version:4671
 invertYMouse:false
 mouseSensitivity:0.5
@@ -461,6 +524,26 @@ soundCategory_master:0.0
 preferredGraphicsBackend:opengl
 """, encoding="utf-8")
 
+
+def wait_in_world(ctrl: ClientControl, proc: subprocess.Popen, log_file: Path) -> dict:
+    deadline = time.time() + 120.0
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"Client exited early:\n{log_file.read_text(errors='replace')[-2500:]}")
+        status = ctrl.call({"op": "status"})
+        if status.get("inWorld"):
+            return status
+        time.sleep(0.4)
+    raise TimeoutError("Client did not enter world")
+
+
+def start_client(
+    profile_name: str, artifacts: Artifacts, run_root: Path, server_port: int, control_port: int
+) -> tuple[subprocess.Popen, ClientControl, dict]:
+    prof = PROFILES[profile_name]
+    run_dir = run_root / f"client-{profile_name}"
+    write_client_files(run_dir, prof, artifacts, server_port)
+
     env = os.environ.copy()
     env["DISPLAY"] = DISPLAY
     env["vblank_mode"] = "0"
@@ -484,18 +567,7 @@ preferredGraphicsBackend:opengl
     ctrl = ClientControl(control_port)
     try:
         ctrl.wait_and_connect(timeout=120.0, proc=proc, log_file=log_file)
-
-        deadline = time.time() + 120.0
-        status = {}
-        while time.time() < deadline:
-            if proc.poll() is not None:
-                raise RuntimeError(f"Client exited early:\n{log_file.read_text(errors='replace')[-2500:]}")
-            status = ctrl.call({"op": "status"})
-            if status.get("inWorld"):
-                break
-            time.sleep(0.4)
-        else:
-            raise TimeoutError("Client did not enter world")
+        status = wait_in_world(ctrl, proc, log_file)
         ctrl.call({"op": "set_hud", "hidden": True})
         log(f"Client ready: {status.get('glRenderer')} {status.get('fbWidth')}x{status.get('fbHeight')} OIT={status.get('improvedTransparency')} shader={status.get('irisPackName')}")
         return proc, ctrl, status
@@ -505,366 +577,58 @@ preferredGraphicsBackend:opengl
         raise
 
 
-def tp_and_settle(rcon: RconClient, ctrl: ClientControl, world: str, x: float, y: float, z: float, yaw: float, pitch: float, flying: bool = False) -> None:
-    rcon.cmd(f"wb tp {world} {x} {y} {z} {yaw} {pitch} {'true' if flying else 'false'}")
-    expected_dim = WORLD_TO_DIM[world]
-    deadline = time.monotonic() + 12.0
-    while time.monotonic() < deadline:
-        st = ctrl.call({"op": "status"})
-        if st.get("world") == expected_dim and math.hypot(st.get("x", 0) - x, st.get("z", 0) - z) <= 2.5:
-            break
-        time.sleep(0.15)
-    else:
-        raise TimeoutError(f"Teleport to {world} ({x}, {y}, {z}) timed out")
-    settled = ctrl.call({
-        "op": "wait_chunks", "timeoutMs": 15000, "minFrames": 15, "minSettleMs": 450,
-        "expectedWorld": expected_dim, "expectedX": x, "expectedY": y, "expectedZ": z,
-        "yaw": yaw, "pitch": pitch, "expectedMinDisplays": 1,
-    })
-    if settled.get("timedOut"):
-        raise TimeoutError(f"Chunk settle timed out at {world} ({x}, {y}, {z}): {settled}")
+def parse_selection(raw: str) -> list[str]:
+    selected = [s.strip() for s in raw.split(",") if s.strip()]
+    unknown = [s for s in selected if s != "all" and s not in SCENARIOS]
+    if not selected or unknown:
+        raise SystemExit(f"Unknown scenario(s) {unknown or raw!r}; choose 'all' or from {list(SCENARIOS)}")
+    return selected
 
 
 def run_scenarios(rcon: RconClient, ctrl: ClientControl, coords: dict, out_dir: Path, selected: list[str]) -> dict:
-    ClipRecorder.default_ctrl = ctrl
-    owY, nY, eY = coords["owY"], coords["nY"], coords["eY"]
-    results = {}
+    run = Run(rcon, ctrl, coords, out_dir, ClipRecorder, log)
+    return {name: fn(run) for name, fn in SCENARIOS.items() if "all" in selected or name in selected}
 
-    def want(name: str) -> bool:
-        return "all" in selected or name in selected
 
-    # 1. Square corner + close-up animation check
-    if want("01_square_corner_anim"):
-        log("Scenario 01: Square corner & close-up animation ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape corner_square")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world", 193.5, owY, 0.5, -135.0, 2.0, False)
-        rec = ClipRecorder(out_dir / "01_square_corner_anim.mp4")
-        rec.start()
-        # Hold still facing NE corner (200.5, -5.5) for 2s to measure animation smoothness / zero twitching
-        ctrl.call({"op": "motion", "durationMs": 2000, "startYaw": -135.0, "endYaw": -135.0, "startPitch": 2.0, "endPitch": 2.0})
-        # Step right up close to the 90-degree corner (stays inside!) and inspect the mitered join
-        tp_and_settle(rcon, ctrl, "world", 198.2, owY, -3.2, -135.0, 2.0, False)
-        ctrl.call({"op": "motion", "durationMs": 1800, "startYaw": -120.0, "endYaw": -150.0, "startPitch": 2.0, "endPitch": -6.0})
-        sheet = rec.stop()
-        shot = ctrl.call({"op": "screenshot", "path": str(out_dir / "01_square_corner_closeup.png"), "yaw": -135.0, "pitch": 0.0})
-        results["01_square_corner_anim"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet), "closeup": shot["path"]}
+def copy_logs(run_root: Path, out_dir: Path) -> None:
+    logs_out = out_dir / "logs"
+    logs_out.mkdir(parents=True, exist_ok=True)
+    for src in [run_root / "paper-run" / "server.log", run_root / "logs" / "xorg.log", *run_root.glob("client-*/client.log")]:
+        if src.is_file():
+            name = f"{src.parent.name}-{src.name}" if src.name == "client.log" else src.name
+            shutil.copy2(src, logs_out / name)
 
-    # 2. L-polygon concave notch & convex corners
-    if want("02_polygon_l_concave"):
-        log("Scenario 02: L-polygon concave notch & corners ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape polygon_l")
-        rcon.cmd("wb on")
-        # Stand inside the L looking directly at the 90-degree concave notch at (195.5, 0.5)
-        tp_and_settle(rcon, ctrl, "world", 191.5, owY, -3.5, -45.0, 2.0, False)
-        rec = ClipRecorder(out_dir / "02_polygon_l_concave.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 2400, "startYaw": -65.0, "endYaw": -25.0, "startPitch": 2.0, "endPitch": -5.0})
-        tp_and_settle(rcon, ctrl, "world", 193.5, owY, -1.5, -45.0, 2.0, False)
-        ctrl.call({"op": "motion", "durationMs": 1600, "startYaw": -35.0, "endYaw": -55.0, "startPitch": 2.0, "endPitch": 2.0})
-        sheet = rec.stop()
-        shot = ctrl.call({"op": "screenshot", "path": str(out_dir / "02_polygon_l_notch.png"), "yaw": -45.0, "pitch": 2.0})
-        results["02_polygon_l_concave"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet), "closeup": shot["path"]}
 
-    # 3. Diagonal irregular polygon (non-integer edge lengths, acute/obtuse/reflex vertices)
-    if want("03_polygon_diag"):
-        log("Scenario 03: Diagonal irregular polygon ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape polygon_diag")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world", 188.5, owY, 2.5, -135.0, 2.0, False)
-        rec = ClipRecorder(out_dir / "03_polygon_diag.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 3200, "startYaw": -145.0, "endYaw": -45.0, "startPitch": 2.0, "endPitch": -4.0})
-        ctrl.call({"op": "motion", "durationMs": 2000, "startYaw": -45.0, "endYaw": -110.0, "startPitch": -4.0, "endPitch": 2.0, "forward": True})
-        sheet = rec.stop()
-        # Move right inside the diagonal vertex at (204.5, -4.5) where two diagonal edges meet at an acute corner!
-        tp_and_settle(rcon, ctrl, "world", 200.5, owY, -4.5, -90.0, 2.0, False)
-        shot = ctrl.call({"op": "screenshot", "path": str(out_dir / "03_polygon_diag_closeup.png"), "yaw": -90.0, "pitch": 2.0})
-        results["03_polygon_diag"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet), "closeup": shot["path"]}
+def record_profile(profile: str, artifacts: Artifacts, run_root: Path, rcon: RconClient, coords: dict,
+                   server_port: int, prof_out: Path, selected: list[str], gpu: str, prov: dict) -> dict:
+    client_proc = ctrl = None
+    try:
+        client_proc, ctrl, status = start_client(profile, artifacts, run_root, server_port, pick_free_port())
+        res = run_scenarios(rcon, ctrl, coords, prof_out, selected)
+        summary = {"profile": profile, "gpu": gpu, "client_status": status, "provenance": prov, "scenarios": res}
+        (prof_out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        log(f"Profile {profile} done! Summary written to {prof_out / 'summary.json'}")
+        return summary
+    finally:
+        if client_proc and ctrl:
+            try:
+                ctrl.call({"op": "quit"})
+            except Exception:
+                pass
+            ctrl.close()
+            stop_process(client_proc)
 
-    # 4. Pillaring up right in front of the border (1 block inside at x=199) + standing on pillar & moving!
-    if want("04_pillar_build_and_move"):
-        log("Scenario 04: Pillaring up right at border (x=199) & moving ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        rcon.cmd("wb pillar 199 0 0")
-        rcon.cmd("wb pillar 199 1 0")
-        rcon.cmd("wb pillar 199 -1 0")
-        # First record a fixed viewpoint BEFORE building the pillar (proof of before/after invariance)
-        tp_and_settle(rcon, ctrl, "world", 186.5, owY, -10.5, -50.0, -15.0, False)
-        shot_before = ctrl.call({"op": "screenshot", "path": str(out_dir / "04_before_pillar_fixed.png"), "yaw": -50.0, "pitch": -15.0})
-        rec = ClipRecorder(out_dir / "04_pillar_build_and_move.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 900, "startYaw": -50.0, "endYaw": -50.0, "startPitch": -15.0, "endPitch": -15.0})
-        # Build 3-wide pillar in front of the border (x=199, z=-1..1) from ground level so viewer watches it rise without the wall moving!
-        for h in [8, 16, 22, 28]:
-            for pz in [-1, 0, 1]:
-                rcon.cmd(f"wb pillar 199 {pz} {h}")
-            ctrl.call({"op": "motion", "durationMs": 550, "startYaw": -50.0, "endYaw": -50.0, "startPitch": -15.0, "endPitch": -15.0})
-        shot_ground = ctrl.call({"op": "screenshot", "path": str(out_dir / "04_pillar_from_ground.png"), "yaw": -50.0, "pitch": -15.0})
-        # Then stand on top of the 22- and 28-block pillars looking down/along the wall (proves no floating band either)
-        tp_and_settle(rcon, ctrl, "world", 199.5, owY + 22, 0.5, -35.0, 2.0, False)
-        ctrl.call({"op": "motion", "durationMs": 1200, "startYaw": -35.0, "endYaw": -145.0, "startPitch": 2.0, "endPitch": -10.0})
-        shot_top = ctrl.call({"op": "screenshot", "path": str(out_dir / "04_pillar_h22_standing.png"), "yaw": -15.0, "pitch": -6.0})
-        tp_and_settle(rcon, ctrl, "world", 199.5, owY + 28, 0.5, -35.0, 2.0, False)
-        ctrl.call({"op": "motion", "durationMs": 1200, "startYaw": -35.0, "endYaw": -145.0, "startPitch": 2.0, "endPitch": -10.0})
-        shot_h28 = ctrl.call({"op": "screenshot", "path": str(out_dir / "04_pillar_h28_standing.png"), "yaw": -15.0, "pitch": -6.0})
-        sheet = rec.stop()
-        for pz in [-1, 0, 1]:
-            rcon.cmd(f"wb pillar 199 {pz} 0")
-        results["04_pillar_build_and_move"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet), "before": shot_before["path"], "top": shot_top["path"], "h28": shot_h28["path"], "ground": shot_ground["path"]}
 
-    # 5. Survival pushback (walk + sprint + diagonal into border)
-    if want("05_walk_pushback"):
-        log("Scenario 05: Survival walk/sprint/diagonal pushback ...")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb bypass false")
-        rcon.cmd("wb gamemode survival")
-        rcon.cmd("wb reset_pushes")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world", 195.5, owY, 0.5, -90.0, 5.0, False)
-        rec = ClipRecorder(out_dir / "05_walk_pushback.mp4")
-        rec.start()
-        # Walk straight into border (east wall at x=200.5)
-        m1 = ctrl.call({"op": "motion", "durationMs": 2500, "startYaw": -90.0, "endYaw": -90.0, "startPitch": 5.0, "endPitch": 5.0, "forward": True, "telemetry": True})
-        # Sprint straight into border
-        m2 = ctrl.call({"op": "motion", "durationMs": 2200, "startYaw": -90.0, "endYaw": -90.0, "startPitch": 5.0, "endPitch": 5.0, "forward": True, "sprint": True, "telemetry": True})
-        # Diagonal walk into border
-        m3 = ctrl.call({"op": "motion", "durationMs": 2200, "startYaw": -50.0, "endYaw": -50.0, "startPitch": 5.0, "endPitch": 5.0, "forward": True, "telemetry": True})
-        sheet = rec.stop()
-        st = rcon.cmd("wb status")
-        results["05_walk_pushback"] = {
-            "mp4": str(rec.out_mp4), "sheet": str(sheet), "server_status": st.strip(),
-            "walk_samples": m1.get("samples", []), "sprint_samples": m2.get("samples", []), "diag_samples": m3.get("samples", []),
-        }
-
-    # 6. Elytra double-space hop on ground (must NOT shoot border into sky!)
-    if want("06_elytra_ground_hop"):
-        log("Scenario 06: Elytra double-space hop on ground ...")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb bypass false")
-        eq_out = rcon.cmd("wb equip_elytra")
-        log(f"equip_elytra: {eq_out.strip()}")
-        rcon.cmd("item replace entity WbTester armor.chest with minecraft:elytra")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world", 190.5, owY, 0.5, -90.0, -18.0, False)
-        rec = ClipRecorder(out_dir / "06_elytra_ground_hop.mp4")
-        rec.start()
-        # Phase A: Ground double-space hop (must glide briefly AND keep border grounded!)
-        m0 = ctrl.call({"op": "motion", "durationMs": 500, "startYaw": -90.0, "endYaw": -90.0, "startPitch": -18.0, "endPitch": -18.0, "telemetry": True})
-        m1 = ctrl.call({"op": "motion", "durationMs": 1500, "startYaw": -90.0, "endYaw": -90.0, "startPitch": -18.0, "endPitch": -18.0, "doubleTapJump": True, "secondTapHoldMs": 180, "telemetry": True})
-        m2 = ctrl.call({"op": "motion", "durationMs": 1500, "startYaw": -90.0, "endYaw": -90.0, "startPitch": -18.0, "endPitch": -18.0, "doubleTapJump": True, "secondTapHoldMs": 180, "telemetry": True})
-        hop_samples = m0.get("samples", []) + m1.get("samples", []) + m2.get("samples", [])
-        # Phase B: Real Elytra flight from 8-block height (must stretch border smoothly toward sky!)
-        rcon.cmd("wb pillar 184 0 8")
-        tp_and_settle(rcon, ctrl, "world", 184.5, owY + 8, 0.5, -90.0, -5.0, False)
-        m3 = ctrl.call({"op": "motion", "durationMs": 2200, "startYaw": -90.0, "endYaw": -90.0, "startPitch": -5.0, "endPitch": -12.0, "forward": True, "doubleTapJump": True, "secondTapHoldMs": 200, "telemetry": True})
-        rcon.cmd("wb pillar 184 0 0")
-        sheet = rec.stop()
-        flight_samples = m3.get("samples", [])
-        glided = any(s.get("gliding") for s in hop_samples)
-        max_scale_y = max((s.get("maxDisplayScaleY", 0.0) for s in hop_samples), default=0.0)
-        flight_glided = any(s.get("gliding") for s in flight_samples)
-        flight_max_scale_y = max((s.get("maxDisplayScaleY", 0.0) for s in flight_samples), default=0.0)
-        results["06_elytra_ground_hop"] = {
-            "mp4": str(rec.out_mp4), "sheet": str(sheet),
-            "glided_observed": glided, "maxDisplayScaleY": max_scale_y,
-            "real_flight_glided": flight_glided, "real_flight_maxDisplayScaleY": flight_max_scale_y,
-            "samples": hop_samples, "flight_samples": flight_samples,
-        }
-
-    # 7. Concentric region expansion (departure -> foothold, like Nordtal spawn milestones!)
-    if want("07_region_expand_concentric"):
-        log("Scenario 07: Concentric region expansion (departure -> foothold) ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb speed 1.5")
-        rcon.cmd("wb shape regions_concentric")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world", 188.5, owY + 2, -3.5, -125.0, 6.0, True)
-        rec = ClipRecorder(out_dir / "07_region_expand_concentric.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 500, "startYaw": -125.0, "endYaw": -125.0, "startPitch": 6.0, "endPitch": 6.0})
-        rcon.cmd("wb open foothold")
-        m = ctrl.call({"op": "motion", "durationMs": 5500, "startYaw": -125.0, "endYaw": -115.0, "startPitch": 6.0, "endPitch": 8.0, "telemetry": True})
-        sheet = rec.stop()
-        results["07_region_expand_concentric"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet), "samples": m.get("samples", [])}
-
-    # 8. Adjacent polygon region expansion (base -> diagonal east wing)
-    if want("08_region_expand_adjacent"):
-        log("Scenario 08: Adjacent polygon region expansion ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb speed 2.0")
-        rcon.cmd("wb shape regions_adjacent")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world", 186.5, owY + 3, 0.5, -90.0, 8.0, True)
-        rec = ClipRecorder(out_dir / "08_region_expand_adjacent.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 400, "startYaw": -90.0, "endYaw": -90.0, "startPitch": 8.0, "endPitch": 8.0})
-        rcon.cmd("wb open east")
-        m = ctrl.call({"op": "motion", "durationMs": 4800, "startYaw": -90.0, "endYaw": -75.0, "startPitch": 8.0, "endPitch": 10.0, "telemetry": True})
-        sheet = rec.stop()
-        results["08_region_expand_adjacent"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet), "samples": m.get("samples", [])}
-
-    # 9. Nether & End (near and far views of ledges/chasm/lava and island/void)
-    if want("09_nether_and_end"):
-        log("Scenario 09: Nether & End (near + far, ledges/chasm/void) ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world_nether", 191.5, nY, 1.5, -125.0, 10.0, False)
-        rec_n = ClipRecorder(out_dir / "09a_nether_near_far.mp4")
-        rec_n.start()
-        ctrl.call({"op": "motion", "durationMs": 2600, "startYaw": -135.0, "endYaw": -55.0, "startPitch": 10.0, "endPitch": 4.0})
-        tp_and_settle(rcon, ctrl, "world_nether", 156.5, nY, 1.5, -110.0, 6.0, False)
-        ctrl.call({"op": "motion", "durationMs": 2600, "startYaw": -115.0, "endYaw": -65.0, "startPitch": 6.0, "endPitch": 4.0})
-        sheet_n = rec_n.stop()
-        shot_n = ctrl.call({"op": "screenshot", "path": str(out_dir / "09a_nether_far.png"), "yaw": -90.0, "pitch": 5.0})
-
-        tp_and_settle(rcon, ctrl, "world_the_end", 191.5, eY, 0.5, -125.0, 4.0, False)
-        rec_e = ClipRecorder(out_dir / "09b_end_near_far.mp4")
-        rec_e.start()
-        ctrl.call({"op": "motion", "durationMs": 2600, "startYaw": -135.0, "endYaw": -55.0, "startPitch": 4.0, "endPitch": 0.0})
-        tp_and_settle(rcon, ctrl, "world_the_end", 156.5, eY, 0.5, -110.0, 4.0, False)
-        ctrl.call({"op": "motion", "durationMs": 2600, "startYaw": -115.0, "endYaw": -65.0, "startPitch": 4.0, "endPitch": 2.0})
-        sheet_e = rec_e.stop()
-        shot_e = ctrl.call({"op": "screenshot", "path": str(out_dir / "09b_end_far.png"), "yaw": -90.0, "pitch": 2.0})
-        results["09_nether_and_end"] = {
-            "nether_mp4": str(rec_n.out_mp4), "nether_sheet": str(sheet_n), "nether_far": shot_n["path"],
-            "end_mp4": str(rec_e.out_mp4), "end_sheet": str(sheet_e), "end_far": shot_e["path"],
-        }
-
-    # 10. Grounded near-to-far & LOD showcase (long 400-block wall showing every LOD band from 3m to 120m!)
-    if want("10_distance_lod_grounded"):
-        log("Scenario 10: Grounded near-to-far & LOD sweep (3m -> 120m) ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        rcon.cmd("wb pillar 194 0 10")
-        rcon.cmd("wb pillar 165 0 14")
-        rcon.cmd("wb pillar 130 0 19")
-        rec = ClipRecorder(out_dir / "10_distance_lod_grounded.mp4")
-        tp_and_settle(rcon, ctrl, "world", 194.5, owY + 10, 0.5, -20.0, 4.0, False)
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 3200, "startYaw": -20.0, "endYaw": -160.0, "startPitch": 4.0, "endPitch": 4.0})
-        tp_and_settle(rcon, ctrl, "world", 165.5, owY + 14, 0.5, -45.0, 6.0, False)
-        ctrl.call({"op": "motion", "durationMs": 3200, "startYaw": -45.0, "endYaw": -135.0, "startPitch": 6.0, "endPitch": 6.0})
-        tp_and_settle(rcon, ctrl, "world", 130.5, owY + 19, 0.5, -50.0, 8.0, False)
-        ctrl.call({"op": "motion", "durationMs": 3200, "startYaw": -50.0, "endYaw": -130.0, "startPitch": 8.0, "endPitch": 8.0})
-        sheet = rec.stop()
-        for px in (194, 165, 130):
-            rcon.cmd(f"wb pillar {px} 0 0")
-        results["10_distance_lod_grounded"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet)}
-
-    # 10b. Smooth continuous flight pullback (3m -> 115m) above treetops showing continuous LOD transitions in motion!
-    if want("10b_distance_lod_flight"):
-        log("Scenario 10b: Continuous flight pullback LOD sweep (3m -> 115m) ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        tp_and_settle(rcon, ctrl, "world", 197.5, owY + 22, 0.5, -80.0, 12.0, True)
-        rec = ClipRecorder(out_dir / "10b_distance_lod_flight.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 3500, "startYaw": -80.0, "endYaw": -65.0, "startPitch": 12.0, "endPitch": 11.0, "back": True})
-        ctrl.call({"op": "motion", "durationMs": 4500, "startYaw": -65.0, "endYaw": -115.0, "startPitch": 11.0, "endPitch": 10.0, "back": True})
-        ctrl.call({"op": "motion", "durationMs": 2200, "startYaw": -115.0, "endYaw": -65.0, "startPitch": 10.0, "endPitch": 10.0})
-        sheet = rec.stop()
-        results["10b_distance_lod_flight"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet)}
-
-    # 11. Standing high on a hill overlooking meadow and valley (>22 blocks above meadow)
-    if want("11_high_hill_overlook"):
-        log("Scenario 11: Standing high on hill overlooking meadow & valley ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        # High hilltop at x=188.5, z=-38.5 sits 25 blocks above the meadow to inspect high-overlook terrain anchoring.
-        tp_and_settle(rcon, ctrl, "world", 188.5, owY + 25, -38.5, -25.0, 14.0, False)
-        rec = ClipRecorder(out_dir / "11_high_hill_overlook.mp4")
-        rec.start()
-        # Pan from south-east along wall over hill edge, meadow and valley, to east straight at ridge
-        ctrl.call({"op": "motion", "durationMs": 3600, "startYaw": -15.0, "endYaw": -115.0, "startPitch": 18.0, "endPitch": 6.0})
-        # Step to the forward crest closer to the border wall (x=194.5, z=-34.5) and look down the hill edge
-        tp_and_settle(rcon, ctrl, "world", 194.5, owY + 22, -34.5, -18.0, 16.0, False)
-        ctrl.call({"op": "motion", "durationMs": 3200, "startYaw": -12.0, "endYaw": -85.0, "startPitch": 18.0, "endPitch": 8.0})
-        sheet = rec.stop()
-        results["11_high_hill_overlook"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet)}
-
-    # 12. Hill edge (near slope walk + side overview across hill-to-meadow slope)
-    if want("12_hill_edge"):
-        log("Scenario 12: Hill edge slope continuity (near + side overview) ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        # Near view standing on the slope right beside the wall (x=195.5, z=-25.5)
-        tp_and_settle(rcon, ctrl, "world", 195.5, owY + 11, -25.5, -25.0, 10.0, False)
-        rec = ClipRecorder(out_dir / "12_hill_edge.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 2800, "startYaw": -15.0, "endYaw": -150.0, "startPitch": 10.0, "endPitch": -2.0})
-        # Side overview from meadow (x=176.5, z=-10.5) showing the full slope climbing up the hill
-        tp_and_settle(rcon, ctrl, "world", 176.5, owY + 2, -10.5, -145.0, -8.0, False)
-        ctrl.call({"op": "motion", "durationMs": 3000, "startYaw": -155.0, "endYaw": -95.0, "startPitch": -10.0, "endPitch": 0.0})
-        sheet = rec.stop()
-        results["12_hill_edge"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet)}
-
-    # 13. Valley (from rim looking across deep valley dip + from inside valley floor)
-    if want("13_valley"):
-        log("Scenario 13: Valley dip & climb (rim + valley floor) ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        # Rim overlooking the valley (x=191.5, z=25.5, looking south-east across z=27..86)
-        tp_and_settle(rcon, ctrl, "world", 191.5, owY + 1, 25.5, -22.0, 10.0, False)
-        rec = ClipRecorder(out_dir / "13_valley.mp4")
-        rec.start()
-        ctrl.call({"op": "motion", "durationMs": 3000, "startYaw": -15.0, "endYaw": -65.0, "startPitch": 12.0, "endPitch": 6.0})
-        # Down inside the valley floor (x=191.5, owY-14, z=52.5) looking north and south along both slopes
-        tp_and_settle(rcon, ctrl, "world", 191.5, owY - 14, 52.5, -145.0, -6.0, False)
-        ctrl.call({"op": "motion", "durationMs": 3200, "startYaw": -155.0, "endYaw": -25.0, "startPitch": -6.0, "endPitch": -6.0})
-        sheet = rec.stop()
-        results["13_valley"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet)}
-
-    # 14. Walk along & across detail-level distances (2m -> 10m -> 35m -> 60m -> 95m -> back to 2.5m)
-    if want("14_detail_distance_walk"):
-        log("Scenario 14: Walk along wall across detail-level distances (2m -> 95m) ...")
-        rcon.cmd("wb bypass true")
-        rcon.cmd("wb gamemode creative")
-        rcon.cmd("wb shape square")
-        rcon.cmd("wb on")
-        # Start very close (2.5m from wall at x=198.0) to inspect close block-grid fade-in
-        tp_and_settle(rcon, ctrl, "world", 198.0, owY, -4.5, -70.0, 2.0, False)
-        rec = ClipRecorder(out_dir / "14_detail_distance_walk.mp4")
-        rec.start()
-        # Walk along the wall up close (2.5m) then back smoothly to ~10m
-        ctrl.call({"op": "motion", "durationMs": 1800, "startYaw": -70.0, "endYaw": -90.0, "startPitch": 2.0, "endPitch": 2.0, "right": True})
-        ctrl.call({"op": "motion", "durationMs": 2200, "startYaw": -90.0, "endYaw": -80.0, "startPitch": 2.0, "endPitch": 2.0, "back": True})
-        # Medium distance (~34m, across 32m quantize boundary) walking parallel
-        tp_and_settle(rcon, ctrl, "world", 166.5, owY, -4.5, -75.0, 2.0, False)
-        ctrl.call({"op": "motion", "durationMs": 2400, "startYaw": -75.0, "endYaw": -105.0, "startPitch": 2.0, "endPitch": 2.0, "right": True})
-        # Far-mid distance (~52m, across 48m particle boundary)
-        tp_and_settle(rcon, ctrl, "world", 148.5, owY, -4.5, -75.0, 2.0, False)
-        ctrl.call({"op": "motion", "durationMs": 2200, "startYaw": -75.0, "endYaw": -105.0, "startPitch": 2.0, "endPitch": 2.0, "right": True})
-        # Far distance (~85m, testing far visibility and horizon fade)
-        tp_and_settle(rcon, ctrl, "world", 115.5, owY, -2.5, -75.0, 2.0, False)
-        ctrl.call({"op": "motion", "durationMs": 2400, "startYaw": -75.0, "endYaw": -105.0, "startPitch": 2.0, "endPitch": 2.0})
-        sheet = rec.stop()
-        results["14_detail_distance_walk"] = {"mp4": str(rec.out_mp4), "sheet": str(sheet)}
-
-    return results
+def build_provenance(worktree: Path, allow_dirty: bool, artifacts: Artifacts, state: dict) -> dict:
+    return {
+        "worktree": str(worktree),
+        "commit": state["commit"],
+        "dirty": state["dirty"],
+        "allowDirty": allow_dirty,
+        "changes": state["changes"][:50],
+        "paper": {"version": artifacts.paper_version, "build": artifacts.paper_build},
+        "artifacts": artifacts.hashes(),
+    }
 
 
 def main() -> None:
@@ -873,51 +637,42 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--profile", default="vanilla_1080p_oit_off", help="Single profile or comma-separated profiles")
     ap.add_argument("--scenarios", default="all", help="Comma-separated scenario names or 'all'")
+    ap.add_argument("--allow-dirty", action="store_true", help="Record from a worktree with uncommitted changes")
     args = ap.parse_args()
 
     profiles = [p.strip() for p in args.profile.split(",") if p.strip()]
     for p in profiles:
         if p not in PROFILES:
             raise SystemExit(f"Unknown profile {p!r}; choose from {list(PROFILES.keys())}")
+    selected = parse_selection(args.scenarios)
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    run_root = HARNESS_DIR / "run"
-    run_root.mkdir(parents=True, exist_ok=True)
+    worktree = args.worktree.resolve()
+    out_dir = args.out.resolve()
+    state = provenance.worktree_state(worktree)
+    provenance.require_clean(state, args.allow_dirty)
+    log(f"Building {worktree} at {state['commit'][:12]}{' (dirty)' if state['dirty'] else ''} ...")
+    provenance.build_worktree(worktree)
+    artifacts = resolve_artifacts(worktree)
+    prov = build_provenance(worktree, args.allow_dirty, artifacts, state)
+    log(f"Artifacts: smp={artifacts.smp_jar.name}, pack={artifacts.pack_zip.name}, paper={artifacts.paper_jar.name}")
 
-    smp_jar, pack_zip = find_artifacts(args.worktree)
-    log(f"Artifacts: smp={smp_jar.name}, pack={pack_zip.name}")
-    xorg_proc, gpu = ensure_xorg(run_root / "logs")
-    server_port = pick_free_port()
-    rcon_port = pick_free_port()
-    rcon_pass = secrets.token_urlsafe(24)
-    paper_proc = None
-    rcon = None
+    out_dir.mkdir(parents=True, exist_ok=True)
+    RUN_PARENT.mkdir(parents=True, exist_ok=True)
+    run_root = Path(tempfile.mkdtemp(prefix=f"{time.strftime('%Y%m%d-%H%M%S')}-", dir=RUN_PARENT))
+    xorg_proc = paper_proc = rcon = None
     try:
-        paper_proc, rcon, coords = start_paper(smp_jar, run_root, server_port, rcon_port, rcon_pass)
-        selected = [s.strip() for s in args.scenarios.split(",") if s.strip()]
+        xorg_proc, gpu = ensure_xorg(run_root / "logs")
+        server_port, rcon_port, rcon_pass = pick_free_port(), pick_free_port(), secrets.token_urlsafe(24)
+        paper_proc, rcon, coords = start_paper(artifacts, run_root, server_port, rcon_port, rcon_pass)
         all_summaries = {}
         for profile in profiles:
-            prof_out = args.out / profile if len(profiles) > 1 else args.out
+            prof_out = out_dir / profile if len(profiles) > 1 else out_dir
             prof_out.mkdir(parents=True, exist_ok=True)
-            client_proc = ctrl = None
-            try:
-                control_port = pick_free_port()
-                client_proc, ctrl, status = start_client(profile, pack_zip, run_root, server_port, control_port)
-                res = run_scenarios(rcon, ctrl, coords, prof_out, selected)
-                summary = {"profile": profile, "gpu": gpu, "client_status": status, "scenarios": res}
-                (prof_out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-                all_summaries[profile] = summary
-                log(f"Profile {profile} done! Summary written to {prof_out / 'summary.json'}")
-            finally:
-                if client_proc and ctrl:
-                    try:
-                        ctrl.call({"op": "quit"})
-                    except Exception:
-                        pass
-                    ctrl.close()
-                    stop_process(client_proc)
+            all_summaries[profile] = record_profile(
+                profile, artifacts, run_root, rcon, coords, server_port, prof_out, selected, gpu, prov)
         if len(profiles) > 1:
-            (args.out / "summary.json").write_text(json.dumps(all_summaries, indent=2), encoding="utf-8")
+            all_summaries["provenance"] = prov
+            (out_dir / "summary.json").write_text(json.dumps(all_summaries, indent=2), encoding="utf-8")
     finally:
         if paper_proc and rcon:
             try:
@@ -928,6 +683,8 @@ def main() -> None:
             stop_process(paper_proc)
         if xorg_proc:
             stop_process(xorg_proc)
+        copy_logs(run_root, out_dir)
+        shutil.rmtree(run_root, ignore_errors=True)
 
 
 if __name__ == "__main__":

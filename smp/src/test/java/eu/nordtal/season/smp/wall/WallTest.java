@@ -3,6 +3,7 @@ package eu.nordtal.season.smp.wall;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -349,6 +350,22 @@ class WallTest {
         final Area.Point back = wall.returnPoint(50, -2);
 
         assertTrue(wall.inside(back.x(), back.z()));
+    }
+
+    @Test
+    void aPlayerBetweenASimplifiedChordAndTheOutlineIsSentBackToTheOutline() {
+        // Simplifying the loop turns the bend at 5000, 5000 into a chord up to half a block outside the outline.
+        final Wall wall = new Wall(List.of(area(0, 0, 5000, 5000, 10000, 10001, 10000, 0)));
+        assertFalse(wall.inside(5000, 5000.01));
+
+        final Area.Point back = wall.returnPoint(5000, 5000.01);
+        assertTrue(Math.hypot(back.x() - 5000, back.z() - 5000) < 1, "returned to " + back);
+        assertTrue(wall.inside(back.x(), back.z()));
+        assertTrue(wall.inward(5000, 5000.01)[1] < 0, "the inward push must point into the outline");
+        assertTrue(wall.distance(5000, 5000.01) < 0.02);
+        final double[] normal = wall.nearbyNormal(5000, 5000.01, 0.1);
+        assertNotNull(normal);
+        assertTrue(normal[1] < 0);
     }
 
     @Test

@@ -115,7 +115,7 @@ final class Wall {
     double @Nullable [] nearbyNormal(final double x, final double z, final double clearance) {
         double best = clearance;
         double[] normal = null;
-        for (final Edge edge : edges) {
+        for (final Edge edge : exactEdges) {
             final double[] point = edge.closest(x, z);
             final double distance = Math.hypot(point[0] - x, point[1] - z);
             if (distance <= best) {
@@ -128,7 +128,7 @@ final class Wall {
 
     double distance(final double x, final double z) {
         double best = Double.POSITIVE_INFINITY;
-        for (final Edge edge : edges) {
+        for (final Edge edge : exactEdges) {
             final double[] point = edge.closest(x, z);
             best = Math.min(best, Math.hypot(x - point[0], z - point[1]));
         }
@@ -159,7 +159,7 @@ final class Wall {
     Area.Point returnPoint(final double x, final double z) {
         Area.Point nearest = null;
         double best = Double.POSITIVE_INFINITY;
-        for (final Edge edge : edges) {
+        for (final Edge edge : exactEdges) {
             final double[] point = edge.closest(x, z);
             final double distance = Math.hypot(point[0] - x, point[1] - z);
             if (distance >= best) {
@@ -212,10 +212,10 @@ final class Wall {
      * Towards the nearest point of the outline, or along that edge's inward normal when the point lies on it.
      */
     double[] inward(final double x, final double z) {
-        Edge nearest = edges.getFirst();
+        Edge nearest = exactEdges.getFirst();
         double best = Double.MAX_VALUE;
         double[] point = {0, 0};
-        for (final Edge edge : edges) {
+        for (final Edge edge : exactEdges) {
             final double[] candidate = edge.closest(x, z);
             final double distance = Math.hypot(candidate[0] - x, candidate[1] - z);
             if (distance < best) {

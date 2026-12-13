@@ -2,6 +2,7 @@ package eu.nordtal.wbharness;
 
 import java.io.IOException;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -73,6 +75,20 @@ final class WbSmp implements AutoCloseable {
 
     void open(final String region, final Collection<? extends Player> online) throws Exception {
         invoke(open, List.of(region), online);
+    }
+
+    /**
+     * Reads the overworld regions the wall has fully opened, which excludes a region its front is still reaching.
+     * The wall exposes no getter, so this reads its private field and fails when the field is renamed.
+     */
+    Set<String> openRegions() throws ReflectiveOperationException {
+        final Field field = wall.getClass().getDeclaredField("open");
+        field.setAccessible(true);
+        final Set<String> names = new HashSet<>();
+        for (final Object name : (Set<?>) field.get(wall)) {
+            names.add((String) name);
+        }
+        return names;
     }
 
     void stop(final Collection<? extends Player> online) throws Exception {

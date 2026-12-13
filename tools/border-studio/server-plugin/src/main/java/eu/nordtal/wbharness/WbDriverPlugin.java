@@ -381,10 +381,19 @@ public final class WbDriverPlugin extends JavaPlugin implements Listener {
             final CommandSender sender) {
         final List<WbShapes.Poly> polys = new ArrayList<>();
         switch (worldName) {
-            case "world" ->
+            case "world" -> {
+                final Set<String> playable;
+                try {
+                    // With the wall on, only fully opened regions count, so a pending opening is not a standing point.
+                    playable = borderEnabled ? smp().openRegions() : currentRegions;
+                } catch (final ReflectiveOperationException e) {
+                    sender.sendMessage("wb error: cannot read the opened regions: " + e);
+                    return;
+                }
                 activeShape.overworld().stream()
-                        .filter(poly -> currentRegions.contains(poly.name()))
+                        .filter(poly -> playable.contains(poly.name()))
                         .forEach(polys::add);
+            }
             case "world_nether" -> polys.addAll(activeShape.nether());
             case "world_the_end" -> polys.addAll(activeShape.end());
             default -> {
@@ -392,7 +401,13 @@ public final class WbDriverPlugin extends JavaPlugin implements Listener {
                 return;
             }
         }
-        final WbShapes.Stand stand = WbShapes.stand(polys, featureX, featureZ, targetX, targetZ, distance, 2.0);
+        final WbShapes.Stand stand;
+        try {
+            stand = WbShapes.stand(polys, featureX, featureZ, targetX, targetZ, distance, 2.0);
+        } catch (final IllegalArgumentException e) {
+            sender.sendMessage("wb error: " + e.getMessage());
+            return;
+        }
         if (stand == null) {
             sender.sendMessage("wb error: no standing point inside the border");
             return;

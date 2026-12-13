@@ -36,8 +36,8 @@ final class Band {
     static final double OVERWORLD_ABOVE = 18;
 
     /**
-     * A field strip's upper end at or below this is its real height. Above it, the upper end tells {@code core/item.fsh}
-     * how far the wall has risen, so every column rises from its own ground top and strips never disagree.
+     * Threshold above which a field strip's upper end encodes flight rise for {@code core/item.fsh}.
+     * Above this height every column rises from its own ground top so adjacent strips agree.
      */
     static final double RISE_FROM = 1024;
 
@@ -147,8 +147,8 @@ final class Band {
     }
 
     /**
-     * The skyward vertical bounds of a field panel. Its upper end is {@link #RISE_TOP}, from which the shader raises
-     * every column to the build limit.
+     * The skyward vertical bounds of a field panel.
+     * Its upper end is {@link #RISE_TOP}, from which the shader raises every column to the build limit.
      */
     static Range skyRange(final Ground ground, final Range grounded, final int minHeight) {
         return new Range(ground.equals(Ground.UNKNOWN) ? minHeight : grounded.bottom(), RISE_TOP);

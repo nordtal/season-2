@@ -21,7 +21,7 @@ final class GroundFallbacks {
     /** Nether body depth without extension, from the model's body top down. */
     private static final int NETHER_BASE_DEPTH = 8;
 
-    /** Maximum reach below ground top of the deepest Overworld grounded model (depth 30 minus 7 blocks above ground). */
+    /** Maximum reach below ground of the deepest Overworld grounded model (depth 30 minus 7 above ground). */
     private static final double OVERWORLD_MAX_BELOW = 23.0;
 
     /** Height above cave floor reached by the deep-cave Overworld fallback band including its top fade. */

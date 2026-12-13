@@ -699,15 +699,10 @@ final class WallDisplay {
     /** Resends field strip metadata after two ticks, or four ticks when a corner stub width glide is active. */
     private void settleSpawnedFields(
             final UUID id, final Viewer viewer, final float viewRange, final Collection<SpawnedField> strips) {
-        final List<SpawnedField> normal = new ArrayList<>();
-        final List<SpawnedField> gliding = new ArrayList<>();
-        for (final SpawnedField spawned : strips) {
-            if (spawned.widthGliding()) {
-                gliding.add(spawned);
-            } else {
-                normal.add(spawned);
-            }
-        }
+        final List<SpawnedField> normal =
+                strips.stream().filter(s -> !s.widthGliding()).toList();
+        final List<SpawnedField> gliding =
+                strips.stream().filter(SpawnedField::widthGliding).toList();
         if (!normal.isEmpty()) {
             scheduleFieldSettle(2, id, viewer, viewRange, normal);
         }

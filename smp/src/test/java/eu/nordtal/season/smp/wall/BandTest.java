@@ -54,8 +54,7 @@ class BandTest {
         assertEquals(new Band.Range(grounded.bottom(), Band.RISE_TOP), sky);
         assertEquals(grounded, Band.range(grounded, sky, 0));
         assertEquals(sky, Band.range(grounded, sky, 1));
-        // The shader reads the rise from the upper end alone, so two strips with different grounded tops show the
-        // same rise at the same moment, within 0.002 of the stretch.
+        // Strips with different grounded tops share one rise fraction within 0.002 of the stretch.
         final Band.Range higher = Band.groundedRange(Look.FIELD, Band.Ground.flat(200), 200, false);
         for (final double stretched : new double[] {0.1, 0.5, 0.9}) {
             final double low = rise(Band.range(grounded, sky, stretched).top());

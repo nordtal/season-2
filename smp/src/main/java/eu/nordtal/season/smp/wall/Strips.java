@@ -20,7 +20,7 @@ final class Strips {
     /** Alpha tiers a fallback layer fades through at take-off and landing. At this many it is gone. */
     static final int FADE_STEPS = 8;
 
-    /** The stretch at which faded ground strips swap atomically to fading flight segments, 8 of {@link Band#STRETCH_TICKS}. */
+    /** The stretch where ground strips swap to flight segments, 8 of {@link Band#STRETCH_TICKS}. */
     static final double GROUND_FADE_END = 0.20;
 
     /** The stretch by which flight segments finish blooming to full opacity, 20 of {@link Band#STRETCH_TICKS}. */
@@ -92,9 +92,7 @@ final class Strips {
 
     /**
      * Builds aligned shader-pack fallback strips anchored strictly to terrain or flight height.
-     * At take-off ground strips soften down to tier 7 before an atomic bundle swaps them to tier-7 flight segments that
-     * bloom to full opacity, and landing reverses the sequence. Never draws two translucent layers at once so
-     * depth-writing shader packs never cut holes or flip sort order.
+     * At take-off ground strips fade to tier 7 before swapping to flight segments, never drawing both layers at once.
      */
     static Map<FallbackKey, FallbackStrip> fallbackStrips(
             final Look look,

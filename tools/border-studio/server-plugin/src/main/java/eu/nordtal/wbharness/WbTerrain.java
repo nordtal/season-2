@@ -63,7 +63,7 @@ final class WbTerrain {
         final int top = w.getHighestBlockYAt(x, z);
         for (int y = top; y >= w.getMinHeight(); y--) {
             final Material m = w.getBlockAt(x, y, z).getType();
-            if (!m.isAir() && m.isSolid() && !isFoliageOrTree(m)) {
+            if (!m.isAir() && (m.isSolid() || m == Material.WATER) && !isFoliageOrTree(m)) {
                 return y;
             }
         }

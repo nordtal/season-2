@@ -147,7 +147,7 @@ def square_corner(run: Run) -> dict:
     # Step right up to the 90 degree corner (stays inside) and inspect the mitered join.
     run.tp("world", 198.2, run.owY, -3.2, -135.0, 2.0)
     run.motion(1800, (-120.0, -150.0), (2.0, -6.0))
-    looks = run.looks("world", (200.5, -5.5), (175.0, 19.0), run.owY + 3)
+    looks = run.looks("world", (200.5, -5.5), (152.0, 12.0), run.owY + 3)
     entry = run.finish(rec, looks=looks)
     # The looks leave the player at the far viewpoint, so return to the corner before the closeup.
     run.tp("world", 198.2, run.owY, -3.2, -135.0, 0.0)

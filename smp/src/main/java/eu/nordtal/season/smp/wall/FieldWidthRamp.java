@@ -35,7 +35,7 @@ final class FieldWidthRamp {
         }
         final boolean shrinking = newWidth < oldWidth;
         final double w0 = shrinking ? oldWidth : oldWidth + (newWidth - oldWidth) / WallPackets.SPREAD_INTERP_TICKS;
-        final int b0 = WallPackets.fieldBright(viewer.skyActive(), viewer.underground(), w0);
+        final int b0 = WallPackets.fieldBright(viewer.underground(), w0);
         final Strips.FieldAppearance a0 = appearanceAt(targetApp, w0);
         if (!before.appearance().equals(a0)) {
             packets.remodelFieldStrip(id, entity, a0);
@@ -132,8 +132,7 @@ final class FieldWidthRamp {
             final double w = ramp.oldWidth() + (ramp.newWidth() - ramp.oldWidth()) * frac;
             final int nextBright = stepIndex == ramp.lastStep()
                     ? ramp.targetBright()
-                    : WallPackets.fieldBright(
-                            ramp.viewer().skyActive(), ramp.viewer().underground(), w);
+                    : WallPackets.fieldBright(ramp.viewer().underground(), w);
             final Strips.FieldAppearance nextApp =
                     stepIndex == ramp.lastStep() ? ramp.targetApp() : appearanceAt(ramp.targetApp(), w);
             if (!nextApp.equals(prevApp)) {

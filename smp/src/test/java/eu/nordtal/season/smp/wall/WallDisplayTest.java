@@ -187,7 +187,7 @@ class WallDisplayTest {
     @Test
     void postSpawnSettleMetadataIncludesViewRangeShadowHeightAndItem() {
         final Strips.FieldAppearance appearance = new Strips.FieldAppearance("border/field_strip_8", List.of(0));
-        final int bright = WallPackets.fieldBright(false, false, 1.0);
+        final int bright = WallPackets.fieldBright(false, 1.0);
         final Map<Integer, Object> fieldByIndex = new HashMap<>();
         for (final WallPackets.MetadataField entry : WallPackets.fieldSettleFields(
                 336.0, 26.565f, 12f, new Band.Range(61, 87), 1.0, 5, appearance, bright)) {
@@ -230,28 +230,26 @@ class WallDisplayTest {
 
     @Test
     void fieldBrightnessEncodesModeAndColumnWidthExactlyForShader() {
-        for (final boolean sky : new boolean[] {false, true}) {
-            for (final boolean underground : new boolean[] {false, true}) {
-                for (final double w : new double[] {0.15, 0.413, 0.50, 0.738, 0.97, 1.0, 1.03, 1.127, 1.19}) {
-                    final int packed = WallPackets.fieldBright(sky, underground, w);
-                    final int blockLight = (packed >> 4) & 15;
-                    final int skyLight = (packed >> 20) & 15;
-                    assertTrue(blockLight >= 1 && blockLight <= 15);
-                    final int code = (blockLight - 1) * 16 + skyLight;
-                    final int mode = code / 80;
-                    final int idx = code - mode * 80;
-                    final int sub = WallPackets.fieldWidthSubStep(w);
-                    final double decodedW = Math.max(0.01, 0.01 + idx * 0.015 + (sub - 4) * 0.001875);
-                    assertEquals(sky ? 2 : (underground ? 1 : 0), mode);
-                    assertTrue(
-                            Math.abs(decodedW - w) <= 0.001,
-                            "encoded width " + decodedW + " must match " + w + " within 0.001 blocks");
-                }
+        for (final boolean underground : new boolean[] {false, true}) {
+            for (final double w : new double[] {0.15, 0.413, 0.50, 0.738, 0.97, 1.0, 1.03, 1.127, 1.19}) {
+                final int packed = WallPackets.fieldBright(underground, w);
+                final int blockLight = (packed >> 4) & 15;
+                final int skyLight = (packed >> 20) & 15;
+                assertTrue(blockLight >= 1 && blockLight <= 15);
+                final int code = (blockLight - 1) * 16 + skyLight;
+                final int mode = code / 80;
+                final int idx = code - mode * 80;
+                final int sub = WallPackets.fieldWidthSubStep(w);
+                final double decodedW = Math.max(0.01, 0.01 + idx * 0.015 + (sub - 4) * 0.001875);
+                assertEquals(underground ? 1 : 0, mode);
+                assertTrue(
+                        Math.abs(decodedW - w) <= 0.001,
+                        "encoded width " + decodedW + " must match " + w + " within 0.001 blocks");
             }
         }
         // Standard miter stubs (0.97, 1.03) and full panels (1.00) use zero sub-step offset (sub == 4).
         for (final double exact : new double[] {0.97, 1.00, 1.03}) {
-            final int packed = WallPackets.fieldBright(false, false, exact);
+            final int packed = WallPackets.fieldBright(false, exact);
             final int idx = (((packed >> 4) & 15) - 1) * 16 + ((packed >> 20) & 15);
             assertEquals(exact, 0.01 + idx * 0.015, 1e-9);
             assertEquals(4, WallPackets.fieldWidthSubStep(exact));
@@ -382,7 +380,7 @@ class WallDisplayTest {
         }
         assertEquals(WallPackets.SPREAD_INTERP_TICKS, sink.fieldBrightnessUpdates.size());
         assertEquals(
-                WallPackets.fieldBright(false, false, 0.60),
+                WallPackets.fieldBright(false, 0.60),
                 sink.fieldBrightnessUpdates.getLast().light());
     }
 

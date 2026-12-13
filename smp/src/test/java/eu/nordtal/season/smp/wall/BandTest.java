@@ -46,19 +46,32 @@ class BandTest {
     }
 
     @Test
-    void aStretchRaisesPanelsToBuildLimitAndExtendsUnknownGroundToMinHeight() {
+    void aStretchMovesTheUpperEndThroughTheRiseCodeAndExtendsUnknownGroundToMinHeight() {
         final Band.Ground flat = Band.Ground.flat(64);
         final Band.Range grounded = Band.groundedRange(Look.FIELD, flat, 64, false);
-        final Band.Range sky = Band.skyRange(flat, grounded, -64, 320);
+        final Band.Range sky = Band.skyRange(flat, grounded, -64);
 
-        assertEquals(new Band.Range(grounded.bottom(), 320), sky);
+        assertEquals(new Band.Range(grounded.bottom(), Band.RISE_TOP), sky);
         assertEquals(grounded, Band.range(grounded, sky, 0));
         assertEquals(sky, Band.range(grounded, sky, 1));
-        assertEquals(new Band.Range(grounded.bottom(), (grounded.top() + 320) / 2), Band.range(grounded, sky, 0.5));
+        // The shader reads the rise from the upper end alone, so two strips with different grounded tops show the
+        // same rise at the same moment, within 0.002 of the stretch.
+        final Band.Range higher = Band.groundedRange(Look.FIELD, Band.Ground.flat(200), 200, false);
+        for (final double stretched : new double[] {0.1, 0.5, 0.9}) {
+            final double low = rise(Band.range(grounded, sky, stretched).top());
+            final double high = rise(Band.range(higher, Band.skyRange(flat, higher, -64), stretched).top());
+            assertEquals(low, high, 0.002);
+            assertEquals(stretched, low, 0.02);
+        }
 
         final Band.Range unknownGrounded = Band.groundedRange(Look.END, Band.Ground.UNKNOWN, 64, false);
-        final Band.Range unknownSky = Band.skyRange(Band.Ground.UNKNOWN, unknownGrounded, 0, 256);
-        assertEquals(new Band.Range(0, 256), unknownSky);
+        final Band.Range unknownSky = Band.skyRange(Band.Ground.UNKNOWN, unknownGrounded, 0);
+        assertEquals(new Band.Range(0, Band.RISE_TOP), unknownSky);
+    }
+
+    /** The rise {@code core/item.fsh} decodes from a field strip's upper end. */
+    private static double rise(final double upperEnd) {
+        return Math.clamp((upperEnd - Band.RISE_FROM) / (Band.RISE_TOP - Band.RISE_FROM), 0, 1);
     }
 
     @Test

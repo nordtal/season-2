@@ -35,8 +35,14 @@ final class Band {
     /** How far the Overworld band reaches above ground, holding the aurora curtain and soft snowfall fade. */
     static final double OVERWORLD_ABOVE = 18;
 
-    /** Minimum vertical stretch above a grounded panel top so the shader still reaches full skyward fade. */
-    static final double SKY_MARGIN = 48;
+    /**
+     * A field strip's upper end at or below this is its real height. Above it, the upper end tells {@code core/item.fsh}
+     * how far the wall has risen, so every column rises from its own ground top and strips never disagree.
+     */
+    static final double RISE_FROM = 1024;
+
+    /** The upper end of a field strip that has fully risen into the sky, {@code RISE_FROM} plus the shader's span. */
+    static final double RISE_TOP = RISE_FROM + 65536;
 
     /** How far a fast player moves before the server sends what changed, in blocks. */
     static final double LEAD = 4;
@@ -140,11 +146,12 @@ final class Band {
         return new Range(bottom, top);
     }
 
-    /** The skyward vertical bounds of a field panel stretched up to the build limit. */
-    static Range skyRange(final Ground ground, final Range grounded, final int minHeight, final int maxHeight) {
-        final double bottom = ground.equals(Ground.UNKNOWN) ? minHeight : grounded.bottom();
-        final double top = Math.max(maxHeight, grounded.top() + SKY_MARGIN);
-        return new Range(bottom, top);
+    /**
+     * The skyward vertical bounds of a field panel. Its upper end is {@link #RISE_TOP}, from which the shader raises
+     * every column to the build limit.
+     */
+    static Range skyRange(final Ground ground, final Range grounded, final int minHeight) {
+        return new Range(ground.equals(Ground.UNKNOWN) ? minHeight : grounded.bottom(), RISE_TOP);
     }
 
     /** Interpolates between {@code grounded} and {@code sky} by {@code stretched} in {@code [0, 1]}. */

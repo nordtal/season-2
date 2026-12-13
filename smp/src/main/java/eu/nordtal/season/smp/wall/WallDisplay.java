@@ -216,27 +216,12 @@ final class WallDisplay {
             viewer.turn(skyward, now);
         }
         final double stretched = viewer.stretched(now);
-        final int left = viewer.left(now);
-        final boolean skyActive = viewer.skyward() || stretched > 0.001 || left > 0;
         // Only this once-per-tick path advances the reveal, so a movement redraw in the same tick cannot add a second.
         final int reveal = skyReveal(
                 viewer, viewer.anchorFeet(at.getY()), stretched, world.getMinHeight(), world.getMaxHeight(), true);
         if (turned || reveal != viewer.lastSkyReveal()) {
             viewer.markSkyReveal(reveal);
-            viewer.markSkyActive(skyActive);
             show(walls, player, at);
-        } else if (skyActive != viewer.skyActive()) {
-            viewer.markSkyActive(skyActive);
-            final boolean underground = viewer.underground();
-            for (final Map.Entry<Strips.FieldKey, Viewer.ShownField> entry :
-                    viewer.fieldStrips().entrySet()) {
-                final Viewer.ShownField shown = entry.getValue();
-                final int bright = WallPackets.fieldBright(skyActive, underground, shown.columnWidth());
-                if (bright != shown.brightness()) {
-                    viewer.updateFieldBrightness(entry.getKey(), bright);
-                    packets.updateFieldBrightness(id, shown.id(), bright);
-                }
-            }
         }
     }
 
@@ -282,7 +267,7 @@ final class WallDisplay {
         final boolean underground = isUnderground(look, world, at);
         viewer.markUnderground(underground);
         final Map<Strips.FieldKey, Strips.FieldStrip> fields = Strips.fieldStrips(
-                look, panelGrounds, feetAnchor, underground, world.getMinHeight(), world.getMaxHeight());
+                look, panelGrounds, feetAnchor, underground, world.getMinHeight());
         syncFieldStrips(id, viewer, y, viewRange, stretched, left, fields);
 
         final int reveal = skyReveal(viewer, feetAnchor, stretched, world.getMinHeight(), world.getMaxHeight(), false);
@@ -328,8 +313,6 @@ final class WallDisplay {
             final Map<Strips.FieldKey, Strips.FieldStrip> targetStrips) {
         viewers.putIfAbsent(id, viewer);
         final boolean skyward = viewer.skyward();
-        final boolean skyActive = skyward || stretched > 0.001 || left > 0;
-        viewer.markSkyActive(skyActive);
         final List<Strips.FieldKey> disappearing = viewer.fieldStrips().keySet().stream()
                 .filter(key -> !targetStrips.containsKey(key))
                 .toList();
@@ -349,7 +332,7 @@ final class WallDisplay {
             final boolean underground = viewer.underground();
             // Spawn or migrate new strips before hiding old ones so replacements swap on the exact same client tick.
             for (final Strips.FieldStrip strip : targetStrips.values()) {
-                final int bright = WallPackets.fieldBright(skyActive, underground, strip.columnWidth());
+                final int bright = WallPackets.fieldBright(underground, strip.columnWidth());
                 syncOneField(
                         id,
                         viewer,
@@ -486,7 +469,7 @@ final class WallDisplay {
         final Strips.FieldAppearance spawnApp =
                 widthGlides ? FieldWidthRamp.appearanceAt(strip.appearance(), spawnWidth) : strip.appearance();
         final int spawnBright =
-                widthGlides ? WallPackets.fieldBright(viewer.skyActive(), viewer.underground(), spawnWidth) : bright;
+                widthGlides ? WallPackets.fieldBright(viewer.underground(), spawnWidth) : bright;
         final Strips.FieldStrip atOld = new Strips.FieldStrip(
                 strip.key(),
                 glide.x() * 0.75 + strip.x() * 0.25,

@@ -60,8 +60,7 @@ final class Strips {
             final Map<Panel, Band.Ground> panels,
             final double playerY,
             final boolean underground,
-            final int minHeight,
-            final int maxHeight) {
+            final int minHeight) {
         final Map<FieldKey, FieldStrip> result = new LinkedHashMap<>();
         for (final List<Panel> run : contiguousRuns(panels.keySet())) {
             int start = 0;
@@ -75,7 +74,7 @@ final class Strips {
                 }
                 final List<Panel> slice = run.subList(start, end);
                 final FieldStrip strip =
-                        buildFieldStrip(look, slice, panels, playerY, underground, minHeight, maxHeight);
+                        buildFieldStrip(look, slice, panels, playerY, underground, minHeight);
                 result.put(strip.key(), strip);
                 start = end;
             }
@@ -143,8 +142,7 @@ final class Strips {
             final Map<Panel, Band.Ground> grounds,
             final double playerY,
             final boolean underground,
-            final int minHeight,
-            final int maxHeight) {
+            final int minHeight) {
         final int width = slice.size();
         final Panel first = slice.getFirst();
         final Panel last = slice.getLast();
@@ -157,7 +155,7 @@ final class Strips {
             final Band.Ground ground = grounds.getOrDefault(panel, Band.Ground.UNKNOWN);
             tints.add(Band.tint(ground));
             final Band.Range grounded = Band.groundedRange(look, ground, playerY, underground);
-            final Band.Range sky = Band.skyRange(ground, grounded, minHeight, maxHeight);
+            final Band.Range sky = Band.skyRange(ground, grounded, minHeight);
             groundMin = Math.min(groundMin, grounded.bottom());
             groundMax = Math.max(groundMax, grounded.top());
             skyMin = Math.min(skyMin, sky.bottom());

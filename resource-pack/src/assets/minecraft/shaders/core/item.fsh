@@ -570,15 +570,16 @@ vec4 wallEndField(vec4 coord, vec3 view, float fromTop, float fromBottom, float 
 }
 
 const float WALL_SKY_FADE = 48.0;
+const float WALL_RISE_FROM = 1024.0;        // a strip's upper end at or below this is its real height, so it stands on the ground
+const float WALL_RISE_SPAN = 65536.0;       // above it, the upper end tells how far the wall has risen into the sky, 0 to 1
+const float WALL_OVERWORLD_SKY = 320.0;     // the Overworld build limit, where the risen wall ends
+const float WALL_SKY = 256.0;               // the Nether and End build limit
 
-#ifdef OIT_DEPTH_BOUNDS
-// Fast single-band reach bounds check for OIT_DEPTH_BOUNDS: skips all LUT fetches, noise and particles.
-bool wallInBounds(int look, bool skyActive, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span) {
-    if (look == WALL_END && coord.y <= WALL_END_FLOOR - WALL_END_SINK) {
-        return false;
-    }
-    float camera = coord.y - view.y;
-    float feet = camera - WALL_EYE;
+// The wall's vertical extent at this column: x = lower end, y = upper end, z = 0 on the ground to 1 risen into the sky.
+// The server moves a strip's upper end linearly through the rise range, and each column eases up from its own ground
+// top, so neighbouring strips never disagree.
+vec3 wallExtent(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span) {
+    float feet = coord.y - view.y - WALL_EYE;
     bool knownGround = ground.x > -500000.0;
     float above = look == WALL_SNOW ? WALL_OVERWORLD_ABOVE : WALL_ABOVE;
     float below = look == WALL_END ? WALL_END_BELOW : WALL_BELOW;
@@ -586,39 +587,39 @@ bool wallInBounds(int look, bool skyActive, bool underground, vec4 coord, vec3 v
     float groundTop = (knownGround ? ground.y : feet) + above;
     float upperEnd = span.y / max(span.x, 0.0001);
     float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
-    float sky = skyActive ? wallEase(groundTop + 8.0, groundTop + 48.0, upperEnd) : 0.0;
-    float top = mix(groundTop, max(groundTop, upperEnd), sky);
+    float progress = clamp((upperEnd - WALL_RISE_FROM) / WALL_RISE_SPAN, 0.0, 1.0);
+    float skyTop = max(look == WALL_SNOW ? WALL_OVERWORLD_SKY : WALL_SKY, groundTop + WALL_SKY_FADE);
+    // Cubic ease-in: the top leaves the ground slowly enough to be followed, then speeds up out of sight.
+    float top = groundTop + (skyTop - groundTop) * progress * progress * progress;
+    float sky = wallEase(groundTop + 8.0, groundTop + WALL_SKY_FADE, top);
     float knownBottom = !knownGround ? (feet - below) : (ground.x < -50000.0 ? lowerEnd : max(ground.x - below, lowerEnd));
-    float groundBottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);
+    float bottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);
     if (underground && look == WALL_SNOW) {
-        groundBottom = max(min(groundBottom, feet - below), lowerEnd);
+        bottom = max(min(bottom, feet - below), lowerEnd);
     }
+    return vec3(bottom, top, sky);
+}
 
+#ifdef OIT_DEPTH_BOUNDS
+// Fast single-band reach bounds check for OIT_DEPTH_BOUNDS: skips all LUT fetches, noise and particles.
+bool wallInBounds(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span) {
+    if (look == WALL_END && coord.y <= WALL_END_FLOOR - WALL_END_SINK) {
+        return false;
+    }
+    vec3 extent = wallExtent(look, underground, coord, view, ground, span);
     float maxReach = WALL_FADE_END + 16.0;
     float horizAway = length(coord.zw);
     float reachAway = look == WALL_SNOW ? horizAway : length(view);
-    return coord.y <= top && coord.y >= groundBottom && horizAway <= maxReach && reachAway < maxReach;
+    return coord.y <= extent.y && coord.y >= extent.x && horizAway <= maxReach && reachAway < maxReach;
 }
 #endif
 
 // The wall's contour: strictly world-anchored on the ground, rising only during real flight.
-vec4 wallBand(int look, bool skyActive, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
-    float camera = coord.y - view.y;
-    float feet = camera - WALL_EYE;
-    bool knownGround = ground.x > -500000.0;
-    float above = look == WALL_SNOW ? WALL_OVERWORLD_ABOVE : WALL_ABOVE;
-    float below = look == WALL_END ? WALL_END_BELOW : WALL_BELOW;
-
-    float groundTop = (knownGround ? ground.y : feet) + above;
-    float upperEnd = span.y / max(span.x, 0.0001);
-    float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
-    float sky = skyActive ? wallEase(groundTop + 8.0, groundTop + 48.0, upperEnd) : 0.0;
-    float top = mix(groundTop, max(groundTop, upperEnd), sky);
-    float knownBottom = !knownGround ? (feet - below) : (ground.x < -50000.0 ? lowerEnd : max(ground.x - below, lowerEnd));
-    float groundBottom = knownGround ? knownBottom : mix(knownBottom, min(knownBottom, lowerEnd), sky);
-    if (underground && look == WALL_SNOW) {
-        groundBottom = max(min(groundBottom, feet - below), lowerEnd);
-    }
+vec4 wallBand(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
+    vec3 extent = wallExtent(look, underground, coord, view, ground, span);
+    float top = extent.y;
+    float groundBottom = extent.x;
+    float sky = extent.z;
 
     float horizAway = length(coord.zw);
     float fromTop = top - coord.y;
@@ -672,9 +673,7 @@ vec4 calculateFinalColor(vec4 color, bool wall, float fogReach) {
 void main() {
     // nordtal: identify wall fragments by flat vertex look ID and atlas tile bounds without fetching Sampler0
     int wallLookId = wallMeta.x & 15;
-    int wallMode = wallMeta.x >> 4;
-    bool wallSkyActive = wallMode == 2;
-    bool wallUnderground = wallMode == 1;
+    bool wallUnderground = (wallMeta.x >> 4) == 1;
     ivec2 pixel = ivec2(floor(texCoord0 * vec2(textureSize(Sampler0, 0))));
     bool wall = wallLookId != WALL_NONE
         && all(greaterThanEqual(pixel, wallMeta.yz))
@@ -683,13 +682,13 @@ void main() {
 
     if (wall) {
         #ifdef OIT_DEPTH_BOUNDS
-        if (!wallInBounds(wallLookId, wallSkyActive, wallUnderground, wallCoord, wallView, wallGround, wallSpan)) {
+        if (!wallInBounds(wallLookId, wallUnderground, wallCoord, wallView, wallGround, wallSpan)) {
             discard;
         }
         executeAlphaOnlyPhase(gl_FragCoord.z, 0.5 * ColorModulator.a);
         return;
         #endif
-        color = wallBand(wallLookId, wallSkyActive, wallUnderground, wallCoord, wallView, wallGround, wallSpan, GameTime);
+        color = wallBand(wallLookId, wallUnderground, wallCoord, wallView, wallGround, wallSpan, GameTime);
         color.a *= ColorModulator.a;
         #if !defined(OIT_ACCUMULATE) && !defined(OIT_ALPHA_ONLY)
         if (color.a < 0.035) {

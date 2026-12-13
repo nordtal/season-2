@@ -51,7 +51,7 @@ layout(location = 9) out vec2 wallGround;
 // nordtal: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
 // z = 1 - x times the lower end's, so a fragment divides both heights out again.
 layout(location = 10) out vec3 wallSpan;
-// nordtal: x = wall dimension look ID (low 4 bits) | display mode (bits 4..5: 0 grounded, 1 underground, 2 sky), yz = LUT origin.
+// nordtal: x = wall dimension look ID (low 4 bits) | display mode (bit 4: 0 grounded, 1 underground), yz = LUT origin.
 layout(location = 11) flat out ivec3 wallMeta;
 
 void main() {

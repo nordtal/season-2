@@ -114,11 +114,11 @@ final class WallPackets implements WallSink {
 
     /**
      * Packs display mode and 80-step {@code columnWidth} into lightmap metadata for {@code core/item.vsh}.
-     * Mode is 0 grounded, 1 underground cave extension, or 2 skyward; width rounds to the nearest 0.015 step over
+     * Mode is 0 grounded or 1 underground cave extension; width rounds to the nearest 0.015 step over
      * {@code 0.01..1.195} and pairs with {@link #fieldWidthSubStep(double)} for 0.001875-block precision.
      */
-    static int fieldBright(final boolean skyActive, final boolean underground, final double columnWidth) {
-        final int mode = skyActive ? 2 : (underground ? 1 : 0);
+    static int fieldBright(final boolean underground, final double columnWidth) {
+        final int mode = underground ? 1 : 0;
         final int widthIdx = (int) Math.clamp(Math.round((columnWidth - 0.01) / 0.015), 0, 79);
         final int code = mode * 80 + widthIdx;
         final int blockLight = 1 + code / 16;
@@ -211,7 +211,7 @@ final class WallPackets implements WallSink {
                                 new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fieldScale(range, columnWidth)))));
     }
 
-    /** Updates the packed shader flags (skyActive + columnWidth) of an existing field strip. */
+    /** Updates the packed shader flags (underground mode and column width) of an existing field strip. */
     @Override
     public void updateFieldBrightness(final UUID viewer, final int id, final int brightness) {
         send(

@@ -19,7 +19,6 @@ final class Viewer {
     private double base = Double.NaN;
     private int feetAnchor = Integer.MIN_VALUE;
     private boolean skyward;
-    private boolean skyActive;
     private boolean underground;
     private int lastSkyReveal;
     private boolean fallbackNight;
@@ -55,15 +54,6 @@ final class Viewer {
     /** Whether the field's strips stretch toward the build limit, not toward the band on the ground. */
     boolean skyward() {
         return skyward;
-    }
-
-    /** Whether field strips currently carry the skyward/stretching shader flag. */
-    boolean skyActive() {
-        return skyActive;
-    }
-
-    void markSkyActive(final boolean active) {
-        this.skyActive = active;
     }
 
     /** Whether field strips extend downward into an underground cave for this viewer. */
@@ -212,24 +202,6 @@ final class Viewer {
                         targetSky,
                         bright));
         return before;
-    }
-
-    void updateFieldBrightness(final Strips.FieldKey key, final int bright) {
-        final ShownField before = Objects.requireNonNull(fieldStrips.get(key));
-        fieldStrips.put(
-                key,
-                new ShownField(
-                        before.id(),
-                        before.x(),
-                        before.y(),
-                        before.z(),
-                        before.yaw(),
-                        before.columnWidth(),
-                        before.appearance(),
-                        before.grounded(),
-                        before.sky(),
-                        before.targetSky(),
-                        bright));
     }
 
     int[] forgetFields(final Collection<Strips.FieldKey> keys) {

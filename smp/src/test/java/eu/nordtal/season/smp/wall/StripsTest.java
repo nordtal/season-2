@@ -22,7 +22,7 @@ class StripsTest {
             grounds.put(p, Band.Ground.flat(64 + (p.slot() & 3)));
         }
         final Map<Strips.FieldKey, Strips.FieldStrip> strips =
-                Strips.fieldStrips(Look.FIELD, grounds, 64, false, -64, 320);
+                Strips.fieldStrips(Look.FIELD, grounds, 64, false, -64);
 
         assertTrue(strips.size() < near.size() / 6, "expected 8-block strip reduction, got " + strips.size());
         int totalColumns = 0;
@@ -47,7 +47,7 @@ class StripsTest {
         final Map<Panel, Band.Ground> grounds = Map.of(p0, g0, p1, g1, p2, g2);
 
         final Map<Strips.FieldKey, Strips.FieldStrip> strips =
-                Strips.fieldStrips(Look.FIELD, grounds, 70, false, -64, 320);
+                Strips.fieldStrips(Look.FIELD, grounds, 70, false, -64);
         assertEquals(1, strips.size());
         final Strips.FieldStrip strip = strips.values().iterator().next();
         assertEquals(1.5, strip.x(), 1e-9);

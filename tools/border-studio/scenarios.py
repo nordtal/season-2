@@ -149,6 +149,8 @@ def square_corner(run: Run) -> dict:
     run.motion(1800, (-120.0, -150.0), (2.0, -6.0))
     looks = run.looks("world", (200.5, -5.5), (175.0, 19.0), run.owY + 3)
     entry = run.finish(rec, looks=looks)
+    # The looks leave the player at the far viewpoint, so return to the corner before the closeup.
+    run.tp("world", 198.2, run.owY, -3.2, -135.0, 0.0)
     entry["closeup"] = run.shot("01_square_corner_closeup.png", -135.0, 0.0)
     return entry
 
@@ -166,6 +168,8 @@ def polygon_l(run: Run) -> dict:
     run.motion(1600, (-35.0, -55.0), (2.0, 2.0))
     looks = run.looks("world", (195.5, 0.5), (150.0, -7.0), run.owY + 3)
     entry = run.finish(rec, looks=looks)
+    # The looks leave the player at the far viewpoint, so return near the notch before the closeup.
+    run.tp("world", 193.5, run.owY, -1.5, -45.0, 2.0)
     entry["closeup"] = run.shot("02_polygon_l_notch.png", -45.0, 2.0)
     return entry
 

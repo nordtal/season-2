@@ -49,9 +49,12 @@ final class Push {
         final double tx = -inward[1];
         final double tz = inward[0];
         final double tangent = Math.clamp((dx * tx + dz * tz) * 0.6, -0.22, 0.22);
-        return new double[] {
-            inward[0] * pushSpeed + tx * tangent, Math.max(vertical, WALK_LIFT), inward[1] * pushSpeed + tz * tangent
-        };
+        final double vx = inward[0] * pushSpeed + tx * tangent;
+        final double vz = inward[1] * pushSpeed + tz * tangent;
+        if (Double.isFinite(wall.exit(x, z, x + vx, z + vz))) {
+            return new double[] {inward[0] * pushSpeed, Math.max(vertical, WALK_LIFT), inward[1] * pushSpeed};
+        }
+        return new double[] {vx, Math.max(vertical, WALK_LIFT), vz};
     }
 
     /** Whether a player on foot last pushed at {@code last} may receive another impulse at {@code now}. */

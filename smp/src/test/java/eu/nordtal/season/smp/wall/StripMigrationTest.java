@@ -100,6 +100,15 @@ class StripMigrationTest {
                 new Strips.FallbackStrip(otherLayer, 4.0, 0.33, 0f, 1.0, 62, 0.0, "border/field_fb_sky_t0_8", 0);
         assertTrue(StripMigration.matchFallbacks(existing, List.of(oldKey), List.of(wrongLayer))
                 .isEmpty());
+
+        final Strips.FallbackKey skySeg0 = new Strips.FallbackKey(1L, 0f, 0, 8, Strips.Layer.SKY, 0);
+        final Viewer.ShownFallback shownSky =
+                new Viewer.ShownFallback(21, 4.0, 336.0, 0.03, 0f, 1.0, 48, 0.0, "border/field_fb_sky_t0_8", 0);
+        final Strips.FallbackKey skySeg96 = new Strips.FallbackKey(2L, 0f, 0, 8, Strips.Layer.SKY, 96);
+        final Strips.FallbackStrip wrongSegment =
+                new Strips.FallbackStrip(skySeg96, 4.0, 0.33, 0f, 1.0, 144, 0.0, "border/field_fb_sky_t0_8", 0);
+        assertTrue(StripMigration.matchFallbacks(Map.of(skySeg0, shownSky), List.of(skySeg0), List.of(wrongSegment))
+                .isEmpty());
     }
 
     @Test

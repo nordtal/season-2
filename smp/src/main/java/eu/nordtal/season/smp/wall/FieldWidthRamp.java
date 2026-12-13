@@ -25,7 +25,8 @@ final class FieldWidthRamp {
         final int entity = before.id();
         final Strips.FieldAppearance targetApp = strip.appearance();
         if (left > 0 || Math.abs(oldWidth - newWidth) <= 0.02) {
-            if (!before.appearance().equals(targetApp)) {
+            final boolean cancelledSubStep = oldBright != targetBright && strip.width() == 1;
+            if (!before.appearance().equals(targetApp) || cancelledSubStep) {
                 packets.remodelFieldStrip(id, entity, targetApp);
             }
             if (oldBright != targetBright) {

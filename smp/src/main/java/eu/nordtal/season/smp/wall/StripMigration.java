@@ -126,11 +126,18 @@ final class StripMigration {
         return matched;
     }
 
-    /** Snapshot of existing field strips taken before viewer mutations for spawn glide alignment. */
-    record FieldPrior(
-            Map<Strips.FieldKey, Viewer.ShownField> existing,
-            Set<Strips.FieldKey> disappearing,
-            Set<Strips.FieldKey> keptOld) {
+    /** Pre-built snapshot of existing field strips taken before viewer mutations for spawn glide alignment. */
+    record FieldPrior(List<OldEdge> olds) {
+
+        FieldPrior(
+                final Map<Strips.FieldKey, Viewer.ShownField> existing,
+                final Set<Strips.FieldKey> disappearing,
+                final Set<Strips.FieldKey> keptOld) {
+            this(existing.entrySet().stream()
+                    .map(e -> toOldEdge(
+                            e.getKey(), e.getValue(), disappearing.contains(e.getKey()), keptOld.contains(e.getKey())))
+                    .toList());
+        }
 
         static FieldPrior capture(
                 final Map<Strips.FieldKey, Viewer.ShownField> current,
@@ -145,15 +152,33 @@ final class StripMigration {
                     disappearing.add(key);
                 }
             }
-            return new FieldPrior(Map.copyOf(current), Set.copyOf(disappearing), Set.copyOf(kept));
+            return new FieldPrior(current, disappearing, kept);
         }
     }
 
-    /** Snapshot of existing fallback strips taken before viewer mutations for spawn glide alignment. */
-    record FallbackPrior(
-            Map<Strips.FallbackKey, Viewer.ShownFallback> existing,
-            Set<Strips.FallbackKey> disappearing,
-            Set<Strips.FallbackKey> keptOld) {
+    /** Pre-built snapshot of existing fallback strips grouped by layer and segment for spawn glide alignment. */
+    record FallbackPrior(Map<LayerSegment, List<OldEdge>> byLayer) {
+
+        FallbackPrior(
+                final Map<Strips.FallbackKey, Viewer.ShownFallback> existing,
+                final Set<Strips.FallbackKey> disappearing,
+                final Set<Strips.FallbackKey> keptOld) {
+            this(groupFallbacks(existing, disappearing, keptOld));
+        }
+
+        private static Map<LayerSegment, List<OldEdge>> groupFallbacks(
+                final Map<Strips.FallbackKey, Viewer.ShownFallback> existing,
+                final Set<Strips.FallbackKey> disappearing,
+                final Set<Strips.FallbackKey> keptOld) {
+            final Map<LayerSegment, List<OldEdge>> grouped = new HashMap<>();
+            for (final Map.Entry<Strips.FallbackKey, Viewer.ShownFallback> e : existing.entrySet()) {
+                final Strips.FallbackKey k = e.getKey();
+                grouped.computeIfAbsent(
+                                new LayerSegment(k.layer(), k.segmentY()), ignored -> new java.util.ArrayList<>())
+                        .add(toOldEdge(k, e.getValue(), disappearing.contains(k), keptOld.contains(k)));
+            }
+            return grouped;
+        }
 
         static FallbackPrior capture(
                 final Map<Strips.FallbackKey, Viewer.ShownFallback> current,
@@ -168,36 +193,24 @@ final class StripMigration {
                     disappearing.add(key);
                 }
             }
-            return new FallbackPrior(Map.copyOf(current), Set.copyOf(disappearing), Set.copyOf(kept));
+            return new FallbackPrior(current, disappearing, kept);
         }
     }
+
+    private record LayerSegment(Strips.Layer layer, int segmentY) {}
 
     /** Initial pose for a strip appearing on a moving or growing edge so it glides cleanly into place. */
     record SpawnGlide(double x, double z, double width) {}
 
     /** Previous front line pose of a newly appearing field strip on a moving or growing edge, or null if static. */
     static @Nullable SpawnGlide priorFieldSpawn(final Strips.FieldStrip next, final FieldPrior prior) {
-        final List<OldEdge> olds = prior.existing().entrySet().stream()
-                .map(e -> toOldEdge(
-                        e.getKey(),
-                        e.getValue(),
-                        prior.disappearing().contains(e.getKey()),
-                        prior.keptOld().contains(e.getKey())))
-                .toList();
-        return priorEdgeSpawn(next.x(), next.z(), next.yaw(), next.width(), next.columnWidth(), olds);
+        return priorEdgeSpawn(next.x(), next.z(), next.yaw(), next.width(), next.columnWidth(), prior.olds());
     }
 
     /** Previous front line pose of a newly appearing fallback strip on a moving or growing edge, or null if static. */
     static @Nullable SpawnGlide priorFallbackSpawn(final Strips.FallbackStrip next, final FallbackPrior prior) {
-        final List<OldEdge> olds = prior.existing().entrySet().stream()
-                .filter(e -> e.getKey().layer() == next.key().layer()
-                        && e.getKey().segmentY() == next.key().segmentY())
-                .map(e -> toOldEdge(
-                        e.getKey(),
-                        e.getValue(),
-                        prior.disappearing().contains(e.getKey()),
-                        prior.keptOld().contains(e.getKey())))
-                .toList();
+        final List<OldEdge> olds = prior.byLayer()
+                .getOrDefault(new LayerSegment(next.key().layer(), next.key().segmentY()), List.of());
         return priorEdgeSpawn(next.x(), next.z(), next.yaw(), next.key().width(), next.columnWidth(), olds);
     }
 

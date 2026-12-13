@@ -59,7 +59,8 @@ class BandTest {
         final Band.Range higher = Band.groundedRange(Look.FIELD, Band.Ground.flat(200), 200, false);
         for (final double stretched : new double[] {0.1, 0.5, 0.9}) {
             final double low = rise(Band.range(grounded, sky, stretched).top());
-            final double high = rise(Band.range(higher, Band.skyRange(flat, higher, -64), stretched).top());
+            final double high = rise(Band.range(higher, Band.skyRange(flat, higher, -64), stretched)
+                    .top());
             assertEquals(low, high, 0.002);
             assertEquals(stretched, low, 0.02);
         }
@@ -132,11 +133,8 @@ class BandTest {
                         assertEquals(topQ * 0.25, decoded.top(), 1e-9);
                         assertEquals(leftQ, decoded.leftQ());
                         assertEquals(rightQ, decoded.rightQ());
-                        if (dropSteps == 7) {
-                            assertEquals(7, decoded.footDrop());
-                        } else {
-                            assertTrue(decoded.top() - decoded.footDrop() * 4.0 <= foot + 1e-9);
-                        }
+                        final int expectedDrop = (int) Math.clamp(Math.ceil((topQ * 0.25 - foot) / 4.0), 0, 7);
+                        assertEquals(expectedDrop, decoded.footDrop());
                     }
                 }
             }

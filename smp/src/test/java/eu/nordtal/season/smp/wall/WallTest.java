@@ -3,8 +3,8 @@ package eu.nordtal.season.smp.wall;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -422,6 +422,10 @@ class WallTest {
         // Upward jump velocity is preserved.
         final double[] jumping = Push.walk(wall, 10, 0.5, 0, -0.2, 0.42);
         assertEquals(0.42, jumping[1], 1e-9);
+        // At a convex corner, tangential slide must not push the player out through the adjacent edge.
+        final double[] cornerPush = Push.walk(wall, 59.8, 0.25, 0.25, -0.25, -0.08);
+        assertNotNull(cornerPush);
+        assertFalse(Double.isFinite(wall.exit(59.8, 0.25, 59.8 + cornerPush[0], 0.25 + cornerPush[2])));
         // Farther than CUSHION + step does not prematurely push.
         assertNull(Push.walk(wall, 10, 0.8, 0, -0.2, 0));
         assertNull(Push.walk(wall, 10, 0.3, 0.2, 0, 0));

@@ -164,11 +164,11 @@ void main() {
     wallView = vec3(dot(pos.xz, tangent), pos.y, dot(pos.xz, vec2(tangent.y, -tangent.x)));
     // nordtal: unpack 11-bit topQ above -64, 3-bit 4-block foot drop (7 extends to bottom), and 5-bit left/right seam deltas.
     bool unknown = all(equal(channel, ivec3(255)));
-    int packed = channel.r << 16 | channel.g << 8 | channel.b;
-    int topQ = (packed >> 13) & 2047;
-    int footDrop = (packed >> 10) & 7;
-    int leftQ = ((packed >> 5) & 31) - 15;
-    int rightQ = (packed & 31) - 15;
+    int groundBits = channel.r << 16 | channel.g << 8 | channel.b;
+    int topQ = (groundBits >> 13) & 2047;
+    int footDrop = (groundBits >> 10) & 7;
+    int leftQ = ((groundBits >> 5) & 31) - 15;
+    int rightQ = (groundBits & 31) - 15;
     float topBase = float(topQ) * 0.25 - 64.0;
     float slopeOffset = (plusTangent ? 0.5 * float(rightQ) : 0.5 * float(leftQ)) * 0.25;
     float footVal = footDrop == 7 ? -99999.0 : (topBase - float(footDrop) * 4.0);

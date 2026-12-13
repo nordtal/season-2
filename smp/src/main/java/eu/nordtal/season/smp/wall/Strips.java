@@ -281,7 +281,9 @@ final class Strips {
                     spec.layer(),
                     spec.segmentY());
             final String model = spec.modelFactory().model(fade, size, lo);
-            out.put(key, new FallbackStrip(key, cx, cz, first.yaw(), first.width(), spec.anchorY(), model, chunkTier));
+            out.put(
+                    key,
+                    new FallbackStrip(key, cx, cz, first.yaw(), first.width(), spec.anchorY(), 0.0, model, chunkTier));
             return;
         }
         if (size > 1) {
@@ -509,7 +511,10 @@ final class Strips {
     /** Stable identity of an unscaled shader-pack fallback strip. */
     record FallbackKey(long edgeSeed, float yaw, int firstSlot, int width, Layer layer, int segmentY) {}
 
-    /** Unscaled shader-pack fallback strip: model centre height, model and chunk distance tier for hysteresis. */
+    /**
+     * An unscaled shader-pack fallback strip with its model centre height and slope, model and distance tier.
+     * The slope is the blocks its edges rise per block along the display's transformation +X axis.
+     */
     record FallbackStrip(
             FallbackKey key,
             double x,
@@ -517,6 +522,7 @@ final class Strips {
             float yaw,
             double columnWidth,
             double anchorY,
+            double slope,
             String model,
             int tier) {}
 }

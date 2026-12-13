@@ -3,7 +3,10 @@ package eu.nordtal.season.smp.wall;
 import java.util.List;
 import java.util.Map;
 
-/** Decomposes grounded shader-pack fallback strips along aligned 8-slot runs. */
+/**
+ * Decomposes grounded shader-pack fallback strips along aligned 8-slot runs.
+ * Each strip is sheared so its top runs straight between the ground heights it shares with its neighbours.
+ */
 final class GroundFallbacks {
 
     /** Body depth classes in blocks for Overworld grounded fallbacks. */
@@ -15,8 +18,14 @@ final class GroundFallbacks {
     /** Below-foot bridging depth extensions in blocks for Nether grounded fallbacks. */
     private static final int[] NETHER_EXTENSIONS = {0, 4, 8, 16, 24, 28};
 
+    /** Nether body depth without extension, from the model's body top down. */
+    private static final int NETHER_BASE_DEPTH = 8;
+
     private static final int END_SUPPRESS_TOP = -32;
     private static final int END_VOID_FLOOR = -48;
+
+    /** Largest gap in blocks between a column seam and a merged strip's straight top. */
+    private static final double MERGE_TOLERANCE = 0.25;
 
     private GroundFallbacks() {}
 
@@ -53,34 +62,47 @@ final class GroundFallbacks {
             final boolean underground) {
         final Look look = ctx.look;
         final int floorFeet = (int) Math.floor(playerY);
+        final double[] tops = new double[run.size()];
         for (int i = 0; i < run.size(); i++) {
             final Panel panel = run.get(i);
             final Band.Ground ground = grounds.getOrDefault(panel, Band.Ground.UNKNOWN);
             final double top = ground.equals(Band.Ground.UNKNOWN) ? floorFeet : ground.top();
             final int ownFoot = ground.equals(Band.Ground.UNKNOWN) ? floorFeet : ground.foot();
             final int minFoot = Math.min(ownFoot, neighborMinFoot(run, i, grounds, ownFoot));
+            tops[i] = top;
             if (look == Look.NETHER) {
-                ctx.anchors[i] = top - 11.0;
-                final int extNeeded = Math.max(0, (int) Math.ceil(top - minFoot - 1.0));
-                ctx.depths[i] = pickDepthClass(extNeeded, NETHER_EXTENSIONS);
+                ctx.bottoms[i] = minFoot - 4.0;
                 ctx.active[i] = true;
             } else if (look == Look.END) {
-                if (top < END_SUPPRESS_TOP) {
-                    ctx.active[i] = false;
-                    continue;
-                }
-                ctx.anchors[i] = top - 4.0;
-                final double desiredBottom = Math.max(minFoot - 3.0, END_VOID_FLOOR);
-                final int needed = Math.max(1, (int) Math.ceil((top + 4.0) - desiredBottom));
-                ctx.depths[i] = pickDepthClass(needed, END_DEPTHS);
-                ctx.active[i] = true;
+                ctx.bottoms[i] = Math.max(minFoot - 3.0, END_VOID_FLOOR);
+                ctx.active[i] = top >= END_SUPPRESS_TOP;
             } else {
-                ctx.anchors[i] = top - 3.0;
                 final double baseFoot = underground ? Math.min(minFoot, floorFeet) : minFoot;
-                final double desiredBottom = baseFoot - 6.0;
-                final int needed = Math.max(1, (int) Math.ceil((top + 3.0) - desiredBottom));
-                ctx.depths[i] = pickDepthClass(needed, OVERWORLD_DEPTHS);
+                ctx.bottoms[i] = baseFoot - 6.0;
                 ctx.active[i] = true;
+            }
+        }
+        // Seams sit halfway between neighbouring tops so the strips on both sides meet at one height.
+        final double angle = Math.toRadians(run.getFirst().yaw());
+        final double alongX = -Math.cos(angle);
+        final double alongZ = -Math.sin(angle);
+        for (int i = 0; i < run.size(); i++) {
+            ctx.lowEdges[i] = tops[i];
+            ctx.highEdges[i] = tops[i];
+        }
+        for (int i = 0; i + 1 < run.size(); i++) {
+            if (!ctx.active[i] || !ctx.active[i + 1]) {
+                continue;
+            }
+            final Panel a = run.get(i);
+            final Panel b = run.get(i + 1);
+            final double seam = (tops[i] + tops[i + 1]) * 0.5;
+            if ((b.x() - a.x()) * alongX + (b.z() - a.z()) * alongZ > 0) {
+                ctx.highEdges[i] = seam;
+                ctx.lowEdges[i + 1] = seam;
+            } else {
+                ctx.lowEdges[i] = seam;
+                ctx.highEdges[i + 1] = seam;
             }
         }
     }
@@ -108,6 +130,10 @@ final class GroundFallbacks {
         return classes[classes.length - 1];
     }
 
+    /**
+     * Emits one sheared strip over {@code panels[lo, hi)} or splits the range in half.
+     * One strip needs every column active and every inner seam within {@link #MERGE_TOLERANCE} of its line.
+     */
     private static void decompose(
             final Map<Strips.FallbackKey, Strips.FallbackStrip> out,
             final GroundContext ctx,
@@ -118,41 +144,27 @@ final class GroundFallbacks {
             final int chunkTier,
             final Strips.Fade fade) {
         final int size = hi - lo;
-        boolean allValid = true;
-        double anchorY = 0;
-        int depth = 0;
-        for (int i = lo; i < hi; i++) {
-            final int ri = runIndices[i];
-            if (ri < 0 || !ctx.active[ri]) {
-                allValid = false;
-                break;
-            }
-            if (i == lo) {
-                anchorY = ctx.anchors[ri];
-                depth = ctx.depths[ri];
-            } else if (Math.abs(ctx.anchors[ri] - anchorY) > 1e-6 || ctx.depths[ri] != depth) {
-                allValid = false;
-                break;
-            }
+        boolean mergeable = true;
+        for (int i = lo; i < hi && mergeable; i++) {
+            mergeable = runIndices[i] >= 0 && ctx.active[runIndices[i]];
         }
-        if (allValid) {
-            final Panel first = panels[lo];
-            final Panel last = panels[hi - 1];
-            final Strips.FallbackKey key = new Strips.FallbackKey(
-                    first.edgeSeed(), first.yaw(), Math.min(first.slot(), last.slot()), size, Strips.Layer.GROUND, 0);
-            final String model = ctx.look.fallbackGroundRampModel(depth, fade, size, lo);
-            out.put(
-                    key,
-                    new Strips.FallbackStrip(
-                            key,
-                            (first.x() + last.x()) * 0.5,
-                            (first.z() + last.z()) * 0.5,
-                            first.yaw(),
-                            first.width(),
-                            anchorY,
-                            model,
-                            chunkTier));
-            return;
+        if (mergeable) {
+            final double start = ctx.lowEdges[runIndices[lo]];
+            final double end = ctx.highEdges[runIndices[hi - 1]];
+            final double rise = (end - start) / size;
+            double needed = 1;
+            for (int i = lo; i < hi && mergeable; i++) {
+                final int ri = runIndices[i];
+                final double low = start + rise * (i - lo);
+                final double high = low + rise;
+                mergeable = Math.abs(ctx.lowEdges[ri] - low) <= MERGE_TOLERANCE
+                        && Math.abs(ctx.highEdges[ri] - high) <= MERGE_TOLERANCE;
+                needed = Math.max(needed, Math.max(low, high) + ctx.look.bodyAboveGround() - ctx.bottoms[ri]);
+            }
+            if (mergeable) {
+                emit(out, ctx, panels, lo, hi, chunkTier, fade, start, end, (int) Math.ceil(needed));
+                return;
+            }
         }
         if (size > 1) {
             final int mid = lo + size / 2;
@@ -161,16 +173,55 @@ final class GroundFallbacks {
         }
     }
 
+    private static void emit(
+            final Map<Strips.FallbackKey, Strips.FallbackStrip> out,
+            final GroundContext ctx,
+            final Panel[] panels,
+            final int lo,
+            final int hi,
+            final int chunkTier,
+            final Strips.Fade fade,
+            final double start,
+            final double end,
+            final int needed) {
+        final int size = hi - lo;
+        final Panel first = panels[lo];
+        final Panel last = panels[hi - 1];
+        final int depth = switch (ctx.look) {
+            case NETHER -> pickDepthClass(Math.max(0, needed - NETHER_BASE_DEPTH), NETHER_EXTENSIONS);
+            case END -> pickDepthClass(needed, END_DEPTHS);
+            default -> pickDepthClass(needed, OVERWORLD_DEPTHS);
+        };
+        final Strips.FallbackKey key = new Strips.FallbackKey(
+                first.edgeSeed(), first.yaw(), Math.min(first.slot(), last.slot()), size, Strips.Layer.GROUND, 0);
+        // The display's transformation +X points against the panel index direction, so its slope flips sign.
+        final double slope = -(end - start) / (size * first.width());
+        out.put(
+                key,
+                new Strips.FallbackStrip(
+                        key,
+                        (first.x() + last.x()) * 0.5,
+                        (first.z() + last.z()) * 0.5,
+                        first.yaw(),
+                        first.width(),
+                        (start + end) * 0.5 - ctx.look.anchorBelowGround(),
+                        slope,
+                        ctx.look.fallbackGroundRampModel(depth, fade, size, lo),
+                        chunkTier));
+    }
+
     private static final class GroundContext {
         final Look look;
-        final double[] anchors;
-        final int[] depths;
+        final double[] lowEdges;
+        final double[] highEdges;
+        final double[] bottoms;
         final boolean[] active;
 
         GroundContext(final Look look, final int size) {
             this.look = look;
-            this.anchors = new double[size];
-            this.depths = new int[size];
+            this.lowEdges = new double[size];
+            this.highEdges = new double[size];
+            this.bottoms = new double[size];
             this.active = new boolean[size];
         }
     }

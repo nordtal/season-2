@@ -560,6 +560,12 @@ final class WallDisplay {
         });
     }
 
+    private static boolean reshaped(final Viewer.ShownFallback before, final Strips.FallbackStrip strip) {
+        return Math.abs(before.anchorY() - strip.anchorY()) > 1e-4
+                || Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4
+                || Math.abs(before.slope() - strip.slope()) > 1e-4;
+    }
+
     private void syncOneFallback(
             final UUID id,
             final Viewer viewer,
@@ -577,16 +583,17 @@ final class WallDisplay {
             if (!before.model().equals(strip.model())) {
                 packets.remodelFallbackStrip(id, entity, strip.model());
             }
-            if (Math.abs(before.anchorY() - strip.anchorY()) > 1e-4
-                    || Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4) {
+            if (reshaped(before, strip)) {
                 packets.moveFallbackStrip(
                         id,
                         entity,
                         strip.key().layer(),
                         before.y(),
+                        strip.yaw(),
                         strip.anchorY(),
+                        strip.slope(),
                         strip.columnWidth(),
-                        WallPackets.SPREAD_INTERP_TICKS);
+                        shapeTicks(before.slope(), strip.slope(), WallPackets.SPREAD_INTERP_TICKS));
             }
             return;
         }
@@ -601,7 +608,7 @@ final class WallDisplay {
         final boolean posChanged = Math.abs(before.x() - strip.x()) > 1e-4 || Math.abs(before.z() - strip.z()) > 1e-4;
         final boolean widthChanged = Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4;
         final boolean modelChanged = !before.model().equals(strip.model());
-        final boolean moved = Math.abs(before.anchorY() - strip.anchorY()) > 1e-4 || widthChanged;
+        final boolean moved = reshaped(before, strip);
         if (posChanged || modelChanged || moved) {
             final int entity = viewer.updateFallback(strip);
             if (posChanged) {
@@ -613,9 +620,25 @@ final class WallDisplay {
             if (moved) {
                 final int moveTicks = widthChanged ? WallPackets.SPREAD_INTERP_TICKS : Band.GROUND_TICKS;
                 packets.moveFallbackStrip(
-                        id, entity, strip.key().layer(), before.y(), strip.anchorY(), strip.columnWidth(), moveTicks);
+                        id,
+                        entity,
+                        strip.key().layer(),
+                        before.y(),
+                        strip.yaw(),
+                        strip.anchorY(),
+                        strip.slope(),
+                        strip.columnWidth(),
+                        shapeTicks(before.slope(), strip.slope(), moveTicks));
             }
         }
+    }
+
+    /**
+     * The ticks a fallback strip takes to change shape, none when its slope changes.
+     * The client blends the rotations of a shear, not the shear itself.
+     */
+    static int shapeTicks(final double slopeBefore, final double slopeAfter, final int ticks) {
+        return Math.abs(slopeBefore - slopeAfter) > 1e-4 ? 0 : ticks;
     }
 
     private void spawnFallbackWithGlide(
@@ -641,6 +664,7 @@ final class WallDisplay {
                 strip.yaw(),
                 widthGlides ? startWidth : strip.columnWidth(),
                 strip.anchorY(),
+                strip.slope(),
                 strip.model(),
                 strip.tier());
         packets.spawnFallbackStrip(id, entity, atOld, y, viewRange, brightness, WallPackets.SPREAD_INTERP_TICKS - 1);
@@ -659,7 +683,9 @@ final class WallDisplay {
                             entity,
                             strip.key().layer(),
                             live.y(),
+                            live.yaw(),
                             live.anchorY(),
+                            live.slope(),
                             live.columnWidth(),
                             WallPackets.SPREAD_INTERP_TICKS - 1);
                 }
@@ -734,6 +760,7 @@ final class WallDisplay {
                             current.y(),
                             current.yaw(),
                             current.anchorY(),
+                            current.slope(),
                             current.columnWidth(),
                             viewRange,
                             current.model(),

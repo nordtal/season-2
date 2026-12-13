@@ -64,27 +64,51 @@ class StripsTest {
     }
 
     @Test
-    void groundFallbackStripsDecomposeIntoAlignedWidthsAndSplitOnQuarterBlockHeightChanges() {
+    void groundFallbackStripsShearAlongStraightGroundAndMeetAtEverySeam() {
+        // A ramp rising half a block per column bends into a 6-block step inside the third chunk.
+        final double[] tops = new double[24];
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
-        for (int i = 0; i < 10; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 7L, false, 1.0), Band.Ground.flat(64));
-        }
-        for (int i = 10; i < 13; i++) {
-            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 7L, false, 1.0), Band.Ground.of(64, 66.25));
+        for (int i = 0; i < tops.length; i++) {
+            tops[i] = i < 20 ? 64 + 0.5 * i : 80;
+            grounds.put(new Panel(i + 0.5, 0.03, 0f, i, 7L, false, 1.0), Band.Ground.of(60, tops[i]));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> fallbacks =
-                Strips.fallbackStrips(Look.FIELD, grounds, 6.5, 68, 5, false, 0, false, -64, 320, 0, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 12.0, 68, 5, false, 0, false, -64, 320, 0, Map.of());
 
         final Set<Integer> allowedWidths = Set.of(1, 2, 4, 8);
-        assertEquals(4, fallbacks.size());
         for (final Strips.FallbackStrip fb : fallbacks.values()) {
             assertTrue(allowedWidths.contains(fb.key().width()));
             assertEquals(Strips.Layer.GROUND, fb.key().layer());
             assertTrue(fb.model().startsWith("border/field_fb_ground_d"), "unexpected model " + fb.model());
         }
+        final Strips.FallbackStrip ramp = fallbacks.values().stream()
+                .filter(fb -> fb.key().firstSlot() == 8)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(8, ramp.key().width(), "a straight ramp is one strip");
+        assertEquals(0.5, ramp.slope(), 1e-9);
+        assertEquals(66.75, ramp.anchorY(), 1e-9);
         assertTrue(
-                fallbacks.values().stream().anyMatch(fb -> Math.abs(fb.anchorY() - 63.25) < 1e-9),
-                "quarter-block anchor precision must be preserved");
+                fallbacks.values().stream()
+                        .anyMatch(fb -> fb.key().firstSlot() >= 16 && fb.key().width() < 8),
+                "the bend splits its chunk: " + fallbacks.values());
+        for (int seam = 1; seam < tops.length; seam++) {
+            final double expected = (tops[seam - 1] + tops[seam]) * 0.5;
+            for (final Strips.FallbackStrip fb : fallbacks.values()) {
+                final int first = fb.key().firstSlot();
+                final int last = first + fb.key().width();
+                if (seam == first || seam == last) {
+                    assertEquals(expected, groundTopAt(fb, seam), 1e-9, "strip end at seam " + seam);
+                } else if (seam > first && seam < last) {
+                    assertEquals(expected, groundTopAt(fb, seam), 0.25, "strip inside seam " + seam);
+                }
+            }
+        }
+    }
+
+    /** The ground top a sheared Overworld strip at yaw 0 draws at world {@code x}. */
+    private static double groundTopAt(final Strips.FallbackStrip fb, final double x) {
+        return fb.anchorY() + Look.FIELD.anchorBelowGround() + fb.slope() * (x - fb.x());
     }
 
     @Test
@@ -144,15 +168,13 @@ class StripsTest {
         netherGrounds.put(new Panel(1.5, 0.03, 0f, 1, 15L, false, 1.0), Band.Ground.flat(58));
         final Map<Strips.FallbackKey, Strips.FallbackStrip> nether =
                 Strips.fallbackStrips(Look.NETHER, netherGrounds, 1.0, 70.0, 5.0, false, 0, false, 0, 256, 0, Map.of());
-        assertEquals(2, nether.size(), "shelf and chasm keep their own world-anchored heights");
+        assertEquals(1, nether.size(), "shelf and chasm share one strip sloping from y=70 down to y=58");
+        final Strips.FallbackStrip bridge = nether.values().iterator().next();
+        assertEquals(53.0, bridge.anchorY(), 1e-9, "the strip centre sits at the seam y=64, not at player height");
+        assertEquals(-6.0, bridge.slope(), 1e-9);
         assertTrue(
-                nether.values().stream()
-                        .anyMatch(fb -> Math.abs(fb.anchorY() - 59.0) < 1e-9
-                                && fb.model().startsWith("border/nether_fb_ground_d16_")),
-                "shelf panel must extend down 16 blocks to bridge the 12-block drop: " + nether.values());
-        assertTrue(
-                nether.values().stream().anyMatch(fb -> Math.abs(fb.anchorY() - 47.0) < 1e-9),
-                "chasm panel must stay anchored to y=58 (anchor 47), not lift to player height");
+                bridge.model().startsWith("border/nether_fb_ground_d16_"),
+                "the shelf end must extend down 16 more blocks to reach below the chasm: " + bridge.model());
 
         final Map<Panel, Band.Ground> endGrounds = new HashMap<>();
         endGrounds.put(new Panel(0.5, 0.03, 0f, 0, 16L, false, 1.0), Band.Ground.flat(-36));
@@ -249,45 +271,37 @@ class StripsTest {
             yaw0.put(new Panel(i + 0.5, 0.03, 0f, i, 31L, false, 1.0), Band.Ground.flat(64));
         }
         for (int i = 4; i < 8; i++) {
-            yaw0.put(new Panel(i + 0.5, 0.03, 0f, i, 31L, false, 1.0), Band.Ground.flat(65));
+            yaw0.put(new Panel(i + 0.5, 0.03, 0f, i, 31L, false, 1.0), Band.Ground.flat(70));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> split0 =
                 Strips.fallbackStrips(Look.FIELD, yaw0, 4.0, 65.0, 5.0, false, 0, false, -64, 320, 0, Map.of());
-        assertEquals(2, split0.size());
-        final Strips.FallbackStrip lowSlots0 = split0.values().stream()
-                .filter(fb -> fb.key().firstSlot() == 0)
-                .findFirst()
-                .orElseThrow();
-        final Strips.FallbackStrip highSlots0 = split0.values().stream()
-                .filter(fb -> fb.key().firstSlot() == 4)
-                .findFirst()
-                .orElseThrow();
-        assertTrue(highSlots0.model().endsWith("_4"), "slots 4..7 at yaw 0 must have phase 0: " + highSlots0.model());
-        assertTrue(lowSlots0.model().endsWith("_4_p4"), "slots 0..3 at yaw 0 must have phase 4: " + lowSlots0.model());
+        assertTrue(split0.size() > 1, "the step splits the chunk");
+        // At yaw 0 the display's +X runs towards lower slots, so the last slot of a piece sets its phase.
+        for (final Strips.FallbackStrip fb : split0.values()) {
+            assertPhase(fb, Strips.MAX_WIDTH - fb.key().firstSlot() - fb.key().width());
+        }
 
         final Map<Panel, Band.Ground> yaw180 = new HashMap<>();
         for (int i = 0; i < 4; i++) {
             yaw180.put(new Panel(i + 0.5, 0.03, 180f, i, 32L, true, 1.0), Band.Ground.flat(64));
         }
         for (int i = 4; i < 8; i++) {
-            yaw180.put(new Panel(i + 0.5, 0.03, 180f, i, 32L, true, 1.0), Band.Ground.flat(65));
+            yaw180.put(new Panel(i + 0.5, 0.03, 180f, i, 32L, true, 1.0), Band.Ground.flat(70));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> split180 =
                 Strips.fallbackStrips(Look.FIELD, yaw180, 4.0, 65.0, 5.0, false, 0, false, -64, 320, 0, Map.of());
-        assertEquals(2, split180.size());
-        final Strips.FallbackStrip lowSlots180 = split180.values().stream()
-                .filter(fb -> fb.key().firstSlot() == 0)
-                .findFirst()
-                .orElseThrow();
-        final Strips.FallbackStrip highSlots180 = split180.values().stream()
-                .filter(fb -> fb.key().firstSlot() == 4)
-                .findFirst()
-                .orElseThrow();
+        assertTrue(split180.size() > 1, "the step splits the chunk");
+        for (final Strips.FallbackStrip fb : split180.values()) {
+            assertPhase(fb, fb.key().firstSlot());
+        }
+    }
+
+    private static void assertPhase(final Strips.FallbackStrip fb, final int phase) {
+        final String suffix = "_" + fb.key().width() + (phase > 0 ? "_p" + phase : "");
         assertTrue(
-                lowSlots180.model().endsWith("_4"), "slots 0..3 at yaw 180 must have phase 0: " + lowSlots180.model());
-        assertTrue(
-                highSlots180.model().endsWith("_4_p4"),
-                "slots 4..7 at yaw 180 must have phase 4: " + highSlots180.model());
+                fb.model().endsWith(suffix) || fb.model().endsWith(suffix + "_m"),
+                "slots " + fb.key().firstSlot() + " width " + fb.key().width() + " need phase " + phase + ": "
+                        + fb.model());
     }
 
     @Test
@@ -373,18 +387,18 @@ class StripsTest {
             grounds.put(new Panel(13.5 + i, 0.03, 0f, i, 34L, false, 1.0), Band.Ground.flat(64));
         }
         for (int i = 4; i < 8; i++) {
-            grounds.put(new Panel(13.5 + i, 0.03, 0f, i, 34L, false, 1.0), Band.Ground.flat(65));
+            grounds.put(new Panel(13.5 + i, 0.03, 0f, i, 34L, false, 1.0), Band.Ground.flat(70));
         }
         final Map<Strips.FallbackKey, Strips.FallbackStrip> fresh =
                 Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 65.0, 0.0, false, 0, false, -64, 320, 0, Map.of());
-        assertEquals(2, fresh.size());
+        assertTrue(fresh.size() > 1, "the step splits the chunk");
         assertTrue(fresh.values().stream().allMatch(fb -> fb.tier() == 1));
 
         final Map<Strips.FallbackKey, Integer> prev =
                 Map.of(fresh.keySet().iterator().next(), 0);
         final Map<Strips.FallbackKey, Strips.FallbackStrip> held =
                 Strips.fallbackStrips(Look.FIELD, grounds, 0.0, 65.0, 0.0, false, 0, false, -64, 320, 0, prev);
-        assertEquals(2, held.size());
+        assertEquals(fresh.keySet(), held.keySet());
         assertTrue(held.values().stream().allMatch(fb -> fb.tier() == 0));
     }
 }

@@ -53,6 +53,7 @@ interface WallSink {
             double y,
             float yaw,
             double anchorY,
+            double slope,
             double columnWidth,
             float viewRange,
             String model,
@@ -61,7 +62,15 @@ interface WallSink {
     void updateFallbackBrightness(UUID viewer, int id, int brightness);
 
     void moveFallbackStrip(
-            UUID viewer, int id, Strips.Layer layer, double y, double anchorY, double columnWidth, int ticks);
+            UUID viewer,
+            int id,
+            Strips.Layer layer,
+            double y,
+            float yaw,
+            double anchorY,
+            double slope,
+            double columnWidth,
+            int ticks);
 
     void teleportStrip(UUID viewer, int id, double x, double y, double z);
 

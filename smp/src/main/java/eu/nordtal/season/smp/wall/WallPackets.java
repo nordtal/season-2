@@ -37,6 +37,7 @@ final class WallPackets implements WallSink {
     private static final int TRANSLATION = 11;
     private static final int SCALE = 12;
     private static final int LEFT_ROTATION = 13;
+    private static final int RIGHT_ROTATION = 14;
     private static final int BRIGHTNESS = 16;
     private static final int VIEW_RANGE = 17;
     private static final int SHADOW_RADIUS = 18;
@@ -284,6 +285,8 @@ final class WallPackets implements WallSink {
             final int brightness,
             final int positionInterpTicks) {
         spawnEntity(viewer, id, strip.x(), y, strip.z());
+        final FallbackTransform shape =
+                fallbackTransform(strip.yaw(), fallbackScale(strip.key().layer(), strip.columnWidth()), strip.slope());
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
@@ -294,11 +297,9 @@ final class WallPackets implements WallSink {
                                         TRANSLATION,
                                         EntityDataTypes.VECTOR3F,
                                         new Vector3f(0, (float) (strip.anchorY() - y), 0)),
-                                new EntityData<>(
-                                        SCALE,
-                                        EntityDataTypes.VECTOR3F,
-                                        fallbackScale(strip.key().layer(), strip.columnWidth())),
-                                new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, yawRotation(strip.yaw())),
+                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, shape.scale()),
+                                new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, shape.left()),
+                                new EntityData<>(RIGHT_ROTATION, EntityDataTypes.QUATERNION, shape.right()),
                                 new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, brightness),
                                 new EntityData<>(VIEW_RANGE, EntityDataTypes.FLOAT, viewRange),
                                 new EntityData<>(SHADOW_RADIUS, EntityDataTypes.FLOAT, 0f),
@@ -316,6 +317,7 @@ final class WallPackets implements WallSink {
             final double y,
             final float yaw,
             final double anchorY,
+            final double slope,
             final double columnWidth,
             final float viewRange,
             final String model,
@@ -325,7 +327,7 @@ final class WallPackets implements WallSink {
                 new WrapperPlayServerEntityMetadata(
                         id,
                         toEntityData(fallbackSettleFields(
-                                layer, y, yaw, anchorY, columnWidth, viewRange, brightness, model))));
+                                layer, y, yaw, anchorY, slope, columnWidth, viewRange, brightness, model))));
     }
 
     /** Returns the full post-spawn settle metadata fields for a fallback strip. */
@@ -334,15 +336,18 @@ final class WallPackets implements WallSink {
             final double y,
             final float yaw,
             final double anchorY,
+            final double slope,
             final double columnWidth,
             final float viewRange,
             final int brightness,
             final String model) {
+        final FallbackTransform shape = fallbackTransform(yaw, fallbackScale(layer, columnWidth), slope);
         return List.of(
                 new MetadataField(POSITION_INTERPOLATION, SPREAD_INTERP_TICKS),
                 new MetadataField(TRANSLATION, new Vector3f(0, (float) (anchorY - y), 0)),
-                new MetadataField(SCALE, fallbackScale(layer, columnWidth)),
-                new MetadataField(LEFT_ROTATION, yawRotation(yaw)),
+                new MetadataField(SCALE, shape.scale()),
+                new MetadataField(LEFT_ROTATION, shape.left()),
+                new MetadataField(RIGHT_ROTATION, shape.right()),
                 new MetadataField(BRIGHTNESS, brightness),
                 new MetadataField(VIEW_RANGE, viewRange),
                 new MetadataField(SHADOW_RADIUS, 0f),
@@ -358,7 +363,7 @@ final class WallPackets implements WallSink {
                     new EntityData<>(field.index(), EntityDataTypes.INT, (Integer) field.value());
                 case TRANSLATION, SCALE ->
                     new EntityData<>(field.index(), EntityDataTypes.VECTOR3F, (Vector3f) field.value());
-                case LEFT_ROTATION ->
+                case LEFT_ROTATION, RIGHT_ROTATION ->
                     new EntityData<>(field.index(), EntityDataTypes.QUATERNION, (Quaternion4f) field.value());
                 case VIEW_RANGE, SHADOW_RADIUS, HEIGHT ->
                     new EntityData<>(field.index(), EntityDataTypes.FLOAT, (Float) field.value());
@@ -388,16 +393,19 @@ final class WallPackets implements WallSink {
                         id, List.of(new EntityData<>(BRIGHTNESS, EntityDataTypes.INT, brightness))));
     }
 
-    /** Moves an unscaled fallback strip's vertical translation and horizontal width scale over {@code ticks}. */
+    /** Moves an unscaled fallback strip's vertical translation, slope and horizontal width scale over {@code ticks}. */
     @Override
     public void moveFallbackStrip(
             final UUID viewer,
             final int id,
             final Strips.Layer layer,
             final double y,
+            final float yaw,
             final double anchorY,
+            final double slope,
             final double columnWidth,
             final int ticks) {
+        final FallbackTransform shape = fallbackTransform(yaw, fallbackScale(layer, columnWidth), slope);
         send(
                 viewer,
                 new WrapperPlayServerEntityMetadata(
@@ -410,7 +418,9 @@ final class WallPackets implements WallSink {
                                         TRANSLATION,
                                         EntityDataTypes.VECTOR3F,
                                         new Vector3f(0, (float) (anchorY - y), 0)),
-                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fallbackScale(layer, columnWidth)))));
+                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, shape.scale()),
+                                new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, shape.left()),
+                                new EntityData<>(RIGHT_ROTATION, EntityDataTypes.QUATERNION, shape.right()))));
     }
 
     /** Moves an existing strip entity to a new world position via client-side position interpolation. */
@@ -434,6 +444,47 @@ final class WallPackets implements WallSink {
                 ? new Vector3f(sx * 2f, STRIP_SCALE * 4f, 1f)
                 : new Vector3f(sx, STRIP_SCALE, 1f);
     }
+
+    /**
+     * The left rotation, scale and right rotation that turn a strip scaled by {@code scale} by {@code yaw}.
+     * They shear it so its edges rise {@code slope} blocks per block along +X, and vertical lines stay vertical.
+     */
+    static FallbackTransform fallbackTransform(final float yaw, final Vector3f scale, final double slope) {
+        if (Math.abs(slope) < 1e-9) {
+            return new FallbackTransform(yawRotation(yaw), scale, new Quaternion4f(0f, 0f, 0f, 1f));
+        }
+        // Singular value decomposition of the 2x2 x-y block [[sx, 0], [slope * sx, sy]] as R(phi) diag R(theta).
+        final double e = (scale.x + scale.y) * 0.5;
+        final double f = (scale.x - scale.y) * 0.5;
+        final double g = slope * scale.x * 0.5;
+        // The sign keeps both rotations within a quarter turn of the unsheared strip.
+        final double sign = f != 0 ? Math.signum(f) : Math.signum(g);
+        final double q = Math.hypot(e, g);
+        final double r = sign * Math.hypot(f, g);
+        final double a1 = Math.atan2(sign * g, sign * f);
+        final double a2 = Math.atan2(g, e);
+        final double theta = (a2 - a1) * 0.5;
+        final double phi = (a2 + a1) * 0.5;
+        return new FallbackTransform(
+                multiply(yawRotation(yaw), zRotation(phi)),
+                new Vector3f((float) (q + r), (float) (q - r), scale.z),
+                zRotation(theta));
+    }
+
+    private static Quaternion4f zRotation(final double angle) {
+        return new Quaternion4f(0f, 0f, (float) Math.sin(angle * 0.5), (float) Math.cos(angle * 0.5));
+    }
+
+    private static Quaternion4f multiply(final Quaternion4f a, final Quaternion4f b) {
+        return new Quaternion4f(
+                a.getW() * b.getX() + a.getX() * b.getW() + a.getY() * b.getZ() - a.getZ() * b.getY(),
+                a.getW() * b.getY() - a.getX() * b.getZ() + a.getY() * b.getW() + a.getZ() * b.getX(),
+                a.getW() * b.getZ() + a.getX() * b.getY() - a.getY() * b.getX() + a.getZ() * b.getW(),
+                a.getW() * b.getW() - a.getX() * b.getX() - a.getY() * b.getY() - a.getZ() * b.getZ());
+    }
+
+    /** The rotations and scale of a sheared, turned fallback strip, in the order the display applies them. */
+    record FallbackTransform(Quaternion4f left, Vector3f scale, Quaternion4f right) {}
 
     private void spawnEntity(final UUID viewer, final int id, final double x, final double y, final double z) {
         send(

@@ -86,18 +86,18 @@ class StripMigrationTest {
     void fallbackMigrationRequiresMatchingLayerAndSegmentY() {
         final Strips.FallbackKey oldKey = new Strips.FallbackKey(1L, 0f, 0, 8, Strips.Layer.GROUND, 0);
         final Viewer.ShownFallback shown =
-                new Viewer.ShownFallback(20, 4.0, 336.0, 0.03, 0f, 1.0, 62, "border/field_fb_ground_d10_t0_8", 0);
+                new Viewer.ShownFallback(20, 4.0, 336.0, 0.03, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_8", 0);
         final Map<Strips.FallbackKey, Viewer.ShownFallback> existing = Map.of(oldKey, shown);
 
         final Strips.FallbackKey sameLayer = new Strips.FallbackKey(2L, 0f, 0, 8, Strips.Layer.GROUND, 0);
         final Strips.FallbackStrip matching =
-                new Strips.FallbackStrip(sameLayer, 4.0, 0.33, 0f, 1.0, 62, "border/field_fb_ground_d10_t0_8", 0);
+                new Strips.FallbackStrip(sameLayer, 4.0, 0.33, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_8", 0);
         assertEquals(
                 Map.of(sameLayer, oldKey), StripMigration.matchFallbacks(existing, List.of(oldKey), List.of(matching)));
 
         final Strips.FallbackKey otherLayer = new Strips.FallbackKey(2L, 0f, 0, 8, Strips.Layer.SKY, 0);
         final Strips.FallbackStrip wrongLayer =
-                new Strips.FallbackStrip(otherLayer, 4.0, 0.33, 0f, 1.0, 62, "border/field_fb_sky_t0_8", 0);
+                new Strips.FallbackStrip(otherLayer, 4.0, 0.33, 0f, 1.0, 62, 0.0, "border/field_fb_sky_t0_8", 0);
         assertTrue(StripMigration.matchFallbacks(existing, List.of(oldKey), List.of(wrongLayer))
                 .isEmpty());
     }
@@ -130,7 +130,7 @@ class StripMigrationTest {
 
         final Strips.FallbackKey oldFbKey = new Strips.FallbackKey(1L, 0f, 0, 8, Strips.Layer.GROUND, 0);
         final Viewer.ShownFallback oldFb =
-                new Viewer.ShownFallback(31, 4.0, 336.0, 0.03, 0f, 1.0, 62, "border/field_fb_ground_d10_t0_8", 0);
+                new Viewer.ShownFallback(31, 4.0, 336.0, 0.03, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_8", 0);
         final Strips.FallbackStrip splitFb = new Strips.FallbackStrip(
                 new Strips.FallbackKey(2L, 0f, 8, 2, Strips.Layer.GROUND, 0),
                 9.0,
@@ -138,6 +138,7 @@ class StripMigrationTest {
                 0f,
                 1.0,
                 62,
+                0.0,
                 "border/field_fb_ground_d10_t0_2",
                 0);
         final StripMigration.SpawnGlide priorFb = StripMigration.priorFallbackSpawn(

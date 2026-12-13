@@ -51,6 +51,20 @@ enum Look {
         return field() ? 16 : 8;
     }
 
+    /** How far, in blocks, the centre of a grounded fallback model sits below the ground top. */
+    double anchorBelowGround() {
+        return switch (this) {
+            case NETHER -> 11.0;
+            case END -> 4.0;
+            default -> 3.0;
+        };
+    }
+
+    /** How far, in blocks, a grounded fallback model's body rises above the ground top before its top fade. */
+    double bodyAboveGround() {
+        return this == END ? 4.0 : 3.0;
+    }
+
     /** The item model, in namespace {@code nordtal}, of a field strip {@code width} columns wide (1 to 8). */
     String stripModel(final int width) {
         return model + "_strip_" + width;

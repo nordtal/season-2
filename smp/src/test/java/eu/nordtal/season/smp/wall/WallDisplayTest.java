@@ -210,13 +210,14 @@ class WallDisplayTest {
                 336.0,
                 26.565f,
                 62,
+                0.0,
                 1.0,
                 12f,
                 WallPackets.OVERWORLD_NIGHT_BRIGHT,
                 "border/field_fb_ground_d10_t0_8")) {
             fallbackByIndex.put(entry.index(), entry.value());
         }
-        assertEquals(Set.of(10, 11, 12, 13, 16, 17, 18, 21, 23), fallbackByIndex.keySet());
+        assertEquals(Set.of(10, 11, 12, 13, 14, 16, 17, 18, 21, 23), fallbackByIndex.keySet());
         final var fbRot = (com.github.retrooper.packetevents.util.Quaternion4f) fallbackByIndex.get(13);
         assertEquals(expectedRot.getY(), fbRot.getY(), 1e-6f);
         assertEquals(expectedRot.getW(), fbRot.getW(), 1e-6f);
@@ -424,7 +425,7 @@ class WallDisplayTest {
                 Map.of(fbInitial.key(), fbInitial));
         final Strips.FallbackKey fbNextKey = new Strips.FallbackKey(2L, 0f, 0, 4, Strips.Layer.GROUND, 0);
         final Strips.FallbackStrip fbReplacement =
-                new Strips.FallbackStrip(fbNextKey, 2.0, 0.33, 0f, 1.0, 62, "border/field_fb_ground_d10_t0_4", 0);
+                new Strips.FallbackStrip(fbNextKey, 2.0, 0.33, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_4", 0);
         display.syncFallbackStrips(
                 playerId,
                 viewer,
@@ -476,7 +477,8 @@ class WallDisplayTest {
 
     private static Strips.FallbackStrip fallbackStrip(final int firstSlot) {
         final Strips.FallbackKey key = new Strips.FallbackKey(1L, 0f, firstSlot, 8, Strips.Layer.GROUND, 0);
-        return new Strips.FallbackStrip(key, firstSlot + 4.0, 0.03, 0f, 1.0, 62, "border/field_fb_ground_d10_t0_8", 0);
+        return new Strips.FallbackStrip(
+                key, firstSlot + 4.0, 0.03, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_8", 0);
     }
 
     private record BrightnessUpdate(int id, int light) {}
@@ -573,6 +575,7 @@ class WallDisplayTest {
                 final double y,
                 final float yaw,
                 final double anchorY,
+                final double slope,
                 final double columnWidth,
                 final float viewRange,
                 final String model,
@@ -591,7 +594,9 @@ class WallDisplayTest {
                 final int id,
                 final Strips.Layer layer,
                 final double y,
+                final float yaw,
                 final double anchorY,
+                final double slope,
                 final double columnWidth,
                 final int ticks) {}
 

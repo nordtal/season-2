@@ -252,6 +252,7 @@ final class Viewer {
                         strip.yaw(),
                         strip.columnWidth(),
                         strip.anchorY(),
+                        strip.slope(),
                         strip.model(),
                         strip.tier()));
     }
@@ -268,6 +269,7 @@ final class Viewer {
                         strip.yaw(),
                         strip.columnWidth(),
                         strip.anchorY(),
+                        strip.slope(),
                         strip.model(),
                         strip.tier()));
         return before.id();
@@ -285,6 +287,7 @@ final class Viewer {
                         strip.yaw(),
                         strip.columnWidth(),
                         strip.anchorY(),
+                        strip.slope(),
                         strip.model(),
                         strip.tier()));
         return before;
@@ -360,7 +363,7 @@ final class Viewer {
             boolean targetSky,
             int brightness) {}
 
-    /** An unscaled fallback strip in the client: its entity, pose, column width, model centre Y, model and tier. */
+    /** An unscaled fallback strip in the client: entity, pose, column width, centre Y, slope, model and tier. */
     record ShownFallback(
             int id,
             double x,
@@ -369,6 +372,7 @@ final class Viewer {
             float yaw,
             double columnWidth,
             double anchorY,
+            double slope,
             String model,
             int tier) {}
 }

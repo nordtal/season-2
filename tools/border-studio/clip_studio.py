@@ -305,11 +305,14 @@ class ClipRecorder:
 
 
 def find_artifacts(worktree: Path) -> tuple[Path, Path]:
-    smp_jars = [j for j in sorted((worktree / "smp/build/libs").glob("smp-*.jar")) if not j.name.endswith("-plain.jar")]
-    pack_zips = sorted((worktree / "resource-pack/build/distributions").glob("nordtal-resource-pack-*.zip"))
-    if not smp_jars or not pack_zips:
-        raise FileNotFoundError(f"Missing build artifacts in {worktree}")
-    return smp_jars[-1].resolve(), pack_zips[-1].resolve()
+    """Returns the SMP jar and the pack zip of the version the worktree builds, never another version's leftovers."""
+    version = provenance.project_version(worktree)
+    smp_jar = worktree / "smp/build/libs" / f"smp-{version}.jar"
+    pack_zip = worktree / "resource-pack/build/distributions" / f"nordtal-resource-pack-{version}.zip"
+    missing = [str(p) for p in (smp_jar, pack_zip) if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing build artifacts of version {version}: {missing}")
+    return smp_jar.resolve(), pack_zip.resolve()
 
 
 def resolve_artifacts(worktree: Path) -> Artifacts:

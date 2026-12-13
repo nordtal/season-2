@@ -39,6 +39,15 @@ def build_worktree(worktree: Path) -> None:
     subprocess.run(["bash", "tools/border-studio/compile_harness.sh"], cwd=worktree, check=True)
 
 
+def project_version(worktree: Path) -> str:
+    """Reads the Gradle project version that names the SMP jar and the pack zip."""
+    for line in (worktree / "gradle.properties").read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == "version" and value.strip():
+            return value.strip()
+    raise RuntimeError(f"No version in {worktree / 'gradle.properties'}")
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as f:

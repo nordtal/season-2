@@ -13,6 +13,8 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
@@ -26,7 +28,16 @@ public final class WbClientController {
 
     private static final Gson GSON = new Gson();
     private static final long OP_TIMEOUT_S = 90L;
+    /** A task queued during a tick may follow the frame it was queued after, so wait for the second frame end. */
+    private static final int POSE_SETTLE_FRAMES = 2;
 
+    private static final Object SLOT_LOCK = new Object();
+    private static final Object RECORD_LOCK = new Object();
+
+    /** Touched on the client thread only. */
+    private static final List<FrameTask> frameTasks = new ArrayList<>();
+
+    private static long frameSeq = 0L;
     private static volatile boolean started = false;
     private static volatile @Nullable WaitChunksState activeWaitChunks = null;
     private static volatile @Nullable MotionState activeMotion = null;
@@ -48,6 +59,8 @@ public final class WbClientController {
     public static void onFrameEnd(final Minecraft mc) {
         final long now = System.nanoTime();
         ClientProbe.sampleFrame(now);
+        frameSeq++;
+        runDueFrameTasks();
         final WaitChunksState wait = activeWaitChunks;
         if (wait != null) {
             wait.onFrame(mc, now);
@@ -59,6 +72,18 @@ public final class WbClientController {
         final RecordState record = activeRecord;
         if (record != null) {
             record.onFrame(mc, now);
+        }
+    }
+
+    private static void runDueFrameTasks() {
+        for (int i = 0; i < frameTasks.size(); ) {
+            final FrameTask due = frameTasks.get(i);
+            if (due.dueFrame() <= frameSeq) {
+                frameTasks.remove(i);
+                due.task().run();
+            } else {
+                i++;
+            }
         }
     }
 
@@ -173,15 +198,51 @@ public final class WbClientController {
     }
 
     private static JsonObject motion(final JsonObject req) throws Exception {
-        final MotionState state = MotionState.parse(req, () -> activeMotion = null);
-        activeMotion = state;
-        return state.future().get(state.durationMs() + 15000L, TimeUnit.MILLISECONDS);
+        final MotionState state = MotionState.parse(req, WbClientController::releaseMotion);
+        synchronized (SLOT_LOCK) {
+            if (activeMotion != null) {
+                throw new IllegalStateException("A motion request is already running");
+            }
+            activeMotion = state;
+        }
+        try {
+            return state.future().get(state.durationMs() + 15000L, TimeUnit.MILLISECONDS);
+        } finally {
+            releaseMotion(state);
+        }
     }
 
     private static JsonObject waitChunks(final JsonObject req) throws Exception {
-        final WaitChunksState state = WaitChunksState.parse(req, () -> activeWaitChunks = null);
-        activeWaitChunks = state;
-        return state.future().get(state.timeoutMs() + 10000L, TimeUnit.MILLISECONDS);
+        final WaitChunksState state = WaitChunksState.parse(req, WbClientController::releaseWaitChunks);
+        synchronized (SLOT_LOCK) {
+            if (activeWaitChunks != null) {
+                throw new IllegalStateException("A wait_chunks request is already running");
+            }
+            activeWaitChunks = state;
+        }
+        try {
+            return state.future().get(state.timeoutMs() + 10000L, TimeUnit.MILLISECONDS);
+        } finally {
+            releaseWaitChunks(state);
+        }
+    }
+
+    /** Frees the motion slot only while {@code state} still owns it. */
+    private static void releaseMotion(final MotionState state) {
+        synchronized (SLOT_LOCK) {
+            if (activeMotion == state) {
+                activeMotion = null;
+            }
+        }
+    }
+
+    /** Frees the chunk-wait slot only while {@code state} still owns it. */
+    private static void releaseWaitChunks(final WaitChunksState state) {
+        synchronized (SLOT_LOCK) {
+            if (activeWaitChunks == state) {
+                activeWaitChunks = null;
+            }
+        }
     }
 
     private static JsonObject screenshot(final Minecraft mc, final JsonObject req) throws Exception {
@@ -196,27 +257,12 @@ public final class WbClientController {
                     mc.player.setYRot(yaw);
                     mc.player.setYHeadRot(yaw);
                     mc.player.setXRot(pitch);
+                    // The camera interpolates from the old rotation, which would blend in the previous view.
+                    mc.player.setOldRot();
+                    afterFrames(POSE_SETTLE_FRAMES, () -> captureScreenshot(mc, path, fut));
+                } else {
+                    captureScreenshot(mc, path, fut);
                 }
-                final JsonObject liveMeta = ClientProbe.status(mc);
-                Screenshot.takeScreenshot(
-                        mc.gameRenderer.mainRenderTarget(),
-                        image -> Util.ioPool().execute(() -> {
-                            try (image) {
-                                final Path p = Path.of(path);
-                                if (p.getParent() != null) {
-                                    Files.createDirectories(p.getParent());
-                                }
-                                image.writeToFile(p);
-                                final JsonObject r = ok();
-                                r.addProperty("path", p.toAbsolutePath().toString());
-                                r.addProperty("width", image.getWidth());
-                                r.addProperty("height", image.getHeight());
-                                r.add("client_meta", liveMeta);
-                                fut.complete(r);
-                            } catch (final Exception e) {
-                                fut.completeExceptionally(e);
-                            }
-                        }));
             } catch (final Exception e) {
                 fut.completeExceptionally(e);
             }
@@ -224,32 +270,73 @@ public final class WbClientController {
         return fut.get(60, TimeUnit.SECONDS);
     }
 
+    /** Copies the last rendered frame and reads the client state in the same step, so the image and its metadata agree. */
+    private static void captureScreenshot(
+            final Minecraft mc, final String path, final CompletableFuture<JsonObject> fut) {
+        try {
+            final JsonObject liveMeta = ClientProbe.status(mc);
+            Screenshot.takeScreenshot(
+                    mc.gameRenderer.mainRenderTarget(),
+                    image -> Util.ioPool().execute(() -> {
+                        try (image) {
+                            final Path p = Path.of(path);
+                            if (p.getParent() != null) {
+                                Files.createDirectories(p.getParent());
+                            }
+                            image.writeToFile(p);
+                            final JsonObject r = ok();
+                            r.addProperty("path", p.toAbsolutePath().toString());
+                            r.addProperty("width", image.getWidth());
+                            r.addProperty("height", image.getHeight());
+                            r.add("client_meta", liveMeta);
+                            fut.complete(r);
+                        } catch (final Exception e) {
+                            fut.completeExceptionally(e);
+                        }
+                    }));
+        } catch (final Exception e) {
+            fut.completeExceptionally(e);
+        }
+    }
+
+    /** Runs the task at the end of the frame that is the given number of frames after the current one. */
+    private static void afterFrames(final int frames, final Runnable task) {
+        frameTasks.add(new FrameTask(frameSeq + frames, task));
+    }
+
+    /** A task that waits for a frame number on the client thread. */
+    private record FrameTask(long dueFrame, Runnable task) {}
+
     private static JsonObject recordStart(final Minecraft mc, final JsonObject req) throws Exception {
         final String path = req.get("path").getAsString();
         final int fps = Requests.integer(req, "fps", 25);
-        if (activeRecord != null) {
-            stopRecording();
+        synchronized (RECORD_LOCK) {
+            if (activeRecord != null) {
+                stopRecording();
+            }
+            final int[] dims = mc.submit(() -> {
+                        final var target = mc.gameRenderer.mainRenderTarget();
+                        return new int[] {target.width, target.height};
+                    })
+                    .get(30, TimeUnit.SECONDS);
+            activeRecord = new RecordState(Path.of(path), dims[0], dims[1], fps);
+            final JsonObject r = ok();
+            r.addProperty("width", dims[0]);
+            r.addProperty("height", dims[1]);
+            r.addProperty("fps", fps);
+            return r;
         }
-        final int[] dims = mc.submit(() -> {
-                    final var target = mc.gameRenderer.mainRenderTarget();
-                    return new int[] {target.width, target.height};
-                })
-                .get(30, TimeUnit.SECONDS);
-        activeRecord = new RecordState(Path.of(path), dims[0], dims[1], fps);
-        final JsonObject r = ok();
-        r.addProperty("width", dims[0]);
-        r.addProperty("height", dims[1]);
-        r.addProperty("fps", fps);
-        return r;
     }
 
     private static JsonObject stopRecording() throws Exception {
-        final RecordState record = activeRecord;
-        activeRecord = null;
-        if (record == null) {
-            throw new IllegalStateException("No recording is active");
+        synchronized (RECORD_LOCK) {
+            final RecordState record = activeRecord;
+            activeRecord = null;
+            if (record == null) {
+                throw new IllegalStateException("No recording is active");
+            }
+            return record.finish();
         }
-        return record.finish();
     }
 
     private static JsonObject quit(final Minecraft mc) {

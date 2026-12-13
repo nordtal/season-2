@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Display;
@@ -17,7 +18,7 @@ final class MotionState {
     private static final long SAMPLE_INTERVAL_NS = 50_000_000L;
 
     private final CompletableFuture<JsonObject> future = new CompletableFuture<>();
-    private final Runnable release;
+    private final Consumer<MotionState> release;
     private final long startNs = System.nanoTime();
     private final long durationMs;
     private final long durationNs;
@@ -43,7 +44,7 @@ final class MotionState {
     private boolean sawAirborne = false;
     private long lastSampleNs = 0L;
 
-    private MotionState(final JsonObject req, final Runnable release) {
+    private MotionState(final JsonObject req, final Consumer<MotionState> release) {
         this.release = release;
         this.durationMs = Requests.number(req, "durationMs", 1000L);
         this.durationNs = Math.max(1L, durationMs) * 1_000_000L;
@@ -66,7 +67,8 @@ final class MotionState {
         this.sampleTelemetry = Requests.flag(req, "telemetry");
     }
 
-    static MotionState parse(final JsonObject req, final Runnable release) {
+    /** Parses a request. The release callback receives the state when it frees its controller slot. */
+    static MotionState parse(final JsonObject req, final Consumer<MotionState> release) {
         return new MotionState(req, release);
     }
 
@@ -94,7 +96,7 @@ final class MotionState {
         final LocalPlayer p = mc.player;
         if (p == null) {
             releaseAllKeys(mc);
-            release.run();
+            release.accept(this);
             final JsonObject err = new JsonObject();
             err.addProperty("ok", false);
             err.addProperty("error", "Player disconnected during motion");
@@ -110,7 +112,7 @@ final class MotionState {
         }
         if (elapsed >= durationNs) {
             releaseAllKeys(mc);
-            release.run();
+            release.accept(this);
             future.complete(result(p));
         }
     }

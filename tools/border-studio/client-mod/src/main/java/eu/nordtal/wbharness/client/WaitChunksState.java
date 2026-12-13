@@ -2,6 +2,7 @@ package eu.nordtal.wbharness.client;
 
 import com.google.gson.JsonObject;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
@@ -9,7 +10,7 @@ import net.minecraft.client.player.LocalPlayer;
 final class WaitChunksState {
 
     private final CompletableFuture<JsonObject> future = new CompletableFuture<>();
-    private final Runnable release;
+    private final Consumer<WaitChunksState> release;
     private final long startNs = System.nanoTime();
     private final long timeoutMs;
     private final long deadlineNs;
@@ -33,7 +34,7 @@ final class WaitChunksState {
     private record Observation(
             boolean ready, boolean allRendered, int loadedChunks, int visibleSections, int itemDisplays) {}
 
-    private WaitChunksState(final JsonObject req, final Runnable release) {
+    private WaitChunksState(final JsonObject req, final Consumer<WaitChunksState> release) {
         this.release = release;
         this.timeoutMs = req.has("timeoutMs") ? req.get("timeoutMs").getAsLong() : 30000L;
         this.deadlineNs = startNs + timeoutMs * 1_000_000L;
@@ -52,7 +53,8 @@ final class WaitChunksState {
         this.expectedMaxDisplays = Requests.integer(req, "expectedMaxDisplays", -1);
     }
 
-    static WaitChunksState parse(final JsonObject req, final Runnable release) {
+    /** Parses a request. The release callback receives the state when it frees its controller slot. */
+    static WaitChunksState parse(final JsonObject req, final Consumer<WaitChunksState> release) {
         return new WaitChunksState(req, release);
     }
 
@@ -80,7 +82,7 @@ final class WaitChunksState {
                 obs.ready() && stableFrames >= minFrames && stableStartNs > 0L && (now - stableStartNs) >= minSettleNs;
         final boolean expired = now >= deadlineNs;
         if (settled || expired) {
-            release.run();
+            release.accept(this);
             future.complete(result(obs, now, settled && !expired));
         }
     }

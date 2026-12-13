@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Minecraft.class)
 public abstract class MinecraftRenderMixin {
     @Inject(method = "renderFrame(Z)V", at = @At("RETURN"))
-    private void wb$afterRenderFrame(boolean renderLevel, CallbackInfo ci) {
+    private void wb$afterRenderFrame(final boolean renderLevel, final CallbackInfo ci) {
         WbClientController.onFrameEnd((Minecraft) (Object) this);
     }
 }

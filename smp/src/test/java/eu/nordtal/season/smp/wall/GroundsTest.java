@@ -203,16 +203,75 @@ class GroundsTest {
     @Test
     void perpendicularEdgesMeetingAtASlopedCornerSmoothAcrossTheCornerSeam() {
         final Wall square = new Wall(List.of(WallTest.area(0, 0, 20, 0, 20, 20, 0, 20)));
-        final List<Panel> nearCorner = square.near(20, 0, 3);
+        final List<Panel> nearCorner = square.near(20, 0, 18);
         final List<Panel> atCorner = square.near(20, 0, 0.8);
         assertEquals(2, atCorner.size());
         final Panel pA = atCorner.get(0);
         final Panel pB = atCorner.get(1);
-        final Band.Ground gA = Grounds.shapeWithSeams(
-                pA, nearCorner, p -> new Grounds.Surface(p.yaw() == pA.yaw() ? 64 : 67, p.yaw() == pA.yaw() ? 64 : 67));
-        final Band.Ground gB = Grounds.shapeWithSeams(
-                pB, nearCorner, p -> new Grounds.Surface(p.yaw() == pA.yaw() ? 64 : 67, p.yaw() == pA.yaw() ? 64 : 67));
-        assertTrue(gA.top() > 64.0 && gB.top() <= 67.0, "corner panels follow smooth slope across the corner: " + gA);
+        final java.util.function.Function<Panel, Grounds.Surface> hill = p -> {
+            final int h = p.yaw() == pA.yaw() ? 64 : 68;
+            return new Grounds.Surface(h, h);
+        };
+        final Band.Ground gA = Grounds.shapeWithSeams(pA, nearCorner, hill);
+        final Band.Ground gB = Grounds.shapeWithSeams(pB, nearCorner, hill);
+        assertTrue(gA.top() > 64.0 && gB.top() <= 68.0, "corner panels follow smooth slope across the corner: " + gA);
+        final double seamA = cornerSeamHeight(pA, gA, 20.0 - Wall.INSET, Wall.INSET);
+        final double seamB = cornerSeamHeight(pB, gB, 20.0 - Wall.INSET, Wall.INSET);
+        assertEquals(seamA, seamB, 1e-9, "shared corner endpoint heights must match across perpendicular edges");
+    }
+
+    private static double cornerSeamHeight(
+            final Panel panel, final Band.Ground ground, final double cornerX, final double cornerZ) {
+        final double[] t = Grounds.tangent(panel.yaw());
+        final double along = (cornerX - panel.x()) * t[0] + (cornerZ - panel.z()) * t[1];
+        return ground.top() + 0.125 * (along < 0 ? ground.leftQ() : ground.rightQ());
+    }
+
+    @Test
+    void narrowConcaveNotchDoesNotTrustEditablePillarAcrossNotchAsOutsideSurface() {
+        // Two 10x10 arms separated by a 1-block-wide outside notch at x in (10, 11).
+        final Wall uShape = new Wall(List.of(
+                WallTest.area(0, 0, 10, 0, 10, 10, 0, 10),
+                WallTest.area(11, 0, 21, 0, 21, 10, 11, 10),
+                WallTest.area(0, 10, 21, 10, 21, 20, 0, 20)));
+        final Panel notchEdge = uShape.near(10, 5, 0.6).stream()
+                .filter(p -> Math.abs(p.x() - (10.0 - Wall.INSET)) < 0.1)
+                .findFirst()
+                .orElseThrow();
+        final Grounds.Surface read = Grounds.surfaceAt(
+                notchEdge,
+                (x, z) -> BorderWall.outside(uShape, (int) Math.floor(x), (int) Math.floor(z)) ? 64 : 96,
+                (x, z) -> BorderWall.outside(uShape, (int) Math.floor(x), (int) Math.floor(z)));
+        assertEquals(64, read.high(), "1.25-block probe landing in opposite editable arm must fall back to 0.5 notch");
+    }
+
+    @Test
+    void fillUnknownAndContinuousSeamsBridgeWidthChangesAndVerticalCliffs() {
+        final Map<Panel, Band.Ground> map = new HashMap<>();
+        final Panel stub = new Panel(0.25, 0.03, 0f, 0, 1L, false, 0.5);
+        final Panel unit1 = new Panel(1.0, 0.03, 0f, 1, 1L, false, 1.0);
+        final Panel unit2 = new Panel(2.0, 0.03, 0f, 2, 1L, false, 1.0);
+        map.put(stub, Band.Ground.UNKNOWN);
+        map.put(unit1, Band.Ground.flat(64));
+        map.put(unit2, Band.Ground.flat(68));
+        Grounds.fillUnknown(map);
+        assertEquals(64.0, map.get(stub).top(), 1e-6, "unloaded corner stub must fill from adjacent unit panel");
+
+        // A 128-block vertical cliff relaxes so every adjacent pair stays within MAX_SEAM_DELTA (15 quarter-blocks).
+        final Map<Panel, Band.Ground> cliff = new HashMap<>();
+        for (int i = 0; i < 40; i++) {
+            final int h = i < 20 ? 0 : 128;
+            cliff.put(new Panel(i + 0.5, 0.03, 0f, i, 2L, false, 1.0), Band.Ground.flat(h));
+        }
+        Grounds.enforceContinuousSeams(cliff);
+        for (int i = 0; i < 39; i++) {
+            final Band.Ground a = cliff.get(new Panel(i + 0.5, 0.03, 0f, i, 2L, false, 1.0));
+            final Band.Ground b = cliff.get(new Panel(i + 1.5, 0.03, 0f, i + 1, 2L, false, 1.0));
+            assertTrue(
+                    Math.abs(b.topQ() - a.topQ()) <= Band.MAX_SEAM_DELTA,
+                    "relaxed cliff delta must fit MAX_SEAM_DELTA at " + i);
+            assertEquals(a.top() + 0.125 * a.rightQ(), b.top() + 0.125 * b.leftQ(), 1e-9);
+        }
     }
 
     @Test
@@ -241,6 +300,19 @@ class GroundsTest {
         final int unloaded = Grounds.readCachedColumn(cols, 201, 5, 0, 1_000L, () -> Grounds.UNLOADED);
         assertEquals(Grounds.UNLOADED, unloaded);
         assertFalse(cols.containsKey(new Grounds.ColumnKey(201, 5, 0)));
+
+        // Filling past the 16384-entry cap evicts expired reads first and clears when all entries remain fresh.
+        cols.clear();
+        for (int i = 0; i < 16_384; i++) {
+            cols.put(new Grounds.ColumnKey(i, 0, 0), new Grounds.ColumnRead(64, 1_000L));
+        }
+        Grounds.readCachedColumn(cols, 99_999, 0, 0, 1_000L + Grounds.FRESH, () -> 70);
+        assertEquals(1, cols.size(), "expired entries must be evicted at capacity");
+        for (int i = 0; i < 16_383; i++) {
+            cols.put(new Grounds.ColumnKey(i, 1, 0), new Grounds.ColumnRead(64, 1_000L + Grounds.FRESH));
+        }
+        Grounds.readCachedColumn(cols, 99_998, 1, 0, 1_000L + Grounds.FRESH + 10, () -> 71);
+        assertEquals(1, cols.size(), "full fresh cache must clear to stay bounded");
     }
 
     private static Band.Ground shaped(final int x, final IntUnaryOperator height) {

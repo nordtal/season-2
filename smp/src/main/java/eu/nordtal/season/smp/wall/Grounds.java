@@ -1,11 +1,14 @@
 package eu.nordtal.season.smp.wall;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import org.bukkit.HeightMap;
@@ -34,9 +37,9 @@ final class Grounds {
     static final double FOOT_FLAT = 3.0;
 
     /** Minimum and maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
-    static final double MIN_SMOOTH_WIDTH = 10.0;
+    static final double MIN_SMOOTH_WIDTH = 14.0;
 
-    static final double SPREAD = 20.0;
+    static final double SPREAD = 26.0;
 
     /** Fixed world height anchoring pure open-void End borders when no island stands within reach. */
     static final int END_VOID_GROUND = 62;
@@ -76,7 +79,10 @@ final class Grounds {
             if (local.containsKey(near)) {
                 return local.get(near);
             }
-            final Surface surface = surfaceAt(near, (x, z) -> readColumn(world, cols, x, z, height, now));
+            final Surface surface = surfaceAt(
+                    near,
+                    (x, z) -> readColumn(world, cols, x, z, height, now),
+                    (x, z) -> BorderWall.outside(wall, (int) Math.floor(x), (int) Math.floor(z)));
             if (surface == null || !surface.complete()) {
                 complete[0] = false;
             }
@@ -117,7 +123,7 @@ final class Grounds {
             }
             return;
         }
-        for (final List<Panel> run : Strips.contiguousRuns(panelGrounds.keySet())) {
+        for (final List<Panel> run : physicalRuns(panelGrounds.keySet())) {
             fillRun(run, panelGrounds, allKnown);
         }
     }
@@ -125,6 +131,90 @@ final class Grounds {
     static void fillUnknown(final Map<Panel, Band.Ground> panelGrounds) {
         fillUnknown(panelGrounds, null);
     }
+
+    /**
+     * Raises steep cliff steps along each physical edge so adjacent tops stay within {@link Band#MAX_SEAM_DELTA}.
+     * Guarantees C0 continuity on vertical drops even taller than the smoothing spread.
+     */
+    static void enforceContinuousSeams(final Map<Panel, Band.Ground> panelGrounds) {
+        for (final List<Panel> run : physicalRuns(panelGrounds.keySet())) {
+            relaxRun(run, panelGrounds);
+        }
+    }
+
+    private static void relaxRun(final List<Panel> run, final Map<Panel, Band.Ground> panelGrounds) {
+        final int n = run.size();
+        if (n < 2) {
+            return;
+        }
+        final int[] tops = new int[n];
+        boolean needsRelax = false;
+        for (int i = 0; i < n; i++) {
+            final Band.Ground g = panelGrounds.getOrDefault(run.get(i), Band.Ground.UNKNOWN);
+            if (g.equals(Band.Ground.UNKNOWN)) {
+                return;
+            }
+            tops[i] = g.topQ();
+            if (i > 0 && Math.abs(tops[i] - tops[i - 1]) > Band.MAX_SEAM_DELTA) {
+                needsRelax = true;
+            }
+        }
+        if (!needsRelax) {
+            return;
+        }
+        final int[] relaxed = tops.clone();
+        for (int i = 1; i < n; i++) {
+            relaxed[i] = Math.max(relaxed[i], relaxed[i - 1] - Band.MAX_SEAM_DELTA);
+        }
+        for (int i = n - 2; i >= 0; i--) {
+            relaxed[i] = Math.max(relaxed[i], relaxed[i + 1] - Band.MAX_SEAM_DELTA);
+        }
+        final boolean[] touched = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            if (relaxed[i] != tops[i]) {
+                touched[i] = true;
+                final Band.Ground own = panelGrounds.getOrDefault(run.get(i), Band.Ground.UNKNOWN);
+                panelGrounds.put(run.get(i), new Band.Ground(own.foot(), relaxed[i], own.leftQ(), own.rightQ()));
+            }
+        }
+        refreshFilledSeams(run, panelGrounds, touched);
+    }
+
+    /** Groups touching panels along each edge without breaking at corner stub width changes. */
+    private static List<List<Panel>> physicalRuns(final Collection<Panel> panels) {
+        final Map<EdgeKey, List<Panel>> byEdge = new HashMap<>();
+        for (final Panel panel : panels) {
+            byEdge.computeIfAbsent(new EdgeKey(panel.edgeSeed(), panel.yaw()), ignored -> new ArrayList<>())
+                    .add(panel);
+        }
+        final List<List<Panel>> runs = new ArrayList<>();
+        for (final Map.Entry<EdgeKey, List<Panel>> entry : byEdge.entrySet()) {
+            final double rad = Math.toRadians(entry.getKey().yaw());
+            final double dirX = -Math.cos(rad);
+            final double dirZ = -Math.sin(rad);
+            final List<Panel> sorted = entry.getValue();
+            sorted.sort(Comparator.comparingDouble(p -> p.x() * dirX + p.z() * dirZ));
+            List<Panel> current = new ArrayList<>();
+            for (final Panel panel : sorted) {
+                if (!current.isEmpty()) {
+                    final Panel prev = current.getLast();
+                    final double expected = (panel.width() + prev.width()) * 0.5;
+                    final double dist = panel.distance(prev.x(), prev.z());
+                    if (Math.abs(panel.slot() - prev.slot()) != 1 || Math.abs(dist - expected) > 0.05) {
+                        runs.add(current);
+                        current = new ArrayList<>();
+                    }
+                }
+                current.add(panel);
+            }
+            if (!current.isEmpty()) {
+                runs.add(current);
+            }
+        }
+        return runs;
+    }
+
+    private record EdgeKey(long edgeSeed, float yaw) {}
 
     private static void fillRun(
             final List<Panel> run, final Map<Panel, Band.Ground> panelGrounds, final List<Panel> allKnown) {
@@ -442,7 +532,7 @@ final class Grounds {
             foot = Math.min(foot, lowered);
             final double over = surface.high() - own.high();
             if (over > 0) {
-                final double width = Math.clamp(over * 0.9, MIN_SMOOTH_WIDTH, SPREAD);
+                final double width = Math.clamp(over * 1.5, MIN_SMOOTH_WIDTH, SPREAD);
                 if (distance < width) {
                     top = Math.max(top, own.high() + over * 0.5 * (1.0 + Math.cos(Math.PI * distance / width)));
                 }
@@ -457,11 +547,29 @@ final class Grounds {
      * Samples 1.25 blocks outside (strictly beyond any editable block center even on diagonals) and 0.5/1.5 inside.
      */
     static @Nullable Surface surfaceAt(final Panel panel, final SurfaceReader reader) {
+        return surfaceAt(panel, reader, (ignoredX, ignoredZ) -> true);
+    }
+
+    /**
+     * Reads natural ground surfaces around {@code panel}, verifying outside samples actually lie outside {@code wall}.
+     * Falls back to 0.5 blocks outside when 1.25 blocks crosses a narrow concave notch into editable interior blocks.
+     */
+    static @Nullable Surface surfaceAt(
+            final Panel panel, final SurfaceReader reader, final BiPredicate<Double, Double> outside) {
         final double yaw = Math.toRadians(panel.yaw());
         // Panel yaw is oriented so (-sin(yaw), cos(yaw)) points inward from the edge.
         final double inwardX = -Math.sin(yaw);
         final double inwardZ = Math.cos(yaw);
-        final int out = reader.surface(panel.x() - inwardX * 1.25, panel.z() - inwardZ * 1.25);
+        final double outX = panel.x() - inwardX * 1.25;
+        final double outZ = panel.z() - inwardZ * 1.25;
+        final int out;
+        if (outside.test(outX, outZ)) {
+            out = reader.surface(outX, outZ);
+        } else {
+            final double nearOutX = panel.x() - inwardX * 0.5;
+            final double nearOutZ = panel.z() - inwardZ * 0.5;
+            out = outside.test(nearOutX, nearOutZ) ? reader.surface(nearOutX, nearOutZ) : EMPTY;
+        }
         final int in0 = reader.surface(panel.x() + inwardX * 0.5, panel.z() + inwardZ * 0.5);
         final int in1 = reader.surface(panel.x() + inwardX * 1.5, panel.z() + inwardZ * 1.5);
         final boolean hasOut = out != UNLOADED && out != EMPTY;
@@ -505,7 +613,21 @@ final class Grounds {
                     y -> blocksSurface(world.getBlockAt(blockX, y, blockZ)));
         }
         final int highest = world.getHighestBlockYAt(blockX, blockZ, HeightMap.MOTION_BLOCKING_NO_LEAVES);
-        return highest < world.getMinHeight() ? EMPTY : highest + 1;
+        if (highest < world.getMinHeight()) {
+            return EMPTY;
+        }
+        return surfaceBelowLogs(world, blockX, blockZ, highest);
+    }
+
+    private static int surfaceBelowLogs(final World world, final int blockX, final int blockZ, final int startY) {
+        final int minY = world.getMinHeight();
+        for (int y = startY; y >= minY; y--) {
+            final Block block = world.getBlockAt(blockX, y, blockZ);
+            if (blocksSurface(block) && !Tag.LOGS.isTagged(block.getType())) {
+                return y + 1;
+            }
+        }
+        return EMPTY;
     }
 
     /**

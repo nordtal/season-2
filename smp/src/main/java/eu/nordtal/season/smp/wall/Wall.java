@@ -41,8 +41,11 @@ final class Wall {
             // PathIterator outlines keep the interior on the right of every loop, outer or hole.
             addLoop(exactEdges, loop.corners(), false);
             List<Area.Point> corners = Front.simplify(loop.corners());
-            final int n = corners.size();
-            if (n < 3) {
+            if (corners.size() < 3) {
+                // Keep the raw loop when simplification collapses a valid thin polygon below 3 corners.
+                corners = loop.corners();
+            }
+            if (corners.size() < 3) {
                 continue;
             }
             // Normalise winding to positive signed area (clockwise in x-right, z-down) so slot order is deterministic.
@@ -232,7 +235,7 @@ final class Wall {
     }
 
     boolean hasOutline() {
-        return !edges.isEmpty();
+        return !exactEdges.isEmpty();
     }
 
     /** Returns the miter-inset outline loops of this wall in deterministic order. */

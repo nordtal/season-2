@@ -228,8 +228,8 @@ public final class BorderWall implements Listener {
         stages = List.copyOf(left);
     }
 
-    private boolean expansionActive() {
-        return spreadSchedule.active(!stages.isEmpty());
+    private boolean expansionActive(final String world) {
+        return overworld.equals(world) && spreadSchedule.active(!stages.isEmpty());
     }
 
     // shortcut: Rebuilds the overworld wall on the main thread every 200 ms; move off-thread past 100+ corners.
@@ -294,17 +294,22 @@ public final class BorderWall implements Listener {
             if (drawn != null && !bypass(player) && !drawn.wall().inside(at.getX(), at.getZ())) {
                 drifting.put(player.getUniqueId(), clock.millis());
             }
-            display.show(walls, player, Objects.requireNonNull(player.getLocation()), expansionActive());
+            final Location playerAt = Objects.requireNonNull(player.getLocation());
+            display.show(
+                    walls, player, playerAt, expansionActive(playerAt.getWorld().getName()));
         }
     }
 
     /** Takes every panel away from every player. */
     public void stop(final Collection<? extends Player> online) {
-        for (final Player player : online) {
-            display.clear(player);
+        try {
+            for (final Player player : online) {
+                display.clear(player);
+            }
+        } finally {
+            display.close();
+            walls = Map.of();
         }
-        display.close();
-        walls = Map.of();
     }
 
     /** Returns whether {@code block} lies outside the custom border for {@code player}. */
@@ -418,7 +423,10 @@ public final class BorderWall implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void blockPlaced(final BlockPlaceEvent event) {
         final Block block = event.getBlock();
-        if (display.changed(walls, block)) display.redrawNear(walls, block.getLocation(), expansionActive());
+        if (display.changed(walls, block)) {
+            display.redrawNear(
+                    walls, block.getLocation(), expansionActive(block.getWorld().getName()));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -426,7 +434,8 @@ public final class BorderWall implements Listener {
         final Block block = event.getBlock();
         if (display.changed(walls, block)) {
             final Location at = block.getLocation();
-            nextTick.accept(() -> display.redrawNear(walls, at, expansionActive()));
+            nextTick.accept(() ->
+                    display.redrawNear(walls, at, expansionActive(at.getWorld().getName())));
         }
     }
 
@@ -442,7 +451,7 @@ public final class BorderWall implements Listener {
             return;
         }
         if (event.hasChangedBlock()) {
-            display.show(walls, player, to, expansionActive());
+            display.show(walls, player, to, expansionActive(to.getWorld().getName()));
         }
     }
 
@@ -586,8 +595,8 @@ public final class BorderWall implements Listener {
     }
 
     public void tick(final Collection<? extends Player> players) {
-        final boolean expanding = expansionActive();
-        players.forEach(player -> display.tick(walls, player, expanding));
+        players.forEach(player ->
+                display.tick(walls, player, expansionActive(player.getWorld().getName())));
         spread(players);
         if (walls.isEmpty()) {
             return;
@@ -740,7 +749,9 @@ public final class BorderWall implements Listener {
             if (drawn != null && !bypass(player) && !drawn.wall().inside(at.getX(), at.getZ())) {
                 player.teleport(inside(at, drawn.wall().returnPoint(at.getX(), at.getZ())));
             }
-            display.show(walls, player, Objects.requireNonNull(player.getLocation()), expansionActive());
+            final Location current = Objects.requireNonNull(player.getLocation());
+            display.show(
+                    walls, player, current, expansionActive(current.getWorld().getName()));
         }
     }
 

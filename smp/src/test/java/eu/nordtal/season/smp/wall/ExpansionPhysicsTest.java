@@ -37,28 +37,67 @@ class ExpansionPhysicsTest {
     void concentricExpansionWithMidExpansionLandingHasZeroCracksOverlapsBlanksOrTiltedWedges() {
         final CustomBorderSpec spec =
                 borderSpec(List.of(square("departure", 173, -12, 197, 12), square("foothold", 160, -25, 210, 25)));
-        runExpansionScenario(spec, Set.of("departure"), List.of("foothold"), 1.5, 188.5, 66.0, -3.5, 110, 220, false);
+        runExpansionScenario(spec, Set.of("departure"), List.of("foothold"), 1.5, 188.5, 66.0, -3.5, 110, 220);
     }
 
     @Test
     void adjacentTrapezoidExpansionHasZeroCracksOverlapsBlanksOrTiltedWedges() {
         final CustomBorderSpec spec = borderSpec(
                 List.of(square("base", 165, -12, 196, 12), polygon("east", 196, -12, 208, -6, 208, 6, 196, 12)));
-        runExpansionScenario(spec, Set.of("base"), List.of("east"), 2.0, 186.5, 67.0, 0.5, 100, 175, false);
+        runExpansionScenario(spec, Set.of("base"), List.of("east"), 2.0, 186.5, 67.0, 0.5, 100, 175);
     }
 
     @Test
     void groundExpansionAcrossSlopedHillsNeverTiltsFallbackQuadsOrDropsCoverage() {
         final CustomBorderSpec spec =
                 borderSpec(List.of(square("departure", 173, -12, 197, 12), square("foothold", 160, -25, 210, 25)));
-        runExpansionScenario(spec, Set.of("departure"), List.of("foothold"), 1.5, 188.5, 64.0, -3.5, 0, 210, false);
+        runExpansionScenario(spec, Set.of("departure"), List.of("foothold"), 1.5, 188.5, 64.0, -3.5, 0, 210);
     }
 
     @Test
     void severeServerTickJitterWhereTwoTicksCollideInOneClientTickStillHasZeroDefects() {
         final CustomBorderSpec spec = borderSpec(
                 List.of(square("base", 165, -12, 196, 12), polygon("east", 196, -12, 208, -6, 208, 6, 196, 12)));
-        runExpansionScenario(spec, Set.of("base"), List.of("east"), 2.0, 186.5, 67.0, 0.5, 100, 175, true);
+        final AtomicLong now = new AtomicLong(10_000L);
+        final AtomicBoolean flying = new AtomicBoolean(true);
+        final DisplayClientSim client = new DisplayClientSim();
+        final BorderWall border = startBorder(2.0, now, client);
+        final List<Player> online = List.of(fakePlayer(fakeWorld(), UUID.randomUUID(), 186.5, 67.0, 0.5, flying));
+        border.apply(spec, online);
+        border.regions(Set.of("base"), online);
+        client.drainAndTick(1);
+        assertWallClean(client, "jitter initial", 0.0);
+
+        border.open(List.of("east"), online);
+        long clientClock = now.get();
+        int coalesced = 0;
+        int serverTicksSinceClientTick = 0;
+        final long[] pattern = {50L, 18L, 82L};
+        for (int tick = 1; tick <= 190; tick++) {
+            if (tick == 100) {
+                flying.set(false);
+            }
+            now.addAndGet(pattern[(tick - 1) % pattern.length]);
+            border.tick(online);
+            serverTicksSinceClientTick++;
+            int dueClientTicks = 0;
+            while (clientClock + 50L <= now.get()) {
+                clientClock += 50L;
+                dueClientTicks++;
+            }
+            if (dueClientTicks > 0) {
+                if (serverTicksSinceClientTick >= 2) {
+                    coalesced++;
+                }
+                serverTicksSinceClientTick = 0;
+                client.drainAndTick(dueClientTicks);
+                for (final double pt : new double[] {0.0, 0.25, 0.5, 0.75, 0.99}) {
+                    assertWallClean(client, "jitter tick=" + tick + " pt=" + pt, pt);
+                }
+            }
+        }
+        assertTrue(coalesced > 0, "severe jitter must coalesce two server ticks before a client tick");
+        assertEquals(false, border.spreading(), "jitter expansion must complete");
     }
 
     @Test
@@ -160,8 +199,7 @@ class ExpansionPhysicsTest {
             final double py,
             final double pz,
             final int landAtTick,
-            final int totalTicks,
-            final boolean severeJitter) {
+            final int totalTicks) {
         final AtomicLong now = new AtomicLong(10_000L);
         final AtomicBoolean flying = new AtomicBoolean(landAtTick > 0);
         final DisplayClientSim client = new DisplayClientSim();
@@ -178,9 +216,7 @@ class ExpansionPhysicsTest {
             if (landAtTick > 0 && tick == landAtTick) {
                 flying.set(false);
             }
-            final long stepMs = severeJitter
-                    ? ((tick % 2 == 0) ? 18L : 82L)
-                    : ((tick % 3 == 0) ? 42L : (tick % 3 == 1 ? 58L : 50L));
+            final long stepMs = (tick % 3 == 0) ? 42L : (tick % 3 == 1 ? 58L : 50L);
             now.addAndGet(stepMs);
             border.tick(online);
             while (clientClock + 50L <= now.get()) {
@@ -229,6 +265,9 @@ class ExpansionPhysicsTest {
     private static void checkLayerSpans(
             final List<DisplayClientSim.Span> spans, final String label, final boolean closedLoop) {
         final List<List<DisplayClientSim.Span>> edges = groupEdges(spans);
+        if (closedLoop) {
+            assertTrue(!edges.isEmpty(), "no drawable edges remained at " + label);
+        }
         for (final List<DisplayClientSim.Span> edge : edges) {
             edge.sort(Comparator.comparingDouble(DisplayClientSim.Span::sMin));
             for (int i = 0; i + 1 < edge.size(); i++) {

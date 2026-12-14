@@ -167,6 +167,7 @@ final class WallDisplay {
                         ? 0.0
                         : Math.hypot(at.getX() - viewer.lastShowX(), at.getZ() - viewer.lastShowZ());
                 if (moved < TELEPORT_RESET_DIST) {
+                    viewer.markPendingRedraw();
                     return;
                 }
                 FieldSync.cancelStaged(packets, id, viewer);
@@ -265,7 +266,7 @@ final class WallDisplay {
             if (fallbacks != null && fallbacks.expansionStep() && !fallbacks.ready(packets, id, viewer.tick())) {
                 return false;
             }
-            if (staticSettle && !viewer.commitSettled(packets, id)) {
+            if (!viewer.commitSettled(packets, id)) {
                 return false;
             }
         }
@@ -313,9 +314,13 @@ final class WallDisplay {
             // Field and fallback render mutually exclusively; separate bundles keep peak packet counts halved.
             FieldSync.commit(packets, id, viewer, endStretched, glideTicks, stretchActive);
             FallbackSync.commit(packets, id, viewer, fbBright, glideTicks);
-            viewer.markCommitPing(staticSettle ? 0 : packets.ping(id));
+            viewer.markCommitPing(staticSettle ? 0 : packets.ping(id), !staticSettle);
             viewer.markGlideUntil(staticSettle ? 0L : glideEndMs);
-            if (!staticSettle) {
+            if (staticSettle) {
+                if (viewer.consumePendingRedraw()) {
+                    pendingChunkRedraws.add(id);
+                }
+            } else {
                 viewer.markFallbackRise(Strips.fadeState(viewer.stretched(now)));
             }
             if (phaseMismatch) {
@@ -379,10 +384,13 @@ final class WallDisplay {
         if (drawn == null || !drawn.look().field()) {
             return;
         }
+        final int remGlide = viewer.remainingGlideTicks(now);
         final Viewer.StagedFields sf = viewer.stagedFields();
         final boolean commitFields = sf != null && !sf.expansionStep() && sf.ready(packets, id, viewer.tick());
         final Viewer.StagedFallbacks sfb = viewer.stagedFallbacks();
-        final boolean commitFallbacks = sfb != null && !sfb.expansionStep() && sfb.ready(packets, id, viewer.tick());
+        // Hold stationary fallback phase corrections until the active horizontal glide finishes.
+        final boolean commitFallbacks =
+                sfb != null && !sfb.expansionStep() && remGlide == 0 && sfb.ready(packets, id, viewer.tick());
         if (!commitFields && !commitFallbacks) {
             return;
         }
@@ -390,7 +398,6 @@ final class WallDisplay {
         final int fbGlideTicks = sfb == null ? 0 : sfb.glideTicks();
         syncLighting(id, drawn.look(), player.getWorld().getTime());
         final int fbBright = WallPackets.fallbackBright(drawn.look(), viewer.fallbackNight());
-        final int remGlide = viewer.remainingGlideTicks(now);
         final int left = viewer.left(now);
         packets.bundle(id, () -> {
             if (commitFields) {

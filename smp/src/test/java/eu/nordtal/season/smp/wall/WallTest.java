@@ -47,6 +47,13 @@ class WallTest {
     }
 
     @Test
+    void thinPolygonThatSimplificationCollapsesStillKeepsOutlineAndEnforcement() {
+        final Wall wall = new Wall(List.of(area(0, 0, 10_000, 0, 20_000, 1)));
+        assertTrue(wall.hasOutline(), "valid thin polygon must keep an enforceable outline");
+        assertTrue(!wall.loops().isEmpty(), "thin polygon fallback must keep its panel loop");
+    }
+
+    @Test
     void aGliderLeftOutsideBlendsInwardWithoutStallingItsFlight() {
         final Wall wall = new Wall(List.of(L));
 

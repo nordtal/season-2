@@ -100,7 +100,8 @@ final class SpreadSchedule {
             }
         }
         if (stillSpreading.getAsBoolean()) {
-            nextStepAt = (now - scheduled < STEP_MS ? scheduled : now) + STEP_MS;
+            // Keep a full STEP_MS window for the newly committed glide even when the previous commit arrived late.
+            nextStepAt = now + STEP_MS;
         } else {
             settling = true;
             nextStepAt = now + STEP_MS;

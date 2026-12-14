@@ -194,7 +194,7 @@ class WallDisplayTest {
     }
 
     @Test
-    void doubleBufferedSwapSpawnsHiddenWarmsUpTwoTicksCommitsAtomicallyAndDestroysTwoTicksLater() {
+    void doubleBufferedSwapSpawnsHiddenWarmsUpTwoTicksCommitsAtomicallyAndDestroysFourTicksLater() {
         final RecordingSink sink = new RecordingSink();
         final long now = 1_000_000L;
         final WallDisplay display =
@@ -237,6 +237,11 @@ class WallDisplayTest {
         assertEquals(Set.of(stagedId), viewer.liveFields().keySet());
         assertNull(viewer.stagedFields());
         assertEquals(1, sink.hidden);
+        final Integer revealBundle = sink.revealBundles.get(stagedId);
+        final Integer hideBundle = sink.hideBundles.get(oldId);
+        assertNotNull(revealBundle, "staged field must be revealed with a non-empty item");
+        assertTrue(revealBundle > 0, "reveal must run inside a packet bundle");
+        assertEquals(revealBundle, hideBundle, "replacement reveal and old-strip hide must share one atomic bundle");
         assertEquals(0, sink.removals, "hidden old strip waits RETIRE_TICKS before DestroyEntities");
 
         // Ticks +3..+5: still waiting.
@@ -293,6 +298,13 @@ class WallDisplayTest {
         display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 150L);
         assertEquals(Set.of(s2Id), viewer.liveFallbacks().keySet());
         assertEquals(1, sink.hidden);
+        final Integer fbRevealBundle = sink.revealBundles.get(s2Id);
+        assertNotNull(fbRevealBundle, "staged fallback must be revealed with a model");
+        assertTrue(fbRevealBundle > 0, "fallback reveal must run inside a packet bundle");
+        assertEquals(
+                fbRevealBundle,
+                sink.hideBundles.get(oldId),
+                "fallback reveal and old-strip hide must share one atomic bundle");
 
         // RETIRE_TICKS later: oldId is destroyed.
         for (int i = 1; i <= Viewer.RETIRE_TICKS; i++) {
@@ -374,11 +386,15 @@ class WallDisplayTest {
     private static final class RecordingSink implements WallSink {
 
         private int nextEntityId = 1;
+        private int nextBundleId = 1;
+        private int activeBundle;
         private int hidden;
         private int removals;
         private final List<BrightnessUpdate> brightnessUpdates = new ArrayList<>();
         private final Map<Integer, FieldSpawn> fieldSpawns = new HashMap<>();
         private final Map<Integer, FallbackSpawn> fallbackSpawns = new HashMap<>();
+        private final Map<Integer, Integer> revealBundles = new HashMap<>();
+        private final Map<Integer, Integer> hideBundles = new HashMap<>();
 
         @Override
         public int newId() {
@@ -422,7 +438,11 @@ class WallDisplayTest {
                 final Band.Range range,
                 final int ticks,
                 final @Nullable Integer brightness,
-                final Strips.@Nullable FieldAppearance appearance) {}
+                final Strips.@Nullable FieldAppearance appearance) {
+            if (appearance != null) {
+                revealBundles.put(id, activeBundle);
+            }
+        }
 
         @Override
         public void spawnFallbackStrip(
@@ -460,7 +480,11 @@ class WallDisplayTest {
                 final double columnWidth,
                 final int ticks,
                 final @Nullable Integer brightness,
-                final @Nullable String model) {}
+                final @Nullable String model) {
+            if (model != null) {
+                revealBundles.put(id, activeBundle);
+            }
+        }
 
         @Override
         public void updateFallbackBrightness(final UUID viewer, final int id, final int brightness) {
@@ -475,12 +499,23 @@ class WallDisplayTest {
 
         @Override
         public void bundle(final UUID viewer, final Runnable batch) {
-            batch.run();
+            final int prev = activeBundle;
+            if (prev == 0) {
+                activeBundle = nextBundleId++;
+            }
+            try {
+                batch.run();
+            } finally {
+                activeBundle = prev;
+            }
         }
 
         @Override
         public void hideStrips(final UUID viewer, final int... ids) {
             hidden += ids.length;
+            for (final int id : ids) {
+                hideBundles.put(id, activeBundle);
+            }
         }
 
         @Override

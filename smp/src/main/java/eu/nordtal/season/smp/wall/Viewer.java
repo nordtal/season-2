@@ -36,7 +36,8 @@ final class Viewer {
     private long tick;
     private long glideEndMs;
     private int lastCommitPing;
-    private long lastCommitTick;
+    private long lastCommitTick = Long.MIN_VALUE;
+    private boolean pendingRedraw;
     private double lastShowX = Double.NaN;
     private double lastShowZ = Double.NaN;
     private double base = Double.NaN;
@@ -73,19 +74,32 @@ final class Viewer {
         this.glideEndMs = endMs;
     }
 
-    /** Records the ping barrier sent right after committing an expansion step so static settle waits for completion. */
-    void markCommitPing(final int token) {
-        this.lastCommitPing = token;
-        this.lastCommitTick = tick;
+    /** Records the ping barrier sent right after committing a moving step, or clears it on static settle. */
+    void markCommitPing(final int token, final boolean moving) {
+        this.lastCommitPing = moving ? token : 0;
+        this.lastCommitTick = moving ? tick : Long.MIN_VALUE;
     }
 
-    /** Returns whether the client has finished all interpolation ticks of the previous committed expansion step. */
+    /** Returns whether the client has finished all interpolation ticks of the previous committed moving step. */
     boolean commitSettled(final WallSink packets, final UUID id) {
+        if (lastCommitTick == Long.MIN_VALUE) {
+            return true;
+        }
         if (lastCommitPing == 0) {
             return tick - lastCommitTick >= WallPackets.SPREAD_INTERP_TICKS;
         }
         return packets.clientTicksAfterPing(id, lastCommitPing) >= WallPackets.SPREAD_INTERP_TICKS
                 || tick - lastCommitTick >= MAX_WARMUP_FALLBACK_TICKS;
+    }
+
+    void markPendingRedraw() {
+        this.pendingRedraw = true;
+    }
+
+    boolean consumePendingRedraw() {
+        final boolean was = pendingRedraw;
+        pendingRedraw = false;
+        return was;
     }
 
     /** Attaches one ping barrier token to every currently staged expansion batch for this viewer. */

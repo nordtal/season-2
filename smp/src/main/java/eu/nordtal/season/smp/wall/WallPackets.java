@@ -537,7 +537,7 @@ final class WallPackets implements WallSink {
             seq = pingSeq.incrementAndGet() & PING_SEQ_MASK;
         }
         final int token = PING_MAGIC | seq;
-        pingStates.computeIfAbsent(viewer, ignored -> new PingState());
+        pingStates.computeIfAbsent(viewer, ignored -> new PingState()).pongTick.remove(token);
         sendRaw(viewer, new WrapperPlayServerPing(token));
         return token;
     }

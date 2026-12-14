@@ -543,7 +543,7 @@ final class WallDisplay {
                 glide.width() * 0.75 + targetColWidth * 0.25
             };
         }
-        // Uncovered tip stubs span [sOldOuter - pad, outerAtT1] at T+0 to bridge the prior strip's 1-tick prevPos lag.
+        // Uncovered tip stubs pad inward from sOldOuter to outerAtT1 at T+0 to bridge the 1-tick prevPos lag.
         final double[] tangent = Grounds.tangent(yaw);
         final double dx = targetX - glide.x();
         final double dz = targetZ - glide.z();

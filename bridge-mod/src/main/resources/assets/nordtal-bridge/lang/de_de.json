@@ -28,5 +28,7 @@
   "nordtal-bridge.editor.menu.discard": "Änderungen verwerfen",
   "nordtal-bridge.editor.menu.keep": "Weiter bearbeiten",
   "nordtal-bridge.editor.sample.area": "Spawnbereich (3D)",
-  "nordtal-bridge.editor.sample.flat": "Grenzregion (2D)"
+  "nordtal-bridge.editor.sample.flat": "Grenzregion (2D)",
+  "nordtal-bridge.editor.sample.outer": "Marktplatz (3D)",
+  "nordtal-bridge.editor.sample.inner": "Brunnen (3D)"
 }

@@ -4,6 +4,7 @@ import eu.nordtal.season.bridgemod.area.AreaEditor.Hint;
 import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.UnaryOperator;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -45,9 +46,14 @@ public final class EditorClient {
     /** The client command that starts the editor on two sample polygons around the player. */
     public static final String COMMAND = "nordtal-editor-poc";
 
-    private static final int HINT_TEXT = 0xFFFFFFFF;
+    private static final int HINT_TEXT = 0xFFF2F5F8;
     private static final int HINT_KEY = 0xFFFFD60A;
-    private static final int HINT_BACKDROP = 0x90000000;
+    private static final int HINT_BACKDROP = 0xB0101820;
+    private static final int HINT_RULE = 0x40FFFFFF;
+    private static final int HINT_BELOW_CROSSHAIR = 14;
+    private static final int HINT_PAD_X = 5;
+    private static final int HINT_PAD_Y = 3;
+    private static final int HINT_COLUMN_GAP = 8;
 
     private static @Nullable AreaEditor editor;
 
@@ -102,8 +108,8 @@ public final class EditorClient {
                 at.getX(),
                 at.getY(),
                 at.getZ(),
-                Component.translatable("nordtal-bridge.editor.sample.area").getString(),
-                Component.translatable("nordtal-bridge.editor.sample.flat").getString()));
+                sample -> Component.translatable("nordtal-bridge.editor.sample." + sample)
+                        .getString()));
         if (player.hasInfiniteMaterials()
                 && client.gameMode != null
                 && !player.getMainHandItem().is(Items.BREEZE_ROD)) {
@@ -116,11 +122,15 @@ public final class EditorClient {
                 "nordtal-bridge.editor.started", new ItemStack(Items.BREEZE_ROD).getHoverName()));
     }
 
-    /** Returns the sample polygons around {@code x}, {@code y}, {@code z}: a concave area with heights, a flat one. */
-    static List<AreaPolygon> samples(
-            final int x, final int y, final int z, final String areaLabel, final String flatLabel) {
+    /**
+     * Returns the sample polygons around {@code x}, {@code y}, {@code z}.
+     * They are a concave area with heights, a flat one, and an area with heights holding a smaller one.
+     *
+     * @param label returns the label of the sample named {@code area}, {@code flat}, {@code outer} or {@code inner}
+     */
+    static List<AreaPolygon> samples(final int x, final int y, final int z, final UnaryOperator<String> label) {
         final AreaPolygon area = new AreaPolygon(
-                areaLabel,
+                label.apply("area"),
                 List.of(
                         new Corner(x + 4, z - 6),
                         new Corner(x + 16, z - 6),
@@ -132,7 +142,7 @@ public final class EditorClient {
                 y,
                 y + 5);
         final AreaPolygon flat = new AreaPolygon(
-                flatLabel,
+                label.apply("flat"),
                 List.of(
                         new Corner(x - 6, z + 12),
                         new Corner(x + 6, z + 14),
@@ -142,7 +152,27 @@ public final class EditorClient {
                 false,
                 y - 6,
                 y + 24);
-        return List.of(area, flat);
+        final AreaPolygon outer = new AreaPolygon(
+                label.apply("outer"),
+                List.of(
+                        new Corner(x - 20, z - 4),
+                        new Corner(x - 7, z - 4),
+                        new Corner(x - 7, z + 9),
+                        new Corner(x - 20, z + 9)),
+                true,
+                y,
+                y + 6);
+        final AreaPolygon inner = new AreaPolygon(
+                label.apply("inner"),
+                List.of(
+                        new Corner(x - 16, z),
+                        new Corner(x - 11, z),
+                        new Corner(x - 11, z + 5),
+                        new Corner(x - 16, z + 5)),
+                true,
+                y,
+                y + 3);
+        return List.of(area, flat, outer, inner);
     }
 
     private static boolean holdsTool(final Player player) {
@@ -200,20 +230,35 @@ public final class EditorClient {
             return;
         }
         final List<Hint> hints = current.hints();
-        final int centreX = graphics.guiWidth() / 2;
-        int y = graphics.guiHeight() / 2 + 10;
-        for (final Hint hint : hints) {
-            final Component key = Component.translatable(
-                    "nordtal-bridge.editor.button." + hint.button().name().toLowerCase(Locale.ROOT));
-            final Component action = Component.translatable(
-                    "nordtal-bridge.editor.action." + hint.action().name().toLowerCase(Locale.ROOT));
-            final int keyWidth = client.font.width(key);
-            final int width = keyWidth + 6 + client.font.width(action);
-            final int x = centreX - width / 2;
-            graphics.fill(x - 3, y - 2, x + width + 3, y + client.font.lineHeight, HINT_BACKDROP);
-            graphics.text(client.font, key, x, y, HINT_KEY, false);
-            graphics.text(client.font, action, x + keyWidth + 6, y, HINT_TEXT, false);
-            y += client.font.lineHeight + 4;
+        if (hints.isEmpty()) {
+            return;
+        }
+        // One panel with the keys in a right-aligned column, so the actions start on one line under the crosshair.
+        final List<Component> keys = hints.stream()
+                .map(hint -> (Component) Component.translatable(
+                        "nordtal-bridge.editor.button." + hint.button().name().toLowerCase(Locale.ROOT)))
+                .toList();
+        final List<Component> actions = hints.stream()
+                .map(hint -> (Component) Component.translatable(
+                        "nordtal-bridge.editor.action." + hint.action().name().toLowerCase(Locale.ROOT)))
+                .toList();
+        final int keyColumn = keys.stream().mapToInt(client.font::width).max().orElse(0);
+        final int actionColumn =
+                actions.stream().mapToInt(client.font::width).max().orElse(0);
+        final int line = client.font.lineHeight + 3;
+        final int width = keyColumn + HINT_COLUMN_GAP + actionColumn;
+        final int left = graphics.guiWidth() / 2 - width / 2;
+        final int top = graphics.guiHeight() / 2 + HINT_BELOW_CROSSHAIR;
+        final int bottom = top + hints.size() * line - 3;
+        graphics.fill(
+                left - HINT_PAD_X, top - HINT_PAD_Y, left + width + HINT_PAD_X, bottom + HINT_PAD_Y, HINT_BACKDROP);
+        final int rule = left + keyColumn + HINT_COLUMN_GAP / 2;
+        graphics.fill(rule, top - 1, rule + 1, bottom + 1, HINT_RULE);
+        for (int i = 0; i < hints.size(); i++) {
+            final int y = top + i * line;
+            graphics.text(
+                    client.font, keys.get(i), left + keyColumn - client.font.width(keys.get(i)), y, HINT_KEY, true);
+            graphics.text(client.font, actions.get(i), left + keyColumn + HINT_COLUMN_GAP, y, HINT_TEXT, true);
         }
     }
 }

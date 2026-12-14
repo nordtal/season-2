@@ -28,5 +28,7 @@
   "nordtal-bridge.editor.menu.discard": "Discard changes",
   "nordtal-bridge.editor.menu.keep": "Keep editing",
   "nordtal-bridge.editor.sample.area": "Spawn area (3D)",
-  "nordtal-bridge.editor.sample.flat": "Border region (2D)"
+  "nordtal-bridge.editor.sample.flat": "Border region (2D)",
+  "nordtal-bridge.editor.sample.outer": "Market square (3D)",
+  "nordtal-bridge.editor.sample.inner": "Fountain (3D)"
 }

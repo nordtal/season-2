@@ -47,8 +47,7 @@ final class GroundFallbacks {
             final double playerY,
             final double playerZ,
             final boolean underground,
-            final Map<Strips.ChunkKey, Integer> prevChunkTiers,
-            final int fadeOffset) {
+            final Map<Strips.ChunkKey, Integer> prevChunkTiers) {
         final int floorFeet = (int) Math.floor(playerY);
         for (final List<Panel> run : runs) {
             final GroundContext ctx = new GroundContext(look, floorFeet, underground, run.size());
@@ -61,7 +60,6 @@ final class GroundFallbacks {
                     playerZ,
                     prevChunkTiers,
                     true,
-                    fadeOffset,
                     (p, s, t, fade) -> decompose(out, ctx, p, s, 0, Strips.MAX_WIDTH, t, fade));
         }
     }

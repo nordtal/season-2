@@ -226,9 +226,9 @@ class StripsTest {
             }
         }
 
-        final Map<Strips.FallbackKey, Strips.FallbackStrip> partial =
+        final Map<Strips.FallbackKey, Strips.FallbackStrip> singleSegment =
                 Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, 1.0, false, -64, 320, 1, Map.of());
-        final List<String> skyModels = partial.values().stream()
+        final List<String> skyModels = singleSegment.values().stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.SKY)
                 .map(Strips.FallbackStrip::model)
                 .toList();
@@ -236,7 +236,7 @@ class StripsTest {
     }
 
     @Test
-    void takeOffDissolvesGroundAndBloomsFlightAtomicallyWithoutOverlapOrEmptyFrame() {
+    void takeOffGlidesRisingFallbackCurtainFromGroundToSkyWithoutOverlapOrEmptyFrame() {
         final Wall wall = new Wall(List.of(WallTest.area(0, 0, 24, 0, 24, 20, 0, 20)));
         final Map<Panel, Band.Ground> grounds = new HashMap<>();
         for (final Panel panel : wall.near(4.0, 5.0, 12.0)) {

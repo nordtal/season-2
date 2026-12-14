@@ -185,6 +185,96 @@ class WallDisplayTest {
     }
 
     @Test
+    void fieldSettleSkipsRenderStateResendWhileSkyStretchIsInFlight() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+        viewer.turn(true, 990_000L);
+        final Strips.FieldStrip field = fieldStrip(0);
+
+        // Spawn while flying (left == 0), then immediately start descending before T+2 settle runs.
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 1.0, 0, Map.of(field.key(), field));
+        viewer.turn(false, 1_000_000L);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 1.0, Band.STRETCH_TICKS, Map.of(field.key(), field));
+        runTick(ticks);
+        runTick(ticks);
+        assertEquals(0, sink.settledFields.size(), "must not resend render-state settle while a stretch is in flight");
+    }
+
+    @Test
+    void spawnedFieldStretchWaitsThreeTicksAndSurvivesKeyMigration() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+        viewer.turn(true, 990_000L);
+        viewer.turn(false, 1_000_000L);
+
+        final Strips.FieldStrip initial = fieldStrip(0);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 1.0, Band.STRETCH_TICKS, Map.of(initial.key(), initial));
+
+        // Migrate the newly spawned strip to a new key (simulating border expansion) on tick +1.
+        final Strips.FieldStrip migrated = new Strips.FieldStrip(
+                new Strips.FieldKey(2L, 0f, 0, 8),
+                initial.x(),
+                initial.z() + 0.5,
+                initial.yaw(),
+                initial.width(),
+                initial.columnWidth(),
+                initial.appearance(),
+                initial.grounded(),
+                initial.sky());
+        display.syncFieldStrips(
+                playerId, viewer, 336.0, 12f, 0.95, Band.STRETCH_TICKS - 1, Map.of(migrated.key(), migrated));
+
+        runTick(ticks);
+        assertEquals(0, sink.stretchedFields.size(), "stretch must wait 2 ticks so client renderState initializes");
+
+        runTick(ticks);
+        assertEquals(1, sink.stretchedFields.size(), "migrated strip must still receive its delayed stretch");
+        assertEquals(initial.grounded(), sink.stretchedFields.getFirst().range());
+        assertEquals(Band.STRETCH_TICKS, sink.stretchedFields.getFirst().ticks());
+    }
+
+    @Test
+    void remodelingFieldDuringSkyStretchReanchorsInterpolationStartTick() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+        viewer.turn(true, 990_000L);
+
+        final Strips.FieldStrip initial = fieldStrip(0);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 1.0, 0, Map.of(initial.key(), initial));
+
+        // Start descending, then migrate the strip with updated ground tints while left > 0.
+        viewer.turn(false, 1_000_000L);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 1.0, Band.STRETCH_TICKS, Map.of(initial.key(), initial));
+        sink.stretchedFields.clear();
+
+        final Strips.FieldStrip retinted = new Strips.FieldStrip(
+                new Strips.FieldKey(2L, 0f, 0, 8),
+                initial.x(),
+                initial.z() + 0.5,
+                initial.yaw(),
+                initial.width(),
+                initial.columnWidth(),
+                new Strips.FieldAppearance("border/field_strip_8", List.of(1)),
+                initial.grounded(),
+                initial.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.8, 32, Map.of(retinted.key(), retinted));
+        assertEquals(1, sink.stretchedFields.size(), "item remodel during descent must pair with stretch re-anchor");
+        assertEquals(32, sink.stretchedFields.getFirst().ticks());
+    }
+
+    @Test
     void takeOffAndLandingStretchNeverDropsSkyRevealWhileSkyLayerIsActive() {
         final Viewer landing = new Viewer("nordtal");
         landing.turn(true, 0L);
@@ -515,6 +605,8 @@ class WallDisplayTest {
 
     private record BrightnessUpdate(int id, int light) {}
 
+    private record StretchedField(int id, Band.Range range, int ticks) {}
+
     private record SettledField(int id, float viewRange, Strips.FieldAppearance appearance) {}
 
     private record SettledFallback(int id, float viewRange, String model) {}
@@ -531,6 +623,7 @@ class WallDisplayTest {
         private final List<BrightnessUpdate> fieldBrightnessUpdates = new ArrayList<>();
         private final Map<Integer, Integer> fallbackSpawns = new HashMap<>();
         private final List<SettledField> settledFields = new ArrayList<>();
+        private final List<StretchedField> stretchedFields = new ArrayList<>();
         private final List<SettledFallback> settledFallbacks = new ArrayList<>();
 
         @Override
@@ -562,7 +655,9 @@ class WallDisplayTest {
                 final double y,
                 final Band.Range range,
                 final double columnWidth,
-                final int ticks) {}
+                final int ticks) {
+            stretchedFields.add(new StretchedField(id, range, ticks));
+        }
 
         @Override
         public void updateFieldBrightness(final UUID viewer, final int id, final int brightness) {

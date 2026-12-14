@@ -13,7 +13,7 @@ const vec3 WALL_MARKER_END = vec3(154.0, 74.0, 217.0) / 255.0;
 // The particle sheets carry #F0F5FE at alpha 0 at every lane corner and one dimension tint.
 // build-logic's BorderFallbacks writes these same values.
 const vec3 WALL_FB_FIELD = vec3(98.0, 164.0, 254.0) / 255.0;
-const vec3 WALL_FB_NETHER = vec3(248.0, 110.0, 35.0) / 255.0;
+const vec3 WALL_FB_NETHER = vec3(255.0, 123.0, 21.0) / 255.0;
 const vec3 WALL_FB_END = vec3(118.0, 98.0, 221.0) / 255.0;
 const vec3 WALL_FB_PARTICLE = vec3(240.0, 245.0, 254.0) / 255.0;
 

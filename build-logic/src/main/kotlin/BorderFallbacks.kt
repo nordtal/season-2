@@ -113,13 +113,13 @@ object BorderFallbacks {
             ),
             LookSpec(
                 name = "nether",
-                shades = intArrayOf(0xDC4C18, 0xF86E22, 0xFF9838),
-                light = 0xFFC668,
-                mist = 0xF0782C,
-                markerRgb = 0xF86E23,
+                shades = intArrayOf(0xFF5208, 0xFF7B14, 0xFFAE2A),
+                light = 0xFFD966,
+                mist = 0xFF881E,
+                markerRgb = 0xFF7B15,
                 particleTint = 0xFFD8A0,
                 particleSheet = "nether_embers",
-                tiers = intArrayOf(218, 222, 226, 228, 224, 212, 160, 82),
+                tiers = intArrayOf(222, 230, 238, 246, 250, 252, 224, 132),
                 topBlocks = 7,
                 jaggedTop = false,
                 hasBottomFade = false,
@@ -526,7 +526,7 @@ object BorderFallbacks {
         return img
     }
 
-    /** Per-column flowing cosmic nebula reach so End crests and undersides dissolve organically past shader alpha cutouts. */
+    /** Returns a periodic per-column height factor so End top and bottom edges stay wavy past shader alpha cutouts. */
     private fun endNebulaReach(
         look: LookSpec,
         w: Int,

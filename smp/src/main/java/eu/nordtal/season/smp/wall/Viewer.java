@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /** The panels and strips one player's client holds: entities, heights and how far they are stretched. */
 final class Viewer {
@@ -16,12 +17,13 @@ final class Viewer {
     private final Map<Strips.FieldKey, ShownField> fieldStrips = new HashMap<>();
     private final Map<Strips.FallbackKey, ShownFallback> fallbackStrips = new HashMap<>();
     private final Set<Integer> pendingRemoval = new HashSet<>();
+    private final Set<Integer> pendingStretch = new HashSet<>();
     private double base = Double.NaN;
     private int feetAnchor = Integer.MIN_VALUE;
     private boolean skyward;
     private boolean underground;
     private int lastSkyReveal;
-    private int lastFallbackFade;
+    private int lastFallbackRise;
     private boolean fallbackNight;
     private double stretchedFrom;
     private long turnedAt = Long.MIN_VALUE / 2;
@@ -66,13 +68,13 @@ final class Viewer {
         this.underground = underground;
     }
 
-    /** The take-off fade of the fallback strips the client was last sent, from {@link Strips#fadeState(double)}. */
-    int lastFallbackFade() {
-        return lastFallbackFade;
+    /** Fallback rise state last sent to the client, from {@link Strips#fadeState(double)}. */
+    int lastFallbackRise() {
+        return lastFallbackRise;
     }
 
-    void markFallbackFade(final int fade) {
-        this.lastFallbackFade = fade;
+    void markFallbackRise(final int state) {
+        this.lastFallbackRise = state;
     }
 
     int lastSkyReveal() {
@@ -218,9 +220,36 @@ final class Viewer {
         final List<Strips.FieldKey> copy = List.copyOf(keys);
         final int[] removed = new int[copy.size()];
         for (int i = 0; i < copy.size(); i++) {
-            removed[i] = Objects.requireNonNull(fieldStrips.remove(copy.get(i))).id();
+            final int id =
+                    Objects.requireNonNull(fieldStrips.remove(copy.get(i))).id();
+            pendingStretch.remove(id);
+            removed[i] = id;
         }
         return removed;
+    }
+
+    /** Marks a newly spawned field strip as waiting for its delayed initial stretch packet. */
+    void markStretchPending(final int entity) {
+        pendingStretch.add(entity);
+    }
+
+    boolean isStretchPending(final int entity) {
+        return pendingStretch.contains(entity);
+    }
+
+    void clearStretchPending(final int entity) {
+        pendingStretch.remove(entity);
+    }
+
+    /** Looks up a live field strip by entity ID so delayed tasks survive key migrations. */
+    @Nullable
+    ShownField fieldByEntity(final int entity) {
+        for (final ShownField field : fieldStrips.values()) {
+            if (field.id() == entity) {
+                return field;
+            }
+        }
+        return null;
     }
 
     void addFallback(final Strips.FallbackStrip strip, final int id, final double y) {
@@ -325,6 +354,7 @@ final class Viewer {
         fieldStrips.clear();
         fallbackStrips.clear();
         pendingRemoval.clear();
+        pendingStretch.clear();
         return ids;
     }
 

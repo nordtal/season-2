@@ -37,10 +37,16 @@ final class Grounds {
     static final double FOOT_FLAT = 3.0;
 
     /** Minimum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
-    static final double MIN_SMOOTH_WIDTH = 24.0;
+    static final double MIN_SMOOTH_WIDTH = 36.0;
 
     /** Maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
-    static final double SPREAD = 48.0;
+    static final double SPREAD = 64.0;
+
+    /** Smoothing half-width blending End island terrain into the open-void height, in blocks. */
+    private static final double END_VOID_SPREAD = 26.0;
+
+    /** Exponent flattening the upper cosine envelope so valleys stay smooth without U-dips or narrow peaks. */
+    private static final double SMOOTH_EXPONENT = 0.65;
 
     /** Fixed world height anchoring pure open-void End borders when no island stands within reach. */
     static final int END_VOID_GROUND = 62;
@@ -567,9 +573,11 @@ final class Grounds {
             foot = Math.min(foot, lowered);
             final double over = surface.high() - own.high();
             if (over > 0) {
-                final double width = Math.clamp(over * 3.0, MIN_SMOOTH_WIDTH, SPREAD);
+                final double width = Math.clamp(over * 4.0, MIN_SMOOTH_WIDTH, SPREAD);
                 if (distance < width) {
-                    top = Math.max(top, own.high() + over * 0.5 * (1.0 + Math.cos(Math.PI * distance / width)));
+                    final double envelope =
+                            Math.pow(0.5 * (1.0 + Math.cos(Math.PI * distance / width)), SMOOTH_EXPONENT);
+                    top = Math.max(top, own.high() + over * envelope);
                 }
             }
         }
@@ -583,7 +591,7 @@ final class Grounds {
             final Function<Panel, @Nullable Surface> surfaces,
             final int voidGround) {
         Surface nearest = null;
-        double nearestDist = SPREAD;
+        double nearestDist = END_VOID_SPREAD;
         for (final Panel other : near) {
             final Surface surface = surfaces.apply(other);
             if (surface == null || surface.empty()) {
@@ -598,7 +606,7 @@ final class Grounds {
         if (nearest == null) {
             return Band.Ground.flat(voidGround);
         }
-        final double blend = 0.5 * (1.0 + Math.cos(Math.PI * nearestDist / SPREAD));
+        final double blend = 0.5 * (1.0 + Math.cos(Math.PI * nearestDist / END_VOID_SPREAD));
         final double top = voidGround + (nearest.high() - voidGround) * blend;
         final int topQ = (int) Math.round(top * 4.0);
         final int foot = Math.min(voidGround, nearest.low());

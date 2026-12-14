@@ -1,5 +1,6 @@
 package eu.nordtal.season.smp.wall;
 
+import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -12,6 +13,7 @@ final class FieldWidthRamp {
     static void sync(
             final Map<UUID, Viewer> viewers,
             final WallSink packets,
+            final Clock clock,
             final Consumer<Runnable> nextTick,
             final UUID id,
             final Viewer viewer,
@@ -48,6 +50,7 @@ final class FieldWidthRamp {
         step(
                 viewers,
                 packets,
+                clock,
                 nextTick,
                 new Ramp(
                         id,
@@ -70,6 +73,7 @@ final class FieldWidthRamp {
     static void rampSpawned(
             final Map<UUID, Viewer> viewers,
             final WallSink packets,
+            final Clock clock,
             final Consumer<Runnable> nextTick,
             final UUID id,
             final Viewer viewer,
@@ -83,6 +87,7 @@ final class FieldWidthRamp {
         step(
                 viewers,
                 packets,
+                clock,
                 nextTick,
                 new Ramp(
                         id,
@@ -109,6 +114,7 @@ final class FieldWidthRamp {
     private static void step(
             final Map<UUID, Viewer> viewers,
             final WallSink packets,
+            final Clock clock,
             final Consumer<Runnable> nextTick,
             final Ramp ramp,
             final int prevBright,
@@ -128,6 +134,20 @@ final class FieldWidthRamp {
                     || !live.appearance().equals(ramp.targetApp())) {
                 return;
             }
+            final int left = ramp.viewer().left(clock.millis());
+            if (left > 0) {
+                if (!ramp.targetApp().equals(prevApp)) {
+                    packets.remodelFieldStrip(ramp.id(), ramp.entity(), ramp.targetApp());
+                }
+                if (ramp.targetBright() != prevBright) {
+                    packets.updateFieldBrightness(ramp.id(), ramp.entity(), ramp.targetBright());
+                }
+                if (!ramp.viewer().isStretchPending(ramp.entity())) {
+                    final Band.Range target = ramp.viewer().skyward() ? live.sky() : live.grounded();
+                    packets.stretchFieldStrip(ramp.id(), ramp.entity(), live.y(), target, live.columnWidth(), left);
+                }
+                return;
+            }
             final double frac =
                     ramp.shrinking() ? (double) stepIndex / ramp.steps() : (double) (stepIndex + 1) / ramp.steps();
             final double w = ramp.oldWidth() + (ramp.newWidth() - ramp.oldWidth()) * frac;
@@ -142,7 +162,7 @@ final class FieldWidthRamp {
             if (nextBright != prevBright) {
                 packets.updateFieldBrightness(ramp.id(), ramp.entity(), nextBright);
             }
-            step(viewers, packets, nextTick, ramp, nextBright, nextApp, stepIndex + 1);
+            step(viewers, packets, clock, nextTick, ramp, nextBright, nextApp, stepIndex + 1);
         });
     }
 

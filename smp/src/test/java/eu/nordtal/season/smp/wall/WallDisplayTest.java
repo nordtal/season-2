@@ -255,6 +255,9 @@ class WallDisplayTest {
 
         final Strips.FieldStrip initial = fieldStrip(0);
         display.syncFieldStrips(playerId, viewer, 336.0, 12f, 1.0, 0, Map.of(initial.key(), initial));
+        for (int t = 0; t < StripSettle.STRETCH_SETTLE_TICKS; t++) {
+            runTick(ticks);
+        }
 
         // Start descending, then migrate the strip with updated ground tints while left > 0.
         viewer.turn(false, 1_000_000L);
@@ -445,17 +448,17 @@ class WallDisplayTest {
         assertEquals(2, sink.teleports.size());
         assertEquals(0, sink.removals);
 
-        // Splitting a strip keeps old visible until T+2 settle, hides old at T+2, and destroys old at T+3.
+        // Extending from 1.05 to 2.0 blocks spawns visible on T+0 (not covered by old); old hides at T+1, destroys T+2.
         final Strips.FieldKey splitKey = new Strips.FieldKey(3L, 0f, 10, 2);
         final Strips.FieldAppearance app2 = new Strips.FieldAppearance("border/field_strip_2", List.of(0, 0));
         final Strips.FieldStrip split = new Strips.FieldStrip(splitKey, 11.0, 0.63, 0f, 2, 1.0, app2, grounded, sky);
         display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(splitKey, split));
-        assertEquals(1, sink.hidden, "replacement spawns hidden on T+0 while old strip glides");
+        assertEquals(0, sink.hidden, "extending replacement spawns visible on T+0 to avoid corner crack");
         assertEquals(0, sink.removals, "old strip must not be destroyed before T+2");
         assertEquals(WallPackets.SPREAD_INTERP_TICKS - 1, sink.lastFieldSpawnInterpTicks);
         assertEquals(3, sink.teleports.size(), "deferred old strip must glide along advancing front on T+0");
         runTick(ticks);
-        assertEquals(2, sink.hidden, "old strip hides atomically with replacement reveal on T+1");
+        assertEquals(1, sink.hidden, "old strip hides atomically on T+1");
         assertEquals(4, sink.teleports.size(), "gliding replacement must teleport on tick +1");
         assertEquals(0, sink.removals, "old strip destruction waits until T+2");
         runTick(ticks);

@@ -74,6 +74,8 @@ interface WallSink {
 
     void teleportStrip(UUID viewer, int id, double x, double y, double z);
 
+    default void resetPositionInterpolation(final UUID viewer, final int id) {}
+
     void remodelFallbackStrip(UUID viewer, int id, String model);
 
     void move(UUID viewer, int id, Panel panel, double base);

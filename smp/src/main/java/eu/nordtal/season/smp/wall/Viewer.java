@@ -1,6 +1,7 @@
 package eu.nordtal.season.smp.wall;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -352,7 +353,7 @@ final class Viewer {
                 buffer[count++] = id;
             }
         }
-        return count == ids.length ? buffer : java.util.Arrays.copyOf(buffer, count);
+        return count == ids.length ? buffer : Arrays.copyOf(buffer, count);
     }
 
     /** Removes and returns the subset of {@code ids} still awaiting deferred destruction. */
@@ -364,7 +365,7 @@ final class Viewer {
                 buffer[count++] = id;
             }
         }
-        return count == ids.length ? buffer : java.util.Arrays.copyOf(buffer, count);
+        return count == ids.length ? buffer : Arrays.copyOf(buffer, count);
     }
 
     /** Drops every pixel panel, field strip, fallback strip and deferred removal and returns all their entity IDs. */

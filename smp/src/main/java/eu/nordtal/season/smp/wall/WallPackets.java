@@ -438,6 +438,16 @@ final class WallPackets implements WallSink {
         send(viewer, new WrapperPlayServerEntityTeleport(id, new Vector3d(x, y, z), 0f, 0f, false));
     }
 
+    /** Restores the 4-tick position interpolation length for future teleports without disturbing an active glide. */
+    @Override
+    public void resetPositionInterpolation(final UUID viewer, final int id) {
+        send(
+                viewer,
+                new WrapperPlayServerEntityMetadata(
+                        id,
+                        List.of(new EntityData<>(POSITION_INTERPOLATION, EntityDataTypes.INT, SPREAD_INTERP_TICKS))));
+    }
+
     /** Updates the item model of an unscaled fallback strip. */
     @Override
     public void remodelFallbackStrip(final UUID viewer, final int id, final String model) {

@@ -318,7 +318,11 @@ final class WallDisplay {
         final List<Strips.FieldKey> removed =
                 disappearing.stream().filter(k -> !claimedOld.contains(k)).toList();
         final boolean swap = !removed.isEmpty() && appearing.size() > migrated.size();
-        runBatch(id, left > 0 || (!appearing.isEmpty() && !removed.isEmpty()), () -> {
+        final boolean bundle = left > 0
+                || (!appearing.isEmpty() && !removed.isEmpty())
+                || !migrated.isEmpty()
+                || anyFieldMoved(viewer, targetStrips);
+        runBatch(id, bundle, () -> {
             final List<StripSettle.SpawnedField> spawned = new ArrayList<>();
             final int ticks = left > 0 ? left : Band.GROUND_TICKS;
             final boolean underground = viewer.underground();
@@ -341,14 +345,12 @@ final class WallDisplay {
                         swap,
                         spawned);
             }
-            if (swap) {
-                StripSettle.teleportAdvancingFields(packets, id, viewer, removed, targetStrips.values());
-            }
-            final int[] removedIds = viewer.forgetFields(removed);
+            final int[] removedIds = removed.isEmpty()
+                    ? new int[0]
+                    : StripSettle.retireShrinkingFieldStubs(
+                            viewers, packets, nextTick, id, viewer, removed, targetStrips.values(), spawned, swap);
             if (!spawned.isEmpty()) {
-                if (left > 0) {
-                    StripSettle.settleStretch(viewers, packets, clock, nextTick, id, viewer, spawned);
-                }
+                StripSettle.settleStretch(viewers, packets, clock, nextTick, id, viewer, left > 0, skyward, spawned);
                 StripSettle.settleFields(viewers, packets, clock, nextTick, id, viewer, viewRange, spawned);
             }
             StripSettle.finishFieldSync(viewers, packets, clock, nextTick, id, viewer, viewRange, spawned, removedIds);
@@ -397,17 +399,19 @@ final class WallDisplay {
         if (before == null) {
             final int entity = packets.newId();
             viewer.addField(strip, entity, y, skyward, bright);
+            viewer.markStretchPending(entity);
             final Band.Range spawnRange;
             if (left > 0) {
-                viewer.markStretchPending(entity);
                 // Seed at the midpoint of the stretch settle delay so newly spawned strips stay near peer height.
                 final long midpointMs = StripSettle.STRETCH_SETTLE_TICKS * 25L;
                 spawnRange = Band.range(strip.grounded(), strip.sky(), viewer.stretched(clock.millis() + midpointMs));
             } else {
                 spawnRange = current;
             }
+            final StripMigration.SpawnGlide glide = StripMigration.priorFieldSpawn(strip, prior);
+            final boolean hideOnSpawn = swap && StripMigration.fieldCoveredByRemoved(strip, glide, prior);
             spawned.add(spawnFieldWithGlide(
-                    id, viewer, entity, strip, y, viewRange, spawnRange, bright, prior, left == 0, swap));
+                    id, viewer, entity, strip, y, viewRange, spawnRange, bright, glide, left == 0, hideOnSpawn));
             return;
         }
         final boolean posChanged = Math.abs(before.x() - strip.x()) > 1e-4 || Math.abs(before.z() - strip.z()) > 1e-4;
@@ -448,7 +452,7 @@ final class WallDisplay {
             final int bright,
             final int left,
             final Band.Range target) {
-        if (viewer.isStretchPending(before.id())) {
+        if (viewer.isStretchPending(before.id()) && (left > 0 || before.targetSky() != skyward)) {
             return false;
         }
         final Band.Range beforeTarget = before.targetSky() ? before.sky() : before.grounded();
@@ -468,24 +472,29 @@ final class WallDisplay {
             final float viewRange,
             final Band.Range current,
             final int bright,
-            final StripMigration.FieldPrior prior,
+            final StripMigration.@Nullable SpawnGlide glide,
             final boolean allowWidthGlide,
-            final boolean swap) {
-        final StripMigration.SpawnGlide glide = StripMigration.priorFieldSpawn(strip, prior);
+            final boolean hideOnSpawn) {
         if (glide == null) {
             packets.spawnFieldStrip(id, entity, strip, y, viewRange, current, bright, WallPackets.SPREAD_INTERP_TICKS);
-            return new StripSettle.SpawnedField(strip.key(), entity, false, false);
+            final StripMigration.Pose pose =
+                    new StripMigration.Pose(strip.x(), strip.z(), strip.yaw(), strip.width() * strip.columnWidth());
+            return new StripSettle.SpawnedField(
+                    strip.key(), entity, strip.columnWidth(), false, false, hideOnSpawn, null, pose);
         }
-        final double startWidth = glide.width() * 0.75 + strip.columnWidth() * 0.25;
-        final boolean widthGlides = allowWidthGlide && Math.abs(startWidth - strip.columnWidth()) > 0.01;
+        final double[] start = startPose(glide, strip.x(), strip.z(), strip.yaw(), strip.columnWidth());
+        final double startWidth = start[2];
+        // Only 1-column field stubs glide width on spawn; multi-column slivers split if T+1 scale snaps ahead of light.
+        final boolean widthGlides =
+                allowWidthGlide && strip.width() == 1 && Math.abs(startWidth - strip.columnWidth()) > 0.01;
         final double spawnWidth = widthGlides ? startWidth : strip.columnWidth();
         final Strips.FieldAppearance spawnApp =
                 widthGlides ? FieldWidthRamp.appearanceAt(strip.appearance(), spawnWidth) : strip.appearance();
         final int spawnBright = widthGlides ? WallPackets.fieldBright(viewer.underground(), spawnWidth) : bright;
         final Strips.FieldStrip atOld = new Strips.FieldStrip(
                 strip.key(),
-                glide.x() * 0.75 + strip.x() * 0.25,
-                glide.z() * 0.75 + strip.z() * 0.25,
+                start[0],
+                start[1],
                 strip.yaw(),
                 strip.width(),
                 spawnWidth,
@@ -495,22 +504,87 @@ final class WallDisplay {
         // Teleport fires one tick after spawn, so 3-tick interpolation arrives in lockstep with migrated 4-tick strips.
         packets.spawnFieldStrip(
                 id, entity, atOld, y, viewRange, current, spawnBright, WallPackets.SPREAD_INTERP_TICKS - 1);
+        FieldWidthRamp.PendingSpawn pendingRamp = null;
         if (widthGlides) {
-            FieldWidthRamp.rampSpawned(
-                    viewers,
-                    packets,
-                    clock,
-                    nextTick,
-                    id,
-                    viewer,
-                    entity,
-                    strip,
-                    spawnWidth,
-                    spawnBright,
-                    swap ? null : spawnApp,
-                    bright);
+            if (hideOnSpawn) {
+                pendingRamp = new FieldWidthRamp.PendingSpawn(strip.key(), spawnWidth, spawnBright);
+            } else {
+                FieldWidthRamp.rampSpawned(
+                        viewers,
+                        packets,
+                        clock,
+                        nextTick,
+                        id,
+                        viewer,
+                        entity,
+                        strip,
+                        spawnWidth,
+                        spawnBright,
+                        spawnApp,
+                        bright);
+            }
         }
-        return new StripSettle.SpawnedField(strip.key(), entity, true, widthGlides);
+        final StripMigration.Pose pose =
+                new StripMigration.Pose(start[0], start[1], strip.yaw(), strip.width() * spawnWidth);
+        return new StripSettle.SpawnedField(
+                strip.key(), entity, strip.columnWidth(), true, widthGlides, hideOnSpawn, pendingRamp, pose);
+    }
+
+    private static double[] startPose(
+            final StripMigration.SpawnGlide glide,
+            final double targetX,
+            final double targetZ,
+            final float yaw,
+            final double targetColWidth) {
+        if (!glide.tip()) {
+            return new double[] {
+                glide.x() * 0.75 + targetX * 0.25,
+                glide.z() * 0.75 + targetZ * 0.25,
+                glide.width() * 0.75 + targetColWidth * 0.25
+            };
+        }
+        // Uncovered tip stubs span [sOldOuter - pad, outerAtT1] at T+0 to bridge the prior strip's 1-tick prevPos lag.
+        final double[] tangent = Grounds.tangent(yaw);
+        final double dx = targetX - glide.x();
+        final double dz = targetZ - glide.z();
+        final double ds = dx * tangent[0] + dz * tangent[1];
+        final double sign = ds >= 0.0 ? 1.0 : -1.0;
+        final double dOuter = Math.abs(ds) + 0.5 * targetColWidth;
+        final double pad = Math.min(0.04, 0.25 * dOuter);
+        final double width = Math.max(0.01, 0.25 * dOuter + pad);
+        final double dnx = dx - ds * tangent[0];
+        final double dnz = dz - ds * tangent[1];
+        final double tangCenter = sign * (0.125 * dOuter - 0.5 * pad);
+        return new double[] {
+            glide.x() + 0.25 * dnx + tangCenter * tangent[0], glide.z() + 0.25 * dnz + tangCenter * tangent[1], width
+        };
+    }
+
+    private static boolean anyFieldMoved(final Viewer viewer, final Map<Strips.FieldKey, Strips.FieldStrip> targets) {
+        for (final Strips.FieldStrip strip : targets.values()) {
+            final Viewer.ShownField before = viewer.fieldStrips().get(strip.key());
+            if (before != null
+                    && (Math.abs(before.x() - strip.x()) > 1e-4
+                            || Math.abs(before.z() - strip.z()) > 1e-4
+                            || Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anyFallbackMoved(
+            final Viewer viewer, final Map<Strips.FallbackKey, Strips.FallbackStrip> targets) {
+        for (final Strips.FallbackStrip strip : targets.values()) {
+            final Viewer.ShownFallback before = viewer.fallbackStrips().get(strip.key());
+            if (before != null
+                    && (Math.abs(before.x() - strip.x()) > 1e-4
+                            || Math.abs(before.z() - strip.z()) > 1e-4
+                            || Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void syncFallbackStrips(
@@ -536,16 +610,20 @@ final class WallDisplay {
         final List<Strips.FallbackKey> removed =
                 disappearing.stream().filter(k -> !claimedOld.contains(k)).toList();
         final boolean swap = !removed.isEmpty() && appearing.size() > migrated.size();
-        runBatch(id, !appearing.isEmpty() && !removed.isEmpty(), () -> {
+        final boolean bundle = (!appearing.isEmpty() && !removed.isEmpty())
+                || !migrated.isEmpty()
+                || anyFallbackMoved(viewer, targetStrips);
+        runBatch(id, bundle, () -> {
             final List<StripSettle.SpawnedFallback> spawned = new ArrayList<>();
             // Spawn or migrate new strips before deferring old ones so replacements swap cleanly at T+1.
             for (final Strips.FallbackStrip strip : targetStrips.values()) {
-                syncOneFallback(id, viewer, y, viewRange, brightness, strip, migrated.get(strip.key()), prior, spawned);
+                syncOneFallback(
+                        id, viewer, y, viewRange, brightness, strip, migrated.get(strip.key()), prior, swap, spawned);
             }
-            if (swap) {
-                StripSettle.teleportAdvancingFallbacks(packets, id, viewer, removed, targetStrips.values());
-            }
-            final int[] removedIds = viewer.forgetFallbacks(removed);
+            final int[] removedIds = removed.isEmpty()
+                    ? new int[0]
+                    : StripSettle.retireShrinkingFallbackStubs(
+                            viewers, packets, nextTick, id, viewer, removed, targetStrips.values(), spawned, swap);
             if (!spawned.isEmpty()) {
                 StripSettle.settleFallbacks(viewers, packets, nextTick, id, viewer, look, viewRange, spawned);
             }
@@ -569,6 +647,7 @@ final class WallDisplay {
             final Strips.FallbackStrip strip,
             final Strips.@Nullable FallbackKey oldKey,
             final StripMigration.FallbackPrior prior,
+            final boolean swap,
             final List<StripSettle.SpawnedFallback> spawned) {
         if (oldKey != null) {
             final Viewer.ShownFallback before = viewer.rekeyFallback(oldKey, strip);
@@ -595,7 +674,9 @@ final class WallDisplay {
         if (before == null) {
             final int entity = packets.newId();
             viewer.addFallback(strip, entity, y);
-            spawned.add(spawnFallbackWithGlide(id, entity, strip, y, viewRange, brightness, prior));
+            final StripMigration.SpawnGlide glide = StripMigration.priorFallbackSpawn(strip, prior);
+            final boolean hideOnSpawn = swap && StripMigration.fallbackCoveredByRemoved(strip, glide, prior);
+            spawned.add(spawnFallbackWithGlide(id, entity, strip, y, viewRange, brightness, glide, hideOnSpawn));
             return;
         }
         final boolean posChanged = Math.abs(before.x() - strip.x()) > 1e-4 || Math.abs(before.z() - strip.z()) > 1e-4;
@@ -648,26 +729,34 @@ final class WallDisplay {
             final double y,
             final float viewRange,
             final int brightness,
-            final StripMigration.FallbackPrior prior) {
-        final StripMigration.SpawnGlide glide = StripMigration.priorFallbackSpawn(strip, prior);
+            final StripMigration.@Nullable SpawnGlide glide,
+            final boolean hideOnSpawn) {
         if (glide == null) {
             packets.spawnFallbackStrip(id, entity, strip, y, viewRange, brightness, WallPackets.SPREAD_INTERP_TICKS);
-            return new StripSettle.SpawnedFallback(strip.key(), entity, false, false);
+            final StripMigration.Pose pose = new StripMigration.Pose(
+                    strip.x(), strip.z(), strip.yaw(), strip.key().width() * strip.columnWidth());
+            return new StripSettle.SpawnedFallback(
+                    strip.key(), entity, strip.columnWidth(), false, false, hideOnSpawn, pose);
         }
-        final double startWidth = glide.width() * 0.75 + strip.columnWidth() * 0.25;
+        final double[] start = startPose(glide, strip.x(), strip.z(), strip.yaw(), strip.columnWidth());
+        final double startWidth = start[2];
         final boolean widthGlides = Math.abs(startWidth - strip.columnWidth()) > 0.01;
+        final double spawnWidth = widthGlides ? startWidth : strip.columnWidth();
         final Strips.FallbackStrip atOld = new Strips.FallbackStrip(
                 strip.key(),
-                glide.x() * 0.75 + strip.x() * 0.25,
-                glide.z() * 0.75 + strip.z() * 0.25,
+                start[0],
+                start[1],
                 strip.yaw(),
-                widthGlides ? startWidth : strip.columnWidth(),
+                spawnWidth,
                 strip.anchorY(),
                 strip.slope(),
                 strip.model(),
                 strip.tier());
         packets.spawnFallbackStrip(id, entity, atOld, y, viewRange, brightness, WallPackets.SPREAD_INTERP_TICKS - 1);
-        return new StripSettle.SpawnedFallback(strip.key(), entity, true, widthGlides);
+        final StripMigration.Pose pose = new StripMigration.Pose(
+                start[0], start[1], strip.yaw(), strip.key().width() * spawnWidth);
+        return new StripSettle.SpawnedFallback(
+                strip.key(), entity, strip.columnWidth(), true, widthGlides, hideOnSpawn, pose);
     }
 
     /** Moves the pixel look's panels to the player's height, and spawns the new ones. */

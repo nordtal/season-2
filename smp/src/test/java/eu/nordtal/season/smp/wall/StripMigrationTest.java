@@ -194,7 +194,7 @@ class StripMigrationTest {
         assertEquals(0.03, staticGlide.z(), 1e-6);
         assertEquals(0.01, staticGlide.width(), 1e-6);
 
-        // Shrinking edge: old outer stub [12.00, 12.28] vanishes as slot 11 splits off at [11.00, 12.08].
+        // Shrinking edge: slot 11 glides in normal only while vanishedStub retires over the spread window.
         final Strips.FieldKey vanishedKey = new Strips.FieldKey(1L, 0f, 12, 1);
         final Viewer.ShownField vanishedStub =
                 new Viewer.ShownField(41, 12.14, 336.0, 0.03, 0f, 0.28, FIELD_APP, GROUNDED, SKY, false, 0);
@@ -210,8 +210,8 @@ class StripMigrationTest {
                         Set.of(vanishedKey, oldChunkKey),
                         Set.of()));
         assertNotNull(shrinkGlide);
-        assertEquals(11.64, shrinkGlide.x(), 1e-6);
+        assertEquals(11.54, shrinkGlide.x(), 1e-6);
         assertEquals(0.03, shrinkGlide.z(), 1e-6);
-        assertEquals(1.28, shrinkGlide.width(), 1e-6);
+        assertEquals(1.08, shrinkGlide.width(), 1e-6);
     }
 }

@@ -1,5 +1,6 @@
 package eu.nordtal.season.smp.wall;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -374,8 +375,8 @@ final class Grounds {
         final int maxBucket = (int) SPREAD;
         final int[] leftMax = new int[maxBucket + 1];
         final int[] rightMax = new int[maxBucket + 1];
-        java.util.Arrays.fill(leftMax, Integer.MIN_VALUE);
-        java.util.Arrays.fill(rightMax, Integer.MIN_VALUE);
+        Arrays.fill(leftMax, Integer.MIN_VALUE);
+        Arrays.fill(rightMax, Integer.MIN_VALUE);
         final double[] tang = tangent(panel.yaw());
         int foot = own.low();
         double top = own.high();

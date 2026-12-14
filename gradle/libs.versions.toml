@@ -56,6 +56,8 @@ fabric-loader = "0.20.1"
 # The oldest loader the bridge mod accepts: the one Fabric names for players of the Minecraft version of `paper`.
 bridge-loader-minimum = "0.19.5"
 fabric-loom = "1.19.3"
+# The bridge mod draws areas through its client events; the Fabric API release for the Minecraft version of `paper`.
+fabric-api = "0.169.0+26.3"
 shadow = "9.6.1"
 runpaper = "3.1.0"
 # Web Push for :steward; needs only the Kotlin runtime, no Bouncy Castle.
@@ -116,6 +118,7 @@ nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 archunit-junit6 = { module = "com.tngtech.archunit:archunit-junit6", version.ref = "archunit" }
 fabric-loader = { module = "net.fabricmc:fabric-loader", version.ref = "fabric-loader" }
+fabric-api = { module = "net.fabricmc.fabric-api:fabric-api", version.ref = "fabric-api" }
 jorbis = { module = "org.jcraft:jorbis", version.ref = "jorbis" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

@@ -108,6 +108,7 @@ Groovy build scripts, TypeScript, YAML, shell and SQL.
 ## Commits
 
 A commit message is one line, `type(scope): description`, with no body and no issue ID.
+Human `Co-Authored-By: Name <email>` trailers are allowed for upstream attribution.
 Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`. A
 breaking change carries `!` after the type. _(checked by a `commit-msg` hook and in CI)_
 No message, pull request title or body names a model or its vendor.

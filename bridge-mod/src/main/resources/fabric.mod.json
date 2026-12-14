@@ -11,6 +11,7 @@
   },
   "depends": {
     "fabricloader": ">=${loader}",
+    "fabric-api": ">=${fabricApi}",
     "minecraft": "~${minecraft}"
   }
 }

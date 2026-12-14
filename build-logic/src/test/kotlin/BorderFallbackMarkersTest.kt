@@ -221,8 +221,8 @@ class BorderFallbackMarkersTest {
         val contour =
             (0 until top.width).map { x ->
                 val alphas = (1 until top.height - 1).map { y -> top.getRGB(x, y) ushr 24 }
-                assertTrue(alphas.all { it == 0 || it >= 2 }, "alpha-1 non-marker pixel at column $x")
-                val y = alphas.indexOfFirst { it >= 2 } + 1
+                assertTrue(alphas.all { it == 0 || it >= 28 }, "sub-cutoff non-marker pixel at column $x")
+                val y = alphas.indexOfFirst { it >= 28 } + 1
                 assertTrue(y > 1, "missing crest start at column $x")
                 val rgb = top.getRGB(x, y)
                 val red = (rgb ushr 16) and 255

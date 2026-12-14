@@ -205,7 +205,7 @@ class WallDisplayTest {
     }
 
     @Test
-    void spawnedFieldStretchWaitsThreeTicksAndSurvivesKeyMigration() {
+    void spawnedFieldStretchWaitsTwoTicksAndSurvivesKeyMigration() {
         final RecordingSink sink = new RecordingSink();
         final Queue<Runnable> ticks = new ArrayDeque<>();
         final WallDisplay display =
@@ -272,6 +272,24 @@ class WallDisplayTest {
         display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.8, 32, Map.of(retinted.key(), retinted));
         assertEquals(1, sink.stretchedFields.size(), "item remodel during descent must pair with stretch re-anchor");
         assertEquals(32, sink.stretchedFields.getFirst().ticks());
+
+        // Moving onto higher ground with the same appearance during descent must also update the stretch target.
+        sink.stretchedFields.clear();
+        final Band.Range higherGround = new Band.Range(66, 92);
+        final Strips.FieldStrip lifted = new Strips.FieldStrip(
+                new Strips.FieldKey(3L, 0f, 0, 8),
+                retinted.x(),
+                retinted.z() + 0.5,
+                retinted.yaw(),
+                retinted.width(),
+                retinted.columnWidth(),
+                retinted.appearance(),
+                higherGround,
+                retinted.sky());
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.7, 28, Map.of(lifted.key(), lifted));
+        assertEquals(1, sink.stretchedFields.size(), "target range change during descent must send stretch update");
+        assertEquals(higherGround, sink.stretchedFields.getFirst().range());
+        assertEquals(28, sink.stretchedFields.getFirst().ticks());
     }
 
     @Test

@@ -12,6 +12,8 @@ final class StripSettle {
 
     /** Server ticks before sending a newly spawned strip's stretch target so Display.tick initializes renderState. */
     static final int STRETCH_SETTLE_TICKS = 2;
+    /** Server ticks before resending full post-spawn metadata for non-gliding strips. */
+    private static final int SETTLE_TICKS = 2;
 
     private StripSettle() {}
 
@@ -64,7 +66,7 @@ final class StripSettle {
         final List<SpawnedField> gliding =
                 strips.stream().filter(SpawnedField::widthGliding).toList();
         if (!normal.isEmpty()) {
-            scheduleFieldSettle(viewers, packets, clock, nextTick, 2, id, viewer, viewRange, normal);
+            scheduleFieldSettle(viewers, packets, clock, nextTick, SETTLE_TICKS, id, viewer, viewRange, normal);
         }
         if (!gliding.isEmpty()) {
             scheduleFieldSettle(
@@ -116,7 +118,7 @@ final class StripSettle {
             final Look look,
             final float viewRange,
             final Collection<SpawnedFallback> strips) {
-        afterTicks(nextTick, 2, () -> {
+        afterTicks(nextTick, SETTLE_TICKS, () -> {
             if (viewers.get(id) != viewer) {
                 return;
             }

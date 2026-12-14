@@ -42,7 +42,7 @@ final class Grounds {
     /** Maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
     static final double SPREAD = 64.0;
 
-    /** Smoothing half-width blending End island terrain into the open-void height, in blocks. */
+    /** Narrower half-width for End void panels so island rims stay local without lifting distant void strips. */
     private static final double END_VOID_SPREAD = 26.0;
 
     /** Exponent flattening the upper cosine envelope so valleys stay smooth without U-dips or narrow peaks. */

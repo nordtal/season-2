@@ -468,8 +468,8 @@ final class WallDisplay {
         final boolean renderStateMetadataChanged = appearanceChanged || before.brightness() != bright;
         return before.targetSky() != skyward
                 || widthChanged
-                || (left > 0 && renderStateMetadataChanged)
-                || (left == 0 && !beforeTarget.equals(target));
+                || !beforeTarget.equals(target)
+                || (left > 0 && renderStateMetadataChanged);
     }
 
     private boolean spawnFieldWithGlide(

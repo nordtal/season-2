@@ -211,7 +211,7 @@ final class GroundFallbacks {
                 first.edgeSeed(), first.yaw(), Math.min(first.slot(), last.slot()), size, Strips.Layer.GROUND, 0);
         final double cx = (first.x() + last.x()) * 0.5;
         final double cz = (first.z() + last.z()) * 0.5;
-        // Model +X runs from panels[hi - 1] toward panels[lo] after yaw rotation, so the shear slope flips sign.
+        // Model +X runs from the last panel toward the first after yaw rotation, so the shear slope flips sign.
         final double slope = -(end - start) / (size * first.width());
         out.put(
                 key,

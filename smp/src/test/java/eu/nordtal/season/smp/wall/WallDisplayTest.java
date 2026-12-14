@@ -189,7 +189,7 @@ class WallDisplayTest {
         final Viewer landing = new Viewer("nordtal");
         landing.turn(true, 0L);
         landing.markSkyReveal(2);
-        // After full stretch (1.0), turning down for 32 ticks hits IEEE-754 1.0 - 0.8 = 0.19999999999999996.
+        // After full stretch (1.0), turning down for 32 ticks hits IEEE-754 0.19999999999999996 (< 0.20).
         landing.turn(false, 2_000L);
         for (int tick = 0; tick <= Band.STRETCH_TICKS; tick++) {
             final double stretched = landing.stretched(2_000L + tick * 50L);

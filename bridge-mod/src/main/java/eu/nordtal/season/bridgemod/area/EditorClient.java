@@ -26,6 +26,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -57,6 +58,7 @@ public final class EditorClient {
     private static final int HINT_COLUMN_GAP = 8;
 
     private static @Nullable AreaEditor editor;
+    private static @Nullable ResourceKey<Level> editorDimension;
 
     private EditorClient() {}
 
@@ -68,7 +70,10 @@ public final class EditorClient {
                     return 1;
                 })));
         ClientTickEvents.START_CLIENT_TICK.register(EditorClient::clicks);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> editor = null);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            editor = null;
+            editorDimension = null;
+        });
         ClientPreAttackCallback.EVENT.register((client, player, clicks) -> holdsTool(player));
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> refuse(player, level));
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuse(player, level));
@@ -106,6 +111,7 @@ public final class EditorClient {
             return;
         }
         final BlockPos at = player.blockPosition();
+        editorDimension = client.level == null ? null : client.level.dimension();
         editor = new AreaEditor(samples(
                 at.getX(),
                 at.getY(),
@@ -188,6 +194,13 @@ public final class EditorClient {
     private static void clicks(final Minecraft client) {
         final AreaEditor current = editor;
         final LocalPlayer player = client.player;
+        if (current != null
+                && editorDimension != null
+                && (client.level == null || !client.level.dimension().equals(editorDimension))) {
+            editor = null;
+            editorDimension = null;
+            return;
+        }
         if (current == null || player == null || client.gui.screen() != null || !holdsTool(player)) {
             return;
         }

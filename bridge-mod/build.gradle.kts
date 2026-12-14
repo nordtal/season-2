@@ -60,3 +60,7 @@ configurations.consumable("vanillaAssetIndex") {
 
 // The release asset the Nordtal Designer looks for.
 base.archivesName = "nordtal-bridge"
+
+tasks.jar {
+    from(rootProject.file("NOTICE"), rootProject.file("LICENSE"))
+}

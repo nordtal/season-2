@@ -318,8 +318,9 @@ final class AreaRenderer {
             quad(matrix, faces, a.x(), y1, a.z(), b.x(), y1, b.z(), b.x(), y2, b.z(), a.x(), y2, a.z(), rgb, alpha);
         }
         if (polygon.heights()) {
-            cap(matrix, faces, outline, y1, rgb, alpha, false);
-            cap(matrix, faces, outline, y2, rgb, alpha, true);
+            final List<int[]> triangles = PolygonFootprint.triangulate(outline);
+            cap(matrix, faces, outline, triangles, y1, rgb, alpha, false);
+            cap(matrix, faces, outline, triangles, y2, rgb, alpha, true);
         }
         final float marked = eyeLine(polygon, eyeY);
         for (final Corner corner : polygon.corners()) {
@@ -333,11 +334,12 @@ final class AreaRenderer {
             final Matrix4f matrix,
             final VertexConsumer faces,
             final List<PolygonFootprint.Point> outline,
+            final List<int[]> triangles,
             final float y,
             final int rgb,
             final int alpha,
             final boolean top) {
-        for (final int[] triangle : PolygonFootprint.triangulate(outline)) {
+        for (final int[] triangle : triangles) {
             final PolygonFootprint.Point v0 = outline.get(triangle[0]);
             final PolygonFootprint.Point v1 = outline.get(top ? triangle[2] : triangle[1]);
             final PolygonFootprint.Point v2 = outline.get(top ? triangle[1] : triangle[2]);
@@ -430,7 +432,7 @@ final class AreaRenderer {
             final int rgb) {
         final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
         final float y = (float) (top ? AreaTargeting.wallTop(polygon) : AreaTargeting.wallBottom(polygon));
-        cap(matrix, faces, outline, y, rgb, HIGHLIGHT_FACE_ALPHA, top);
+        cap(matrix, faces, outline, PolygonFootprint.triangulate(outline), y, rgb, HIGHLIGHT_FACE_ALPHA, top);
     }
 
     private static void capOutline(

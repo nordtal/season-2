@@ -329,6 +329,37 @@ class GroundsTest {
         assertEquals(1, cols.size(), "full fresh cache must clear to stay bounded");
     }
 
+    @Test
+    void valleyBetweenHigherRimsBridgesWithoutSaddleDip() {
+        // Rim at y=64 (x<=26), deep valley at y=50 (x=46..58), far ridge at y=70 (x>=76).
+        final IntUnaryOperator valley = x -> {
+            if (x <= 26) {
+                return 64;
+            }
+            if (x <= 45) {
+                return 64 - (int) Math.round(14.0 * (x - 26) / 19.0);
+            }
+            if (x <= 58) {
+                return 50;
+            }
+            if (x <= 75) {
+                return 50 + (int) Math.round(20.0 * (x - 58) / 18.0);
+            }
+            return 70;
+        };
+        double prev = shaped(26, valley).top();
+        assertTrue(prev >= 64.0, "near rim must stay at least at meadow height: " + prev);
+        for (int x = 27; x <= 76; x++) {
+            final double cur = shaped(x, valley).top();
+            assertTrue(cur >= 64.0, "valley floor must bridge above meadow rim without dipping at x=" + x + ": " + cur);
+            assertTrue(
+                    cur >= prev - 0.5,
+                    "bridged valley must not form a saddle dip between x=" + (x - 1) + " and x=" + x);
+            prev = cur;
+        }
+        assertEquals(70.0, shaped(76, valley).top(), 1e-6);
+    }
+
     private static Band.Ground shaped(final int x, final IntUnaryOperator height) {
         return Grounds.shape(new Panel(x + 0.5, 0.03, 0f), row(), near -> {
             final int surface = height.applyAsInt((int) Math.floor(near.x()));

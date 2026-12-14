@@ -83,8 +83,8 @@ change.
 
 ## Area editor
 
-The client command `/nordtal-editor-poc` starts the editor on two sample polygons around the
-player: an area with heights and a flat border region. It puts a breeze rod into the hand in
+The client command `/nordtal-editor-poc` starts the editor on sample polygons around the
+player: a concave 3D area, a flat 2D border region and a nested 3D pair. It puts a breeze rod into the hand in
 creative mode. While the rod is held, no click breaks, places or uses anything, and the crosshair
 names what the mouse buttons do:
 

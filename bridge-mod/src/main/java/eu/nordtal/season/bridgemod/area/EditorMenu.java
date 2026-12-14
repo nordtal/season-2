@@ -1,5 +1,6 @@
 package eu.nordtal.season.bridgemod.area;
 
+import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -80,8 +81,19 @@ final class EditorMenu extends Screen {
 
     private Component snappingLabel() {
         final String mode =
-                "nordtal-bridge.editor.snapping." + editor.snapping().name().toLowerCase(java.util.Locale.ROOT);
+                "nordtal-bridge.editor.snapping." + editor.snapping().name().toLowerCase(Locale.ROOT);
         return Component.translatable("nordtal-bridge.editor.menu.snapping", Component.translatable(mode));
+    }
+
+    private int panelWidth() {
+        int widest = WIDTH;
+        if (confirming) {
+            widest = Math.max(widest, font.width(Component.translatable("nordtal-bridge.editor.menu.confirm")));
+            widest = Math.max(widest, font.width(Component.translatable("nordtal-bridge.editor.menu.confirm.detail")));
+        } else {
+            widest = Math.max(widest, font.width(title));
+        }
+        return widest + 2 * PADDING;
     }
 
     @Override
@@ -89,10 +101,11 @@ final class EditorMenu extends Screen {
             final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick) {
         // The world stays sharp behind the menu, so the player sees what an undo changes.
         final int rows = confirming ? 2 : 4;
-        final int x = (width - WIDTH) / 2 - PADDING;
+        final int panelWidth = panelWidth();
+        final int x = (width - panelWidth) / 2;
         final int top = (height - rows * ROW) / 2 - font.lineHeight - PADDING;
         final int bottom = (height + rows * ROW) / 2 + PADDING;
-        graphics.fill(x, top - (confirming ? font.lineHeight + 2 : 0), x + WIDTH + 2 * PADDING, bottom, PANEL);
+        graphics.fill(x, top - (confirming ? font.lineHeight + 2 : 0), x + panelWidth, bottom, PANEL);
     }
 
     @Override

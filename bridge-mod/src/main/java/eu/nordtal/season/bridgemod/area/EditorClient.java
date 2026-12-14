@@ -8,6 +8,7 @@ import java.util.function.UnaryOperator;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -43,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class EditorClient {
 
-    /** The client command that starts the editor on two sample polygons around the player. */
+    /** The client command that starts the editor on sample polygons around the player. */
     public static final String COMMAND = "nordtal-editor-poc";
 
     private static final int HINT_TEXT = 0xFFF2F5F8;
@@ -67,6 +68,7 @@ public final class EditorClient {
                     return 1;
                 })));
         ClientTickEvents.START_CLIENT_TICK.register(EditorClient::clicks);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> editor = null);
         ClientPreAttackCallback.EVENT.register((client, player, clicks) -> holdsTool(player));
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> refuse(player, level));
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuse(player, level));

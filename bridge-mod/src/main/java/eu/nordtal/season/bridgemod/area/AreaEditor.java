@@ -220,6 +220,7 @@ public final class AreaEditor {
     public void cancel() {
         grab = null;
         hover = null;
+        history.clear();
         polygons = start;
     }
 

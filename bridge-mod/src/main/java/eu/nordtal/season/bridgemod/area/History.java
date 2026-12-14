@@ -17,6 +17,12 @@ final class History {
         redo.clear();
     }
 
+    /** Clears every recorded undo and redo step. */
+    void clear() {
+        undo.clear();
+        redo.clear();
+    }
+
     boolean canUndo() {
         return !undo.isEmpty();
     }

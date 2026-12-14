@@ -3,8 +3,9 @@
 A Fabric mod that runs only in the client. The Nordtal Designer reaches it over a WebSocket on
 `127.0.0.1` to reload the resource packs and to show a texture in chat, the actionbar, the title, a
 boss bar, a chest title, a dialog, the hand, or a block or a station rail placed in the client only.
-It also saves screenshots of what the client shows. It works in singleplayer and on servers, and it
-needs Fabric Loader but not the Fabric API. It accepts the loader that Fabric names for players of the
+It also saves screenshots of what the client shows, and draws areas for the area editor. It works in
+singleplayer and on servers, and it needs Fabric Loader and the Fabric API (`fabric-api` in
+`gradle/libs.versions.toml` or newer). It accepts the loader that Fabric names for players of the
 season's Minecraft, `bridge-loader-minimum` in `gradle/libs.versions.toml`, not only the newer loader
 it compiles against. Every release attaches it as
 `nordtal-bridge-<version>.jar`.
@@ -17,6 +18,7 @@ it compiles against. Every release attaches it as
 | `Session`        | One connection: the hello with the token, then one reply per request.  |
 | `Request`        | Reads and checks a request's JSON.                                     |
 | `ClientActions`  | Carries a request out on the client thread.                            |
+| `area`           | The click-first area editor: drawing, targeting, editing and its menu. |
 
 ## Settings
 
@@ -78,6 +80,30 @@ A dialog's buttons act as a server's dialog's do: a `run_command` or `custom` ac
 server the client is connected to. `screenshot` saves the frame drawn last before it runs, so a tool
 waits for the reply of the request before it, and then about 100 ms for the client to draw the
 change.
+
+## Area editor
+
+The client command `/nordtal-editor-poc` starts the editor on two sample polygons around the
+player: an area with heights and a flat border region. It puts a breeze rod into the hand in
+creative mode. While the rod is held, no click breaks, places or uses anything, and the crosshair
+names what the mouse buttons do:
+
+| Aimed at                 | Right-click                                    | Left-click |
+| ------------------------ | ---------------------------------------------- | ---------- |
+| a corner                 | grabs it, a second right-click places it       | removes it |
+| an edge, marked with `+` | inserts a corner there and grabs it            |            |
+| the bottom or the top    | grabs it, the look or the mouse wheel moves it |            |
+| nothing                  | opens the menu                                 |            |
+
+A grabbed part follows the look at once and lands on whole blocks: on the block the look hits within
+64 blocks or, against the sky, at the height it was grabbed. A left-click puts it back. A polygon
+keeps at least 3 corners, and its bottom stays at or below its top. A polygon whose edges cross or
+touch turns red. The menu holds Undo and Redo for every placed edit, Snapping (Off, Chunk for the
+outer blocks of a chunk, 90° for a line with the corner before), and Cancel editing, which asks once
+more before it discards every change.
+
+The outlines run around the corner blocks, as the server's block containment counts them. Parts of
+the drawing adapt the region rendering of Ducula, see `NOTICE`.
 
 ## Testing
 

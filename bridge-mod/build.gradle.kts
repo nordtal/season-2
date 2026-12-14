@@ -11,6 +11,7 @@ val minecraftVersion = MinecraftVersion.of(libs.versions.paper.get())
 dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
     implementation(libs.fabric.loader)
+    implementation(libs.fabric.api)
 }
 
 tasks.processResources {
@@ -21,6 +22,9 @@ tasks.processResources {
                 libs.versions.bridge.loader.minimum
                     .get(),
             "minecraft" to minecraftVersion,
+            "fabricApi" to
+                libs.versions.fabric.api
+                    .get(),
         )
     inputs.properties(values)
     filesMatching("fabric.mod.json") {

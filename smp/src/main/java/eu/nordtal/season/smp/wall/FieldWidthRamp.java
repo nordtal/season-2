@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 
 /** Steps packed shader width brightness and stub sub-step models across the teleport glide. */
 final class FieldWidthRamp {
@@ -63,7 +64,8 @@ final class FieldWidthRamp {
                         targetApp,
                         steps,
                         shrinking ? steps : steps - 1,
-                        shrinking),
+                        shrinking,
+                        false),
                 b0,
                 a0,
                 1);
@@ -81,7 +83,7 @@ final class FieldWidthRamp {
             final Strips.FieldStrip strip,
             final double startWidth,
             final int startBright,
-            final Strips.FieldAppearance startApp,
+            final Strips.@Nullable FieldAppearance startApp,
             final int targetBright) {
         final int steps = WallPackets.SPREAD_INTERP_TICKS - 1;
         step(
@@ -100,6 +102,7 @@ final class FieldWidthRamp {
                         strip.appearance(),
                         steps,
                         steps,
+                        true,
                         true),
                 startBright,
                 startApp,
@@ -118,7 +121,7 @@ final class FieldWidthRamp {
             final Consumer<Runnable> nextTick,
             final Ramp ramp,
             final int prevBright,
-            final Strips.FieldAppearance prevApp,
+            final Strips.@Nullable FieldAppearance prevApp,
             final int stepIndex) {
         if (stepIndex > ramp.lastStep()) {
             return;
@@ -136,16 +139,7 @@ final class FieldWidthRamp {
             }
             final int left = ramp.viewer().left(clock.millis());
             if (left > 0) {
-                if (!ramp.targetApp().equals(prevApp)) {
-                    packets.remodelFieldStrip(ramp.id(), ramp.entity(), ramp.targetApp());
-                }
-                if (ramp.targetBright() != prevBright) {
-                    packets.updateFieldBrightness(ramp.id(), ramp.entity(), ramp.targetBright());
-                }
-                if (!ramp.viewer().isStretchPending(ramp.entity())) {
-                    final Band.Range target = ramp.viewer().skyward() ? live.sky() : live.grounded();
-                    packets.stretchFieldStrip(ramp.id(), ramp.entity(), live.y(), target, live.columnWidth(), left);
-                }
+                finishForStretch(packets, ramp, live, prevBright, prevApp, left);
                 return;
             }
             final double frac =
@@ -156,14 +150,41 @@ final class FieldWidthRamp {
                     : WallPackets.fieldBright(ramp.viewer().underground(), w);
             final Strips.FieldAppearance nextApp =
                     stepIndex == ramp.lastStep() ? ramp.targetApp() : appearanceAt(ramp.targetApp(), w);
-            if (!nextApp.equals(prevApp)) {
+            final boolean appChanged = !nextApp.equals(prevApp);
+            final boolean brightChanged = nextBright != prevBright;
+            if (appChanged) {
                 packets.remodelFieldStrip(ramp.id(), ramp.entity(), nextApp);
             }
-            if (nextBright != prevBright) {
+            if (brightChanged) {
                 packets.updateFieldBrightness(ramp.id(), ramp.entity(), nextBright);
+            }
+            final int remaining = ramp.steps() - stepIndex + (ramp.spawned() ? 1 : 0);
+            if ((appChanged || brightChanged) && remaining > 0 && !ramp.viewer().isStretchPending(ramp.entity())) {
+                // Re-anchor transformation interpolation so metadata updates never accelerate scale past position.
+                final Band.Range target = ramp.viewer().skyward() ? live.sky() : live.grounded();
+                packets.stretchFieldStrip(ramp.id(), ramp.entity(), live.y(), target, live.columnWidth(), remaining);
             }
             step(viewers, packets, clock, nextTick, ramp, nextBright, nextApp, stepIndex + 1);
         });
+    }
+
+    private static void finishForStretch(
+            final WallSink packets,
+            final Ramp ramp,
+            final Viewer.ShownField live,
+            final int prevBright,
+            final Strips.@Nullable FieldAppearance prevApp,
+            final int left) {
+        if (!ramp.targetApp().equals(prevApp)) {
+            packets.remodelFieldStrip(ramp.id(), ramp.entity(), ramp.targetApp());
+        }
+        if (ramp.targetBright() != prevBright) {
+            packets.updateFieldBrightness(ramp.id(), ramp.entity(), ramp.targetBright());
+        }
+        if (!ramp.viewer().isStretchPending(ramp.entity())) {
+            final Band.Range target = ramp.viewer().skyward() ? live.sky() : live.grounded();
+            packets.stretchFieldStrip(ramp.id(), ramp.entity(), live.y(), target, live.columnWidth(), left);
+        }
     }
 
     private record Ramp(
@@ -177,5 +198,6 @@ final class FieldWidthRamp {
             Strips.FieldAppearance targetApp,
             int steps,
             int lastStep,
-            boolean shrinking) {}
+            boolean shrinking,
+            boolean spawned) {}
 }

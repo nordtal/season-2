@@ -317,11 +317,12 @@ final class WallDisplay {
                 StripMigration.FieldPrior.capture(viewer.fieldStrips(), targetStrips.keySet(), claimedOld);
         final List<Strips.FieldKey> removed =
                 disappearing.stream().filter(k -> !claimedOld.contains(k)).toList();
+        final boolean swap = !removed.isEmpty() && appearing.size() > migrated.size();
         runBatch(id, left > 0 || (!appearing.isEmpty() && !removed.isEmpty()), () -> {
             final List<StripSettle.SpawnedField> spawned = new ArrayList<>();
             final int ticks = left > 0 ? left : Band.GROUND_TICKS;
             final boolean underground = viewer.underground();
-            // Spawn or migrate new strips before hiding old ones so replacements swap on the exact same client tick.
+            // Spawn or migrate new strips before deferring old ones so replacements swap cleanly at T+1.
             for (final Strips.FieldStrip strip : targetStrips.values()) {
                 final int bright = WallPackets.fieldBright(underground, strip.columnWidth());
                 syncOneField(
@@ -337,7 +338,11 @@ final class WallDisplay {
                         strip,
                         migrated.get(strip.key()),
                         prior,
+                        swap,
                         spawned);
+            }
+            if (swap) {
+                StripSettle.teleportAdvancingFields(packets, id, viewer, removed, targetStrips.values());
             }
             final int[] removedIds = viewer.forgetFields(removed);
             if (!spawned.isEmpty()) {
@@ -346,7 +351,7 @@ final class WallDisplay {
                 }
                 StripSettle.settleFields(viewers, packets, clock, nextTick, id, viewer, viewRange, spawned);
             }
-            removeStrips(id, viewer, removedIds, !spawned.isEmpty());
+            StripSettle.finishFieldSync(viewers, packets, clock, nextTick, id, viewer, viewRange, spawned, removedIds);
         });
     }
 
@@ -356,28 +361,6 @@ final class WallDisplay {
         } else {
             batch.run();
         }
-    }
-
-    private void removeStrips(final UUID id, final Viewer viewer, final int[] ids, final boolean defer) {
-        if (ids.length == 0) {
-            return;
-        }
-        if (!defer) {
-            packets.remove(id, ids);
-            return;
-        }
-        // Hide old strips via empty item metadata so they vanish on the exact client tick replacements appear.
-        packets.hideStrips(id, ids);
-        viewer.deferRemoval(ids);
-        nextTick.accept(() -> {
-            if (viewers.get(id) != viewer) {
-                return;
-            }
-            final int[] due = viewer.claimDeferredRemovals(ids);
-            if (due.length > 0) {
-                packets.remove(id, due);
-            }
-        });
     }
 
     private void syncOneField(
@@ -393,13 +376,13 @@ final class WallDisplay {
             final Strips.FieldStrip strip,
             final Strips.@Nullable FieldKey oldKey,
             final StripMigration.FieldPrior prior,
+            final boolean swap,
             final List<StripSettle.SpawnedField> spawned) {
         final Band.Range current = Band.range(strip.grounded(), strip.sky(), stretched);
         final Band.Range target = skyward ? strip.sky() : strip.grounded();
         if (oldKey != null) {
             final Viewer.ShownField before = viewer.rekeyField(oldKey, strip, skyward, bright);
             final int entity = before.id();
-            packets.teleportStrip(id, entity, strip.x(), y, strip.z());
             FieldWidthRamp.sync(viewers, packets, clock, nextTick, id, viewer, before, strip, bright, left);
             final boolean widthChanged = Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4;
             final boolean appearanceChanged = !before.appearance().equals(strip.appearance());
@@ -407,6 +390,7 @@ final class WallDisplay {
                 packets.stretchFieldStrip(
                         id, entity, y, target, strip.columnWidth(), left > 0 ? left : WallPackets.SPREAD_INTERP_TICKS);
             }
+            packets.teleportStrip(id, entity, strip.x(), y, strip.z());
             return;
         }
         final Viewer.ShownField before = viewer.fieldStrips().get(strip.key());
@@ -416,33 +400,36 @@ final class WallDisplay {
             final Band.Range spawnRange;
             if (left > 0) {
                 viewer.markStretchPending(entity);
-                // Seed at the midpoint of the 2-tick settle delay so newly spawned strips stay within 1 tick of peers.
-                spawnRange = Band.range(strip.grounded(), strip.sky(), viewer.stretched(clock.millis() + 50L));
+                // Seed at the midpoint of the stretch settle delay so newly spawned strips stay near peer height.
+                final long midpointMs = StripSettle.STRETCH_SETTLE_TICKS * 25L;
+                spawnRange = Band.range(strip.grounded(), strip.sky(), viewer.stretched(clock.millis() + midpointMs));
             } else {
                 spawnRange = current;
             }
-            final boolean widthGlides =
-                    spawnFieldWithGlide(id, viewer, entity, strip, y, viewRange, spawnRange, bright, prior, left == 0);
-            spawned.add(new StripSettle.SpawnedField(strip.key(), entity, widthGlides));
+            spawned.add(spawnFieldWithGlide(
+                    id, viewer, entity, strip, y, viewRange, spawnRange, bright, prior, left == 0, swap));
             return;
         }
         final boolean posChanged = Math.abs(before.x() - strip.x()) > 1e-4 || Math.abs(before.z() - strip.z()) > 1e-4;
         final boolean widthChanged = Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4;
         final boolean appearanceChanged = !before.appearance().equals(strip.appearance());
         final boolean brightChanged = before.brightness() != bright;
+        final boolean stateChanged = !before.grounded().equals(strip.grounded())
+                || !before.sky().equals(strip.sky())
+                || before.targetSky() != skyward;
         final boolean rangeChanged =
                 needsFieldStretch(viewer, before, skyward, widthChanged, appearanceChanged, bright, left, target);
-        if (posChanged || appearanceChanged || rangeChanged || brightChanged) {
+        if (posChanged || appearanceChanged || rangeChanged || brightChanged || stateChanged) {
             final int entity = viewer.updateField(strip, skyward, bright);
-            if (posChanged) {
-                packets.teleportStrip(id, entity, strip.x(), before.y(), strip.z());
-            }
             if (appearanceChanged || brightChanged) {
                 FieldWidthRamp.sync(viewers, packets, clock, nextTick, id, viewer, before, strip, bright, left);
             }
             if (rangeChanged) {
                 final int stretchTicks = widthChanged && left == 0 ? WallPackets.SPREAD_INTERP_TICKS : ticks;
                 packets.stretchFieldStrip(id, entity, y, target, strip.columnWidth(), stretchTicks);
+            }
+            if (posChanged) {
+                packets.teleportStrip(id, entity, strip.x(), before.y(), strip.z());
             }
         }
     }
@@ -472,7 +459,7 @@ final class WallDisplay {
                 || (left > 0 && renderStateMetadataChanged);
     }
 
-    private boolean spawnFieldWithGlide(
+    private StripSettle.SpawnedField spawnFieldWithGlide(
             final UUID id,
             final Viewer viewer,
             final int entity,
@@ -482,11 +469,12 @@ final class WallDisplay {
             final Band.Range current,
             final int bright,
             final StripMigration.FieldPrior prior,
-            final boolean allowWidthGlide) {
+            final boolean allowWidthGlide,
+            final boolean swap) {
         final StripMigration.SpawnGlide glide = StripMigration.priorFieldSpawn(strip, prior);
         if (glide == null) {
             packets.spawnFieldStrip(id, entity, strip, y, viewRange, current, bright, WallPackets.SPREAD_INTERP_TICKS);
-            return false;
+            return new StripSettle.SpawnedField(strip.key(), entity, false, false);
         }
         final double startWidth = glide.width() * 0.75 + strip.columnWidth() * 0.25;
         final boolean widthGlides = allowWidthGlide && Math.abs(startWidth - strip.columnWidth()) > 0.01;
@@ -519,28 +507,10 @@ final class WallDisplay {
                     strip,
                     spawnWidth,
                     spawnBright,
-                    spawnApp,
+                    swap ? null : spawnApp,
                     bright);
         }
-        // Send the glide teleport one tick after spawn so the client never hides a newly spawned display.
-        nextTick.accept(() -> {
-            if (viewers.get(id) != viewer) {
-                return;
-            }
-            final Viewer.ShownField live = viewer.fieldByEntity(entity);
-            if (live != null) {
-                packets.teleportStrip(id, entity, live.x(), live.y(), live.z());
-                if (widthGlides && viewer.left(clock.millis()) == 0) {
-                    final Band.Range target = viewer.skyward() ? live.sky() : live.grounded();
-                    packets.stretchFieldStrip(
-                            id, entity, live.y(), target, live.columnWidth(), WallPackets.SPREAD_INTERP_TICKS - 1);
-                } else if (!widthGlides) {
-                    // Refresh item metadata alongside the T+1 glide teleport so the client never drops a frame.
-                    packets.remodelFieldStrip(id, entity, live.appearance());
-                }
-            }
-        });
-        return widthGlides;
+        return new StripSettle.SpawnedField(strip.key(), entity, true, widthGlides);
     }
 
     void syncFallbackStrips(
@@ -565,17 +535,22 @@ final class WallDisplay {
                 StripMigration.FallbackPrior.capture(viewer.fallbackStrips(), targetStrips.keySet(), claimedOld);
         final List<Strips.FallbackKey> removed =
                 disappearing.stream().filter(k -> !claimedOld.contains(k)).toList();
+        final boolean swap = !removed.isEmpty() && appearing.size() > migrated.size();
         runBatch(id, !appearing.isEmpty() && !removed.isEmpty(), () -> {
             final List<StripSettle.SpawnedFallback> spawned = new ArrayList<>();
-            // Spawn or migrate new strips before hiding old ones so replacements swap on the exact same client tick.
+            // Spawn or migrate new strips before deferring old ones so replacements swap cleanly at T+1.
             for (final Strips.FallbackStrip strip : targetStrips.values()) {
                 syncOneFallback(id, viewer, y, viewRange, brightness, strip, migrated.get(strip.key()), prior, spawned);
+            }
+            if (swap) {
+                StripSettle.teleportAdvancingFallbacks(packets, id, viewer, removed, targetStrips.values());
             }
             final int[] removedIds = viewer.forgetFallbacks(removed);
             if (!spawned.isEmpty()) {
                 StripSettle.settleFallbacks(viewers, packets, nextTick, id, viewer, look, viewRange, spawned);
             }
-            removeStrips(id, viewer, removedIds, !spawned.isEmpty());
+            StripSettle.finishFallbackSync(
+                    viewers, packets, nextTick, id, viewer, look, viewRange, spawned, removedIds);
         });
     }
 
@@ -598,7 +573,6 @@ final class WallDisplay {
         if (oldKey != null) {
             final Viewer.ShownFallback before = viewer.rekeyFallback(oldKey, strip);
             final int entity = before.id();
-            packets.teleportStrip(id, entity, strip.x(), y, strip.z());
             if (!before.model().equals(strip.model())) {
                 packets.remodelFallbackStrip(id, entity, strip.model());
             }
@@ -614,14 +588,14 @@ final class WallDisplay {
                         strip.columnWidth(),
                         shapeTicks(before.slope(), strip.slope(), WallPackets.SPREAD_INTERP_TICKS));
             }
+            packets.teleportStrip(id, entity, strip.x(), y, strip.z());
             return;
         }
         final Viewer.ShownFallback before = viewer.fallbackStrips().get(strip.key());
         if (before == null) {
             final int entity = packets.newId();
             viewer.addFallback(strip, entity, y);
-            spawnFallbackWithGlide(id, viewer, entity, strip, y, viewRange, brightness, prior);
-            spawned.add(new StripSettle.SpawnedFallback(strip.key(), entity));
+            spawned.add(spawnFallbackWithGlide(id, entity, strip, y, viewRange, brightness, prior));
             return;
         }
         final boolean posChanged = Math.abs(before.x() - strip.x()) > 1e-4 || Math.abs(before.z() - strip.z()) > 1e-4;
@@ -630,9 +604,6 @@ final class WallDisplay {
         final boolean moved = reshaped(before, strip);
         if (posChanged || modelChanged || moved) {
             final int entity = viewer.updateFallback(strip);
-            if (posChanged) {
-                packets.teleportStrip(id, entity, strip.x(), before.y(), strip.z());
-            }
             if (modelChanged) {
                 packets.remodelFallbackStrip(id, entity, strip.model());
             }
@@ -649,6 +620,9 @@ final class WallDisplay {
                         strip.columnWidth(),
                         shapeTicks(before.slope(), strip.slope(), moveTicks));
             }
+            if (posChanged) {
+                packets.teleportStrip(id, entity, strip.x(), before.y(), strip.z());
+            }
         }
     }
 
@@ -664,12 +638,11 @@ final class WallDisplay {
      * The client blends the rotations of a shear, not the shear itself.
      */
     static int shapeTicks(final double slopeBefore, final double slopeAfter, final int ticks) {
-        return Math.abs(slopeBefore - slopeAfter) > 1e-4 ? 0 : ticks;
+        return Math.abs(slopeBefore - slopeAfter) > 0.05 ? 0 : ticks;
     }
 
-    private void spawnFallbackWithGlide(
+    private StripSettle.SpawnedFallback spawnFallbackWithGlide(
             final UUID id,
-            final Viewer viewer,
             final int entity,
             final Strips.FallbackStrip strip,
             final double y,
@@ -679,7 +652,7 @@ final class WallDisplay {
         final StripMigration.SpawnGlide glide = StripMigration.priorFallbackSpawn(strip, prior);
         if (glide == null) {
             packets.spawnFallbackStrip(id, entity, strip, y, viewRange, brightness, WallPackets.SPREAD_INTERP_TICKS);
-            return;
+            return new StripSettle.SpawnedFallback(strip.key(), entity, false, false);
         }
         final double startWidth = glide.width() * 0.75 + strip.columnWidth() * 0.25;
         final boolean widthGlides = Math.abs(startWidth - strip.columnWidth()) > 0.01;
@@ -694,29 +667,7 @@ final class WallDisplay {
                 strip.model(),
                 strip.tier());
         packets.spawnFallbackStrip(id, entity, atOld, y, viewRange, brightness, WallPackets.SPREAD_INTERP_TICKS - 1);
-        nextTick.accept(() -> {
-            if (viewers.get(id) != viewer) {
-                return;
-            }
-            final Viewer.ShownFallback live = viewer.fallbackStrips().get(strip.key());
-            if (live != null && live.id() == entity) {
-                packets.teleportStrip(id, entity, live.x(), live.y(), live.z());
-                // Refresh item metadata alongside the T+1 glide teleport so the client never drops a frame.
-                packets.remodelFallbackStrip(id, entity, live.model());
-                if (widthGlides) {
-                    packets.moveFallbackStrip(
-                            id,
-                            entity,
-                            strip.key().layer(),
-                            live.y(),
-                            live.yaw(),
-                            live.anchorY(),
-                            live.slope(),
-                            live.columnWidth(),
-                            WallPackets.SPREAD_INTERP_TICKS - 1);
-                }
-            }
-        });
+        return new StripSettle.SpawnedFallback(strip.key(), entity, true, widthGlides);
     }
 
     /** Moves the pixel look's panels to the player's height, and spawns the new ones. */

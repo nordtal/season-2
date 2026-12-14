@@ -233,7 +233,9 @@ class WallDisplayTest {
                 playerId, viewer, 336.0, 12f, 0.95, Band.STRETCH_TICKS - 1, Map.of(migrated.key(), migrated));
 
         runTick(ticks);
-        assertEquals(0, sink.stretchedFields.size(), "stretch must wait 2 ticks so client renderState initializes");
+        runTick(ticks);
+        runTick(ticks);
+        assertEquals(0, sink.stretchedFields.size(), "stretch must wait 4 ticks so client renderState initializes");
 
         runTick(ticks);
         assertEquals(1, sink.stretchedFields.size(), "migrated strip must still receive its delayed stretch");
@@ -421,22 +423,15 @@ class WallDisplayTest {
         final Viewer viewer = new Viewer("nordtal");
 
         final Strips.FieldKey stubKey = new Strips.FieldKey(1L, 0f, 10, 1);
-        final Strips.FieldStrip narrow = new Strips.FieldStrip(
-                stubKey,
-                10.15,
-                0.03,
-                0f,
-                1,
-                0.30,
-                new Strips.FieldAppearance("border/field_strip_1", List.of(0)),
-                new Band.Range(61, 87),
-                new Band.Range(61, 320));
+        final Band.Range grounded = new Band.Range(61, 87);
+        final Band.Range sky = new Band.Range(61, 320);
+        final Strips.FieldAppearance app1 = new Strips.FieldAppearance("border/field_strip_1", List.of(0));
+        final Strips.FieldStrip narrow = new Strips.FieldStrip(stubKey, 10.15, 0.03, 0f, 1, 0.30, app1, grounded, sky);
         display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(stubKey, narrow));
         final int entityId = viewer.fieldStrips().get(stubKey).id();
 
         // Stationary edge grows its corner stub from 0.30 to 0.70 (same key, shifted center): must teleport + stretch.
-        final Strips.FieldStrip wider = new Strips.FieldStrip(
-                stubKey, 10.35, 0.03, 0f, 1, 0.70, narrow.appearance(), narrow.grounded(), narrow.sky());
+        final Strips.FieldStrip wider = new Strips.FieldStrip(stubKey, 10.35, 0.03, 0f, 1, 0.70, app1, grounded, sky);
         display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(stubKey, wider));
         assertEquals(entityId, viewer.fieldStrips().get(stubKey).id());
         assertEquals(1, sink.teleports.size(), "growing stationary corner stub must teleport its center");
@@ -444,32 +439,27 @@ class WallDisplayTest {
 
         // Moving edge changes edgeSeed and stub width from 0.70 to 1.05: must migrate in place, not respawn.
         final Strips.FieldKey movedKey = new Strips.FieldKey(2L, 0f, 10, 1);
-        final Strips.FieldStrip movedStub = new Strips.FieldStrip(
-                movedKey, 10.525, 0.33, 0f, 1, 1.05, narrow.appearance(), narrow.grounded(), narrow.sky());
-        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(movedKey, movedStub));
+        final Strips.FieldStrip moved = new Strips.FieldStrip(movedKey, 10.525, 0.33, 0f, 1, 1.05, app1, grounded, sky);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(movedKey, moved));
         assertEquals(entityId, viewer.fieldStrips().get(movedKey).id(), "moving corner stub must reuse entity ID");
         assertEquals(2, sink.teleports.size());
         assertEquals(0, sink.removals);
 
-        // Splitting a strip defers old removal by 1 tick and spawns the replacement with 3-tick glide interpolation.
+        // Splitting a strip keeps old visible until T+2 settle, hides old at T+2, and destroys old at T+3.
         final Strips.FieldKey splitKey = new Strips.FieldKey(3L, 0f, 10, 2);
-        final Strips.FieldStrip splitStrip = new Strips.FieldStrip(
-                splitKey,
-                11.0,
-                0.63,
-                0f,
-                2,
-                1.0,
-                new Strips.FieldAppearance("border/field_strip_2", List.of(0, 0)),
-                narrow.grounded(),
-                narrow.sky());
-        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(splitKey, splitStrip));
-        assertEquals(1, sink.hidden, "old strip must be hidden via empty item metadata on the replacement tick");
-        assertEquals(0, sink.removals, "replacement removal must wait one tick for new display initialization");
+        final Strips.FieldAppearance app2 = new Strips.FieldAppearance("border/field_strip_2", List.of(0, 0));
+        final Strips.FieldStrip split = new Strips.FieldStrip(splitKey, 11.0, 0.63, 0f, 2, 1.0, app2, grounded, sky);
+        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(splitKey, split));
+        assertEquals(1, sink.hidden, "replacement spawns hidden on T+0 while old strip glides");
+        assertEquals(0, sink.removals, "old strip must not be destroyed before T+2");
         assertEquals(WallPackets.SPREAD_INTERP_TICKS - 1, sink.lastFieldSpawnInterpTicks);
+        assertEquals(3, sink.teleports.size(), "deferred old strip must glide along advancing front on T+0");
         runTick(ticks);
-        assertEquals(1, sink.removals, "old strip must be destroyed on the next tick once replacement is live");
-        assertEquals(3, sink.teleports.size(), "gliding replacement must teleport on tick +1");
+        assertEquals(2, sink.hidden, "old strip hides atomically with replacement reveal on T+1");
+        assertEquals(4, sink.teleports.size(), "gliding replacement must teleport on tick +1");
+        assertEquals(0, sink.removals, "old strip destruction waits until T+2");
+        runTick(ticks);
+        assertEquals(1, sink.removals, "old strip must be destroyed on T+2");
     }
 
     @Test
@@ -551,30 +541,63 @@ class WallDisplayTest {
                 new Band.Range(61, 87),
                 new Band.Range(61, 320));
         display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(nextKey, replacement));
-        assertEquals(1, sink.bundles, "field strip swap must wrap spawns and hides in one bundle");
-        assertEquals(1, sink.hidden);
+        assertEquals(1, sink.bundles, "field strip swap must wrap spawns in one T+0 bundle");
+        assertEquals(1, sink.hidden, "replacement hides on T+0 while old strip stays visible");
+        runTick(ticks);
+        assertEquals(2, sink.bundles, "T+1 reveal and old-strip hide must share one atomic bundle");
+        assertEquals(2, sink.hidden, "old field strip hides atomically on T+1");
 
+        final int bright = WallPackets.OVERWORLD_DAY_BRIGHT;
         final Strips.FallbackStrip fbInitial = fallbackStrip(0);
         display.syncFallbackStrips(
-                playerId,
-                viewer,
-                Look.FIELD,
-                336.0,
-                12f,
-                WallPackets.OVERWORLD_DAY_BRIGHT,
-                Map.of(fbInitial.key(), fbInitial));
-        final Strips.FallbackKey fbNextKey = new Strips.FallbackKey(2L, 0f, 0, 4, Strips.Layer.GROUND, 0);
-        final Strips.FallbackStrip fbReplacement =
-                new Strips.FallbackStrip(fbNextKey, 2.0, 0.33, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_4", 0);
+                playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(fbInitial.key(), fbInitial));
+        final Strips.FallbackStrip fbReplacement = fallbackStrip(2L, 4, 2.0, 0.33);
         display.syncFallbackStrips(
-                playerId,
-                viewer,
-                Look.FIELD,
-                336.0,
-                12f,
-                WallPackets.OVERWORLD_DAY_BRIGHT,
-                Map.of(fbNextKey, fbReplacement));
-        assertEquals(2, sink.bundles, "fallback strip swap must wrap spawns and hides in one bundle");
+                playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(fbReplacement.key(), fbReplacement));
+        assertEquals(3, sink.bundles, "fallback strip swap must wrap spawns in one T+0 bundle");
+        assertEquals(3, sink.hidden, "replacement fallback hides on T+0");
+        runTick(ticks);
+        assertEquals(4, sink.bundles, "fallback T+1 reveal and old-strip hide must share one atomic bundle");
+        assertEquals(4, sink.hidden, "old fallback strip hides atomically on T+1");
+    }
+
+    @Test
+    void consecutiveSwapsKeepOldStripVisibleUntilFinalReveal() {
+        final RecordingSink sink = new RecordingSink();
+        final Queue<Runnable> ticks = new ArrayDeque<>();
+        final WallDisplay display =
+                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ticks::add, sink);
+        final UUID playerId = UUID.randomUUID();
+        final Viewer viewer = new Viewer("nordtal");
+        final int bright = WallPackets.OVERWORLD_DAY_BRIGHT;
+
+        final Strips.FallbackStrip initial = fallbackStrip(0);
+        display.syncFallbackStrips(playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(initial.key(), initial));
+
+        final Strips.FallbackStrip s1 = fallbackStrip(2L, 4, 2.0, 0.33);
+        display.syncFallbackStrips(playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(s1.key(), s1));
+        assertEquals(1, sink.hidden, "first replacement spawns hidden on T+0");
+
+        // Second swap supersedes s1 before T+0's nextTick reveal runs.
+        final Strips.FallbackStrip s2 = fallbackStrip(3L, 2, 1.0, 0.66);
+        final int t0Callbacks = ticks.size();
+        display.syncFallbackStrips(playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(s2.key(), s2));
+        assertEquals(2, sink.hidden, "second replacement spawns hidden while original remains visible");
+
+        for (int i = 0; i < t0Callbacks; i++) {
+            ticks.poll().run();
+        }
+        assertEquals(2, sink.hidden, "superseded T+0 callback must not hide original strip");
+        runTick(ticks);
+        assertEquals(4, sink.hidden, "original and superseded strip hide together when final replacement reveals");
+        runTick(ticks);
+        assertEquals(2, sink.removals, "original and superseded strip both destroy one tick after reveal");
+    }
+
+    private static Strips.FallbackStrip fallbackStrip(
+            final long seed, final int width, final double x, final double z) {
+        final Strips.FallbackKey key = new Strips.FallbackKey(seed, 0f, 0, width, Strips.Layer.GROUND, 0);
+        return new Strips.FallbackStrip(key, x, z, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_" + width, 0);
     }
 
     @Test
@@ -603,16 +626,8 @@ class WallDisplayTest {
 
     private static Strips.FieldStrip fieldStrip(final int firstSlot) {
         final Strips.FieldKey key = new Strips.FieldKey(1L, 0f, firstSlot, 8);
-        return new Strips.FieldStrip(
-                key,
-                4.0,
-                0.03,
-                0f,
-                8,
-                1.0,
-                new Strips.FieldAppearance("border/field_strip_8", List.of(0)),
-                new Band.Range(61, 87),
-                new Band.Range(61, 320));
+        final Strips.FieldAppearance app = new Strips.FieldAppearance("border/field_strip_8", List.of(0));
+        return new Strips.FieldStrip(key, 4.0, 0.03, 0f, 8, 1.0, app, new Band.Range(61, 87), new Band.Range(61, 320));
     }
 
     private static Strips.FallbackStrip fallbackStrip(final int firstSlot) {

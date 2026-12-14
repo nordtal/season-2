@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 final class StripMigration {
 
     /** Maximum distance a strip may glide during a smooth border expansion update to reuse its entity ID. */
-    private static final double MIGRATE_MAX_DISTANCE = 2.5;
+    static final double MIGRATE_MAX_DISTANCE = 2.5;
 
     /** Maximum tangential slide along an edge when matching a migrating multi-column strip entity. */
     private static final double MIGRATE_MAX_TANGENTIAL = 0.35;
@@ -347,7 +347,7 @@ final class StripMigration {
         double outerLeft = Double.POSITIVE_INFINITY;
         double outerRight = Double.NEGATIVE_INFINITY;
         for (final OldEdge old : olds) {
-            if (old.kept() || Math.abs(old.yaw() - yaw) > 0.5f) {
+            if (old.kept() || old.width() != 1 || Math.abs(old.yaw() - yaw) > 0.5f) {
                 continue;
             }
             final double normal = (refX - old.x()) * nx + (refZ - old.z()) * nz;

@@ -199,16 +199,20 @@ final class WallPackets implements WallSink {
             final Band.Range range,
             final double columnWidth,
             final int ticks) {
-        send(
-                viewer,
-                new WrapperPlayServerEntityMetadata(
-                        id,
-                        List.of(
-                                // The client starts a stretch only when the packet carries the delay.
-                                new EntityData<>(STRETCH_DELAY, EntityDataTypes.INT, 0),
-                                new EntityData<>(STRETCH_DURATION, EntityDataTypes.INT, ticks),
-                                new EntityData<>(TRANSLATION, EntityDataTypes.VECTOR3F, translation(y, range)),
-                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fieldScale(range, columnWidth)))));
+        final List<EntityData<?>> data = ticks == SPREAD_INTERP_TICKS
+                ? List.of(
+                        new EntityData<>(STRETCH_DELAY, EntityDataTypes.INT, 0),
+                        new EntityData<>(STRETCH_DURATION, EntityDataTypes.INT, ticks),
+                        new EntityData<>(POSITION_INTERPOLATION, EntityDataTypes.INT, SPREAD_INTERP_TICKS),
+                        new EntityData<>(TRANSLATION, EntityDataTypes.VECTOR3F, translation(y, range)),
+                        new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fieldScale(range, columnWidth)))
+                : List.of(
+                        // The client starts a stretch only when the packet carries the delay.
+                        new EntityData<>(STRETCH_DELAY, EntityDataTypes.INT, 0),
+                        new EntityData<>(STRETCH_DURATION, EntityDataTypes.INT, ticks),
+                        new EntityData<>(TRANSLATION, EntityDataTypes.VECTOR3F, translation(y, range)),
+                        new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, fieldScale(range, columnWidth)));
+        send(viewer, new WrapperPlayServerEntityMetadata(id, data));
     }
 
     /** Updates the packed shader flags (underground mode and column width) of an existing field strip. */
@@ -406,21 +410,26 @@ final class WallPackets implements WallSink {
             final double columnWidth,
             final int ticks) {
         final FallbackTransform shape = fallbackTransform(yaw, fallbackScale(layer, columnWidth), slope);
-        send(
-                viewer,
-                new WrapperPlayServerEntityMetadata(
-                        id,
-                        List.of(
-                                // The client starts a stretch only when the packet carries the delay.
-                                new EntityData<>(STRETCH_DELAY, EntityDataTypes.INT, 0),
-                                new EntityData<>(STRETCH_DURATION, EntityDataTypes.INT, ticks),
-                                new EntityData<>(
-                                        TRANSLATION,
-                                        EntityDataTypes.VECTOR3F,
-                                        new Vector3f(0, (float) (anchorY - y), 0)),
-                                new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, shape.scale()),
-                                new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, shape.left()),
-                                new EntityData<>(RIGHT_ROTATION, EntityDataTypes.QUATERNION, shape.right()))));
+        final List<EntityData<?>> data = ticks == SPREAD_INTERP_TICKS
+                ? List.of(
+                        new EntityData<>(STRETCH_DELAY, EntityDataTypes.INT, 0),
+                        new EntityData<>(STRETCH_DURATION, EntityDataTypes.INT, ticks),
+                        new EntityData<>(POSITION_INTERPOLATION, EntityDataTypes.INT, SPREAD_INTERP_TICKS),
+                        new EntityData<>(
+                                TRANSLATION, EntityDataTypes.VECTOR3F, new Vector3f(0, (float) (anchorY - y), 0)),
+                        new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, shape.scale()),
+                        new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, shape.left()),
+                        new EntityData<>(RIGHT_ROTATION, EntityDataTypes.QUATERNION, shape.right()))
+                : List.of(
+                        // The client starts a stretch only when the packet carries the delay.
+                        new EntityData<>(STRETCH_DELAY, EntityDataTypes.INT, 0),
+                        new EntityData<>(STRETCH_DURATION, EntityDataTypes.INT, ticks),
+                        new EntityData<>(
+                                TRANSLATION, EntityDataTypes.VECTOR3F, new Vector3f(0, (float) (anchorY - y), 0)),
+                        new EntityData<>(SCALE, EntityDataTypes.VECTOR3F, shape.scale()),
+                        new EntityData<>(LEFT_ROTATION, EntityDataTypes.QUATERNION, shape.left()),
+                        new EntityData<>(RIGHT_ROTATION, EntityDataTypes.QUATERNION, shape.right()));
+        send(viewer, new WrapperPlayServerEntityMetadata(id, data));
     }
 
     /** Moves an existing strip entity to a new world position via client-side position interpolation. */

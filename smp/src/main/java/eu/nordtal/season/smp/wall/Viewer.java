@@ -1,5 +1,6 @@
 package eu.nordtal.season.smp.wall;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,6 +19,8 @@ final class Viewer {
     private final Map<Strips.FallbackKey, ShownFallback> fallbackStrips = new HashMap<>();
     private final Set<Integer> pendingRemoval = new HashSet<>();
     private final Set<Integer> pendingStretch = new HashSet<>();
+    private final SwapQueue<StripSettle.SpawnedField> fieldSwap = new SwapQueue<>();
+    private final SwapQueue<StripSettle.SpawnedFallback> fallbackSwap = new SwapQueue<>();
     private double base = Double.NaN;
     private int feetAnchor = Integer.MIN_VALUE;
     private boolean skyward;
@@ -314,11 +317,42 @@ final class Viewer {
         return removed;
     }
 
-    /** Records entity IDs whose destroy packet is deferred by one tick while replacement strips initialize. */
+    /** Looks up a live fallback strip by entity ID so delayed tasks survive key migrations. */
+    @Nullable
+    ShownFallback fallbackByEntity(final int entity) {
+        for (final ShownFallback fallback : fallbackStrips.values()) {
+            if (fallback.id() == entity) {
+                return fallback;
+            }
+        }
+        return null;
+    }
+
+    SwapQueue<StripSettle.SpawnedField> fieldSwap() {
+        return fieldSwap;
+    }
+
+    SwapQueue<StripSettle.SpawnedFallback> fallbackSwap() {
+        return fallbackSwap;
+    }
+
+    /** Records entity IDs whose destroy packet is deferred while replacement strips initialize. */
     void deferRemoval(final int[] ids) {
         for (final int id : ids) {
             pendingRemoval.add(id);
         }
+    }
+
+    /** Returns the subset of {@code ids} still awaiting deferred destruction without removing them. */
+    int[] stillDeferred(final int[] ids) {
+        final int[] buffer = new int[ids.length];
+        int count = 0;
+        for (final int id : ids) {
+            if (pendingRemoval.contains(id)) {
+                buffer[count++] = id;
+            }
+        }
+        return count == ids.length ? buffer : java.util.Arrays.copyOf(buffer, count);
     }
 
     /** Removes and returns the subset of {@code ids} still awaiting deferred destruction. */
@@ -355,7 +389,47 @@ final class Viewer {
         fallbackStrips.clear();
         pendingRemoval.clear();
         pendingStretch.clear();
+        fieldSwap.clear();
+        fallbackSwap.clear();
         return ids;
+    }
+
+    /** Coalesces back-to-back strip swaps so old strips stay visible until the latest replacement reveals. */
+    static final class SwapQueue<T> {
+
+        private int generation;
+        private final List<T> reveals = new ArrayList<>();
+        private final List<Integer> hides = new ArrayList<>();
+
+        int enqueue(final List<T> spawned, final int[] removedIds) {
+            reveals.addAll(spawned);
+            for (final int id : removedIds) {
+                hides.add(id);
+            }
+            return ++generation;
+        }
+
+        boolean isCurrent(final int gen) {
+            return generation == gen;
+        }
+
+        List<T> takeReveals() {
+            final List<T> copy = List.copyOf(reveals);
+            reveals.clear();
+            return copy;
+        }
+
+        int[] takeHides() {
+            final int[] copy = hides.stream().mapToInt(Integer::intValue).toArray();
+            hides.clear();
+            return copy;
+        }
+
+        void clear() {
+            generation++;
+            reveals.clear();
+            hides.clear();
+        }
     }
 
     /** A pixel panel in the client: its entity, anchor height, appearance and grounded vertical bounds. */

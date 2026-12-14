@@ -238,13 +238,13 @@ final class WallDisplay {
             final int minHeight,
             final int maxHeight,
             final boolean advance) {
-        if (!viewer.skyward() && Strips.skyFade(stretched) >= Strips.FADE_STEPS) {
+        if (!viewer.skyward() && stretched <= 1e-9) {
             return 0;
         }
         final int total = Strips.skySegments(playerY, minHeight, maxHeight).size();
         final int shown = Math.min(total, viewer.lastSkyReveal());
         if (viewer.skyward()) {
-            final int minActive = Strips.skyFade(stretched) < Strips.FADE_STEPS ? 1 : 0;
+            final int minActive = stretched >= 1.0 - 1e-9 ? 1 : 0;
             return Math.min(total, advance ? shown + 1 : Math.max(minActive, shown));
         }
         return Math.min(total, Math.max(1, shown));
@@ -591,7 +591,9 @@ final class WallDisplay {
                 packets.remodelFallbackStrip(id, entity, strip.model());
             }
             if (moved) {
-                final int moveTicks = widthChanged ? WallPackets.SPREAD_INTERP_TICKS : Band.GROUND_TICKS;
+                final int moveTicks = strip.key().layer() == Strips.Layer.SKY
+                        ? 2
+                        : (widthChanged ? WallPackets.SPREAD_INTERP_TICKS : Band.GROUND_TICKS);
                 packets.moveFallbackStrip(
                         id,
                         entity,

@@ -25,8 +25,8 @@ final class Push {
     /** The speed in blocks per tick that lifts a glider outside the wall while it turns back. */
     static final double LIFT = 0.35;
 
-    /** How far before the wall a player on foot is turned back, in blocks, clearing the hitbox plus one sprint step. */
-    static final double CUSHION = 0.55;
+    /** How far before the wall a player on foot is turned back, in blocks, keeping the body clear of the wall plane. */
+    static final double CUSHION = 0.85;
 
     /**
      * The velocity {x, y, z} that pushes a player on foot back before the wall, or null when not approaching it.

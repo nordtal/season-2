@@ -37,10 +37,10 @@ final class Grounds {
     static final double FOOT_FLAT = 3.0;
 
     /** Minimum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
-    static final double MIN_SMOOTH_WIDTH = 14.0;
+    static final double MIN_SMOOTH_WIDTH = 24.0;
 
     /** Maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
-    static final double SPREAD = 26.0;
+    static final double SPREAD = 48.0;
 
     /** Fixed world height anchoring pure open-void End borders when no island stands within reach. */
     static final int END_VOID_GROUND = 62;
@@ -113,7 +113,7 @@ final class Grounds {
     }
 
     /**
-     * Fills unloaded or open-void {@link Band.Ground#UNKNOWN} panels from the nearest known panel along the same edge.
+     * Fills unloaded {@link Band.Ground#UNKNOWN} panels from the nearest known panel along the same edge.
      * Falls back to {@code fallbackHeight} when no panel is known, keeping seams continuous.
      */
     static void fillUnknown(final Map<Panel, Band.Ground> panelGrounds, final @Nullable Integer fallbackHeight) {
@@ -567,7 +567,7 @@ final class Grounds {
             foot = Math.min(foot, lowered);
             final double over = surface.high() - own.high();
             if (over > 0) {
-                final double width = Math.clamp(over * 1.5, MIN_SMOOTH_WIDTH, SPREAD);
+                final double width = Math.clamp(over * 3.0, MIN_SMOOTH_WIDTH, SPREAD);
                 if (distance < width) {
                     top = Math.max(top, own.high() + over * 0.5 * (1.0 + Math.cos(Math.PI * distance / width)));
                 }

@@ -69,7 +69,12 @@ class GroundsTest {
         assertEquals(70.0, ledgeEdge.top(), 1e-6);
         assertEquals(32, ledgeEdge.foot());
         assertEquals(32, chasmEdge.foot());
-        assertTrue(chasmEdge.top() < 70.0 && chasmEdge.top() > 65.0, "smooth drop start: " + chasmEdge);
+        final Band.Ground chasmSlope = Grounds.shapeWithSeams(new Panel(53.5, 0.03, 0f), panels, near -> {
+            final int s = chasm.applyAsInt((int) Math.floor(near.x()));
+            return new Grounds.Surface(s, s);
+        });
+        assertTrue(chasmEdge.top() <= 70.0 && chasmEdge.top() > 68.0, "smooth drop start: " + chasmEdge);
+        assertTrue(chasmSlope.top() < 70.0 && chasmSlope.top() > 65.0, "smooth drop slope: " + chasmSlope);
         assertEquals(
                 ledgeEdge.top() + 0.125 * ledgeEdge.rightQ(),
                 chasmEdge.top() + 0.125 * chasmEdge.leftQ(),

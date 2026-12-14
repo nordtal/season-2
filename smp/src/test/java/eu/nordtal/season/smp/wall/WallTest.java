@@ -427,7 +427,7 @@ class WallTest {
         assertNotNull(cornerPush);
         assertFalse(Double.isFinite(wall.exit(59.8, 0.25, 59.8 + cornerPush[0], 0.25 + cornerPush[2])));
         // Farther than CUSHION + step does not prematurely push.
-        assertNull(Push.walk(wall, 10, 0.8, 0, -0.2, 0));
+        assertNull(Push.walk(wall, 10, 1.1, 0, -0.2, 0));
         assertNull(Push.walk(wall, 10, 0.3, 0.2, 0, 0));
         assertNull(Push.walk(wall, 10, 0.3, 0, 0.2, 0));
         assertFalse(Push.walkDue(1_000, 1_000 + Push.WALK_COOLDOWN - 1));

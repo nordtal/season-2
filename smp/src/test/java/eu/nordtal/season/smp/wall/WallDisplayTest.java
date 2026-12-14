@@ -35,12 +35,12 @@ class WallDisplayTest {
         assertFalse(WallPackets.isNight(23_500L));
         assertTrue(WallPackets.isNight(24_000L + 15_000L));
 
-        assertEquals(11 << 4 | 8 << 20, WallPackets.OVERWORLD_DAY_BRIGHT);
+        assertEquals(14 << 4 | 10 << 20, WallPackets.OVERWORLD_DAY_BRIGHT);
         assertEquals(8 << 4 | 10 << 20, WallPackets.OVERWORLD_NIGHT_BRIGHT);
         assertEquals(WallPackets.OVERWORLD_DAY_BRIGHT, WallPackets.fallbackBright(Look.FIELD, false));
         assertEquals(WallPackets.OVERWORLD_NIGHT_BRIGHT, WallPackets.fallbackBright(Look.FIELD, true));
-        assertEquals(14 << 4, WallPackets.fallbackBright(Look.NETHER, false));
-        assertEquals(14 << 4, WallPackets.fallbackBright(Look.NETHER, true));
+        assertEquals(WallPackets.FULL_BRIGHT, WallPackets.fallbackBright(Look.NETHER, false));
+        assertEquals(WallPackets.FULL_BRIGHT, WallPackets.fallbackBright(Look.NETHER, true));
         assertEquals(10 << 4 | 15 << 20, WallPackets.fallbackBright(Look.END, false));
         assertEquals(10 << 4 | 15 << 20, WallPackets.fallbackBright(Look.END, true));
 
@@ -194,15 +194,15 @@ class WallDisplayTest {
         for (int tick = 0; tick <= Band.STRETCH_TICKS; tick++) {
             final double stretched = landing.stretched(2_000L + tick * 50L);
             final int reveal = WallDisplay.skyReveal(landing, 78.0, stretched, -64, 320, true);
-            if (Strips.skyFade(stretched) < Strips.FADE_STEPS) {
-                assertTrue(reveal > 0, "skyReveal dropped to 0 while skyFade still active at stretched=" + stretched);
+            if (stretched > 1e-9) {
+                assertTrue(reveal > 0, "skyReveal dropped to 0 while stretch still active at stretched=" + stretched);
             }
         }
-        // Taking off via a movement redraw (advance=false) before tick() must still reveal at least one sky segment.
+        // Full flight via a movement redraw (advance=false) before tick() must still reveal at least one sky segment.
         final Viewer takingOff = new Viewer("nordtal");
         takingOff.turn(true, 0L);
-        assertEquals(0, WallDisplay.skyReveal(takingOff, 78.0, 0.175, -64, 320, false));
-        assertTrue(WallDisplay.skyReveal(takingOff, 78.0, 0.20, -64, 320, false) >= 1);
+        assertEquals(0, WallDisplay.skyReveal(takingOff, 78.0, 0.5, -64, 320, false));
+        assertTrue(WallDisplay.skyReveal(takingOff, 78.0, 1.0, -64, 320, false) >= 1);
     }
 
     @Test

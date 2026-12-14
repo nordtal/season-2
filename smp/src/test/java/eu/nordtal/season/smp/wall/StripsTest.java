@@ -227,7 +227,7 @@ class StripsTest {
         }
 
         final Map<Strips.FallbackKey, Strips.FallbackStrip> partial =
-                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, 0.5, false, -64, 320, 1, Map.of());
+                Strips.fallbackStrips(Look.FIELD, grounds, 4.0, 260.0, 5.0, 1.0, false, -64, 320, 1, Map.of());
         final List<String> skyModels = partial.values().stream()
                 .filter(fb -> fb.key().layer() == Strips.Layer.SKY)
                 .map(Strips.FallbackStrip::model)
@@ -242,8 +242,8 @@ class StripsTest {
         for (final Panel panel : wall.near(4.0, 5.0, 12.0)) {
             grounds.put(panel, Band.Ground.flat(64));
         }
-        int lastGround = 0;
-        int lastSky = Strips.FADE_STEPS;
+        double lastAnchor = Double.NEGATIVE_INFINITY;
+        int lastState = -1;
         for (int tick = 0; tick <= Band.STRETCH_TICKS; tick++) {
             final double stretched = tick / (double) Band.STRETCH_TICKS;
             final Map<Strips.FallbackKey, Strips.FallbackStrip> strips =
@@ -252,19 +252,26 @@ class StripsTest {
             final boolean ground = strips.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.GROUND);
             final boolean sky = strips.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.SKY);
             assertTrue(ground ^ sky, "exactly one fallback layer must show at stretch " + stretched);
-            final int groundFade = Strips.groundFade(stretched);
-            final int skyFade = Strips.skyFade(stretched);
-            assertTrue(groundFade >= lastGround && skyFade <= lastSky, "each fade moves monotonically at " + stretched);
-            assertTrue(groundFade - lastGround <= 1 && lastSky - skyFade <= 1, "no tier is skipped at " + stretched);
-            lastGround = groundFade;
-            lastSky = skyFade;
+            final int state = Strips.fadeState(stretched);
+            assertTrue(state >= lastState && state - lastState <= 1, "rise state moves smoothly at " + stretched);
+            lastState = state;
+            if (tick > 0 && tick < Band.STRETCH_TICKS) {
+                final double risingAnchor = strips.values().stream()
+                        .filter(s -> s.key().segmentY() == Strips.RISING_SEGMENT_Y)
+                        .mapToDouble(Strips.FallbackStrip::anchorY)
+                        .findFirst()
+                        .orElseThrow();
+                assertTrue(risingAnchor >= lastAnchor, "rising anchor must climb monotonically at " + stretched);
+                if (tick == 1) {
+                    assertTrue(
+                            risingAnchor + 48.0 <= 64.0 + 15.0,
+                            "tick 1 rising top must start near ground top, was " + (risingAnchor + 48.0));
+                }
+                lastAnchor = risingAnchor;
+            }
         }
-        assertEquals(0, Strips.groundFade(0));
-        assertEquals(Strips.FADE_STEPS, Strips.skyFade(0));
-        assertEquals(Strips.FADE_STEPS - 1, Strips.groundFade(0.175));
-        assertEquals(Strips.FADE_STEPS, Strips.groundFade(0.20));
-        assertEquals(Strips.FADE_STEPS - 1, Strips.skyFade(0.20));
-        assertEquals(0, Strips.skyFade(0.50));
+        assertEquals(0, Strips.fadeState(0));
+        assertEquals(Strips.RISE_STEPS, Strips.fadeState(1.0));
 
         // Mid and far chunks (e.g. 75 blocks away) stay visible on every take-off tick instead of vanishing.
         for (final double dist : new double[] {20.0, 45.0, 75.0}) {

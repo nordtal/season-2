@@ -17,14 +17,23 @@ final class Strips {
     /** Maximum columns in one field strip or fallback strip. */
     static final int MAX_WIDTH = 8;
 
-    /** Alpha tiers a fallback layer fades through at take-off and landing. At this many it is gone. */
+    /** Alpha tiers a fallback layer fades through when dimmed by {@link Fade#fainter(int)}. */
     static final int FADE_STEPS = 8;
 
-    /** The stretch where ground strips swap to flight segments, 8 of {@link Band#STRETCH_TICKS}. */
-    static final double GROUND_FADE_END = 0.20;
+    /** Discrete vertical rise steps emitted across {@link Band#STRETCH_TICKS} during fallback take-off and landing. */
+    static final int RISE_STEPS = 20;
 
-    /** The stretch by which flight segments finish blooming to full opacity, 20 of {@link Band#STRETCH_TICKS}. */
-    static final double SKY_FADE_END = 0.50;
+    /** Segment key of the upper rising fallback strip during take-off and landing. */
+    static final int RISING_SEGMENT_Y = Integer.MIN_VALUE;
+
+    /** Segment key of the lower extension strip keeping the rising fallback rooted in terrain. */
+    static final int RISING_LOWER_SEGMENT_Y = Integer.MIN_VALUE + 1;
+
+    /** Anchor offset placing a {@code sky_top} strip's upper fade at the grounded wall top. */
+    private static final double RISING_START_OFFSET = 34.0;
+
+    /** Minimum vertical climb of a rising fallback strip above the chunk's ground top, in blocks. */
+    private static final double RISING_CLIMB = 82.0;
 
     /** Height in blocks of one world-anchored flight fallback segment (3 stacked 32-block tiles). */
     static final int SKY_SEGMENT_HEIGHT = 96;
@@ -92,7 +101,7 @@ final class Strips {
 
     /**
      * Builds aligned shader-pack fallback strips anchored strictly to terrain or flight height.
-     * At take-off ground strips fade to tier 7 before swapping to flight segments, never drawing both layers at once.
+     * At take-off and landing a sky-top curtain glides vertically from the ground top into the sky and back.
      */
     static Map<FallbackKey, FallbackStrip> fallbackStrips(
             final Look look,
@@ -109,8 +118,11 @@ final class Strips {
         final Map<FallbackKey, FallbackStrip> result = new LinkedHashMap<>();
         final List<List<Panel>> runs = contiguousRuns(panels.keySet());
         final Map<ChunkKey, Integer> prevChunkTiers = chunkTiersOf(prevTiers);
-        final int skyFade = skyFade(stretched);
-        if (skyFade < FADE_STEPS) {
+        if (stretched <= 1e-9) {
+            GroundFallbacks.add(result, look, runs, panels, playerX, playerY, playerZ, underground, prevChunkTiers, 0);
+            return result;
+        }
+        if (stretched >= 1.0 - 1e-9) {
             addSkyFallbacks(
                     result,
                     look,
@@ -122,47 +134,22 @@ final class Strips {
                     minHeight,
                     maxHeight,
                     prevChunkTiers,
-                    skyFade);
+                    0);
             return result;
         }
-        GroundFallbacks.add(
-                result,
-                look,
-                runs,
-                panels,
-                playerX,
-                playerY,
-                playerZ,
-                underground,
-                prevChunkTiers,
-                groundFade(stretched));
+        addRisingSkyFallbacks(result, look, runs, panels, playerX, playerY, playerZ, stretched, prevChunkTiers);
         return result;
     }
 
-    /** How many alpha tiers fainter the ground strips stand at {@code stretched}, {@link #FADE_STEPS} once swapped. */
-    static int groundFade(final double stretched) {
-        if (stretched >= GROUND_FADE_END - 1e-9) {
-            return FADE_STEPS;
-        }
-        final int step = (int) Math.floor(Math.max(0.0, stretched) / GROUND_FADE_END * FADE_STEPS + 1e-9);
-        return Math.clamp(step, 0, FADE_STEPS - 1);
-    }
-
-    /** How many alpha tiers fainter the flight segments stand at {@code stretched}, {@link #FADE_STEPS} before swap. */
-    static int skyFade(final double stretched) {
-        if (stretched < GROUND_FADE_END - 1e-9) {
-            return FADE_STEPS;
-        }
-        if (stretched >= SKY_FADE_END - 1e-9) {
+    /** Discrete fallback rise state at {@code stretched}, changing every 2 ticks across take-off and landing. */
+    static int fadeState(final double stretched) {
+        if (stretched <= 1e-9) {
             return 0;
         }
-        final double in = (stretched - GROUND_FADE_END) / (SKY_FADE_END - GROUND_FADE_END);
-        return Math.clamp(FADE_STEPS - 1 - (int) Math.floor(in * (FADE_STEPS - 1) + 1e-9), 1, FADE_STEPS - 1);
-    }
-
-    /** One number for the take-off fade at {@code stretched}, which changes whenever a fallback layer must redraw. */
-    static int fadeState(final double stretched) {
-        return groundFade(stretched) * (FADE_STEPS + 1) + skyFade(stretched);
+        if (stretched >= 1.0 - 1e-9) {
+            return RISE_STEPS;
+        }
+        return Math.clamp((int) Math.floor(stretched * RISE_STEPS + 1e-9) + 1, 1, RISE_STEPS - 1);
     }
 
     private static Map<ChunkKey, Integer> chunkTiersOf(final Map<FallbackKey, Integer> prevTiers) {
@@ -229,6 +216,122 @@ final class Strips {
                 new FieldAppearance(look.stripModel(width, first.width()), List.copyOf(tints)),
                 new Band.Range(groundMin, groundMax),
                 new Band.Range(skyMin, skyMax));
+    }
+
+    private static void addRisingSkyFallbacks(
+            final Map<FallbackKey, FallbackStrip> out,
+            final Look look,
+            final List<List<Panel>> runs,
+            final Map<Panel, Band.Ground> grounds,
+            final double playerX,
+            final double playerY,
+            final double playerZ,
+            final double stretched,
+            final Map<ChunkKey, Integer> prevChunkTiers) {
+        final double ease = stretched * stretched;
+        for (final List<Panel> run : runs) {
+            emitAlignedRun(
+                    run,
+                    Layer.SKY,
+                    RISING_SEGMENT_Y,
+                    playerX,
+                    playerZ,
+                    prevChunkTiers,
+                    true,
+                    0,
+                    (p, s, t, fade) -> decomposeRising(out, look, grounds, playerY, ease, p, s, 0, MAX_WIDTH, t, fade));
+        }
+    }
+
+    private static void decomposeRising(
+            final Map<FallbackKey, FallbackStrip> out,
+            final Look look,
+            final Map<Panel, Band.Ground> grounds,
+            final double playerY,
+            final double ease,
+            final Panel[] panels,
+            final int[] runIndices,
+            final int lo,
+            final int hi,
+            final int chunkTier,
+            final Fade fade) {
+        final int size = hi - lo;
+        for (int i = lo; i < hi; i++) {
+            if (runIndices[i] < 0) {
+                if (size > 1) {
+                    final int mid = lo + size / 2;
+                    decomposeRising(out, look, grounds, playerY, ease, panels, runIndices, lo, mid, chunkTier, fade);
+                    decomposeRising(out, look, grounds, playerY, ease, panels, runIndices, mid, hi, chunkTier, fade);
+                }
+                return;
+            }
+        }
+        emitRisingChunk(out, look, grounds, playerY, ease, panels, lo, hi, chunkTier, fade);
+    }
+
+    private static void emitRisingChunk(
+            final Map<FallbackKey, FallbackStrip> out,
+            final Look look,
+            final Map<Panel, Band.Ground> grounds,
+            final double playerY,
+            final double ease,
+            final Panel[] panels,
+            final int lo,
+            final int hi,
+            final int chunkTier,
+            final Fade fade) {
+        final int size = hi - lo;
+        double topSum = 0.0;
+        int known = 0;
+        int minFoot = Integer.MAX_VALUE;
+        for (int i = lo; i < hi; i++) {
+            final Band.Ground g = grounds.getOrDefault(panels[i], Band.Ground.UNKNOWN);
+            if (!g.equals(Band.Ground.UNKNOWN)) {
+                topSum += g.top();
+                minFoot = Math.min(minFoot, g.foot());
+                known++;
+            }
+        }
+        final double chunkTop = known > 0 ? topSum / known : playerY;
+        final double chunkFoot = known > 0 ? minFoot : Math.floor(playerY) - 8.0;
+        final double startAnchorY = chunkTop - RISING_START_OFFSET;
+        final double endAnchorY = Math.max(chunkTop + RISING_CLIMB, playerY + SKY_ABOVE + 16.0);
+        final double anchorY = startAnchorY + (endAnchorY - startAnchorY) * ease;
+        final Panel first = panels[lo];
+        final Panel last = panels[hi - 1];
+        final double cx = (first.x() + last.x()) * 0.5;
+        final double cz = (first.z() + last.z()) * 0.5;
+        final int firstSlot = Math.min(first.slot(), last.slot());
+        final FallbackKey topKey =
+                new FallbackKey(first.edgeSeed(), first.yaw(), firstSlot, size, Layer.SKY, RISING_SEGMENT_Y);
+        out.put(
+                topKey,
+                new FallbackStrip(
+                        topKey,
+                        cx,
+                        cz,
+                        first.yaw(),
+                        first.width(),
+                        anchorY,
+                        0.0,
+                        look.fallbackSkyModel(fade, size, lo, true),
+                        chunkTier));
+        if (anchorY - SKY_SEGMENT_HEIGHT / 2.0 > chunkFoot - 8.0) {
+            final FallbackKey lowerKey =
+                    new FallbackKey(first.edgeSeed(), first.yaw(), firstSlot, size, Layer.SKY, RISING_LOWER_SEGMENT_Y);
+            out.put(
+                    lowerKey,
+                    new FallbackStrip(
+                            lowerKey,
+                            cx,
+                            cz,
+                            first.yaw(),
+                            first.width(),
+                            anchorY - SKY_SEGMENT_HEIGHT,
+                            0.0,
+                            look.fallbackSkyModel(fade, size, lo, false),
+                            chunkTier));
+        }
     }
 
     private static void addSkyFallbacks(
@@ -377,16 +480,9 @@ final class Strips {
             return Math.min(start, end) < TIER_BOUNDS.length;
         }
 
-        /** This fade {@code steps} alpha tiers fainter, clamping visible boundaries at the last visible tier. */
+        /** This fade {@code steps} alpha tiers fainter, clamping at transparent beyond the last tier. */
         Fade fainter(final int steps) {
-            return new Fade(shiftVisible(start, steps), shiftVisible(end, steps));
-        }
-
-        private static int shiftVisible(final int tier, final int steps) {
-            if (tier >= TIER_BOUNDS.length - 1) {
-                return tier;
-            }
-            return Math.min(tier + steps, TIER_BOUNDS.length - 2);
+            return new Fade(Math.min(start + steps, TIER_BOUNDS.length), Math.min(end + steps, TIER_BOUNDS.length));
         }
     }
 

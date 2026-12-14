@@ -73,44 +73,24 @@ public final class BorderWall implements Listener {
     private final Map<UUID, Location> mounts = new HashMap<>();
     private final Map<UUID, Long> outside = new HashMap<>();
 
-    /** Since when each player whom the last save left outside drifts back in. */
     private final Map<UUID, Long> drifting = new HashMap<>();
-
     private final Map<UUID, Long> bounced = new HashMap<>();
     private final Map<UUID, Long> walkPushed = new HashMap<>();
     private final Set<EnderPearl> pearls = new HashSet<>();
-
     private final WallDisplay display;
     private final Clock clock;
-
-    /** Runs a task one tick later, after the client has cleared its entities on a respawn or a world change. */
     private final Consumer<Runnable> nextTick;
-
-    /** Plays the push back's sound to the player it pushed. */
     private final Consumer<Player> pushSound;
-
     private Map<String, Walls.Drawn> walls = Map.of();
     private final Map<UUID, Long> pushed = new HashMap<>();
-
-    /** The world whose regions open with milestones. */
     private final String overworld;
-
-    /** How far a front travels, in blocks per second. */
     private final DoubleSupplier speed;
-
     private @Nullable CustomBorderSpec spec;
-
-    /** The overworld's regions that are fully playable. */
     private Set<String> open = Set.of();
-
-    /** The overworld's openings whose front still spreads, in their order. */
     private List<Front.Stage> stages = List.of();
-
-    /** Whether the initial open regions have been loaded. */
     private boolean loaded;
-
-    /** When the walls were last read, in milliseconds. */
     private long readAt;
+    private final SpreadSchedule spreadSchedule = new SpreadSchedule();
 
     public BorderWall(
             final Clock clock,
@@ -119,13 +99,25 @@ public final class BorderWall implements Listener {
             final Predicate<Player> admin,
             final String overworld,
             final DoubleSupplier speed) {
+        this(clock, nextTick, pushSound, admin, overworld, speed, new WallPackets(), new Grounds());
+    }
+
+    BorderWall(
+            final Clock clock,
+            final Consumer<Runnable> nextTick,
+            final Consumer<Player> pushSound,
+            final Predicate<Player> admin,
+            final String overworld,
+            final DoubleSupplier speed,
+            final WallSink packets,
+            final Grounds grounds) {
         this.admin = admin;
         this.clock = clock;
         this.nextTick = nextTick;
         this.pushSound = pushSound;
         this.overworld = overworld;
         this.speed = speed;
-        this.display = new WallDisplay(clock, nextTick);
+        this.display = new WallDisplay(clock, nextTick, packets, grounds);
     }
 
     /**
@@ -174,6 +166,7 @@ public final class BorderWall implements Listener {
         more.add(new Front.Stage(fresh, clock.millis()));
         stages = List.copyOf(more);
         readOverworld();
+        spreadSchedule.scheduleNext(readAt);
         showOverworld(online);
     }
 
@@ -235,17 +228,36 @@ public final class BorderWall implements Listener {
         stages = List.copyOf(left);
     }
 
-    private static final long SPREAD_STEP_MS = WallPackets.SPREAD_INTERP_TICKS * 50L;
+    private boolean expansionActive() {
+        return spreadSchedule.active(!stages.isEmpty());
+    }
 
     // shortcut: Rebuilds the overworld wall on the main thread every 200 ms; move off-thread past 100+ corners.
     private void spread(final Collection<? extends Player> online) {
-        final long now = clock.millis();
-        if (stages.isEmpty() || now - readAt < SPREAD_STEP_MS) return;
-        final long scheduled = readAt + SPREAD_STEP_MS;
+        spreadSchedule.tick(
+                overworld,
+                display,
+                walls,
+                !stages.isEmpty(),
+                clock.millis(),
+                online,
+                this::evaluateOverworldAt,
+                this::applyRead,
+                () -> readAndShowOverworld(online),
+                () -> !stages.isEmpty(),
+                at -> readAt = at);
+    }
+
+    private Walls.@Nullable Read evaluateOverworldAt(final long atMs) {
+        return spec == null
+                ? null
+                : Walls.readOverworld(
+                        spec, overworld, BorderWall::environment, walls, open, stages, atMs, speed.getAsDouble());
+    }
+
+    private void readAndShowOverworld(final Collection<? extends Player> online) {
         readOverworld();
-        if (now - scheduled < SPREAD_STEP_MS) readAt = scheduled;
         display.clearGroundShapes(overworld);
-        if (stages.isEmpty()) display.clearGrounds(overworld);
         showOverworld(online);
     }
 
@@ -259,6 +271,7 @@ public final class BorderWall implements Listener {
     }
 
     private void redraw(final Collection<? extends Player> online) {
+        spreadSchedule.reset();
         read();
         pearls.clear();
         for (final String name : walls.keySet()) {
@@ -281,7 +294,7 @@ public final class BorderWall implements Listener {
             if (drawn != null && !bypass(player) && !drawn.wall().inside(at.getX(), at.getZ())) {
                 drifting.put(player.getUniqueId(), clock.millis());
             }
-            display.show(walls, player, Objects.requireNonNull(player.getLocation()));
+            display.show(walls, player, Objects.requireNonNull(player.getLocation()), expansionActive());
         }
     }
 
@@ -290,6 +303,7 @@ public final class BorderWall implements Listener {
         for (final Player player : online) {
             display.clear(player);
         }
+        display.close();
         walls = Map.of();
     }
 
@@ -306,12 +320,10 @@ public final class BorderWall implements Listener {
         return drawn != null && !bypass(player) && outsideEntity(drawn.wall(), at.getX(), at.getZ());
     }
 
-    /** Whether the block at {@code blockX}, {@code blockZ} lies outside {@code wall}, by its middle. */
     static boolean outside(final Wall wall, final int blockX, final int blockZ) {
         return !wall.inside(blockX + 0.5, blockZ + 0.5);
     }
 
-    /** Whether an entity at {@code x}, {@code z} lies outside {@code wall}. */
     static boolean outsideEntity(final Wall wall, final double x, final double z) {
         return !wall.inside(x, z);
     }
@@ -329,19 +341,16 @@ public final class BorderWall implements Listener {
         }
     }
 
-    /** Refuses a block a player breaks outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void breaking(final BlockBreakEvent event) {
         refuseBlock(event, event.getPlayer(), event.getBlock());
     }
 
-    /** Refuses a bucket a player empties outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void emptying(final PlayerBucketEmptyEvent event) {
         refuseBlock(event, event.getPlayer(), event.getBlock());
     }
 
-    /** Refuses a bucket a player fills outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void filling(final PlayerBucketFillEvent event) {
         refuseBlock(event, event.getPlayer(), event.getBlock());
@@ -354,64 +363,49 @@ public final class BorderWall implements Listener {
         }
     }
 
-    /** Refuses right-clicking an entity outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void interactingEntity(final PlayerInteractEntityEvent event) {
         refuseEntity(event, event.getPlayer(), event.getRightClicked());
     }
 
-    /** Refuses interacting at a point on an entity outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void interactingAtEntity(final PlayerInteractAtEntityEvent event) {
         refuseEntity(event, event.getPlayer(), event.getRightClicked());
     }
 
-    /** Refuses manipulating an armor stand outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void manipulatingArmorStand(final PlayerArmorStandManipulateEvent event) {
         refuseEntity(event, event.getPlayer(), event.getRightClicked());
     }
 
-    /** Refuses scooping an entity into a bucket outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void bucketingEntity(final PlayerBucketEntityEvent event) {
         refuseEntity(event, event.getPlayer(), event.getEntity());
     }
 
-    /** Refuses placing an entity such as a boat, minecart or armor stand outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void placingEntity(final EntityPlaceEvent event) {
         refuseEntity(event, event.getPlayer(), event.getEntity());
     }
 
-    /** Refuses placing a hanging entity such as an item frame or painting outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void placingHanging(final HangingPlaceEvent event) {
         refuseEntity(event, event.getPlayer(), event.getEntity());
     }
 
-    /** Refuses breaking a hanging entity such as an item frame or painting outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void breakingHanging(final HangingBreakByEntityEvent event) {
-        if (event.getRemover() instanceof final Player player) {
-            refuseEntity(event, player, event.getEntity());
-        }
+        if (event.getRemover() instanceof final Player player) refuseEntity(event, player, event.getEntity());
     }
 
-    /** Refuses a player directly attacking a vehicle such as a boat or minecart outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void damagingVehicle(final VehicleDamageEvent event) {
-        if (event.getAttacker() instanceof final Player player) {
-            refuseEntity(event, player, event.getVehicle());
-        }
+        if (event.getAttacker() instanceof final Player player) refuseEntity(event, player, event.getVehicle());
     }
 
-    /** Refuses a player directly attacking an entity outside the border. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void damagingEntity(final EntityDamageByEntityEvent event) {
-        if (event.getDamager() instanceof final Player player) {
-            refuseEntity(event, player, event.getEntity());
-        }
+        if (event.getDamager() instanceof final Player player) refuseEntity(event, player, event.getEntity());
     }
 
     private void refuseEntity(final Cancellable event, final @Nullable Player player, final Entity entity) {
@@ -424,18 +418,15 @@ public final class BorderWall implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void blockPlaced(final BlockPlaceEvent event) {
         final Block block = event.getBlock();
-        if (display.changed(walls, block)) {
-            display.redrawNear(walls, block.getLocation());
-        }
+        if (display.changed(walls, block)) display.redrawNear(walls, block.getLocation(), expansionActive());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void blockBroken(final BlockBreakEvent event) {
         final Block block = event.getBlock();
         if (display.changed(walls, block)) {
-            // The broken block is still in the world while its event runs.
             final Location at = block.getLocation();
-            nextTick.accept(() -> display.redrawNear(walls, at));
+            nextTick.accept(() -> display.redrawNear(walls, at, expansionActive()));
         }
     }
 
@@ -451,7 +442,7 @@ public final class BorderWall implements Listener {
             return;
         }
         if (event.hasChangedBlock()) {
-            display.show(walls, player, to);
+            display.show(walls, player, to, expansionActive());
         }
     }
 
@@ -595,13 +586,14 @@ public final class BorderWall implements Listener {
     }
 
     public void tick(final Collection<? extends Player> players) {
+        final boolean expanding = expansionActive();
+        players.forEach(player -> display.tick(walls, player, expanding));
         spread(players);
         if (walls.isEmpty()) {
             return;
         }
         pearls.removeIf(pearl -> !pearl.isValid());
         pearls.forEach(this::bounce);
-        players.forEach(player -> display.tick(walls, player));
         final Set<UUID> seen = new HashSet<>();
         for (final Player player : players) {
             final Entity moving = Push.root(player);
@@ -698,31 +690,29 @@ public final class BorderWall implements Listener {
     /** A teleport has its own event, and the player stands at the target only after it. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void teleported(final PlayerTeleportEvent event) {
-        final Player player = event.getPlayer();
-        resetState(player.getUniqueId());
-        nextTick.accept(() -> refresh(player));
+        rebind(event.getPlayer(), false);
     }
 
     @EventHandler
     public void joined(final PlayerJoinEvent event) {
-        final Player player = event.getPlayer();
-        resetState(player.getUniqueId());
-        nextTick.accept(() -> refresh(player));
+        rebind(event.getPlayer(), false);
     }
 
     @EventHandler
     public void changedWorld(final PlayerChangedWorldEvent event) {
-        final Player player = event.getPlayer();
-        display.clear(player);
-        resetState(player.getUniqueId());
-        nextTick.accept(() -> refresh(player));
+        rebind(event.getPlayer(), true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void respawned(final PlayerRespawnEvent event) {
-        final Player player = event.getPlayer();
         // A respawn in the same world keeps the client's entities, so the old panels are removed.
-        display.clear(player);
+        rebind(event.getPlayer(), true);
+    }
+
+    private void rebind(final Player player, final boolean clear) {
+        if (clear) {
+            display.clear(player);
+        }
         resetState(player.getUniqueId());
         nextTick.accept(() -> refresh(player));
     }
@@ -750,7 +740,7 @@ public final class BorderWall implements Listener {
             if (drawn != null && !bypass(player) && !drawn.wall().inside(at.getX(), at.getZ())) {
                 player.teleport(inside(at, drawn.wall().returnPoint(at.getX(), at.getZ())));
             }
-            display.show(walls, player, Objects.requireNonNull(player.getLocation()));
+            display.show(walls, player, Objects.requireNonNull(player.getLocation()), expansionActive());
         }
     }
 

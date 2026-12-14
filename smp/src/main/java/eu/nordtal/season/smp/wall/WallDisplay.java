@@ -1,7 +1,7 @@
 package eu.nordtal.season.smp.wall;
 
 import java.time.Clock;
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,7 +17,6 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
-import org.jspecify.annotations.Nullable;
 
 /** Manages packet-based wall strips, ground heights, lighting and skyward stretches for online viewers. */
 final class WallDisplay {
@@ -25,21 +24,31 @@ final class WallDisplay {
     /** Client interpolation duration in ticks for each discrete step of a rising or sinking fallback curtain. */
     private static final int SKY_RISE_INTERP_TICKS = 2;
 
+    /** Teleport distance threshold beyond which an active expansion view resets immediately instead of deferring. */
+    private static final double TELEPORT_RESET_DIST = 40.0;
+
     private final WallSink packets;
-    private final Grounds grounds = new Grounds();
+    private final Grounds grounds;
     private final Map<UUID, Viewer> viewers = new HashMap<>();
     private final Set<UUID> pendingChunkRedraws = new HashSet<>();
     private final Clock clock;
-    private final Consumer<Runnable> nextTick;
 
-    WallDisplay(final Clock clock, final Consumer<Runnable> nextTick) {
-        this(clock, nextTick, new WallPackets());
+    WallDisplay(final Clock clock, final Consumer<Runnable> ignoredNextTick) {
+        this(clock, ignoredNextTick, new WallPackets(), new Grounds());
     }
 
-    WallDisplay(final Clock clock, final Consumer<Runnable> nextTick, final WallSink packets) {
+    WallDisplay(final Clock clock, final Consumer<Runnable> ignoredNextTick, final WallSink packets) {
+        this(clock, ignoredNextTick, packets, new Grounds());
+    }
+
+    WallDisplay(
+            final Clock clock,
+            final Consumer<Runnable> ignoredNextTick,
+            final WallSink packets,
+            final Grounds grounds) {
         this.clock = clock;
-        this.nextTick = nextTick;
         this.packets = packets;
+        this.grounds = grounds;
     }
 
     void clearGrounds() {
@@ -65,6 +74,11 @@ final class WallDisplay {
         if (viewer != null) {
             packets.remove(player.getUniqueId(), viewer.forgetAll());
         }
+    }
+
+    /** Releases transport resources such as packet listeners when the border wall stops. */
+    void close() {
+        packets.close();
     }
 
     /** Forgets the grounds near a changed block beside the wall, and tells whether there were any. */
@@ -109,20 +123,28 @@ final class WallDisplay {
     }
 
     /** Draws the wall again for every player whose shown panels may stand on the ground at {@code at}. */
-    void redrawNear(final Map<String, Walls.Drawn> walls, final Location at) {
+    void redrawNear(final Map<String, Walls.Drawn> walls, final Location at, final boolean expansionActive) {
         final double reach = Band.reach(Look.FIELD) + Grounds.SPREAD + 16.0;
         for (final Player player : at.getWorld().getPlayers()) {
             final Location location = Objects.requireNonNull(player.getLocation());
             final double dx = location.getX() - at.getX();
             final double dz = location.getZ() - at.getZ();
             if (player.isOnline() && viewers.containsKey(player.getUniqueId()) && dx * dx + dz * dz <= reach * reach) {
-                show(walls, player, location);
+                show(walls, player, location, expansionActive);
             }
         }
     }
 
     /** Sends the player what changed in their part of the wall at {@code at}. */
     void show(final Map<String, Walls.Drawn> walls, final Player player, final Location at) {
+        show(walls, player, at, false);
+    }
+
+    void show(
+            final Map<String, Walls.Drawn> walls,
+            final Player player,
+            final Location at,
+            final boolean expansionActive) {
         final UUID id = player.getUniqueId();
         final String world = at.getWorld().getName();
         final Walls.Drawn drawn = walls.get(world);
@@ -140,11 +162,21 @@ final class WallDisplay {
         final Look look = drawn.look();
         if (look.field()) {
             packets.remove(id, viewer.forget(viewer.shown().keySet()));
-            showStrips(id, viewer, drawn, player, at);
+            if (expansionActive && !viewer.liveFields().isEmpty()) {
+                final double moved = Double.isNaN(viewer.lastShowX())
+                        ? 0.0
+                        : Math.hypot(at.getX() - viewer.lastShowX(), at.getZ() - viewer.lastShowZ());
+                if (moved < TELEPORT_RESET_DIST) {
+                    return;
+                }
+                FieldSync.cancelStaged(packets, id, viewer);
+                FallbackSync.cancelStaged(packets, id, viewer);
+            }
+            viewer.markShowPosition(at.getX(), at.getZ());
+            showStaticStrips(id, viewer, drawn, player, at);
             return;
         }
-        packets.remove(id, viewer.forgetFields(viewer.fieldStrips().keySet()));
-        packets.remove(id, viewer.forgetFallbacks(viewer.fallbackStrips().keySet()));
+        packets.remove(id, viewer.forgetAllStrips());
         final Map<Panel, Band.Seen> seen =
                 Band.seen(drawn.wall(), look, at.getX(), at.getZ(), false, panel -> Band.Ground.UNKNOWN);
         final Band.Change change = Band.change(viewer.seen(), seen);
@@ -155,16 +187,223 @@ final class WallDisplay {
         showPixel(id, viewer, change, Band.base(at.getY()));
     }
 
-    /** Advances skyward stretch, pending chunk refreshes and day/night fallback brightness for {@code player}. */
-    void tick(final Map<String, Walls.Drawn> walls, final Player player) {
-        if (pendingChunkRedraws.remove(player.getUniqueId()) && player.isOnline()) {
-            show(walls, player, Objects.requireNonNull(player.getLocation()));
+    /** Pre-warms replacement strips for one expansion step or final static settle two ticks ahead of commit. */
+    void prewarmStep(
+            final String overworld,
+            final Walls.Drawn fromDrawn,
+            final Walls.Drawn toDrawn,
+            final Collection<? extends Player> online,
+            final long commitAtMs,
+            final long glideEndMs,
+            final boolean staticSettle) {
+        if (!toDrawn.look().field()) {
+            return;
         }
-        stretch(walls, player);
+        final long now = clock.millis();
+        final ExpansionPlan plan = staticSettle ? null : ExpansionPlan.between(fromDrawn.wall(), toDrawn.wall());
+        for (final Player player : online) {
+            final Location at = Objects.requireNonNull(player.getLocation());
+            if (!at.getWorld().getName().equals(overworld)) {
+                continue;
+            }
+            final UUID id = player.getUniqueId();
+            final Viewer viewer = viewers.computeIfAbsent(id, ignored -> new Viewer(overworld));
+            if (viewer.liveFields().isEmpty()) {
+                showStaticStrips(id, viewer, fromDrawn, player, at);
+            }
+            viewer.markShowPosition(at.getX(), at.getZ());
+            if (staticSettle) {
+                ExpansionSync.prewarmStaticSettle(
+                        this, packets, grounds, id, viewer, toDrawn, player, at, now, commitAtMs);
+            } else {
+                ExpansionSync.prewarmExpansion(
+                        this,
+                        packets,
+                        grounds,
+                        id,
+                        viewer,
+                        fromDrawn,
+                        toDrawn,
+                        Objects.requireNonNull(plan),
+                        player,
+                        at,
+                        now,
+                        commitAtMs,
+                        glideEndMs);
+            }
+            if (hasStagedEntities(viewer)) {
+                viewer.attachStagePing(packets.ping(id));
+            }
+        }
+    }
+
+    private static boolean hasStagedEntities(final Viewer viewer) {
+        final Viewer.StagedFields sf = viewer.stagedFields();
+        final Viewer.StagedFallbacks sfb = viewer.stagedFallbacks();
+        return (sf != null && !sf.staged().isEmpty())
+                || (sfb != null && !sfb.staged().isEmpty());
+    }
+
+    /** Returns whether every viewer in {@code overworld} has warmed up staged entities on the client. */
+    boolean readyToCommit(
+            final String overworld, final Collection<? extends Player> online, final boolean staticSettle) {
+        for (final Player player : online) {
+            final Location at = Objects.requireNonNull(player.getLocation());
+            if (!at.getWorld().getName().equals(overworld)) {
+                continue;
+            }
+            final UUID id = player.getUniqueId();
+            final Viewer viewer = viewers.get(id);
+            if (viewer == null) {
+                continue;
+            }
+            final Viewer.StagedFields fields = viewer.stagedFields();
+            if (fields != null && fields.expansionStep() && !fields.ready(packets, id, viewer.tick())) {
+                return false;
+            }
+            final Viewer.StagedFallbacks fallbacks = viewer.stagedFallbacks();
+            if (fallbacks != null && fallbacks.expansionStep() && !fallbacks.ready(packets, id, viewer.tick())) {
+                return false;
+            }
+            if (staticSettle && !viewer.commitSettled(packets, id)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Commits the pre-warmed expansion step or static settle in one atomic bundle per viewer layer. */
+    void commitStep(
+            final Map<String, Walls.Drawn> walls,
+            final String overworld,
+            final Collection<? extends Player> online,
+            final long now,
+            final long glideEndMs,
+            final boolean staticSettle) {
+        final Walls.Drawn drawn = walls.get(overworld);
+        if (drawn == null) {
+            return;
+        }
+        for (final Player player : online) {
+            final Location at = Objects.requireNonNull(player.getLocation());
+            if (!at.getWorld().getName().equals(overworld)) {
+                continue;
+            }
+            final UUID id = player.getUniqueId();
+            final Viewer viewer = viewers.get(id);
+            if (viewer == null || !drawn.look().field()) {
+                show(walls, player, at, false);
+                continue;
+            }
+            if (viewer.stagedFields() == null && viewer.stagedFallbacks() == null) {
+                showStaticStrips(id, viewer, drawn, player, at);
+                continue;
+            }
+            final int glideTicks = staticSettle ? 0 : WallPackets.SPREAD_INTERP_TICKS;
+            final double endStretched = staticSettle ? viewer.stretched(now) : viewer.stretched(glideEndMs);
+            final boolean stretchActive = viewer.left(now) > 0;
+            syncLighting(id, drawn.look(), at.getWorld().getTime());
+            final int fbBright = WallPackets.fallbackBright(drawn.look(), viewer.fallbackNight());
+            final Viewer.FallbackPhase currentPhase = Viewer.FallbackPhase.of(viewer.stretched(now));
+            final Viewer.StagedFallbacks stagedFb = viewer.stagedFallbacks();
+            final boolean phaseMismatch = !staticSettle
+                    && stagedFb != null
+                    && stagedFb.plannedPhase() != null
+                    && stagedFb.plannedPhase() != currentPhase;
+            // Field and fallback render mutually exclusively; separate bundles keep peak packet counts halved.
+            FieldSync.commit(packets, id, viewer, endStretched, glideTicks, stretchActive);
+            FallbackSync.commit(packets, id, viewer, fbBright, glideTicks);
+            viewer.markCommitPing(staticSettle ? 0 : packets.ping(id));
+            viewer.markGlideUntil(staticSettle ? 0L : glideEndMs);
+            if (!staticSettle) {
+                viewer.markFallbackRise(Strips.fadeState(viewer.stretched(now)));
+            }
+            if (phaseMismatch) {
+                ExpansionSync.stageFallbackLayer(
+                        this, packets, grounds, id, viewer, drawn, player, at, now, SKY_RISE_INTERP_TICKS);
+            }
+        }
+    }
+
+    /** Advances tick timers, commits non-expansion swaps, destroys retired strips, stretches and syncs light. */
+    void tick(final Map<String, Walls.Drawn> walls, final Player player) {
+        tick(walls, player, false);
+    }
+
+    void tick(final Map<String, Walls.Drawn> walls, final Player player, final boolean expansionActive) {
+        final UUID id = player.getUniqueId();
+        final Viewer viewer = viewers.get(id);
+        final long now = clock.millis();
+        if (viewer != null) {
+            viewer.advanceTick();
+            final int[] due = viewer.drainDueRetirements();
+            if (due.length > 0) {
+                packets.remove(id, due);
+            }
+            commitReadyNonExpansionSwaps(walls, player, viewer, now);
+        }
+        if (pendingChunkRedraws.remove(id) && player.isOnline()) {
+            show(walls, player, Objects.requireNonNull(player.getLocation()), expansionActive);
+        }
+        stretch(walls, player, expansionActive);
         final Walls.Drawn drawn = walls.get(player.getWorld().getName());
         if (drawn != null && drawn.look() == Look.FIELD) {
-            syncLighting(player.getUniqueId(), drawn.look(), player.getWorld().getTime());
+            syncLighting(id, drawn.look(), player.getWorld().getTime());
         }
+    }
+
+    /** Advances one viewer tick directly for unit tests without needing a Bukkit {@link Player}. */
+    void tickViewerForTest(final UUID id, final Viewer viewer, final Look look, final long now) {
+        viewer.advanceTick();
+        final int[] due = viewer.drainDueRetirements();
+        if (due.length > 0) {
+            packets.remove(id, due);
+        }
+        final Viewer.StagedFields sf = viewer.stagedFields();
+        if (sf != null && !sf.expansionStep() && sf.ready(packets, id, viewer.tick())) {
+            final int left = viewer.left(now);
+            final double targetStretched = left > 0 ? (viewer.skyward() ? 1.0 : 0.0) : viewer.stretched(now);
+            FieldSync.commit(packets, id, viewer, targetStretched, left > 0 ? left : sf.glideTicks(), left > 0);
+        }
+        final Viewer.StagedFallbacks sfb = viewer.stagedFallbacks();
+        if (sfb != null && !sfb.expansionStep() && sfb.ready(packets, id, viewer.tick())) {
+            final int bright = WallPackets.fallbackBright(look, viewer.fallbackNight());
+            FallbackSync.commit(packets, id, viewer, bright, sfb.glideTicks());
+        }
+    }
+
+    private void commitReadyNonExpansionSwaps(
+            final Map<String, Walls.Drawn> walls, final Player player, final Viewer viewer, final long now) {
+        final UUID id = player.getUniqueId();
+        final Walls.Drawn drawn = walls.get(player.getWorld().getName());
+        if (drawn == null || !drawn.look().field()) {
+            return;
+        }
+        final Viewer.StagedFields sf = viewer.stagedFields();
+        final boolean commitFields = sf != null && !sf.expansionStep() && sf.ready(packets, id, viewer.tick());
+        final Viewer.StagedFallbacks sfb = viewer.stagedFallbacks();
+        final boolean commitFallbacks = sfb != null && !sfb.expansionStep() && sfb.ready(packets, id, viewer.tick());
+        if (!commitFields && !commitFallbacks) {
+            return;
+        }
+        final int fieldGlideTicks = sf == null ? 0 : sf.glideTicks();
+        final int fbGlideTicks = sfb == null ? 0 : sfb.glideTicks();
+        syncLighting(id, drawn.look(), player.getWorld().getTime());
+        final int fbBright = WallPackets.fallbackBright(drawn.look(), viewer.fallbackNight());
+        final int remGlide = viewer.remainingGlideTicks(now);
+        final int left = viewer.left(now);
+        packets.bundle(id, () -> {
+            if (commitFields) {
+                final double endStretched = remGlide > 0
+                        ? viewer.stretched(viewer.glideEndMs())
+                        : (left > 0 ? (viewer.skyward() ? 1.0 : 0.0) : viewer.stretched(now));
+                final int ticks = remGlide > 0 ? remGlide : (left > 0 ? left : fieldGlideTicks);
+                FieldSync.commit(packets, id, viewer, endStretched, ticks, left > 0);
+            }
+            if (commitFallbacks) {
+                FallbackSync.commit(packets, id, viewer, fbBright, remGlide > 0 ? remGlide : fbGlideTicks);
+            }
+        });
     }
 
     /** Updates Overworld fallback strip brightness only when day or night flips for {@code id}. */
@@ -182,13 +421,17 @@ final class WallDisplay {
         }
         viewer.markFallbackNight(night);
         final int brightness = WallPackets.fallbackBright(look, night);
-        for (final Viewer.ShownFallback shown : viewer.fallbackStrips().values()) {
-            packets.updateFallbackBrightness(id, shown.id(), brightness);
+        for (final Viewer.LiveFallback live : viewer.liveFallbacks().values()) {
+            packets.updateFallbackBrightness(id, live.id(), brightness);
         }
     }
 
     /** Stretches the field's strips up to the build limit once the player flies, and back once they are down. */
     void stretch(final Map<String, Walls.Drawn> walls, final Player player) {
+        stretch(walls, player, false);
+    }
+
+    void stretch(final Map<String, Walls.Drawn> walls, final Player player, final boolean expansionActive) {
         final UUID id = player.getUniqueId();
         final Viewer viewer = viewers.get(id);
         final Walls.Drawn drawn = walls.get(player.getWorld().getName());
@@ -217,14 +460,30 @@ final class WallDisplay {
             viewer.turn(skyward, now);
         }
         final double stretched = viewer.stretched(now);
-        // Only this once-per-tick path advances the reveal, so a movement redraw in the same tick cannot add a second.
         final int reveal = skyReveal(
                 viewer, viewer.anchorFeet(at.getY()), stretched, world.getMinHeight(), world.getMaxHeight(), true);
         final int fade = Strips.fadeState(stretched);
+        if (expansionActive && !viewer.liveFields().isEmpty()) {
+            viewer.markSkyReveal(reveal);
+            if (turned) {
+                final int remGlide = viewer.remainingGlideTicks(now);
+                final int stretchTicks = remGlide > 0 ? remGlide : Math.max(1, viewer.left(now));
+                final double targetStretched =
+                        remGlide > 0 ? viewer.stretched(viewer.glideEndMs()) : (skyward ? 1.0 : 0.0);
+                FieldSync.stretchLive(packets, id, viewer, targetStretched, stretchTicks);
+                viewer.markFallbackRise(fade);
+                if (viewer.stagedFallbacks() == null
+                        || !viewer.stagedFallbacks().expansionStep()) {
+                    ExpansionSync.stageFallbackLayer(
+                            this, packets, grounds, id, viewer, drawn, player, at, now, SKY_RISE_INTERP_TICKS);
+                }
+            }
+            return;
+        }
         if (turned || reveal != viewer.lastSkyReveal() || fade != viewer.lastFallbackRise()) {
             viewer.markSkyReveal(reveal);
             viewer.markFallbackRise(fade);
-            show(walls, player, at);
+            showStaticStrips(id, viewer, drawn, player, at);
         }
     }
 
@@ -252,48 +511,83 @@ final class WallDisplay {
         return Math.min(total, Math.max(1, shown));
     }
 
-    private void showStrips(
+    private void showStaticStrips(
             final UUID id, final Viewer viewer, final Walls.Drawn drawn, final Player player, final Location at) {
         final World world = at.getWorld();
         final Look look = drawn.look();
         final int feetAnchor = viewer.anchorFeet(at.getY());
-        final int eye = (int) Math.floor(at.getY() + player.getEyeHeight());
         final long now = clock.millis();
+        final Map<Panel, Band.Ground> panelGrounds = sampleStaticGrounds(drawn, player, at, now);
+        final double anchorY = Band.anchor(world.getMaxHeight());
+        final float viewRange = Band.viewRange(world.getMinHeight(), world.getMaxHeight());
+        final double stretched = viewer.stretched(now);
+        final int left = viewer.left(now);
+        final boolean underground = Grounds.isUnderground(look, world, at);
+        viewer.markUnderground(underground);
+
+        final List<ExpansionPlan.TargetField> fieldTargets =
+                Strips.fieldStrips(look, panelGrounds, feetAnchor, underground, world.getMinHeight()).values().stream()
+                        .map(ExpansionPlan::stationaryField)
+                        .toList();
+        final double targetStretched = left > 0 ? (viewer.skyward() ? 1.0 : 0.0) : stretched;
+        FieldSync.syncImmediateOrStage(
+                packets,
+                id,
+                viewer,
+                anchorY,
+                viewRange,
+                stretched,
+                targetStretched,
+                left > 0 ? left : Band.GROUND_TICKS,
+                fieldTargets);
+
+        final int reveal = skyReveal(viewer, feetAnchor, stretched, world.getMinHeight(), world.getMaxHeight(), false);
+        final List<ExpansionPlan.TargetFallback> fbTargets = Strips.fallbackStrips(
+                        look,
+                        panelGrounds,
+                        at.getX(),
+                        feetAnchor,
+                        at.getZ(),
+                        stretched,
+                        underground,
+                        world.getMinHeight(),
+                        world.getMaxHeight(),
+                        reveal,
+                        viewer.fallbackTiers())
+                .values()
+                .stream()
+                .map(ExpansionPlan::stationaryFallback)
+                .toList();
+        viewer.markSkyReveal(reveal);
+        syncLighting(id, look, world.getTime());
+        final int fbTicks = stretched > 1e-9 && stretched < 1.0 - 1e-9 ? SKY_RISE_INTERP_TICKS : Band.GROUND_TICKS;
+        FallbackSync.syncImmediateOrStage(
+                packets,
+                id,
+                viewer,
+                anchorY,
+                viewRange,
+                WallPackets.fallbackBright(look, viewer.fallbackNight()),
+                fbTicks,
+                Viewer.FallbackPhase.of(stretched),
+                fbTargets);
+    }
+
+    private Map<Panel, Band.Ground> sampleStaticGrounds(
+            final Walls.Drawn drawn, final Player player, final Location at, final long now) {
+        final World world = at.getWorld();
+        final Look look = drawn.look();
+        final int eye = (int) Math.floor(at.getY() + player.getEyeHeight());
         final Map<Panel, Band.Ground> panelGrounds = new HashMap<>();
         for (final Panel panel : drawn.wall().near(at.getX(), at.getZ(), Band.reach(look))) {
             panelGrounds.put(panel, grounds.at(world, drawn.wall(), panel, eye, now));
         }
         Grounds.fillUnknown(panelGrounds, look == Look.END ? Grounds.END_VOID_GROUND : null);
         Grounds.enforceContinuousSeams(panelGrounds);
-        final double y = Band.anchor(world.getMaxHeight());
-        final float viewRange = Band.viewRange(world.getMinHeight(), world.getMaxHeight());
-        final double stretched = viewer.stretched(now);
-        final int left = viewer.left(now);
-        final boolean underground = Grounds.isUnderground(look, world, at);
-        viewer.markUnderground(underground);
-        final Map<Strips.FieldKey, Strips.FieldStrip> fields =
-                Strips.fieldStrips(look, panelGrounds, feetAnchor, underground, world.getMinHeight());
-        syncFieldStrips(id, viewer, y, viewRange, stretched, left, fields);
-
-        final int reveal = skyReveal(viewer, feetAnchor, stretched, world.getMinHeight(), world.getMaxHeight(), false);
-        final Map<Strips.FallbackKey, Strips.FallbackStrip> fallbacks = Strips.fallbackStrips(
-                look,
-                panelGrounds,
-                at.getX(),
-                feetAnchor,
-                at.getZ(),
-                stretched,
-                underground,
-                world.getMinHeight(),
-                world.getMaxHeight(),
-                reveal,
-                viewer.fallbackTiers());
-        viewer.markSkyReveal(reveal);
-        syncLighting(id, look, world.getTime());
-        syncFallbackStrips(
-                id, viewer, look, y, viewRange, WallPackets.fallbackBright(look, viewer.fallbackNight()), fallbacks);
+        return panelGrounds;
     }
 
+    /** Direct entry point for unit tests testing field strip sync without a Bukkit world. */
     void syncFieldStrips(
             final UUID id,
             final Viewer viewer,
@@ -303,290 +597,23 @@ final class WallDisplay {
             final int left,
             final Map<Strips.FieldKey, Strips.FieldStrip> targetStrips) {
         viewers.putIfAbsent(id, viewer);
-        final boolean skyward = viewer.skyward();
-        final List<Strips.FieldKey> disappearing = viewer.fieldStrips().keySet().stream()
-                .filter(key -> !targetStrips.containsKey(key))
+        final List<ExpansionPlan.TargetField> targets = targetStrips.values().stream()
+                .map(ExpansionPlan::stationaryField)
                 .toList();
-        final List<Strips.FieldStrip> appearing = targetStrips.values().stream()
-                .filter(strip -> !viewer.fieldStrips().containsKey(strip.key()))
-                .toList();
-        final Map<Strips.FieldKey, Strips.FieldKey> migrated =
-                StripMigration.matchFields(viewer.fieldStrips(), disappearing, appearing);
-        final Set<Strips.FieldKey> claimedOld = new HashSet<>(migrated.values());
-        final StripMigration.FieldPrior prior =
-                StripMigration.FieldPrior.capture(viewer.fieldStrips(), targetStrips.keySet(), claimedOld);
-        final List<Strips.FieldKey> removed =
-                disappearing.stream().filter(k -> !claimedOld.contains(k)).toList();
-        final boolean swap = !removed.isEmpty() && appearing.size() > migrated.size();
-        final boolean bundle = left > 0
-                || (!appearing.isEmpty() && !removed.isEmpty())
-                || !migrated.isEmpty()
-                || anyFieldMoved(viewer, targetStrips);
-        runBatch(id, bundle, () -> {
-            final List<StripSettle.SpawnedField> spawned = new ArrayList<>();
-            final int ticks = left > 0 ? left : Band.GROUND_TICKS;
-            final boolean underground = viewer.underground();
-            // Spawn or migrate new strips before deferring old ones so replacements swap cleanly at T+1.
-            for (final Strips.FieldStrip strip : targetStrips.values()) {
-                final int bright = WallPackets.fieldBright(underground, strip.columnWidth());
-                syncOneField(
-                        id,
-                        viewer,
-                        y,
-                        viewRange,
-                        stretched,
-                        left,
-                        ticks,
-                        skyward,
-                        bright,
-                        strip,
-                        migrated.get(strip.key()),
-                        prior,
-                        swap,
-                        spawned);
-            }
-            final int[] removedIds = removed.isEmpty()
-                    ? new int[0]
-                    : StripSettle.retireShrinkingFieldStubs(
-                            viewers, packets, nextTick, id, viewer, removed, targetStrips.values(), spawned, swap);
-            if (!spawned.isEmpty()) {
-                StripSettle.settleStretch(viewers, packets, clock, nextTick, id, viewer, left > 0, skyward, spawned);
-                StripSettle.settleFields(viewers, packets, clock, nextTick, id, viewer, viewRange, spawned);
-            }
-            StripSettle.finishFieldSync(viewers, packets, clock, nextTick, id, viewer, viewRange, spawned, removedIds);
-        });
+        final double targetStretched = left > 0 ? (viewer.skyward() ? 1.0 : 0.0) : stretched;
+        FieldSync.syncImmediateOrStage(
+                packets,
+                id,
+                viewer,
+                y,
+                viewRange,
+                stretched,
+                targetStretched,
+                left > 0 ? left : Band.GROUND_TICKS,
+                targets);
     }
 
-    private void runBatch(final UUID id, final boolean bundle, final Runnable batch) {
-        if (bundle) {
-            packets.bundle(id, batch);
-        } else {
-            batch.run();
-        }
-    }
-
-    private void syncOneField(
-            final UUID id,
-            final Viewer viewer,
-            final double y,
-            final float viewRange,
-            final double stretched,
-            final int left,
-            final int ticks,
-            final boolean skyward,
-            final int bright,
-            final Strips.FieldStrip strip,
-            final Strips.@Nullable FieldKey oldKey,
-            final StripMigration.FieldPrior prior,
-            final boolean swap,
-            final List<StripSettle.SpawnedField> spawned) {
-        final Band.Range current = Band.range(strip.grounded(), strip.sky(), stretched);
-        final Band.Range target = skyward ? strip.sky() : strip.grounded();
-        if (oldKey != null) {
-            final Viewer.ShownField before = viewer.rekeyField(oldKey, strip, skyward, bright);
-            final int entity = before.id();
-            FieldWidthRamp.sync(viewers, packets, clock, nextTick, id, viewer, before, strip, bright, left);
-            final boolean widthChanged = Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4;
-            final boolean appearanceChanged = !before.appearance().equals(strip.appearance());
-            if (needsFieldStretch(viewer, before, skyward, widthChanged, appearanceChanged, bright, left, target)) {
-                packets.stretchFieldStrip(
-                        id, entity, y, target, strip.columnWidth(), left > 0 ? left : WallPackets.SPREAD_INTERP_TICKS);
-            }
-            packets.teleportStrip(id, entity, strip.x(), y, strip.z());
-            return;
-        }
-        final Viewer.ShownField before = viewer.fieldStrips().get(strip.key());
-        if (before == null) {
-            final int entity = packets.newId();
-            viewer.addField(strip, entity, y, skyward, bright);
-            viewer.markStretchPending(entity);
-            final Band.Range spawnRange;
-            if (left > 0) {
-                // Seed at the midpoint of the stretch settle delay so newly spawned strips stay near peer height.
-                final long midpointMs = StripSettle.STRETCH_SETTLE_TICKS * 25L;
-                spawnRange = Band.range(strip.grounded(), strip.sky(), viewer.stretched(clock.millis() + midpointMs));
-            } else {
-                spawnRange = current;
-            }
-            final StripMigration.SpawnGlide glide = StripMigration.priorFieldSpawn(strip, prior);
-            final boolean hideOnSpawn = swap && StripMigration.fieldCoveredByRemoved(strip, glide, prior);
-            spawned.add(spawnFieldWithGlide(
-                    id, viewer, entity, strip, y, viewRange, spawnRange, bright, glide, left == 0, hideOnSpawn));
-            return;
-        }
-        final boolean posChanged = Math.abs(before.x() - strip.x()) > 1e-4 || Math.abs(before.z() - strip.z()) > 1e-4;
-        final boolean widthChanged = Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4;
-        final boolean appearanceChanged = !before.appearance().equals(strip.appearance());
-        final boolean brightChanged = before.brightness() != bright;
-        final boolean stateChanged = !before.grounded().equals(strip.grounded())
-                || !before.sky().equals(strip.sky())
-                || before.targetSky() != skyward;
-        final boolean rangeChanged =
-                needsFieldStretch(viewer, before, skyward, widthChanged, appearanceChanged, bright, left, target);
-        if (posChanged || appearanceChanged || rangeChanged || brightChanged || stateChanged) {
-            final int entity = viewer.updateField(strip, skyward, bright);
-            if (appearanceChanged || brightChanged) {
-                FieldWidthRamp.sync(viewers, packets, clock, nextTick, id, viewer, before, strip, bright, left);
-            }
-            if (rangeChanged) {
-                final int stretchTicks = widthChanged && left == 0 ? WallPackets.SPREAD_INTERP_TICKS : ticks;
-                packets.stretchFieldStrip(id, entity, y, target, strip.columnWidth(), stretchTicks);
-            }
-            if (posChanged) {
-                packets.teleportStrip(id, entity, strip.x(), before.y(), strip.z());
-            }
-        }
-    }
-
-    /**
-     * Returns whether a field strip needs a stretch packet.
-     * During an active flight stretch, any item or brightness update marks {@code Display.updateRenderState} on the
-     * client, so it must be paired with a stretch packet to reset {@code interpolationStartClientTick}.
-     */
-    private static boolean needsFieldStretch(
-            final Viewer viewer,
-            final Viewer.ShownField before,
-            final boolean skyward,
-            final boolean widthChanged,
-            final boolean appearanceChanged,
-            final int bright,
-            final int left,
-            final Band.Range target) {
-        if (viewer.isStretchPending(before.id()) && (left > 0 || before.targetSky() != skyward)) {
-            return false;
-        }
-        final Band.Range beforeTarget = before.targetSky() ? before.sky() : before.grounded();
-        final boolean renderStateMetadataChanged = appearanceChanged || before.brightness() != bright;
-        return before.targetSky() != skyward
-                || widthChanged
-                || !beforeTarget.equals(target)
-                || (left > 0 && renderStateMetadataChanged);
-    }
-
-    private StripSettle.SpawnedField spawnFieldWithGlide(
-            final UUID id,
-            final Viewer viewer,
-            final int entity,
-            final Strips.FieldStrip strip,
-            final double y,
-            final float viewRange,
-            final Band.Range current,
-            final int bright,
-            final StripMigration.@Nullable SpawnGlide glide,
-            final boolean allowWidthGlide,
-            final boolean hideOnSpawn) {
-        if (glide == null) {
-            packets.spawnFieldStrip(id, entity, strip, y, viewRange, current, bright, WallPackets.SPREAD_INTERP_TICKS);
-            final StripMigration.Pose pose =
-                    new StripMigration.Pose(strip.x(), strip.z(), strip.yaw(), strip.width() * strip.columnWidth());
-            return new StripSettle.SpawnedField(
-                    strip.key(), entity, strip.columnWidth(), false, false, hideOnSpawn, null, pose);
-        }
-        final double[] start = startPose(glide, strip.x(), strip.z(), strip.yaw(), strip.columnWidth());
-        final double startWidth = start[2];
-        // Only 1-column field stubs glide width on spawn; multi-column slivers split if T+1 scale snaps ahead of light.
-        final boolean widthGlides =
-                allowWidthGlide && strip.width() == 1 && Math.abs(startWidth - strip.columnWidth()) > 0.01;
-        final double spawnWidth = widthGlides ? startWidth : strip.columnWidth();
-        final Strips.FieldAppearance spawnApp =
-                widthGlides ? FieldWidthRamp.appearanceAt(strip.appearance(), spawnWidth) : strip.appearance();
-        final int spawnBright = widthGlides ? WallPackets.fieldBright(viewer.underground(), spawnWidth) : bright;
-        final Strips.FieldStrip atOld = new Strips.FieldStrip(
-                strip.key(),
-                start[0],
-                start[1],
-                strip.yaw(),
-                strip.width(),
-                spawnWidth,
-                spawnApp,
-                strip.grounded(),
-                strip.sky());
-        // Teleport fires one tick after spawn, so 3-tick interpolation arrives in lockstep with migrated 4-tick strips.
-        packets.spawnFieldStrip(
-                id, entity, atOld, y, viewRange, current, spawnBright, WallPackets.SPREAD_INTERP_TICKS - 1);
-        FieldWidthRamp.PendingSpawn pendingRamp = null;
-        if (widthGlides) {
-            if (hideOnSpawn) {
-                pendingRamp = new FieldWidthRamp.PendingSpawn(strip.key(), spawnWidth, spawnBright);
-            } else {
-                FieldWidthRamp.rampSpawned(
-                        viewers,
-                        packets,
-                        clock,
-                        nextTick,
-                        id,
-                        viewer,
-                        entity,
-                        strip,
-                        spawnWidth,
-                        spawnBright,
-                        spawnApp,
-                        bright);
-            }
-        }
-        final StripMigration.Pose pose =
-                new StripMigration.Pose(start[0], start[1], strip.yaw(), strip.width() * spawnWidth);
-        return new StripSettle.SpawnedField(
-                strip.key(), entity, strip.columnWidth(), true, widthGlides, hideOnSpawn, pendingRamp, pose);
-    }
-
-    private static double[] startPose(
-            final StripMigration.SpawnGlide glide,
-            final double targetX,
-            final double targetZ,
-            final float yaw,
-            final double targetColWidth) {
-        if (!glide.tip()) {
-            return new double[] {
-                glide.x() * 0.75 + targetX * 0.25,
-                glide.z() * 0.75 + targetZ * 0.25,
-                glide.width() * 0.75 + targetColWidth * 0.25
-            };
-        }
-        // Uncovered tip stubs pad inward from sOldOuter to outerAtT1 at T+0 to bridge the 1-tick prevPos lag.
-        final double[] tangent = Grounds.tangent(yaw);
-        final double dx = targetX - glide.x();
-        final double dz = targetZ - glide.z();
-        final double ds = dx * tangent[0] + dz * tangent[1];
-        final double sign = ds >= 0.0 ? 1.0 : -1.0;
-        final double dOuter = Math.abs(ds) + 0.5 * targetColWidth;
-        final double pad = Math.min(0.04, 0.25 * dOuter);
-        final double width = Math.max(0.01, 0.25 * dOuter + pad);
-        final double dnx = dx - ds * tangent[0];
-        final double dnz = dz - ds * tangent[1];
-        final double tangCenter = sign * (0.125 * dOuter - 0.5 * pad);
-        return new double[] {
-            glide.x() + 0.25 * dnx + tangCenter * tangent[0], glide.z() + 0.25 * dnz + tangCenter * tangent[1], width
-        };
-    }
-
-    private static boolean anyFieldMoved(final Viewer viewer, final Map<Strips.FieldKey, Strips.FieldStrip> targets) {
-        for (final Strips.FieldStrip strip : targets.values()) {
-            final Viewer.ShownField before = viewer.fieldStrips().get(strip.key());
-            if (before != null
-                    && (Math.abs(before.x() - strip.x()) > 1e-4
-                            || Math.abs(before.z() - strip.z()) > 1e-4
-                            || Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean anyFallbackMoved(
-            final Viewer viewer, final Map<Strips.FallbackKey, Strips.FallbackStrip> targets) {
-        for (final Strips.FallbackStrip strip : targets.values()) {
-            final Viewer.ShownFallback before = viewer.fallbackStrips().get(strip.key());
-            if (before != null
-                    && (Math.abs(before.x() - strip.x()) > 1e-4
-                            || Math.abs(before.z() - strip.z()) > 1e-4
-                            || Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
+    /** Direct entry point for unit tests testing fallback strip sync without a Bukkit world. */
     void syncFallbackStrips(
             final UUID id,
             final Viewer viewer,
@@ -596,167 +623,11 @@ final class WallDisplay {
             final int brightness,
             final Map<Strips.FallbackKey, Strips.FallbackStrip> targetStrips) {
         viewers.putIfAbsent(id, viewer);
-        final List<Strips.FallbackKey> disappearing = viewer.fallbackStrips().keySet().stream()
-                .filter(key -> !targetStrips.containsKey(key))
+        final List<ExpansionPlan.TargetFallback> targets = targetStrips.values().stream()
+                .map(ExpansionPlan::stationaryFallback)
                 .toList();
-        final List<Strips.FallbackStrip> appearing = targetStrips.values().stream()
-                .filter(strip -> !viewer.fallbackStrips().containsKey(strip.key()))
-                .toList();
-        final Map<Strips.FallbackKey, Strips.FallbackKey> migrated =
-                StripMigration.matchFallbacks(viewer.fallbackStrips(), disappearing, appearing);
-        final Set<Strips.FallbackKey> claimedOld = new HashSet<>(migrated.values());
-        final StripMigration.FallbackPrior prior =
-                StripMigration.FallbackPrior.capture(viewer.fallbackStrips(), targetStrips.keySet(), claimedOld);
-        final List<Strips.FallbackKey> removed =
-                disappearing.stream().filter(k -> !claimedOld.contains(k)).toList();
-        final boolean swap = !removed.isEmpty() && appearing.size() > migrated.size();
-        final boolean bundle = (!appearing.isEmpty() && !removed.isEmpty())
-                || !migrated.isEmpty()
-                || anyFallbackMoved(viewer, targetStrips);
-        runBatch(id, bundle, () -> {
-            final List<StripSettle.SpawnedFallback> spawned = new ArrayList<>();
-            // Spawn or migrate new strips before deferring old ones so replacements swap cleanly at T+1.
-            for (final Strips.FallbackStrip strip : targetStrips.values()) {
-                syncOneFallback(
-                        id, viewer, y, viewRange, brightness, strip, migrated.get(strip.key()), prior, swap, spawned);
-            }
-            final int[] removedIds = removed.isEmpty()
-                    ? new int[0]
-                    : StripSettle.retireShrinkingFallbackStubs(
-                            viewers, packets, nextTick, id, viewer, removed, targetStrips.values(), spawned, swap);
-            if (!spawned.isEmpty()) {
-                StripSettle.settleFallbacks(viewers, packets, nextTick, id, viewer, look, viewRange, spawned);
-            }
-            StripSettle.finishFallbackSync(
-                    viewers, packets, nextTick, id, viewer, look, viewRange, spawned, removedIds);
-        });
-    }
-
-    private static boolean reshaped(final Viewer.ShownFallback before, final Strips.FallbackStrip strip) {
-        return Math.abs(before.anchorY() - strip.anchorY()) > 1e-4
-                || Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4
-                || Math.abs(before.slope() - strip.slope()) > 1e-4;
-    }
-
-    private void syncOneFallback(
-            final UUID id,
-            final Viewer viewer,
-            final double y,
-            final float viewRange,
-            final int brightness,
-            final Strips.FallbackStrip strip,
-            final Strips.@Nullable FallbackKey oldKey,
-            final StripMigration.FallbackPrior prior,
-            final boolean swap,
-            final List<StripSettle.SpawnedFallback> spawned) {
-        if (oldKey != null) {
-            final Viewer.ShownFallback before = viewer.rekeyFallback(oldKey, strip);
-            final int entity = before.id();
-            if (!before.model().equals(strip.model())) {
-                packets.remodelFallbackStrip(id, entity, strip.model());
-            }
-            if (reshaped(before, strip)) {
-                packets.moveFallbackStrip(
-                        id,
-                        entity,
-                        strip.key().layer(),
-                        before.y(),
-                        strip.yaw(),
-                        strip.anchorY(),
-                        strip.slope(),
-                        strip.columnWidth(),
-                        shapeTicks(before.slope(), strip.slope(), WallPackets.SPREAD_INTERP_TICKS));
-            }
-            packets.teleportStrip(id, entity, strip.x(), y, strip.z());
-            return;
-        }
-        final Viewer.ShownFallback before = viewer.fallbackStrips().get(strip.key());
-        if (before == null) {
-            final int entity = packets.newId();
-            viewer.addFallback(strip, entity, y);
-            final StripMigration.SpawnGlide glide = StripMigration.priorFallbackSpawn(strip, prior);
-            final boolean hideOnSpawn = swap && StripMigration.fallbackCoveredByRemoved(strip, glide, prior);
-            spawned.add(spawnFallbackWithGlide(id, entity, strip, y, viewRange, brightness, glide, hideOnSpawn));
-            return;
-        }
-        final boolean posChanged = Math.abs(before.x() - strip.x()) > 1e-4 || Math.abs(before.z() - strip.z()) > 1e-4;
-        final boolean widthChanged = Math.abs(before.columnWidth() - strip.columnWidth()) > 1e-4;
-        final boolean modelChanged = !before.model().equals(strip.model());
-        final boolean moved = reshaped(before, strip);
-        if (posChanged || modelChanged || moved) {
-            final int entity = viewer.updateFallback(strip);
-            if (modelChanged) {
-                packets.remodelFallbackStrip(id, entity, strip.model());
-            }
-            if (moved) {
-                final int moveTicks = fallbackMoveTicks(strip.key().segmentY(), widthChanged);
-                packets.moveFallbackStrip(
-                        id,
-                        entity,
-                        strip.key().layer(),
-                        before.y(),
-                        strip.yaw(),
-                        strip.anchorY(),
-                        strip.slope(),
-                        strip.columnWidth(),
-                        shapeTicks(before.slope(), strip.slope(), moveTicks));
-            }
-            if (posChanged) {
-                packets.teleportStrip(id, entity, strip.x(), before.y(), strip.z());
-            }
-        }
-    }
-
-    private static int fallbackMoveTicks(final int segmentY, final boolean widthChanged) {
-        if (segmentY == Strips.RISING_SEGMENT_Y || segmentY == Strips.RISING_LOWER_SEGMENT_Y) {
-            return SKY_RISE_INTERP_TICKS;
-        }
-        return widthChanged ? WallPackets.SPREAD_INTERP_TICKS : Band.GROUND_TICKS;
-    }
-
-    /**
-     * The ticks a fallback strip takes to change shape, none when its slope changes.
-     * The client blends the rotations of a shear, not the shear itself.
-     */
-    static int shapeTicks(final double slopeBefore, final double slopeAfter, final int ticks) {
-        return Math.abs(slopeBefore - slopeAfter) > 0.05 ? 0 : ticks;
-    }
-
-    private StripSettle.SpawnedFallback spawnFallbackWithGlide(
-            final UUID id,
-            final int entity,
-            final Strips.FallbackStrip strip,
-            final double y,
-            final float viewRange,
-            final int brightness,
-            final StripMigration.@Nullable SpawnGlide glide,
-            final boolean hideOnSpawn) {
-        if (glide == null) {
-            packets.spawnFallbackStrip(id, entity, strip, y, viewRange, brightness, WallPackets.SPREAD_INTERP_TICKS);
-            final StripMigration.Pose pose = new StripMigration.Pose(
-                    strip.x(), strip.z(), strip.yaw(), strip.key().width() * strip.columnWidth());
-            return new StripSettle.SpawnedFallback(
-                    strip.key(), entity, strip.columnWidth(), false, false, hideOnSpawn, pose);
-        }
-        final double[] start = startPose(glide, strip.x(), strip.z(), strip.yaw(), strip.columnWidth());
-        final double startWidth = start[2];
-        final boolean widthGlides = Math.abs(startWidth - strip.columnWidth()) > 0.01;
-        final double spawnWidth = widthGlides ? startWidth : strip.columnWidth();
-        final Strips.FallbackStrip atOld = new Strips.FallbackStrip(
-                strip.key(),
-                start[0],
-                start[1],
-                strip.yaw(),
-                spawnWidth,
-                strip.anchorY(),
-                strip.slope(),
-                strip.model(),
-                strip.tier());
-        packets.spawnFallbackStrip(id, entity, atOld, y, viewRange, brightness, WallPackets.SPREAD_INTERP_TICKS - 1);
-        final StripMigration.Pose pose = new StripMigration.Pose(
-                start[0], start[1], strip.yaw(), strip.key().width() * spawnWidth);
-        return new StripSettle.SpawnedFallback(
-                strip.key(), entity, strip.columnWidth(), true, widthGlides, hideOnSpawn, pose);
+        FallbackSync.syncImmediateOrStage(
+                packets, id, viewer, y, viewRange, brightness, Band.GROUND_TICKS, Viewer.FallbackPhase.GROUND, targets);
     }
 
     /** Moves the pixel look's panels to the player's height, and spawns the new ones. */

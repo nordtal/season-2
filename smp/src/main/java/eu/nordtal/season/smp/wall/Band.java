@@ -262,7 +262,8 @@ final class Band {
     /** The view range that reaches from the anchor to the farthest camera below it, at the lowest entity distance. */
     static float viewRange(final int minHeight, final int maxHeight) {
         final double vertical = (maxHeight - minHeight) + OVER + CAMERA;
-        final double along = reach(Look.FIELD);
+        // Include 16 blocks for horizontal translation offsets while a strip glides without re-anchoring.
+        final double along = reach(Look.FIELD) + 16.0;
         // The client draws an entity up to its view range times 64 blocks, times the entity distance of at least half.
         return (float) Math.ceil(Math.hypot(vertical, along) / 32);
     }

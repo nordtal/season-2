@@ -176,12 +176,6 @@ class BorderFallbackMarkersTest {
                 }
             }
         }
-        for (look in listOf("field", "nether", "end")) {
-            for (sub in listOf(0, 1, 2, 3, 5, 6, 7, 8)) {
-                assertTrue(modelDir.resolve("${look}_strip_1_s$sub.json").isFile, "missing sub-step model ${look}_strip_1_s$sub")
-                assertTrue(out.resolve("assets/nordtal/items/border/${look}_strip_1_s$sub.json").isFile)
-            }
-        }
     }
 
     @Test

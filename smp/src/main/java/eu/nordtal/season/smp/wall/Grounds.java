@@ -64,6 +64,21 @@ final class Grounds {
     private final Map<String, Map<ColumnKey, ColumnRead>> columns = new HashMap<>();
     private final Map<String, Map<Panel, Shaped>> worlds = new HashMap<>();
     private final Set<String> ceilingWorlds = new HashSet<>();
+    private final ColumnProbe columnProbe;
+
+    Grounds() {
+        this(Grounds::surface);
+    }
+
+    Grounds(final ColumnProbe columnProbe) {
+        this.columnProbe = columnProbe;
+    }
+
+    @FunctionalInterface
+    interface ColumnProbe {
+
+        int surface(World world, int blockX, int blockZ, int fromY);
+    }
 
     /** Whether {@code at} sits underground beneath a solid surface with low sky light in the Overworld. */
     static boolean isUnderground(final Look look, final World world, final org.bukkit.Location at) {
@@ -139,7 +154,7 @@ final class Grounds {
         GroundSeams.enforceContinuousSeams(panelGrounds);
     }
 
-    private static int readColumn(
+    private int readColumn(
             final World world,
             final Map<ColumnKey, ColumnRead> cols,
             final double x,
@@ -148,7 +163,8 @@ final class Grounds {
             final long now) {
         final int blockX = (int) Math.floor(x);
         final int blockZ = (int) Math.floor(z);
-        return readCachedColumn(cols, blockX, blockZ, fromY, now, () -> surface(world, blockX, blockZ, fromY));
+        return readCachedColumn(
+                cols, blockX, blockZ, fromY, now, () -> columnProbe.surface(world, blockX, blockZ, fromY));
     }
 
     static int readCachedColumn(

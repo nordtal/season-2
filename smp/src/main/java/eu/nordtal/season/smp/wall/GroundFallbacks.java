@@ -2,6 +2,7 @@ package eu.nordtal.season.smp.wall;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Decomposes grounded shader-pack fallback strips along aligned 8-slot runs.
@@ -47,10 +48,11 @@ final class GroundFallbacks {
             final double playerY,
             final double playerZ,
             final boolean underground,
-            final Map<Strips.ChunkKey, Integer> prevChunkTiers) {
+            final Map<Strips.ChunkKey, Integer> prevChunkTiers,
+            final Set<Panel> zeroSlope) {
         final int floorFeet = (int) Math.floor(playerY);
         for (final List<Panel> run : runs) {
-            final GroundContext ctx = new GroundContext(look, floorFeet, underground, run.size());
+            final GroundContext ctx = new GroundContext(look, floorFeet, underground, run.size(), zeroSlope);
             computeAttributes(ctx, run, grounds);
             Strips.emitAlignedRun(
                     run,
@@ -209,8 +211,8 @@ final class GroundFallbacks {
                 first.edgeSeed(), first.yaw(), Math.min(first.slot(), last.slot()), size, Strips.Layer.GROUND, 0);
         final double cx = (first.x() + last.x()) * 0.5;
         final double cz = (first.z() + last.z()) * 0.5;
-        // Model +X runs from the last panel toward the first after yaw rotation, so the shear slope flips sign.
-        final double slope = -(end - start) / (size * first.width());
+        // Width-gliding 1-column stubs stay unsheared while expanding so SVD rotations never SLERP into a tilted wedge.
+        final double slope = size == 1 && ctx.zeroSlope.contains(first) ? 0.0 : -(end - start) / (size * first.width());
         out.put(
                 key,
                 new Strips.FallbackStrip(
@@ -252,15 +254,22 @@ final class GroundFallbacks {
         final Look look;
         final int floorFeet;
         final boolean underground;
+        final Set<Panel> zeroSlope;
         final double[] lowEdges;
         final double[] highEdges;
         final double[] bottoms;
         final boolean[] active;
 
-        GroundContext(final Look look, final int floorFeet, final boolean underground, final int size) {
+        GroundContext(
+                final Look look,
+                final int floorFeet,
+                final boolean underground,
+                final int size,
+                final Set<Panel> zeroSlope) {
             this.look = look;
             this.floorFeet = floorFeet;
             this.underground = underground;
+            this.zeroSlope = zeroSlope;
             this.lowEdges = new double[size];
             this.highEdges = new double[size];
             this.bottoms = new double[size];

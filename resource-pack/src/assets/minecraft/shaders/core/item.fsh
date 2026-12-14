@@ -35,7 +35,8 @@ layout(location = 7) in vec4 wallCoord;      // nordtal, from item.vsh
 layout(location = 8) in vec3 wallView;       // nordtal, from item.vsh
 layout(location = 9) in vec2 wallGround;     // nordtal, from item.vsh
 layout(location = 10) in vec3 wallSpan;      // nordtal, from item.vsh
-layout(location = 11) flat in ivec3 wallMeta;     // nordtal, from item.vsh: look ID (low 4 bits) | mode (bit 4), LUT tile origin
+layout(location = 11) flat in ivec3 wallMeta;     // nordtal, from item.vsh: look ID, flags, seam deltas, bottom and LUT origin
+layout(location = 12) in float wallLocalX;        // nordtal, from item.vsh: signed world tangent offset for dynamic stubs
 
 #ifndef OIT_ALPHA_ONLY
 layout(location = 0) out vec4 fragColor;
@@ -578,7 +579,7 @@ const float WALL_SKY = 256.0;               // the Nether and End build limit
 // The wall's vertical extent at this column: x = lower end, y = upper end, z = 0 on the ground to 1 risen into the sky.
 // The server moves a strip's upper end linearly through the rise range, and each column eases up from its own ground
 // top, so neighbouring strips never disagree.
-vec3 wallExtent(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span) {
+vec3 wallExtent(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span, float lowerEnd) {
     float feet = coord.y - view.y - WALL_EYE;
     bool knownGround = ground.x > -500000.0;
     float above = look == WALL_SNOW ? WALL_OVERWORLD_ABOVE : WALL_ABOVE;
@@ -586,7 +587,6 @@ vec3 wallExtent(int look, bool underground, vec4 coord, vec3 view, vec2 ground, 
 
     float groundTop = (knownGround ? ground.y : feet) + above;
     float upperEnd = span.y / max(span.x, 0.0001);
-    float lowerEnd = span.z / max(1.0 - span.x, 0.0001);
     float progress = clamp((upperEnd - WALL_RISE_FROM) / WALL_RISE_SPAN, 0.0, 1.0);
     float skyTop = max(look == WALL_SNOW ? WALL_OVERWORLD_SKY : WALL_SKY, groundTop + WALL_SKY_FADE);
     // Cubic ease-in: the top leaves the ground slowly enough to be followed, then speeds up out of sight.
@@ -602,11 +602,11 @@ vec3 wallExtent(int look, bool underground, vec4 coord, vec3 view, vec2 ground, 
 
 #ifdef OIT_DEPTH_BOUNDS
 // Fast single-band reach bounds check for OIT_DEPTH_BOUNDS: skips all LUT fetches, noise and particles.
-bool wallInBounds(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span) {
+bool wallInBounds(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span, float lowerEnd) {
     if (look == WALL_END && coord.y <= WALL_END_FLOOR - WALL_END_SINK) {
         return false;
     }
-    vec3 extent = wallExtent(look, underground, coord, view, ground, span);
+    vec3 extent = wallExtent(look, underground, coord, view, ground, span, lowerEnd);
     float maxReach = WALL_FADE_END + 16.0;
     float horizAway = length(coord.zw);
     float reachAway = look == WALL_SNOW ? horizAway : length(view);
@@ -615,8 +615,8 @@ bool wallInBounds(int look, bool underground, vec4 coord, vec3 view, vec2 ground
 #endif
 
 // The wall's contour: strictly world-anchored on the ground, rising only during real flight.
-vec4 wallBand(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span, float gameTime) {
-    vec3 extent = wallExtent(look, underground, coord, view, ground, span);
+vec4 wallBand(int look, bool underground, vec4 coord, vec3 view, vec2 ground, vec3 span, float lowerEnd, float gameTime) {
+    vec3 extent = wallExtent(look, underground, coord, view, ground, span, lowerEnd);
     float top = extent.y;
     float groundBottom = extent.x;
     float sky = extent.z;
@@ -673,7 +673,8 @@ vec4 calculateFinalColor(vec4 color, bool wall, float fogReach) {
 void main() {
     // nordtal: identify wall fragments by flat vertex look ID and atlas tile bounds without fetching Sampler0
     int wallLookId = wallMeta.x & 15;
-    bool wallUnderground = (wallMeta.x >> 4) == 1;
+    bool wallUnderground = ((wallMeta.x >> 4) & 1) != 0;
+    bool wallDynamic = ((wallMeta.x >> 5) & 1) != 0;
     ivec2 pixel = ivec2(floor(texCoord0 * vec2(textureSize(Sampler0, 0))));
     bool wall = wallLookId != WALL_NONE
         && all(greaterThanEqual(pixel, wallMeta.yz))
@@ -681,14 +682,29 @@ void main() {
     vec4 color;
 
     if (wall) {
+        vec2 effGround = wallGround;
+        float effLower = wallSpan.z / max(1.0 - wallSpan.x, 0.0001);
+        if (wallDynamic) {
+            float clipHalf = 0.5 * clamp((-effLower - 256.0) / 128.0, 0.0, 4.0);
+            if (abs(wallLocalX) > clipHalf) {
+                discard;
+            }
+            if (effGround.x > -500000.0) {
+                float u = clamp(wallLocalX / max(clipHalf, 0.0001), -1.0, 1.0);
+                float leftDelta = float(((wallMeta.x >> 6) & 31) - 15) * 0.125;
+                float rightDelta = float(((wallMeta.x >> 11) & 31) - 15) * 0.125;
+                effGround.y += mix(leftDelta, rightDelta, 0.5 * u + 0.5);
+            }
+            effLower = -96.0 + float((wallMeta.x >> 16) & 255) * 4.0;
+        }
         #ifdef OIT_DEPTH_BOUNDS
-        if (!wallInBounds(wallLookId, wallUnderground, wallCoord, wallView, wallGround, wallSpan)) {
+        if (!wallInBounds(wallLookId, wallUnderground, wallCoord, wallView, effGround, wallSpan, effLower)) {
             discard;
         }
         executeAlphaOnlyPhase(gl_FragCoord.z, 0.5 * ColorModulator.a);
         return;
         #endif
-        color = wallBand(wallLookId, wallUnderground, wallCoord, wallView, wallGround, wallSpan, GameTime);
+        color = wallBand(wallLookId, wallUnderground, wallCoord, wallView, effGround, wallSpan, effLower, GameTime);
         color.a *= ColorModulator.a;
         #if !defined(OIT_ACCUMULATE) && !defined(OIT_ALPHA_ONLY)
         if (color.a < 0.008) {

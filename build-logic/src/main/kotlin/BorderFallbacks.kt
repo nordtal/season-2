@@ -961,32 +961,6 @@ object BorderFallbacks {
                 }
             }
         }
-        writeFieldStubSubModels(look, modelDir, itemDir)
-    }
-
-    private fun writeFieldStubSubModels(
-        look: LookSpec,
-        modelDir: File,
-        itemDir: File,
-    ) {
-        val tex = "nordtal:item/border/${look.name}"
-        for (sub in 0..8) {
-            if (sub == 4) continue
-            val uFrac = (sub + 1) / 10.0
-            val u0 = "%.4f".format(java.util.Locale.ROOT, uFrac / 8.0)
-            val u1 = "%.4f".format(java.util.Locale.ROOT, (127.0 + uFrac) / 8.0)
-            val name = "${look.name}_strip_1_s$sub"
-            val model =
-                "{\"textures\":{\"layer0\":\"$tex\",\"particle\":\"$tex\"},\"elements\":[{" +
-                    "\"from\":[7.9995,0,8],\"to\":[8.0005,16,8],\"shade\":false,\"faces\":{" +
-                    "\"north\":{\"uv\":[$u0,0.0625,$u1,15.9375],\"texture\":\"#layer0\",\"tintindex\":0}," +
-                    "\"south\":{\"uv\":[$u0,0.0625,$u1,15.9375],\"texture\":\"#layer0\",\"tintindex\":0}}}]}\n"
-            val item =
-                "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"nordtal:item/border/$name\"," +
-                    "\"tints\":[{\"type\":\"minecraft:custom_model_data\",\"index\":0,\"default\":16777215}]}}\n"
-            File(modelDir, "$name.json").writeText(model)
-            File(itemDir, "$name.json").writeText(item)
-        }
     }
 
     private fun generateSkySnowModelsAndItems(

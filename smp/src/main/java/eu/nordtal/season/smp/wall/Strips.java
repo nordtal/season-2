@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -79,8 +80,19 @@ final class Strips {
             final double playerY,
             final boolean underground,
             final int minHeight) {
+        return fieldStrips(look, panels, playerY, underground, minHeight, Set.of());
+    }
+
+    /** Groups visible panels into field strips, keeping every panel in {@code isolated} as a 1-column dynamic strip. */
+    static Map<FieldKey, FieldStrip> fieldStrips(
+            final Look look,
+            final Map<Panel, Band.Ground> panels,
+            final double playerY,
+            final boolean underground,
+            final int minHeight,
+            final Set<Panel> isolated) {
         final Map<FieldKey, FieldStrip> result = new LinkedHashMap<>();
-        for (final List<Panel> run : contiguousRuns(panels.keySet())) {
+        for (final List<Panel> run : contiguousRuns(panels.keySet(), isolated)) {
             int start = 0;
             while (start < run.size()) {
                 final int chunk = Math.floorDiv(run.get(start).slot(), MAX_WIDTH);
@@ -115,11 +127,41 @@ final class Strips {
             final int maxHeight,
             final int revealCount,
             final Map<FallbackKey, Integer> prevTiers) {
+        return fallbackStrips(
+                look,
+                panels,
+                playerX,
+                playerY,
+                playerZ,
+                stretched,
+                underground,
+                minHeight,
+                maxHeight,
+                revealCount,
+                prevTiers,
+                Set.of());
+    }
+
+    /** Builds fallback strips, keeping panels in {@code isolated} single-column and flat-sloped while width glides. */
+    static Map<FallbackKey, FallbackStrip> fallbackStrips(
+            final Look look,
+            final Map<Panel, Band.Ground> panels,
+            final double playerX,
+            final double playerY,
+            final double playerZ,
+            final double stretched,
+            final boolean underground,
+            final int minHeight,
+            final int maxHeight,
+            final int revealCount,
+            final Map<FallbackKey, Integer> prevTiers,
+            final Set<Panel> isolated) {
         final Map<FallbackKey, FallbackStrip> result = new LinkedHashMap<>();
-        final List<List<Panel>> runs = contiguousRuns(panels.keySet());
+        final List<List<Panel>> runs = contiguousRuns(panels.keySet(), isolated);
         final Map<ChunkKey, Integer> prevChunkTiers = chunkTiersOf(prevTiers);
         if (stretched <= 1e-9) {
-            GroundFallbacks.add(result, look, runs, panels, playerX, playerY, playerZ, underground, prevChunkTiers);
+            GroundFallbacks.add(
+                    result, look, runs, panels, playerX, playerY, playerZ, underground, prevChunkTiers, isolated);
             return result;
         }
         if (stretched >= 1.0 - 1e-9) {
@@ -203,7 +245,7 @@ final class Strips {
                 first.yaw(),
                 width,
                 first.width(),
-                new FieldAppearance(look.stripModel(width, first.width()), List.copyOf(tints)),
+                new FieldAppearance(look.stripModel(width), List.copyOf(tints)),
                 new Band.Range(groundMin, groundMax),
                 new Band.Range(skyMin, skyMax));
     }
@@ -317,7 +359,7 @@ final class Strips {
                         0.0,
                         look.fallbackSkyModel(fade, size, lo, true),
                         chunkTier));
-        if (anchorY - SKY_SEGMENT_HEIGHT / 2.0 > chunkFoot - 8.0) {
+        if (anchorY - SKY_SEGMENT_HEIGHT / 2.0 > chunkFoot - 48.0) {
             final FallbackKey lowerKey =
                     new FallbackKey(first.edgeSeed(), first.yaw(), firstSlot, size, Layer.SKY, RISING_LOWER_SEGMENT_Y);
             out.put(
@@ -591,6 +633,11 @@ final class Strips {
 
     /** Splits panels into contiguous unit-spaced runs ordered along each display's local +X axis. */
     static List<List<Panel>> contiguousRuns(final Iterable<Panel> panels) {
+        return contiguousRuns(panels, Set.of());
+    }
+
+    /** Splits panels into contiguous unit runs, keeping every non-unit or {@code isolated} panel in its own run. */
+    static List<List<Panel>> contiguousRuns(final Iterable<Panel> panels, final Set<Panel> isolated) {
         final Map<EdgeKey, List<Panel>> byEdge = new HashMap<>();
         for (final Panel panel : panels) {
             byEdge.computeIfAbsent(new EdgeKey(panel.edgeSeed(), panel.yaw()), ignored -> new ArrayList<>())
@@ -605,14 +652,19 @@ final class Strips {
             sorted.sort(Comparator.comparingDouble(p -> p.x() * dirX + p.z() * dirZ));
             List<Panel> current = new ArrayList<>();
             for (final Panel panel : sorted) {
+                final boolean single = Math.abs(panel.width() - 1.0) > 1e-4 || isolated.contains(panel);
+                if (single) {
+                    if (!current.isEmpty()) {
+                        runs.add(current);
+                        current = new ArrayList<>();
+                    }
+                    runs.add(List.of(panel));
+                    continue;
+                }
                 if (!current.isEmpty()) {
                     final Panel prev = current.getLast();
                     final double dist = panel.distance(prev.x(), prev.z());
-                    final double expected = prev.width();
-                    if (Math.abs(panel.slot() - prev.slot()) != 1
-                            || Math.abs(panel.width() - expected) > 1e-4
-                            || dist < expected * MIN_SPACING
-                            || dist > expected * MAX_SPACING) {
+                    if (Math.abs(panel.slot() - prev.slot()) != 1 || dist < MIN_SPACING || dist > MAX_SPACING) {
                         runs.add(current);
                         current = new ArrayList<>();
                     }

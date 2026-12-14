@@ -1,6 +1,7 @@
 package eu.nordtal.season.smp.wall;
 
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** Packet transport for wall strips and panels, implemented by {@link WallPackets}. */
 interface WallSink {
@@ -12,71 +13,69 @@ interface WallSink {
     void spawnFieldStrip(
             UUID viewer,
             int id,
-            Strips.FieldStrip strip,
-            double y,
+            double anchorX,
+            double anchorY,
+            double anchorZ,
+            double x,
+            double z,
+            float yaw,
+            int width,
+            double columnWidth,
             float viewRange,
             Band.Range range,
             int brightness,
-            int positionInterpTicks);
+            Strips.@Nullable FieldAppearance appearance);
 
-    void stretchFieldStrip(UUID viewer, int id, double y, Band.Range range, double columnWidth, int ticks);
-
-    void updateFieldBrightness(UUID viewer, int id, int brightness);
-
-    void settleFieldStrip(
+    void updateFieldStrip(
             UUID viewer,
             int id,
-            double y,
-            float yaw,
-            float viewRange,
-            Band.Range range,
+            double anchorX,
+            double anchorY,
+            double anchorZ,
+            double x,
+            double z,
+            int width,
             double columnWidth,
+            Band.Range range,
             int ticks,
-            Strips.FieldAppearance appearance,
-            int brightness);
-
-    void remodelFieldStrip(UUID viewer, int id, Strips.FieldAppearance appearance);
+            @Nullable Integer brightness,
+            Strips.@Nullable FieldAppearance appearance);
 
     void spawnFallbackStrip(
             UUID viewer,
             int id,
-            Strips.FallbackStrip strip,
-            double y,
+            double anchorX,
+            double anchorY,
+            double anchorZ,
+            double x,
+            double z,
+            Strips.Layer layer,
+            float yaw,
+            double stripAnchorY,
+            double slope,
+            double columnWidth,
             float viewRange,
             int brightness,
-            int positionInterpTicks);
+            @Nullable String model);
 
-    void settleFallbackStrip(
+    void updateFallbackStrip(
             UUID viewer,
             int id,
-            Strips.Layer layer,
-            double y,
-            float yaw,
+            double anchorX,
             double anchorY,
+            double anchorZ,
+            double x,
+            double z,
+            Strips.Layer layer,
+            float yaw,
+            double stripAnchorY,
             double slope,
             double columnWidth,
-            float viewRange,
-            String model,
-            int brightness);
+            int ticks,
+            @Nullable Integer brightness,
+            @Nullable String model);
 
     void updateFallbackBrightness(UUID viewer, int id, int brightness);
-
-    void moveFallbackStrip(
-            UUID viewer,
-            int id,
-            Strips.Layer layer,
-            double y,
-            float yaw,
-            double anchorY,
-            double slope,
-            double columnWidth,
-            int ticks);
-
-    void teleportStrip(UUID viewer, int id, double x, double y, double z);
-
-    default void resetPositionInterpolation(final UUID viewer, final int id) {}
-
-    void remodelFallbackStrip(UUID viewer, int id, String model);
 
     void move(UUID viewer, int id, Panel panel, double base);
 
@@ -89,4 +88,17 @@ interface WallSink {
     void hideStrips(UUID viewer, int... ids);
 
     void remove(UUID viewer, int... ids);
+
+    /** Sends a ping barrier after staged or committed packets; returns a non-zero token when acks are tracked. */
+    default int ping(final UUID viewer) {
+        return 0;
+    }
+
+    /** Returns completed client ticks observed after {@code viewer} acknowledged {@code token}, or -1 if pending. */
+    default int clientTicksAfterPing(final UUID viewer, final int token) {
+        return -1;
+    }
+
+    /** Releases any packet listener owned by this transport. */
+    default void close() {}
 }

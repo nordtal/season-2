@@ -70,28 +70,6 @@ enum Look {
         return model + "_strip_" + width;
     }
 
-    /** The item model of a field strip, selecting a sub-step stub variant when a 1-column stub needs fine width. */
-    String stripModel(final int width, final double columnWidth) {
-        if (width == 1) {
-            final int sub = WallPackets.fieldWidthSubStep(columnWidth);
-            if (sub != 4) {
-                return model + "_strip_1_s" + sub;
-            }
-        }
-        return stripModel(width);
-    }
-
-    /** Returns the 1-column strip model with the fine sub-step suffix matching {@code columnWidth}. */
-    static String stubSubModel(final String model, final double columnWidth) {
-        final int idx = model.indexOf("_strip_1");
-        if (idx < 0) {
-            return model;
-        }
-        final int sub = WallPackets.fieldWidthSubStep(columnWidth);
-        final String base = model.substring(0, idx + "_strip_1".length());
-        return sub == 4 ? base : base + "_s" + sub;
-    }
-
     /** Grounded fallback model with the shared boundary alpha tiers of an aligned chunk. */
     String fallbackGroundRampModel(final int depth, final Strips.Fade fade, final int width, final int phase) {
         return model + "_fb_ground_d" + depth + "_" + fade.suffix() + variantSuffix(width, phase, fade.mirrored());

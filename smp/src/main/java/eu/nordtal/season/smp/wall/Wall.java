@@ -26,6 +26,7 @@ final class Wall {
     private final java.awt.geom.Area region = new java.awt.geom.Area();
     private final List<Edge> edges = new ArrayList<>();
     private final List<Edge> exactEdges = new ArrayList<>();
+    private final List<List<MiterEdge>> miterLoops = new ArrayList<>();
     private final Map<Long, List<Panel>> cells = new HashMap<>();
     private int panelCount;
 
@@ -234,6 +235,11 @@ final class Wall {
         return !edges.isEmpty();
     }
 
+    /** Returns the miter-inset outline loops of this wall in deterministic order. */
+    List<List<MiterEdge>> loops() {
+        return miterLoops;
+    }
+
     /** The inward unit normal of an outline edge, from the side its loop's winding keeps the interior on. */
     private static double[] inwardNormal(final Edge edge) {
         final double[] left = edge.normal();
@@ -274,17 +280,28 @@ final class Wall {
             }
             miter[i] = new Area.Point(v.x() + ox, v.z() + oz);
         }
+        final List<MiterEdge> loopMiter = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
-            placeMiteredEdge(miter[i], miter[(i + 1) % n], normals[i]);
+            final MiterEdge edge = buildMiterEdge(miter[i], miter[(i + 1) % n], normals[i]);
+            if (edge != null) {
+                loopMiter.add(edge);
+                for (final Panel panel : panelsForStaticEdge(edge)) {
+                    addPanel(panel);
+                }
+            }
+        }
+        if (!loopMiter.isEmpty()) {
+            miterLoops.add(List.copyOf(loopMiter));
         }
     }
 
-    private void placeMiteredEdge(final Area.Point from, final Area.Point to, final double[] inward) {
+    private static @Nullable MiterEdge buildMiterEdge(
+            final Area.Point from, final Area.Point to, final double[] inward) {
         final double dx = to.x() - from.x();
         final double dz = to.z() - from.z();
         final double length = Math.hypot(dx, dz);
         if (length < 0.04) {
-            return;
+            return null;
         }
         final float rawYaw = (float) Math.toDegrees(Math.atan2(dz, dx));
         final boolean leftIsInward = (-dz / length) * inward[0] + (dx / length) * inward[1] > 0;
@@ -300,77 +317,78 @@ final class Wall {
         final double perp = from.x() * pxAxis + from.z() * pzAxis;
         final long edgeSeed = Double.doubleToLongBits(Math.rint(perp * 100.0) / 100.0) * 0x9E3779B97F4A7C15L
                 ^ Float.floatToIntBits(orientedYaw);
-        placeEdgePanels(ux, uz, pxAxis, pzAxis, perp, sFrom, sTo, length, orientedYaw, edgeSeed, slotsAscend);
+        return new MiterEdge(from, to, orientedYaw, ux, uz, pxAxis, pzAxis, perp, sFrom, sTo, edgeSeed, slotsAscend);
     }
 
-    private void placeEdgePanels(
-            final double ux,
-            final double uz,
-            final double pxAxis,
-            final double pzAxis,
-            final double perp,
-            final double sFrom,
-            final double sTo,
-            final double length,
-            final float yaw,
-            final long edgeSeed,
-            final boolean slotsAscend) {
-        final int kStart = (int) Math.ceil(sFrom + 0.15 - 1e-9);
-        final int kEnd = (int) Math.floor(sTo - 0.15 + 1e-9);
+    /** Partitions a static mitered edge into unit interior panels and corner stubs without gaps or overlaps. */
+    static List<Panel> panelsForStaticEdge(final MiterEdge edge) {
+        final List<Panel> panels = new ArrayList<>();
+        final double length = edge.sTo() - edge.sFrom();
+        final int kStart = (int) Math.ceil(edge.sFrom() + 0.15 - 1e-9);
+        final int kEnd = (int) Math.floor(edge.sTo() - 0.15 + 1e-9);
         if (length <= 1.24 || kStart >= kEnd) {
             final int count = panelCountForLength(length);
             final double panelWidth = length / count;
-            final int baseSlot = (int) Math.floor(sFrom);
+            final int baseSlot = kStart - 1;
             for (int i = 0; i < count; i++) {
-                final double sMid = sFrom + (i + 0.5) * panelWidth;
-                addPanel(
-                        ux * sMid + pxAxis * perp,
-                        uz * sMid + pzAxis * perp,
-                        yaw,
-                        baseSlot + i,
-                        edgeSeed,
-                        slotsAscend,
-                        panelWidth);
+                final double sMid = edge.sFrom() + (i + 0.5) * panelWidth;
+                panels.add(panelAt(edge, sMid, baseSlot + i, panelWidth));
             }
-            return;
+            return panels;
         }
-        final double wStart = kStart - sFrom;
+        final double wStart = kStart - edge.sFrom();
         if (wStart >= 0.04) {
-            final double sMid = (sFrom + kStart) * 0.5;
-            addPanel(
-                    ux * sMid + pxAxis * perp,
-                    uz * sMid + pzAxis * perp,
-                    yaw,
-                    kStart - 1,
-                    edgeSeed,
-                    slotsAscend,
-                    wStart);
+            panels.add(panelAt(edge, (edge.sFrom() + kStart) * 0.5, kStart - 1, wStart));
         }
         for (int k = kStart; k < kEnd; k++) {
-            final double sMid = k + 0.5;
-            addPanel(ux * sMid + pxAxis * perp, uz * sMid + pzAxis * perp, yaw, k, edgeSeed, slotsAscend, 1.0);
+            panels.add(panelAt(edge, k + 0.5, k, 1.0));
         }
-        final double wEnd = sTo - kEnd;
+        final double wEnd = edge.sTo() - kEnd;
         if (wEnd >= 0.04) {
-            final double sMid = (kEnd + sTo) * 0.5;
-            addPanel(ux * sMid + pxAxis * perp, uz * sMid + pzAxis * perp, yaw, kEnd, edgeSeed, slotsAscend, wEnd);
+            panels.add(panelAt(edge, (kEnd + edge.sTo()) * 0.5, kEnd, wEnd));
         }
+        return panels;
     }
 
-    private void addPanel(
-            final double px,
-            final double pz,
-            final float yaw,
-            final int slot,
-            final long edgeSeed,
-            final boolean slotsAscend,
-            final double width) {
-        final Panel panel = new Panel(px, pz, yaw, slot, edgeSeed, slotsAscend, width);
+    private static Panel panelAt(final MiterEdge edge, final double sMid, final int slot, final double width) {
+        return new Panel(
+                edge.ux() * sMid + edge.pxAxis() * edge.perp(),
+                edge.uz() * sMid + edge.pzAxis() * edge.perp(),
+                edge.yaw(),
+                slot,
+                edge.edgeSeed(),
+                edge.slotsAscend(),
+                width);
+    }
+
+    private void addPanel(final Panel panel) {
         cells.computeIfAbsent(
-                        key(Math.floorDiv((int) Math.floor(px), CELL), Math.floorDiv((int) Math.floor(pz), CELL)),
+                        key(
+                                Math.floorDiv((int) Math.floor(panel.x()), CELL),
+                                Math.floorDiv((int) Math.floor(panel.z()), CELL)),
                         ignored -> new ArrayList<>())
                 .add(panel);
         panelCount++;
+    }
+
+    /** One miter-inset outline edge with its tangent and normal coordinate frame. */
+    record MiterEdge(
+            Area.Point from,
+            Area.Point to,
+            float yaw,
+            double ux,
+            double uz,
+            double pxAxis,
+            double pzAxis,
+            double perp,
+            double sFrom,
+            double sTo,
+            long edgeSeed,
+            boolean slotsAscend) {
+
+        double length() {
+            return sTo - sFrom;
+        }
     }
 
     /** Chooses panel count so every panel width stays within {@code [0.04, 1.20]} blocks without overlap. */

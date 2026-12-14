@@ -1,27 +1,44 @@
 package eu.nordtal.season.smp.wall;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** The panels and strips one player's client holds: entities, heights and how far they are stretched. */
+/**
+ * Double-buffered strip state for one player's client.
+ * Tracks live visible entities, staged hidden replacements and retiring entities awaiting destruction.
+ */
 final class Viewer {
+
+    /** Minimum server ticks a staged entity warms up hidden when ping acks are unavailable. */
+    static final int WARMUP_TICKS = 2;
+
+    /** Safety timeout in server ticks before committing a staged batch if a client omits {@code CLIENT_TICK_END}. */
+    static final int MAX_WARMUP_FALLBACK_TICKS = 10;
+
+    /** Server ticks a hidden retired entity waits after commit before {@code DestroyEntities} removes it. */
+    static final int RETIRE_TICKS = 4;
 
     private final String world;
     private final Map<Panel, Shown> shown = new HashMap<>();
-    private final Map<Strips.FieldKey, ShownField> fieldStrips = new HashMap<>();
-    private final Map<Strips.FallbackKey, ShownFallback> fallbackStrips = new HashMap<>();
-    private final Set<Integer> pendingRemoval = new HashSet<>();
-    private final Set<Integer> pendingStretch = new HashSet<>();
-    private final SwapQueue<StripSettle.SpawnedField> fieldSwap = new SwapQueue<>();
-    private final SwapQueue<StripSettle.SpawnedFallback> fallbackSwap = new SwapQueue<>();
+    private final Map<Integer, LiveField> liveFields = new LinkedHashMap<>();
+    private final Map<Integer, LiveFallback> liveFallbacks = new LinkedHashMap<>();
+    private final List<RetiringBatch> retiring = new ArrayList<>();
+    private @Nullable StagedFields stagedFields;
+    private @Nullable StagedFallbacks stagedFallbacks;
+    private long tick;
+    private long glideEndMs;
+    private int lastCommitPing;
+    private long lastCommitTick;
+    private double lastShowX = Double.NaN;
+    private double lastShowZ = Double.NaN;
     private double base = Double.NaN;
     private int feetAnchor = Integer.MIN_VALUE;
     private boolean skyward;
@@ -38,6 +55,67 @@ final class Viewer {
 
     String world() {
         return world;
+    }
+
+    long tick() {
+        return tick;
+    }
+
+    void advanceTick() {
+        tick++;
+    }
+
+    long glideEndMs() {
+        return glideEndMs;
+    }
+
+    void markGlideUntil(final long endMs) {
+        this.glideEndMs = endMs;
+    }
+
+    /** Records the ping barrier sent right after committing an expansion step so static settle waits for completion. */
+    void markCommitPing(final int token) {
+        this.lastCommitPing = token;
+        this.lastCommitTick = tick;
+    }
+
+    /** Returns whether the client has finished all interpolation ticks of the previous committed expansion step. */
+    boolean commitSettled(final WallSink packets, final UUID id) {
+        if (lastCommitPing == 0) {
+            return tick - lastCommitTick >= WallPackets.SPREAD_INTERP_TICKS;
+        }
+        return packets.clientTicksAfterPing(id, lastCommitPing) >= WallPackets.SPREAD_INTERP_TICKS
+                || tick - lastCommitTick >= MAX_WARMUP_FALLBACK_TICKS;
+    }
+
+    /** Attaches one ping barrier token to every currently staged expansion batch for this viewer. */
+    void attachStagePing(final int token) {
+        if (stagedFields != null) {
+            stagedFields = stagedFields.withPing(token);
+        }
+        if (stagedFallbacks != null) {
+            stagedFallbacks = stagedFallbacks.withPing(token);
+        }
+    }
+
+    int remainingGlideTicks(final long now) {
+        if (glideEndMs <= now) {
+            return 0;
+        }
+        return (int) Math.clamp(Math.round((glideEndMs - now) / 50.0), 1, WallPackets.SPREAD_INTERP_TICKS);
+    }
+
+    double lastShowX() {
+        return lastShowX;
+    }
+
+    double lastShowZ() {
+        return lastShowZ;
+    }
+
+    void markShowPosition(final double x, final double z) {
+        this.lastShowX = x;
+        this.lastShowZ = z;
     }
 
     /** The height the pixel look's panels stand at. */
@@ -120,18 +198,40 @@ final class Viewer {
         return shown;
     }
 
-    Map<Strips.FieldKey, ShownField> fieldStrips() {
-        return fieldStrips;
+    /** Every field strip currently visible on the client, keyed by entity ID. */
+    Map<Integer, LiveField> liveFields() {
+        return liveFields;
     }
 
-    Map<Strips.FallbackKey, ShownFallback> fallbackStrips() {
-        return fallbackStrips;
+    /** Every fallback strip currently visible on the client, keyed by entity ID. */
+    Map<Integer, LiveFallback> liveFallbacks() {
+        return liveFallbacks;
     }
 
-    /** Previous distance tier per currently shown fallback strip, for hysteresis. */
+    @Nullable
+    StagedFields stagedFields() {
+        return stagedFields;
+    }
+
+    void setStagedFields(final @Nullable StagedFields staged) {
+        this.stagedFields = staged;
+    }
+
+    @Nullable
+    StagedFallbacks stagedFallbacks() {
+        return stagedFallbacks;
+    }
+
+    void setStagedFallbacks(final @Nullable StagedFallbacks staged) {
+        this.stagedFallbacks = staged;
+    }
+
+    /** Previous distance tier per currently visible fallback strip, for hysteresis. */
     Map<Strips.FallbackKey, Integer> fallbackTiers() {
-        final Map<Strips.FallbackKey, Integer> tiers = new HashMap<>(fallbackStrips.size());
-        fallbackStrips.forEach((key, held) -> tiers.put(key, held.tier()));
+        final Map<Strips.FallbackKey, Integer> tiers = new HashMap<>(liveFallbacks.size());
+        for (final LiveFallback held : liveFallbacks.values()) {
+            tiers.put(held.key(), held.tier());
+        }
         return tiers;
     }
 
@@ -163,303 +263,213 @@ final class Viewer {
         return removed;
     }
 
-    void addField(
-            final Strips.FieldStrip strip, final int id, final double y, final boolean targetSky, final int bright) {
-        fieldStrips.put(
-                strip.key(),
-                new ShownField(
-                        id,
-                        strip.x(),
-                        y,
-                        strip.z(),
-                        strip.yaw(),
-                        strip.columnWidth(),
-                        strip.appearance(),
-                        strip.grounded(),
-                        strip.sky(),
-                        targetSky,
-                        bright));
-    }
-
-    int updateField(final Strips.FieldStrip strip, final boolean targetSky, final int bright) {
-        final ShownField before = Objects.requireNonNull(fieldStrips.get(strip.key()));
-        fieldStrips.put(
-                strip.key(),
-                new ShownField(
-                        before.id(),
-                        strip.x(),
-                        before.y(),
-                        strip.z(),
-                        strip.yaw(),
-                        strip.columnWidth(),
-                        strip.appearance(),
-                        strip.grounded(),
-                        strip.sky(),
-                        targetSky,
-                        bright));
-        return before.id();
-    }
-
-    ShownField rekeyField(
-            final Strips.FieldKey oldKey, final Strips.FieldStrip strip, final boolean targetSky, final int bright) {
-        final ShownField before = Objects.requireNonNull(fieldStrips.remove(oldKey));
-        fieldStrips.put(
-                strip.key(),
-                new ShownField(
-                        before.id(),
-                        strip.x(),
-                        before.y(),
-                        strip.z(),
-                        strip.yaw(),
-                        strip.columnWidth(),
-                        strip.appearance(),
-                        strip.grounded(),
-                        strip.sky(),
-                        targetSky,
-                        bright));
-        return before;
-    }
-
-    int[] forgetFields(final Collection<Strips.FieldKey> keys) {
-        final List<Strips.FieldKey> copy = List.copyOf(keys);
-        final int[] removed = new int[copy.size()];
-        for (int i = 0; i < copy.size(); i++) {
-            final int id =
-                    Objects.requireNonNull(fieldStrips.remove(copy.get(i))).id();
-            pendingStretch.remove(id);
-            removed[i] = id;
+    /** Schedules hidden retired entity IDs for destruction after {@link #RETIRE_TICKS}. */
+    void scheduleRetire(final int[] ids) {
+        if (ids.length > 0) {
+            final List<Integer> list = new ArrayList<>(ids.length);
+            for (final int id : ids) {
+                list.add(id);
+            }
+            retiring.add(new RetiringBatch(List.copyOf(list), tick + RETIRE_TICKS));
         }
-        return removed;
     }
 
-    /** Marks a newly spawned field strip as waiting for its delayed initial stretch packet. */
-    void markStretchPending(final int entity) {
-        pendingStretch.add(entity);
-    }
-
-    boolean isStretchPending(final int entity) {
-        return pendingStretch.contains(entity);
-    }
-
-    void clearStretchPending(final int entity) {
-        pendingStretch.remove(entity);
-    }
-
-    /** Looks up a live field strip by entity ID so delayed tasks survive key migrations. */
-    @Nullable
-    ShownField fieldByEntity(final int entity) {
-        for (final ShownField field : fieldStrips.values()) {
-            if (field.id() == entity) {
-                return field;
+    /** Removes and returns all retired entity IDs whose destroy tick has been reached. */
+    int[] drainDueRetirements() {
+        if (retiring.isEmpty()) {
+            return new int[0];
+        }
+        final List<Integer> due = new ArrayList<>();
+        final Iterator<RetiringBatch> it = retiring.iterator();
+        while (it.hasNext()) {
+            final RetiringBatch batch = it.next();
+            if (batch.destroyAtTick() <= tick) {
+                due.addAll(batch.ids());
+                it.remove();
             }
         }
-        return null;
+        return due.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    void addFallback(final Strips.FallbackStrip strip, final int id, final double y) {
-        fallbackStrips.put(
-                strip.key(),
-                new ShownFallback(
-                        id,
-                        strip.x(),
-                        y,
-                        strip.z(),
-                        strip.yaw(),
-                        strip.columnWidth(),
-                        strip.anchorY(),
-                        strip.slope(),
-                        strip.model(),
-                        strip.tier()));
-    }
-
-    int updateFallback(final Strips.FallbackStrip strip) {
-        final ShownFallback before = Objects.requireNonNull(fallbackStrips.get(strip.key()));
-        fallbackStrips.put(
-                strip.key(),
-                new ShownFallback(
-                        before.id(),
-                        strip.x(),
-                        before.y(),
-                        strip.z(),
-                        strip.yaw(),
-                        strip.columnWidth(),
-                        strip.anchorY(),
-                        strip.slope(),
-                        strip.model(),
-                        strip.tier()));
-        return before.id();
-    }
-
-    ShownFallback rekeyFallback(final Strips.FallbackKey oldKey, final Strips.FallbackStrip strip) {
-        final ShownFallback before = Objects.requireNonNull(fallbackStrips.remove(oldKey));
-        fallbackStrips.put(
-                strip.key(),
-                new ShownFallback(
-                        before.id(),
-                        strip.x(),
-                        before.y(),
-                        strip.z(),
-                        strip.yaw(),
-                        strip.columnWidth(),
-                        strip.anchorY(),
-                        strip.slope(),
-                        strip.model(),
-                        strip.tier()));
-        return before;
-    }
-
-    int[] forgetFallbacks(final Collection<Strips.FallbackKey> keys) {
-        final List<Strips.FallbackKey> copy = List.copyOf(keys);
-        final int[] removed = new int[copy.size()];
-        for (int i = 0; i < copy.size(); i++) {
-            removed[i] =
-                    Objects.requireNonNull(fallbackStrips.remove(copy.get(i))).id();
-        }
-        return removed;
-    }
-
-    /** Looks up a live fallback strip by entity ID so delayed tasks survive key migrations. */
-    @Nullable
-    ShownFallback fallbackByEntity(final int entity) {
-        for (final ShownFallback fallback : fallbackStrips.values()) {
-            if (fallback.id() == entity) {
-                return fallback;
+    /** Drops every live, staged and retiring strip entity ID and returns them all for cleanup. */
+    int[] forgetAllStrips() {
+        final List<Integer> ids = new ArrayList<>();
+        ids.addAll(liveFields.keySet());
+        ids.addAll(liveFallbacks.keySet());
+        if (stagedFields != null) {
+            for (final StagedField s : stagedFields.staged()) {
+                ids.add(s.id());
             }
         }
-        return null;
-    }
-
-    SwapQueue<StripSettle.SpawnedField> fieldSwap() {
-        return fieldSwap;
-    }
-
-    SwapQueue<StripSettle.SpawnedFallback> fallbackSwap() {
-        return fallbackSwap;
-    }
-
-    /** Records entity IDs whose destroy packet is deferred while replacement strips initialize. */
-    void deferRemoval(final int[] ids) {
-        for (final int id : ids) {
-            pendingRemoval.add(id);
-        }
-    }
-
-    /** Returns the subset of {@code ids} still awaiting deferred destruction without removing them. */
-    int[] stillDeferred(final int[] ids) {
-        final int[] buffer = new int[ids.length];
-        int count = 0;
-        for (final int id : ids) {
-            if (pendingRemoval.contains(id)) {
-                buffer[count++] = id;
+        if (stagedFallbacks != null) {
+            for (final StagedFallback s : stagedFallbacks.staged()) {
+                ids.add(s.id());
             }
         }
-        return count == ids.length ? buffer : Arrays.copyOf(buffer, count);
-    }
-
-    /** Removes and returns the subset of {@code ids} still awaiting deferred destruction. */
-    int[] claimDeferredRemovals(final int[] ids) {
-        final int[] buffer = new int[ids.length];
-        int count = 0;
-        for (final int id : ids) {
-            if (pendingRemoval.remove(id)) {
-                buffer[count++] = id;
-            }
+        for (final RetiringBatch batch : retiring) {
+            ids.addAll(batch.ids());
         }
-        return count == ids.length ? buffer : Arrays.copyOf(buffer, count);
+        liveFields.clear();
+        liveFallbacks.clear();
+        stagedFields = null;
+        stagedFallbacks = null;
+        retiring.clear();
+        return ids.stream().mapToInt(Integer::intValue).toArray();
     }
 
-    /** Drops every pixel panel, field strip, fallback strip and deferred removal and returns all their entity IDs. */
+    /** Drops every pixel panel, live strip, staged strip and retiring strip and returns all entity IDs. */
     int[] forgetAll() {
-        final int total = shown.size() + fieldStrips.size() + fallbackStrips.size() + pendingRemoval.size();
-        final int[] ids = new int[total];
-        int i = 0;
-        for (final Shown s : shown.values()) {
-            ids[i++] = s.id();
-        }
-        for (final ShownField f : fieldStrips.values()) {
-            ids[i++] = f.id();
-        }
-        for (final ShownFallback fb : fallbackStrips.values()) {
-            ids[i++] = fb.id();
-        }
-        for (final int id : pendingRemoval) {
-            ids[i++] = id;
-        }
-        shown.clear();
-        fieldStrips.clear();
-        fallbackStrips.clear();
-        pendingRemoval.clear();
-        pendingStretch.clear();
-        fieldSwap.clear();
-        fallbackSwap.clear();
-        return ids;
-    }
-
-    /** Coalesces back-to-back strip swaps so old strips stay visible until the latest replacement reveals. */
-    static final class SwapQueue<T> {
-
-        private int generation;
-        private final List<T> reveals = new ArrayList<>();
-        private final List<Integer> hides = new ArrayList<>();
-
-        int enqueue(final List<T> spawned, final int[] removedIds) {
-            reveals.addAll(spawned);
-            for (final int id : removedIds) {
-                hides.add(id);
-            }
-            return ++generation;
-        }
-
-        boolean isCurrent(final int gen) {
-            return generation == gen;
-        }
-
-        List<T> takeReveals() {
-            final List<T> copy = List.copyOf(reveals);
-            reveals.clear();
-            return copy;
-        }
-
-        int[] takeHides() {
-            final int[] copy = hides.stream().mapToInt(Integer::intValue).toArray();
-            hides.clear();
-            return copy;
-        }
-
-        void clear() {
-            generation++;
-            reveals.clear();
-            hides.clear();
-        }
+        final int[] pixelIds = forget(shown.keySet());
+        final int[] stripIds = forgetAllStrips();
+        final int[] all = new int[pixelIds.length + stripIds.length];
+        System.arraycopy(pixelIds, 0, all, 0, pixelIds.length);
+        System.arraycopy(stripIds, 0, all, pixelIds.length, stripIds.length);
+        return all;
     }
 
     /** A pixel panel in the client: its entity, anchor height, appearance and grounded vertical bounds. */
     record Shown(int id, double y, Band.Seen seen, Band.Range grounded) {}
 
-    /** A field strip in the client: its entity, pose, column width, appearance, ranges, stretch target and light. */
-    record ShownField(
+    /** A field strip currently visible on the client, with its fixed spawn anchor and current target pose. */
+    record LiveField(
             int id,
+            Strips.FieldKey key,
+            double anchorX,
+            double anchorY,
+            double anchorZ,
             double x,
-            double y,
             double z,
             float yaw,
+            int width,
             double columnWidth,
             Strips.FieldAppearance appearance,
             Band.Range grounded,
             Band.Range sky,
             boolean targetSky,
-            int brightness) {}
+            double targetStretched,
+            int brightness,
+            boolean vanishes,
+            boolean moving) {}
 
-    /** An unscaled fallback strip in the client: entity, pose, column width, centre Y, slope, model and tier. */
-    record ShownFallback(
+    /** A fallback strip currently visible on the client, with its fixed spawn anchor and current target pose. */
+    record LiveFallback(
             int id,
+            Strips.FallbackKey key,
+            double anchorX,
+            double anchorY,
+            double anchorZ,
             double x,
-            double y,
             double z,
             float yaw,
             double columnWidth,
-            double anchorY,
+            double stripAnchorY,
             double slope,
             String model,
-            int tier) {}
+            int tier,
+            boolean vanishes,
+            boolean moving) {}
+
+    /** One hidden field strip warming up on the client at its exact start pose before commit. */
+    record StagedField(
+            int id, double anchorX, double anchorY, double anchorZ, ExpansionPlan.TargetField target, int brightness) {}
+
+    /** One hidden fallback strip warming up on the client at its exact start pose before commit. */
+    record StagedFallback(
+            int id,
+            double anchorX,
+            double anchorY,
+            double anchorZ,
+            ExpansionPlan.TargetFallback target,
+            int brightness) {}
+
+    /** A pending field swap batch warming up hidden before one atomic commit bundle. */
+    record StagedFields(
+            List<StagedField> staged,
+            Map<Integer, ExpansionPlan.TargetField> reused,
+            List<Integer> retireIds,
+            long spawnTick,
+            boolean expansionStep,
+            int glideTicks,
+            double anchorY,
+            int pingToken) {
+
+        StagedFields withPing(final int token) {
+            return new StagedFields(staged, reused, retireIds, spawnTick, expansionStep, glideTicks, anchorY, token);
+        }
+
+        boolean ready(final WallSink packets, final UUID id, final long currentTick) {
+            if (staged.isEmpty()) {
+                return true;
+            }
+            if (pingToken == 0) {
+                return currentTick - spawnTick >= WARMUP_TICKS;
+            }
+            return packets.clientTicksAfterPing(id, pingToken) >= 1
+                    || currentTick - spawnTick >= MAX_WARMUP_FALLBACK_TICKS;
+        }
+
+        int[] stagedIds() {
+            final int[] ids = new int[staged.size()];
+            for (int i = 0; i < staged.size(); i++) {
+                ids[i] = staged.get(i).id();
+            }
+            return ids;
+        }
+    }
+
+    /** Distinct fallback visual phases distinguishing ground, rising curtain and full flight layers. */
+    enum FallbackPhase {
+        GROUND,
+        RISING,
+        SKY;
+
+        static FallbackPhase of(final double stretched) {
+            if (stretched <= 1e-9) {
+                return GROUND;
+            }
+            if (stretched >= 1.0 - 1e-9) {
+                return SKY;
+            }
+            return RISING;
+        }
+    }
+
+    /** A pending fallback swap batch warming up hidden before one atomic commit bundle. */
+    record StagedFallbacks(
+            List<StagedFallback> staged,
+            Map<Integer, ExpansionPlan.TargetFallback> reused,
+            List<Integer> retireIds,
+            long spawnTick,
+            boolean expansionStep,
+            int glideTicks,
+            double anchorY,
+            @Nullable FallbackPhase plannedPhase,
+            int pingToken) {
+
+        StagedFallbacks withPing(final int token) {
+            return new StagedFallbacks(
+                    staged, reused, retireIds, spawnTick, expansionStep, glideTicks, anchorY, plannedPhase, token);
+        }
+
+        boolean ready(final WallSink packets, final UUID id, final long currentTick) {
+            if (staged.isEmpty()) {
+                return true;
+            }
+            if (pingToken == 0) {
+                return currentTick - spawnTick >= WARMUP_TICKS;
+            }
+            return packets.clientTicksAfterPing(id, pingToken) >= 1
+                    || currentTick - spawnTick >= MAX_WARMUP_FALLBACK_TICKS;
+        }
+
+        int[] stagedIds() {
+            final int[] ids = new int[staged.size()];
+            for (int i = 0; i < staged.size(); i++) {
+                ids[i] = staged.get(i).id();
+            }
+            return ids;
+        }
+    }
+
+    private record RetiringBatch(List<Integer> ids, long destroyAtTick) {}
 }

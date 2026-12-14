@@ -51,20 +51,23 @@ layout(location = 9) out vec2 wallGround;
 // nordtal: x = 1 at the panel's upper end and 0 at its lower end, y = x times the upper end's height,
 // z = 1 - x times the lower end's, so a fragment divides both heights out again.
 layout(location = 10) out vec3 wallSpan;
-// nordtal: x = wall dimension look ID (low 4 bits) | display mode (bit 4: 0 grounded, 1 underground), yz = LUT origin.
+// nordtal: x = look ID (bits 0..3) | underground (bit 4) | dynamic stub (bit 5) | seam deltas (bits 6..15) | bottom (bits 16..23), yz = LUT origin.
 layout(location = 11) flat out ivec3 wallMeta;
+// nordtal: signed world offset in blocks along the wall tangent for dynamic 1-column stubs ([-2, +2], 0 otherwise).
+layout(location = 12) out float wallLocalX;
 
 void main() {
-    // nordtal: identify fallback strips (dropped off-screen) and field strip slivers (widened to column width) first.
+    // nordtal: identify fallback strips (dropped off-screen) and field strip slivers (widened before projection) first.
     ivec3 channel = ivec3(round(Color.rgb * 255.0));
     bool fallbackTint = wallIsFallbackTint(channel);
     int wallLookId = WALL_NONE;
     ivec2 wallLutOrigin = ivec2(0);
     float wallUpper = 0.0;
     bool wallRightU = false;
-    float wallColWidth = 1.0;
+    bool wallDynamic = false;
+    int wallRealBottomIdx = 0;
     int wallMode = 0;
-    // nordtal: field strips encode skyward state and column width in UV2 with block light >= 1
+    // nordtal: field strips encode underground mode, dynamic stub flag and 4-block lower bound in UV2 with block light >= 1.
     if (fallbackTint) {
         ivec2 atlas = textureSize(Sampler0, 0);
         vec2 corner = UV0 * vec2(atlas);
@@ -89,6 +92,7 @@ void main() {
                 wallGround = vec2(0.0);
                 wallSpan = vec3(0.0);
                 wallMeta = ivec3(WALL_NONE, 0, 0);
+                wallLocalX = 0.0;
                 gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
                 return;
             }
@@ -107,11 +111,17 @@ void main() {
             ivec2 origin = at - ivec2(isRightU ? (WALL_LUT_SIZE - 1) : 0, isUpper ? 0 : (WALL_LUT_SIZE - 1));
             if (all(greaterThanEqual(origin, ivec2(0))) && all(lessThanEqual(origin + WALL_LUT_SIZE, atlas))) {
                 int code = ((UV2.x >> 4) - 1) * 16 + (UV2.y >> 4);
-                wallMode = code / 80;
-                int idx = code - wallMode * 80;
-                // nordtal: 1-column corner stubs encode a +/-0.0075 fine width offset in UV0.x sub-texel position.
-                float uSub = clamp(round(fract(UV0.x * float(atlas.x)) * 10.0) - 5.0, -4.0, 4.0);
-                wallColWidth = max(0.01, 0.01 + float(idx) * 0.015 + uSub * 0.001875);
+                if (code <= 1) {
+                    wallMode = code;
+                } else if (code <= 120) {
+                    wallMode = 0;
+                    wallDynamic = true;
+                    wallRealBottomIdx = code - 2;
+                } else {
+                    wallMode = 1;
+                    wallDynamic = true;
+                    wallRealBottomIdx = code - 121;
+                }
                 wallRightU = isRightU;
                 wallUpper = isUpper ? 1.0 : 0.0;
                 wallLookId = look;
@@ -119,7 +129,6 @@ void main() {
             }
         }
     }
-    wallMeta = ivec3(wallLookId | (wallMode << 4), wallLutOrigin);
 
     // nordtal: normalize the horizontal tangent safely so vertical normals on ordinary items never produce NaN.
     vec2 rawTangent = vec2(-Normal.z, Normal.x);
@@ -130,12 +139,13 @@ void main() {
     bool sameDir = dot(vec2(Normal.z, -Normal.x), tangent) > 0.0;
     bool plusTangent = wallRightU == sameDir;
 
-    // nordtal: widen 0.001-block field strip slivers back to their exact column width before projection.
+    // nordtal: widen 0.001-block slivers to 1.0 block (static) or 4.0 blocks (dynamic 1-column stub clipped in item.fsh).
     vec3 pos = Position;
     if (wallLookId != WALL_NONE) {
-        float halfWiden = 0.4995 * wallColWidth;
+        float halfWiden = wallDynamic ? 1.9995 : 0.4995;
         pos.xz += tangent * (plusTangent ? halfWiden : -halfWiden);
     }
+    wallLocalX = wallDynamic ? (plusTangent ? 2.0 : -2.0) : 0.0;
 
     gl_Position = ProjMat * ModelViewMat * vec4(pos, 1.0);
 
@@ -167,13 +177,20 @@ void main() {
     int groundBits = channel.r << 16 | channel.g << 8 | channel.b;
     int topQ = (groundBits >> 13) & 2047;
     int footDrop = (groundBits >> 10) & 7;
-    int leftQ = ((groundBits >> 5) & 31) - 15;
-    int rightQ = (groundBits & 31) - 15;
+    int leftBits = (groundBits >> 5) & 31;
+    int rightBits = groundBits & 31;
+    int leftQ = leftBits - 15;
+    int rightQ = rightBits - 15;
     float topBase = float(topQ) * 0.25 - 64.0;
-    float slopeOffset = (plusTangent ? 0.5 * float(rightQ) : 0.5 * float(leftQ)) * 0.25;
+    float slopeOffset = wallDynamic ? 0.0 : (plusTangent ? 0.5 * float(rightQ) : 0.5 * float(leftQ)) * 0.25;
     float footVal = footDrop == 7 ? -99999.0 : (topBase - float(footDrop) * 4.0);
     wallGround = unknown ? vec2(-1000000.0, 0.0) : vec2(footVal, topBase + slopeOffset);
     wallSpan = wallLookId != WALL_NONE
         ? vec3(wallUpper, wallUpper * world.y, (1.0 - wallUpper) * world.y)
         : vec3(0.0);
+    int metaFlags = wallLookId | (wallMode << 4);
+    if (wallDynamic) {
+        metaFlags |= (1 << 5) | (leftBits << 6) | (rightBits << 11) | (wallRealBottomIdx << 16);
+    }
+    wallMeta = ivec3(metaFlags, wallLutOrigin);
 }

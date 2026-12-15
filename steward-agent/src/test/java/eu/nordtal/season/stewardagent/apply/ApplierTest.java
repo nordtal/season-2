@@ -108,6 +108,16 @@ class ApplierTest {
     }
 
     @Test
+    void aServerJarMinorBumpRemovesThePreviousMinorInTheCache() throws IOException {
+        install("proxy", ".server/velocity-4.3.1-21.jar");
+
+        apply(new Fake(), plan(outdated("proxy", "velocity", "velocity-4.3.1-21.jar", "velocity-4.4.0-31.jar")));
+
+        assertTrue(Files.exists(volumes.resolve("proxy/.server/velocity-4.4.0-31.jar")));
+        assertFalse(Files.exists(volumes.resolve("proxy/.server/velocity-4.3.1-21.jar")));
+    }
+
+    @Test
     void aJarNothingAccountsForSurvivesASwapOfTheOneBesideIt() throws IOException {
         install("smp", "plugins/smp-0.1.0.jar");
         install("smp", "plugins/SomeoneElsesPlugin-1.0.0.jar");

@@ -6,6 +6,7 @@ import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.internalapi.agent.UpdatePreviewWire;
 import eu.nordtal.season.stewardagent.descriptor.LocalJars;
+import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
 import eu.nordtal.season.stewardagent.plan.Work;
 import java.io.IOException;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -73,11 +75,39 @@ public final class PreconditionStore {
             Actor actor,
             List<UpdatePreviewWire.LocalReplacement> localReplacements,
             Instant reservedAt,
-            @Nullable String ownVersion) {
+            @Nullable String ownVersion,
+            @Nullable String seasonTag,
+            List<String> holds,
+            List<String> missingSecrets) {
 
         public Bound {
             scope = scope == null ? List.of() : List.copyOf(scope);
             localReplacements = localReplacements == null ? List.of() : List.copyOf(localReplacements);
+            holds = holds == null ? List.of() : List.copyOf(holds);
+            missingSecrets = missingSecrets == null ? List.of() : List.copyOf(missingSecrets);
+        }
+
+        public Bound(
+                final String token,
+                final List<String> scope,
+                final String precondition,
+                final boolean replaceLocal,
+                final Actor actor,
+                final List<UpdatePreviewWire.LocalReplacement> localReplacements,
+                final Instant reservedAt,
+                final @Nullable String ownVersion) {
+            this(
+                    token,
+                    scope,
+                    precondition,
+                    replaceLocal,
+                    actor,
+                    localReplacements,
+                    reservedAt,
+                    ownVersion,
+                    null,
+                    List.of(),
+                    List.of());
         }
 
         public Bound(
@@ -110,11 +140,37 @@ public final class PreconditionStore {
             final Actor actor,
             final List<UpdatePreviewWire.LocalReplacement> localReplacements,
             final @Nullable String ownVersion) {
+        return reserve(
+                scope, precondition, replaceLocal, actor, localReplacements, ownVersion, null, List.of(), List.of());
+    }
+
+    /** Reserves a verified precondition with its handover invariants and persists it on disk when configured. */
+    public String reserve(
+            final List<String> scope,
+            final String precondition,
+            final boolean replaceLocal,
+            final Actor actor,
+            final List<UpdatePreviewWire.LocalReplacement> localReplacements,
+            final @Nullable String ownVersion,
+            final @Nullable String seasonTag,
+            final List<String> holds,
+            final List<Work.Finding> missingSecrets) {
         pruneExpired();
         final String token = UUID.randomUUID().toString();
         final List<String> normalized = scope.stream().sorted().toList();
+        final List<String> normalizedHolds = holds.stream().distinct().sorted().toList();
         final Bound entry = new Bound(
-                token, normalized, precondition, replaceLocal, actor, localReplacements, now.get(), ownVersion);
+                token,
+                normalized,
+                precondition,
+                replaceLocal,
+                actor,
+                localReplacements,
+                now.get(),
+                ownVersion,
+                seasonTag,
+                normalizedHolds,
+                missingSecretKeys(missingSecrets));
         if (directory != null) {
             writeAtomic(pendingFile(token), entry);
         }
@@ -296,15 +352,10 @@ public final class PreconditionStore {
             final @Nullable String ownVersion,
             final boolean oneShot,
             final Bound bound) {
+        if (oneShot) {
+            return verifyOneShot(volumesRoot, fullPlan, images, scope, holds, missingSecrets, bound);
+        }
         final Map<String, Map<String, String>> freshDigests = freshLocalJarDigests(volumesRoot, images);
-        // A one-shot already runs the target release it was handed over to apply, so verify against the prior version.
-        final @Nullable String verificationOwnVersion = oneShot
-                        && ownVersion != null
-                        && bound.ownVersion() != null
-                        && Release.of(fullPlan.seasonTag(), ownVersion) == Release.Standing.OWN
-                        && Release.of(fullPlan.seasonTag(), bound.ownVersion()) == Release.Standing.NEWER
-                ? bound.ownVersion()
-                : ownVersion;
         final UpdatePlanner.Evaluation current = UpdatePlanner.evaluate(
                 fullPlan,
                 images,
@@ -313,7 +364,7 @@ public final class PreconditionStore {
                 holds,
                 resting,
                 missingSecrets,
-                verificationOwnVersion,
+                ownVersion,
                 evaluatedAt,
                 UpdatePlanner.resolverRevisionOf(fullPlan),
                 freshDigests);
@@ -326,13 +377,155 @@ public final class PreconditionStore {
         return null;
     }
 
+    /** Verifies cross-handover invariants for a one-shot run without comparing the pre-handover plan hash. */
+    private static @Nullable String verifyOneShot(
+            final String volumesRoot,
+            final UpdatePlan fullPlan,
+            final ImageResult images,
+            final List<String> scope,
+            final List<String> holds,
+            final List<Work.Finding> missingSecrets,
+            final Bound bound) {
+        if (bound.seasonTag() != null && !bound.seasonTag().equals(fullPlan.seasonTag())) {
+            return "The update plan changed since confirmation. Review the refreshed plan before running again.";
+        }
+        final boolean hasNewHold = holds.stream()
+                .filter(service -> scope.isEmpty() || scope.contains(service))
+                .anyMatch(service -> !bound.holds().contains(service));
+        if (hasNewHold) {
+            return "The update plan changed since confirmation. Review the refreshed plan before running again.";
+        }
+        final boolean hasNewMissingSecret = missingSecretKeys(missingSecrets).stream()
+                .anyMatch(key -> !bound.missingSecrets().contains(key));
+        if (hasNewMissingSecret) {
+            return "The update plan changed since confirmation. Review the refreshed plan before running again.";
+        }
+        final Map<String, Map<String, String>> freshDigests = freshLocalJarDigests(volumesRoot, images, bound);
+        if (!boundLocalTargetsUnchanged(images, freshDigests, bound)
+                || hasUnconfirmedLocalTarget(fullPlan, images, freshDigests, scope, holds, bound)) {
+            return "A local build changed since confirmation. Review the refreshed plan before running again.";
+        }
+        return null;
+    }
+
+    private static boolean boundLocalTargetsUnchanged(
+            final ImageResult images, final Map<String, Map<String, String>> freshDigests, final Bound bound) {
+        for (final UpdatePreviewWire.LocalReplacement replacement : bound.localReplacements()) {
+            final String service = replacement.service();
+            if (replacement.targetKind() == UpdatePreviewWire.LocalTargetKind.JAR) {
+                final @Nullable String actual =
+                        freshDigests.getOrDefault(service, Map.of()).get(replacement.installed());
+                if (actual == null || !Objects.equals(replacement.installedDigest(), actual)) {
+                    return false;
+                }
+            } else if (replacement.targetKind() == UpdatePreviewWire.LocalTargetKind.IMAGE) {
+                final @Nullable String currentImageId = currentImageIdOf(images, service);
+                if (currentImageId == null || !Objects.equals(replacement.installedDigest(), currentImageId)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasUnconfirmedLocalTarget(
+            final UpdatePlan fullPlan,
+            final ImageResult images,
+            final Map<String, Map<String, String>> freshDigests,
+            final List<String> scope,
+            final List<String> holds,
+            final Bound bound) {
+        for (final Map.Entry<String, ImageResult.LocalBuild> entry :
+                images.localBuilds().entrySet()) {
+            final String service = entry.getKey();
+            if ((!scope.isEmpty() && !scope.contains(service)) || holds.contains(service)) {
+                continue;
+            }
+            if (entry.getValue().image() != null
+                    && (images.isOutdated(service) || hasServiceWork(fullPlan, service))
+                    && !hasBoundTarget(bound, UpdatePreviewWire.LocalTargetKind.IMAGE, service, null)) {
+                return true;
+            }
+        }
+        for (final Change change : fullPlan.changes()) {
+            final @Nullable String service = change.service();
+            final @Nullable String installed = change.installed();
+            if (service == null
+                    || installed == null
+                    || !change.status().isWork()
+                    || (!scope.isEmpty() && !scope.contains(service))
+                    || holds.contains(service)) {
+                continue;
+            }
+            if (freshDigests.getOrDefault(service, Map.of()).containsKey(installed)
+                    && !hasBoundTarget(bound, UpdatePreviewWire.LocalTargetKind.JAR, service, installed)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasServiceWork(final UpdatePlan plan, final String service) {
+        return plan.changes().stream()
+                .anyMatch(change ->
+                        service.equals(change.service()) && change.status().isWork());
+    }
+
+    private static boolean hasBoundTarget(
+            final Bound bound,
+            final UpdatePreviewWire.LocalTargetKind kind,
+            final String service,
+            final @Nullable String installed) {
+        return bound.localReplacements().stream()
+                .anyMatch(one -> one.targetKind() == kind
+                        && service.equals(one.service())
+                        && (installed == null || installed.equals(one.installed())));
+    }
+
+    private static @Nullable String currentImageIdOf(final ImageResult images, final String service) {
+        final ImageResult.@Nullable LocalBuild build = images.localBuilds().get(service);
+        if (build != null && build.imageId() != null) {
+            return build.imageId();
+        }
+        final ImageResult.@Nullable Identity identity = images.identity(service);
+        return identity == null ? null : identity.imageId();
+    }
+
+    private static List<String> missingSecretKeys(final List<Work.Finding> missingSecrets) {
+        final List<String> keys = new ArrayList<>();
+        for (final Work.Finding finding : missingSecrets) {
+            final String service = Objects.toString(finding.service(), "");
+            if (finding.names().isEmpty()) {
+                keys.add(service);
+            } else {
+                for (final String name : finding.names()) {
+                    keys.add(service + ":" + name);
+                }
+            }
+        }
+        return keys.stream().distinct().sorted().toList();
+    }
+
     static Map<String, Map<String, String>> freshLocalJarDigests(final String volumesRoot, final ImageResult images) {
-        if (images.localBuilds().isEmpty()) {
+        return freshLocalJarDigests(volumesRoot, images, null);
+    }
+
+    private static Map<String, Map<String, String>> freshLocalJarDigests(
+            final String volumesRoot, final ImageResult images, final @Nullable Bound bound) {
+        final Set<String> services = new LinkedHashSet<>(images.localBuilds().keySet());
+        if (bound != null) {
+            for (final UpdatePreviewWire.LocalReplacement replacement : bound.localReplacements()) {
+                if (replacement.targetKind() == UpdatePreviewWire.LocalTargetKind.JAR) {
+                    services.add(replacement.service());
+                }
+            }
+        }
+        if (services.isEmpty()) {
             return Map.of();
         }
         final LocalJars localJars = new LocalJars(Path.of(volumesRoot));
         final Map<String, Map<String, String>> digests = new LinkedHashMap<>();
-        for (final String service : images.localBuilds().keySet()) {
+        for (final String service : services) {
             final Map<String, String> serviceDigests = localJars.freshDigestsOf(service);
             if (!serviceDigests.isEmpty()) {
                 digests.put(service, serviceDigests);

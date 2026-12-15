@@ -494,9 +494,9 @@ ensure_velocity_advanced() {
 # steward-agent reads as the restart cause.
 check_server_settings() {
     [[ -n "${SERVER_KIND:-}" ]] || die "Not started: SERVER_KIND is not set. Set it to paper or velocity."
-    # paper: the exact Minecraft version. velocity: the family name of Fill, whose newest release the script resolves.
+    # paper: the exact Minecraft version. velocity: the exact Velocity version.
     [[ -n "${SERVER_VERSION:-}" ]] \
-        || die "Not started: SERVER_VERSION is not set. Set it to the Minecraft version for paper, as in 26.2, or the Fill family for velocity, as in 4.0.0."
+        || die "Not started: SERVER_VERSION is not set. Set it to the Minecraft version for paper, as in 26.3, or the Velocity version for velocity, as in 4.3.1."
     # SERVER_BUILD does not exist: an empty cache gets the newest STABLE build.
 }
 
@@ -560,34 +560,22 @@ if [[ -n "$JAR_NAME" ]]; then
     JAR_PATH="$CACHE/$JAR_NAME"
     log "cached server jar used: file=${JAR_NAME}"
 else
-    log "server jar cache empty, fill lookup started: kind=${SERVER_KIND}"
-    project=$(curl -fsSL --max-time 60 -H "User-Agent: ${FILL_UA}" "${FILL_API}/${SERVER_KIND}") \
-        || die "Not started: the Fill API did not answer, and no ${SERVER_KIND} jar is cached in ${CACHE}. Start the container again once ${FILL_API} answers."
-
-    version=$(jq -er --arg family "$SERVER_VERSION" '
-            (.versions[$family] // empty)
-            | map(select(test("^[0-9]+(\\.[0-9]+)*$")))
-            | sort_by(split(".") | map(tonumber))
-            | last // empty' <<<"$project") \
-        || die "Not started: Fill lists no released ${SERVER_KIND} version in family ${SERVER_VERSION}. Check SERVER_VERSION against ${FILL_API}/${SERVER_KIND}."
-    [[ "$version" == "$SERVER_VERSION" ]] \
-        || log "fill family resolved: kind=${SERVER_KIND} family=${SERVER_VERSION} version=${version}"
-
+    log "server jar cache empty, fill lookup started: kind=${SERVER_KIND} version=${SERVER_VERSION}"
     # `/builds/latest` includes ALPHA builds, so the list is filtered as steward filters it.
     builds=$(curl -fsSL --max-time 60 -H "User-Agent: ${FILL_UA}" \
-        "${FILL_API}/${SERVER_KIND}/versions/${version}/builds") \
-        || die "Not started: the ${SERVER_KIND} ${version} builds could not be read from the Fill API, and no jar is cached in ${CACHE}. Start the container again once ${FILL_API} answers."
+        "${FILL_API}/${SERVER_KIND}/versions/${SERVER_VERSION}/builds") \
+        || die "Not started: the ${SERVER_KIND} ${SERVER_VERSION} builds could not be read from the Fill API, and no jar is cached in ${CACHE}. Start the container again once ${FILL_API} answers."
 
     meta=$(jq -er '[.[] | select(.channel == "STABLE" and .downloads."server:default")] | max_by(.id)' <<<"$builds") \
-        || die "Not started: Fill lists no STABLE ${SERVER_KIND} ${version} build with a server download. Check ${FILL_API}/${SERVER_KIND}/versions/${version}/builds."
+        || die "Not started: Fill lists no STABLE ${SERVER_KIND} ${SERVER_VERSION} build with a server download. Check ${FILL_API}/${SERVER_KIND}/versions/${SERVER_VERSION}/builds."
 
     JAR_NAME=$(jq -er '.downloads."server:default".name' <<<"$meta") \
-        || die "Not started: the Fill API named a ${SERVER_KIND} ${version} download without a file name."
+        || die "Not started: the Fill API named a ${SERVER_KIND} ${SERVER_VERSION} download without a file name."
     JAR_PATH="$CACHE/$JAR_NAME"
     url=$(jq -er '.downloads."server:default".url' <<<"$meta") \
-        || die "Not started: the Fill API named a ${SERVER_KIND} ${version} download without a URL."
+        || die "Not started: the Fill API named a ${SERVER_KIND} ${SERVER_VERSION} download without a URL."
     sha=$(jq -er '.downloads."server:default".checksums.sha256' <<<"$meta") \
-        || die "Not started: the Fill API named a ${SERVER_KIND} ${version} download without a sha256 checksum."
+        || die "Not started: the Fill API named a ${SERVER_KIND} ${SERVER_VERSION} download without a sha256 checksum."
     log "server jar download started: file=${JAR_NAME} build=$(jq -r '.id' <<<"$meta")"
 
     tmp="${JAR_PATH}.partial"
@@ -604,7 +592,7 @@ fi
 
 remove_superseded_jars "$CACHE" "$SERVER_KIND" "$JAR_PATH"
 
-# The version comes from the filename, because SERVER_VERSION is only a family on the proxy.
+# The version comes from the filename, because the cache can hold any version of this kind.
 SERVER_VERSION_RUNNING="${JAR_NAME%.jar}"
 SERVER_VERSION_RUNNING="${SERVER_VERSION_RUNNING#"${SERVER_KIND}-"}"
 SERVER_BUILD_RUNNING="${SERVER_VERSION_RUNNING##*-}"

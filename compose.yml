@@ -240,8 +240,8 @@ services:
       <<: *minecraft-env
       SERVER_KIND: *proxy-kind
       SERVER_PLUGINS: *proxy-plugins
-      # Fill's family name; TopologyTest holds it against Platform.VELOCITY_FAMILY.
-      SERVER_VERSION: "4.0.0"
+      # Exact Velocity version; TopologyTest holds it against Platform.VELOCITY_API.
+      SERVER_VERSION: "4.3.1"
       HEAP: ${PROXY_HEAP:-1G}
       # Replaces the whole java command line, heap size included.
       JVM_OPTS: ${PROXY_JVM_OPTS:-}

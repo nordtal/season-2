@@ -158,7 +158,7 @@ function CopyState({ series }: { series: BackupSeries }) {
         <ul className="flex flex-col gap-1 border-t border-border pt-2">
           {verified.files.map((file) => (
             <li key={file.driveFileId} className="flex items-baseline justify-between gap-2">
-              <code className="min-w-0 font-mono text-caption text-foreground break-all">{file.name}</code>
+              <code className="min-w-0 text-caption text-foreground break-all">{file.name}</code>
               <span className="shrink-0 tnum">{bytes(file.bytes)}</span>
             </li>
           ))}

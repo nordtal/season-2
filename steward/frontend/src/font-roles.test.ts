@@ -21,8 +21,12 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/document-fields.tsx", { count: 7, reason: "command, glyph, condition and item identifiers" }],
   ["components/steward/document-versions.tsx", { count: 1, reason: "document slot identifier in release adaptations" }],
   [
+    "components/steward/game-groups/border-editor-dialogs.tsx",
+    { count: 1, reason: "world identifier in pending-close game draft banner" },
+  ],
+  [
     "components/steward/game-groups/border-editor.tsx",
-    { count: 2, reason: "world identifiers in open game draft status" },
+    { count: 1, reason: "world identifier in open game draft status" },
   ],
   [
     "components/steward/game-reference.tsx",

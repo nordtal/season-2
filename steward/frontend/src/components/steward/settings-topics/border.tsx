@@ -7,14 +7,18 @@ import {
   AreaEditorPanel,
   EDGE_MARGIN,
   edgeDistance,
+  formatAreaProblem,
+  livePlayerMarker,
   mergeInGameShapes,
+  polygonSelfIntersects,
+  validateAreaShape,
   type LiveDraft,
 } from "@/components/steward/game-groups/border-editor"
 import { AddPicker } from "@/components/steward/game-groups/parts"
 import {
   AreaPlanEditor,
   starterCorners,
-  useMinimumCornersValidation,
+  useAreaCornerValidation,
   type PlanLayerOption,
 } from "@/components/steward/settings-kit/area-plan-editor"
 import { savedBorderCornersAt } from "@/components/steward/settings-kit/corner-keys"
@@ -189,16 +193,18 @@ function Border({
   onLockChange: (world: string | null) => void
 }) {
   const worlds = walls.get("worlds")
-  const shortCornerPaths = useMemo(
-    () =>
-      worlds.flatMap((entry, worldIdx) =>
-        entry.polygons.flatMap((polygon, polyIdx) =>
-          polygon.corners.length < 3 ? [`worlds.${worldIdx}.polygons.${polyIdx}.corners`] : [],
-        ),
-      ),
-    [worlds],
-  )
-  useMinimumCornersValidation(walls, shortCornerPaths)
+  const cornerValidationErrors = useMemo(() => {
+    const errors: Record<string, string> = {}
+    worlds.forEach((entry, worldIdx) => {
+      entry.polygons.forEach((polygon, polyIdx) => {
+        const path = `worlds.${worldIdx}.polygons.${polyIdx}.corners`
+        if (polygon.corners.length < 3) errors[path] = t("steward.settings-kit.corners-minimum")
+        else if (polygonSelfIntersects(polygon.corners)) errors[path] = t("steward.game.area-self-intersects")
+      })
+    })
+    return errors
+  }, [worlds])
+  useAreaCornerValidation(walls, cornerValidationErrors)
   const worldMap = useWorldMap()
   const spawnConfig = useConfig("smp/spawn")
 
@@ -273,11 +279,53 @@ function Border({
           },
         ]
 
-  const polygons: PlanPolygon[] = areas.map((polygon, index) => ({
-    id: String(index),
-    label: polygon.name || t("steward.game.area-numbered", { index: index + 1 }),
-    corners: polygon.corners,
-  }))
+  const isOverworld = world?.world === names["world-nordtal"]
+  const isLiveForWorld =
+    liveDraft !== null &&
+    liveDraft.world === activeWorldName &&
+    (liveDraft.purpose === null || liveDraft.purpose === "smp/custom-border/areas")
+
+  const savedPolygons: PlanPolygon[] = areas.map((polygon, index) => {
+    const problems = validateAreaShape(
+      { corners: polygon.corners, bottom: 0, top: 0 },
+      { heights: false, overworld: isOverworld },
+    )
+    const warn =
+      isOverworld &&
+      polygon.corners.length > 0 &&
+      edgeDistance({ name: polygon.name, corners: polygon.corners, bottom: 0, top: 0 }) < EDGE_MARGIN
+    return {
+      id: String(index),
+      label: polygon.name || t("steward.game.area-numbered", { index: index + 1 }),
+      corners: polygon.corners,
+      invalid: problems.length > 0,
+      warning: warn,
+    }
+  })
+
+  const livePolygons: PlanPolygon[] = isLiveForWorld
+    ? liveDraft.shapes.map((shape, index) => {
+        const problems = validateAreaShape(shape, { heights: false, overworld: isOverworld })
+        const warn = isOverworld && shape.corners.length > 0 && edgeDistance(shape) < EDGE_MARGIN
+        return {
+          id: liveDraft.mode === "edit" ? String(index) : `live-${index}`,
+          label: shape.name || t("steward.game.area-numbered", { index: index + 1 }),
+          corners: shape.corners,
+          disabled: true,
+          live: true,
+          invalid: problems.length > 0,
+          warning: warn,
+        }
+      })
+    : []
+
+  const polygons: PlanPolygon[] = isLiveForWorld
+    ? liveDraft.mode === "edit"
+      ? livePolygons
+      : [...savedPolygons.map((p) => ({ ...p, disabled: true })), ...livePolygons]
+    : savedPolygons
+
+  const playerMarker = isLiveForWorld ? livePlayerMarker(liveDraft, activeWorldName) : null
 
   const contextMarkers: PlanMarker[] =
     !spawnConfig.isError &&
@@ -329,23 +377,30 @@ function Border({
   const writeCorners = (polygon: number, corners: PlanPoint[]) =>
     walls.write(`worlds.${at}.polygons.${polygon}.corners`, corners)
   const cornersOf = (polygon: string) => areas[Number(polygon)]?.corners ?? []
-  const inGame = liveDraft !== null && liveDraft.world === world?.world ? liveDraft.shapes : areas
-  const warnings =
-    world?.world === names["world-nordtal"]
-      ? inGame.flatMap((polygon, index) => {
-          if (polygon.corners.length === 0) return []
-          const distance = edgeDistance({ name: polygon.name, corners: polygon.corners, bottom: 0, top: 0 })
-          return distance < EDGE_MARGIN
-            ? [
-                t("steward.game.area-near-edge", {
-                  name: polygon.name || String(index + 1),
-                  distance,
-                  margin: EDGE_MARGIN,
-                }),
-              ]
-            : []
-        })
-      : []
+  const inGame = isLiveForWorld ? liveDraft.shapes : areas
+  const liveErrors = isLiveForWorld
+    ? liveDraft.shapes.flatMap((shape, index) => {
+        const name = shape.name || t("steward.game.area-numbered", { index: index + 1 })
+        return validateAreaShape(shape, { heights: false, overworld: isOverworld }).map(
+          (problem) => `${name}: ${formatAreaProblem(problem)}`,
+        )
+      })
+    : []
+  const warnings = isOverworld
+    ? inGame.flatMap((polygon, index) => {
+        if (polygon.corners.length === 0) return []
+        const distance = edgeDistance({ name: polygon.name, corners: polygon.corners, bottom: 0, top: 0 })
+        return distance < EDGE_MARGIN
+          ? [
+              t("steward.game.area-near-edge", {
+                name: polygon.name || String(index + 1),
+                distance,
+                margin: EDGE_MARGIN,
+              }),
+            ]
+          : []
+      })
+    : []
   const reference = walls.node("worlds.world").refers ?? NO_REFERENCE
   const unlisted: ConfigReference = {
     ...reference,
@@ -387,6 +442,7 @@ function Border({
       planLabel={t("steward.settings-kit.border-plan", { world: activeWorldName })}
       squares={squares}
       polygons={polygons}
+      playerMarker={playerMarker}
       contextPolygons={contextPolygons}
       contextMarkers={contextMarkers}
       terrain={terrain}
@@ -413,10 +469,17 @@ function Border({
         select({ polygon })
       }}
       belowPlan={
-        warnings.length > 0 ? (
-          <ul className="flex shrink-0 flex-col gap-1 border-t border-border px-4 py-2 text-body text-warning">
+        liveErrors.length > 0 || warnings.length > 0 ? (
+          <ul className="flex shrink-0 flex-col gap-1 border-t border-border px-4 py-2 text-body">
+            {liveErrors.map((error) => (
+              <li key={error} role="alert" className="text-destructive-text">
+                {error}
+              </li>
+            ))}
             {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
+              <li key={warning} className="text-warning">
+                {warning}
+              </li>
             ))}
           </ul>
         ) : null
@@ -576,6 +639,7 @@ function Border({
               return (target?.polygons ?? []).map((_, idx) => idx)
             }}
             heights={false}
+            overworld={isOverworld}
             disabled={wallsDisabled}
             hasUnsavedChanges={border.changes + walls.changes > 0}
             liveDraft={liveDraft}

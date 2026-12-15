@@ -8,6 +8,7 @@ import { ListRow } from "@/components/steward/list-row"
 import { Segmented } from "@/components/steward/segmented"
 import {
   CornersEditor,
+  useAreaCornerValidation,
   useMinimumCornersValidation,
   type AreaCornersConfig,
   type CornerKeyActions,
@@ -35,7 +36,7 @@ import { Switch } from "@/components/ui/switch"
 import type { WorldTerrain } from "@/lib/api"
 import { t } from "@/lib/texts"
 
-export { useMinimumCornersValidation, type AreaCornersConfig }
+export { useAreaCornerValidation, useMinimumCornersValidation, type AreaCornersConfig }
 
 /** A toggleable read-only or reference layer shown in the map's Layers popover. */
 export type PlanLayerOption = {
@@ -123,6 +124,7 @@ export function AreaPlanEditor({
   squares = [],
   polygons,
   markers = [],
+  playerMarker = null,
   contextPolygons = [],
   contextMarkers = [],
   exceptionMarkers = [],
@@ -165,6 +167,8 @@ export function AreaPlanEditor({
   squares?: PlanSquare[]
   polygons: PlanPolygon[]
   markers?: PlanMarker[]
+  /** Optional live in-game player marker rendered on the 2D SVG plan. */
+  playerMarker?: PlanMarker | null
   contextPolygons?: PlanPolygon[]
   contextMarkers?: PlanMarker[]
   exceptionMarkers?: PlanExceptionMarker[]
@@ -344,6 +348,7 @@ export function AreaPlanEditor({
       squares={squares}
       polygons={polygons}
       markers={markers}
+      playerMarker={playerMarker}
       contextPolygons={contextPolygons}
       contextMarkers={contextMarkers}
       exceptionMarkers={exceptionMarkers}

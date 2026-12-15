@@ -1,13 +1,21 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 
 import { FormSection } from "@/components/steward/form-section"
-import { AreaEditorPanel, mergeInGameShapes, type LiveDraft } from "@/components/steward/game-groups/border-editor"
+import {
+  AreaEditorPanel,
+  formatAreaProblem,
+  livePlayerMarker,
+  mergeInGameShapes,
+  polygonSelfIntersects,
+  validateAreaShape,
+  type LiveDraft,
+} from "@/components/steward/game-groups/border-editor"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d } from "@/components/steward/game-groups/model"
 import {
   AreaPlanEditor,
   starterCorners,
-  useMinimumCornersValidation,
+  useAreaCornerValidation,
 } from "@/components/steward/settings-kit/area-plan-editor"
 import { savedCornersAt } from "@/components/steward/settings-kit/corner-keys"
 import { NumberSetting, ReferenceSetting, TextSetting } from "@/components/steward/settings-kit/fields"
@@ -204,14 +212,21 @@ function DuelsPlan({
   const worldMap = useWorldMap()
   const negotiation = duels.get("negotiation-area")
   const arenas = duels.get("arena")
-  const shortCornerPaths = useMemo(
-    () => [
-      ...negotiation.flatMap((area, idx) => (area.corners.length < 3 ? [`negotiation-area.${idx}.corners`] : [])),
-      ...arenas.flatMap((area, idx) => (area.corners.length < 3 ? [`arena.${idx}.corners`] : [])),
-    ],
-    [negotiation, arenas],
-  )
-  useMinimumCornersValidation(duels, shortCornerPaths)
+  const cornerValidationErrors = useMemo(() => {
+    const errors: Record<string, string> = {}
+    negotiation.forEach((area, idx) => {
+      const path = `negotiation-area.${idx}.corners`
+      if (area.corners.length < 3) errors[path] = t("steward.settings-kit.corners-minimum")
+      else if (polygonSelfIntersects(area.corners)) errors[path] = t("steward.game.area-self-intersects")
+    })
+    arenas.forEach((area, idx) => {
+      const path = `arena.${idx}.corners`
+      if (area.corners.length < 3) errors[path] = t("steward.settings-kit.corners-minimum")
+      else if (polygonSelfIntersects(area.corners)) errors[path] = t("steward.game.area-self-intersects")
+    })
+    return errors
+  }, [negotiation, arenas])
+  useAreaCornerValidation(duels, cornerValidationErrors)
   const rawSavedNeg = duels.savedValue("negotiation-area")
   const rawSavedArena = duels.savedValue("arena")
 
@@ -262,20 +277,87 @@ function DuelsPlan({
   const arenaDisabled = arenaBaseDisabled || lockedArenaWorld === activeWorld
   const disabledFor = (kind: AreaKey) => (kind === "negotiation-area" ? negotiationDisabled : arenaDisabled)
 
-  const polygons: PlanPolygon[] = [
-    ...worldNegotiation.map(({ area, index }) => ({
+  const isOverworld = activeWorld === configuredWorlds["world-nordtal"]
+  const isLiveNeg =
+    liveDraft !== null && liveDraft.world === activeWorld && liveDraft.purpose === "smp/duels/negotiation-areas"
+  const isLiveArena = liveDraft !== null && liveDraft.world === activeWorld && liveDraft.purpose === "smp/duels/arenas"
+
+  const mapLiveShapes = (kind: AreaKey, baseList: typeof worldNegotiation): PlanPolygon[] =>
+    (liveDraft?.shapes ?? []).map((shape, index) => {
+      const problems = validateAreaShape(shape, { heights: true, overworld: isOverworld })
+      return {
+        id:
+          liveDraft?.mode === "edit" ? `${kind}:${baseList[index]?.index ?? `live-${index}`}` : `${kind}:live-${index}`,
+        label:
+          shape.name ||
+          t(
+            kind === "negotiation-area"
+              ? "steward.settings-kit.duels-negotiation-numbered"
+              : "steward.settings-kit.duels-arena-numbered",
+            { index: index + 1 },
+          ),
+        corners: shape.corners,
+        heights: { bottom: shape.bottom, top: shape.top },
+        disabled: true,
+        live: true,
+        invalid: problems.length > 0,
+      }
+    })
+
+  const savedNegPolygons: PlanPolygon[] = worldNegotiation.map(({ area, index }) => {
+    const problems = validateAreaShape(
+      { corners: area.corners, bottom: area["min-y"], top: area["max-y"] },
+      { heights: true, overworld: isOverworld },
+    )
+    return {
       id: `negotiation-area:${index}`,
       label: area.name || t("steward.settings-kit.duels-negotiation-numbered", { index: index + 1 }),
       corners: area.corners,
       disabled: negotiationDisabled,
-    })),
-    ...worldArenas.map(({ area, index }) => ({
+      invalid: problems.length > 0,
+    }
+  })
+
+  const savedArenaPolygons: PlanPolygon[] = worldArenas.map(({ area, index }) => {
+    const problems = validateAreaShape(
+      { corners: area.corners, bottom: area["min-y"], top: area["max-y"] },
+      { heights: true, overworld: isOverworld },
+    )
+    return {
       id: `arena:${index}`,
       label: area.name || t("steward.settings-kit.duels-arena-numbered", { index: index + 1 }),
       corners: area.corners,
       disabled: arenaDisabled,
-    })),
-  ]
+      invalid: problems.length > 0,
+    }
+  })
+
+  const negPolygons: PlanPolygon[] = isLiveNeg
+    ? liveDraft.mode === "edit"
+      ? mapLiveShapes("negotiation-area", worldNegotiation)
+      : [
+          ...savedNegPolygons.map((p) => ({ ...p, disabled: true })),
+          ...mapLiveShapes("negotiation-area", worldNegotiation),
+        ]
+    : savedNegPolygons
+
+  const arenaPolygons: PlanPolygon[] = isLiveArena
+    ? liveDraft.mode === "edit"
+      ? mapLiveShapes("arena", worldArenas)
+      : [...savedArenaPolygons.map((p) => ({ ...p, disabled: true })), ...mapLiveShapes("arena", worldArenas)]
+    : savedArenaPolygons
+
+  const polygons: PlanPolygon[] = [...negPolygons, ...arenaPolygons]
+  const playerMarker = isLiveNeg || isLiveArena ? livePlayerMarker(liveDraft, activeWorld) : null
+  const liveErrors =
+    isLiveNeg || isLiveArena
+      ? liveDraft.shapes.flatMap((shape, index) => {
+          const name = shape.name || t("steward.game.area-numbered", { index: index + 1 })
+          return validateAreaShape(shape, { heights: true, overworld: isOverworld }).map(
+            (problem) => `${name}: ${formatAreaProblem(problem)}`,
+          )
+        })
+      : []
   const markers: PlanMarker[] = (["fighter-start-first", "fighter-start-second", "exit"] as const)
     .filter((key) => duels.values[key].world === activeWorld)
     .map((key) => ({
@@ -360,10 +442,19 @@ function DuelsPlan({
         draftWorld={liveDraft?.world ?? null}
         hasUnsavedChanges={duels.changes > 0}
         belowPlan={
-          exitOverlap ? (
-            <p role="status" className="border-t border-border px-3 py-2 text-caption text-warning">
-              {t("steward.settings-kit.duels-exit-overlap", { area: exitOverlap })}
-            </p>
+          liveErrors.length > 0 || exitOverlap ? (
+            <div className="flex flex-col gap-1 border-t border-border px-3 py-2 text-caption">
+              {liveErrors.map((error) => (
+                <p key={error} role="alert" className="text-destructive-text">
+                  {error}
+                </p>
+              ))}
+              {exitOverlap ? (
+                <p role="status" className="text-warning">
+                  {t("steward.settings-kit.duels-exit-overlap", { area: exitOverlap })}
+                </p>
+              ) : null}
+            </div>
           ) : null
         }
         onWorldChange={(next) => {
@@ -381,6 +472,7 @@ function DuelsPlan({
         planLabel={t("steward.settings-kit.duels-plan")}
         polygons={polygons}
         markers={markers}
+        playerMarker={playerMarker}
         terrain={terrain}
         terrainLoading={worldMap.isLoading}
         terrainError={worldMap.isError}
@@ -433,6 +525,7 @@ function DuelsPlan({
                 shapesForWorld={(world) => shapesFrom3d(listFor(kind), world)}
                 slotsForWorld={(world) => listFor(kind).flatMap((entry, idx) => (entry.world === world ? [idx] : []))}
                 heights
+                overworld={isOverworld}
                 disabled={isNeg ? negotiationBaseDisabled : arenaBaseDisabled}
                 hasUnsavedChanges={duels.changes > 0}
                 liveDraft={liveDraft}

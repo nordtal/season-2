@@ -14,11 +14,11 @@ import java.util.Set;
  */
 final class Front {
 
-    /** The sides of the polygon that stands for the circle the front draws around each corner it spreads from. */
-    static final int ROUND = 64;
+    /** Maximum miter-to-distance ratio before beveling an acute corner on an expanding front. */
+    private static final double MITER_LIMIT = 2.0;
 
     /** A front closer than this to the area it spreads from has not reached anything yet, in blocks. */
-    static final double FIRST = 0.5;
+    static final double FIRST = 0.05;
 
     private Front() {}
 
@@ -38,13 +38,11 @@ final class Front {
      * The playable area at one moment.
      *
      * @param region what a player may stand on
-     * @param lattice the polygons whose edges carry the wall's panels where they lie on the region's outline
      * @param spreading the stages whose front has not reached the whole of their regions yet, in their order
      */
-    record Shape(java.awt.geom.Area region, List<Area> lattice, List<Stage> spreading) {
+    record Shape(java.awt.geom.Area region, List<Stage> spreading) {
 
         Shape {
-            lattice = List.copyOf(lattice);
             spreading = List.copyOf(spreading);
         }
     }
@@ -64,11 +62,9 @@ final class Front {
             final long now,
             final double speed) {
         final java.awt.geom.Area playable = new java.awt.geom.Area();
-        final List<Area> lattice = new ArrayList<>();
         for (final String name : open) {
             for (final Area area : regions.getOrDefault(name, List.of())) {
                 playable.add(region(area));
-                lattice.add(area);
             }
         }
         final List<Stage> spreading = new ArrayList<>();
@@ -77,7 +73,6 @@ final class Front {
             for (final String name : stage.regions()) {
                 for (final Area area : regions.getOrDefault(name, List.of())) {
                     opened.add(region(area));
-                    lattice.add(area);
                 }
             }
             final java.awt.geom.Area pending = new java.awt.geom.Area(opened);
@@ -100,36 +95,170 @@ final class Front {
                 continue;
             }
             spreading.add(stage);
-            // The grown outline, not the reached one, so no panel doubles one on a region's own edge.
-            lattice.addAll(outlines(grown));
         }
-        return new Shape(playable, lattice, spreading);
+        return new Shape(playable, spreading);
     }
 
     /**
-     * Every point no farther than {@code distance} from {@code area}, with corners rounded as {@link #ROUND}-gons.
+     * Offsets {@code area} outward by {@code distance} using mitered corners beveled on sharp spikes.
+     * Keeps squares four-cornered and avoids arc sliver fragmentation on expanding polygons.
      */
     static java.awt.geom.Area grown(final java.awt.geom.Area area, final double distance) {
         final java.awt.geom.Area grown = new java.awt.geom.Area(area);
-        for (final Area outline : outlines(area)) {
-            final List<Area.Point> corners = outline.corners();
-            for (int i = 0; i < corners.size(); i++) {
+        for (final Area raw : outlines(area)) {
+            final List<Area.Point> corners = simplify(raw.corners());
+            final int n = corners.size();
+            if (n < 3) {
+                continue;
+            }
+            final double[][] normals = new double[n][];
+            for (int i = 0; i < n; i++) {
                 final Area.Point from = corners.get(i);
-                final Area.Point to = corners.get((i + 1) % corners.size());
-                final double length = Math.hypot(to.x() - from.x(), to.z() - from.z());
-                if (length > 0) {
-                    final double nx = -(to.z() - from.z()) / length * distance;
-                    final double nz = (to.x() - from.x()) / length * distance;
+                final Area.Point to = corners.get((i + 1) % n);
+                normals[i] = outwardNormal(from, to);
+                if (normals[i] != null) {
+                    final double nx = normals[i][0] * distance;
+                    final double nz = normals[i][1] * distance;
                     grown.add(region(new Area(List.of(
                             new Area.Point(from.x() + nx, from.z() + nz),
                             new Area.Point(to.x() + nx, to.z() + nz),
                             new Area.Point(to.x() - nx, to.z() - nz),
                             new Area.Point(from.x() - nx, from.z() - nz)))));
                 }
-                grown.add(region(circle(from, distance)));
+            }
+            for (int i = 0; i < n; i++) {
+                final double[] n1 = normals[(i - 1 + n) % n];
+                final double[] n2 = normals[i];
+                if (n1 != null && n2 != null) {
+                    addCornerWedge(
+                            grown,
+                            corners.get((i - 1 + n) % n),
+                            corners.get(i),
+                            corners.get((i + 1) % n),
+                            n1,
+                            n2,
+                            distance);
+                }
             }
         }
         return grown;
+    }
+
+    private static void addCornerWedge(
+            final java.awt.geom.Area grown,
+            final Area.Point prev,
+            final Area.Point curr,
+            final Area.Point next,
+            final double[] n1,
+            final double[] n2,
+            final double distance) {
+        final double[] t2 = unit(next.x() - curr.x(), next.z() - curr.z());
+        // Only convex corners need an exterior wedge because concave corners are covered by edge bands.
+        if (n1[0] * t2[0] + n1[1] * t2[1] >= -1e-6) {
+            return;
+        }
+        final Area.Point p1 = new Area.Point(curr.x() + n1[0] * distance, curr.z() + n1[1] * distance);
+        final Area.Point p2 = new Area.Point(curr.x() + n2[0] * distance, curr.z() + n2[1] * distance);
+        final double denom = 1.0 + n1[0] * n2[0] + n1[1] * n2[1];
+        if (denom > 1e-6) {
+            final double mx = (n1[0] + n2[0]) / denom;
+            final double mz = (n1[1] + n2[1]) / denom;
+            if (Math.hypot(mx, mz) <= MITER_LIMIT) {
+                final Area.Point miter = new Area.Point(curr.x() + mx * distance, curr.z() + mz * distance);
+                grown.add(region(new Area(List.of(curr, p1, miter, p2))));
+                return;
+            }
+        }
+        // Bevel acute spikes exceeding MITER_LIMIT tangent to the offset circle so the front never lags.
+        final double[] t1 = unit(curr.x() - prev.x(), curr.z() - prev.z());
+        final double bisLen = Math.hypot(n1[0] + n2[0], n1[1] + n2[1]);
+        final double bevel;
+        if (bisLen > 1e-6) {
+            final double ux = (n1[0] + n2[0]) / bisLen;
+            final double uz = (n1[1] + n2[1]) / bisLen;
+            final double tu = Math.max(1e-3, t1[0] * ux + t1[1] * uz);
+            bevel = distance * (1.0 - (n1[0] * ux + n1[1] * uz)) / tu;
+        } else {
+            bevel = distance;
+        }
+        final Area.Point b1 = new Area.Point(p1.x() + t1[0] * bevel, p1.z() + t1[1] * bevel);
+        final Area.Point b2 = new Area.Point(p2.x() - t2[0] * bevel, p2.z() - t2[1] * bevel);
+        grown.add(region(new Area(List.of(curr, p1, b1, b2, p2))));
+    }
+
+    private static double @org.jspecify.annotations.Nullable [] outwardNormal(
+            final Area.Point from, final Area.Point to) {
+        final double dx = to.x() - from.x();
+        final double dz = to.z() - from.z();
+        final double len = Math.hypot(dx, dz);
+        if (len < 1e-6) {
+            return null;
+        }
+        // PathIterator outlines keep the interior on the right of every loop, so the left normal points outward.
+        return new double[] {-dz / len, dx / len};
+    }
+
+    private static double[] unit(final double dx, final double dz) {
+        final double len = Math.hypot(dx, dz);
+        return len < 1e-9 ? new double[] {1, 0} : new double[] {dx / len, dz / len};
+    }
+
+    /** Removes duplicate and collinear vertices from a closed polygon loop. */
+    static List<Area.Point> simplify(final List<Area.Point> raw) {
+        final List<Area.Point> dedup = new ArrayList<>(raw.size());
+        for (final Area.Point p : raw) {
+            if (dedup.isEmpty()
+                    || Math.hypot(
+                                    p.x() - dedup.getLast().x(),
+                                    p.z() - dedup.getLast().z())
+                            > 1e-4) {
+                dedup.add(p);
+            }
+        }
+        while (dedup.size() > 1
+                && Math.hypot(
+                                dedup.getFirst().x() - dedup.getLast().x(),
+                                dedup.getFirst().z() - dedup.getLast().z())
+                        <= 1e-4) {
+            dedup.removeLast();
+        }
+        if (dedup.size() < 3) {
+            return dedup;
+        }
+        final List<Area.Point> clean = new ArrayList<>(dedup.size());
+        final int n = dedup.size();
+        for (int i = 0; i < n; i++) {
+            final Area.Point a = dedup.get((i - 1 + n) % n);
+            final Area.Point b = dedup.get(i);
+            final Area.Point c = dedup.get((i + 1) % n);
+            final double dx1 = b.x() - a.x();
+            final double dz1 = b.z() - a.z();
+            final double dx2 = c.x() - b.x();
+            final double dz2 = c.z() - b.z();
+            final double l1 = Math.hypot(dx1, dz1);
+            final double l2 = Math.hypot(dx2, dz2);
+            if (l1 > 1e-6 && l2 > 1e-6) {
+                final double cross = Math.abs(dx1 * dz2 - dz1 * dx2) / (l1 * l2);
+                final double dot = (dx1 * dx2 + dz1 * dz2) / (l1 * l2);
+                if (cross < 1e-4 && dot > 0) {
+                    continue;
+                }
+            }
+            clean.add(b);
+        }
+        return clean;
+    }
+
+    /** Signed shoelace area (positive for clockwise in screen/MC x-right z-down coordinates). */
+    static double signedArea(final List<Area.Point> corners) {
+        double sum = 0;
+        final int n = corners.size();
+        for (int i = 0; i < n; i++) {
+            final Area.Point a = corners.get(i);
+            final Area.Point b = corners.get((i + 1) % n);
+            sum += a.x() * b.z() - b.x() * a.z();
+        }
+        return sum * 0.5;
     }
 
     /** Each closed outline of {@code area} as a polygon. */
@@ -168,14 +297,5 @@ final class Front {
         area.corners().forEach(point -> path.lineTo(point.x(), point.z()));
         path.closePath();
         return new java.awt.geom.Area(path);
-    }
-
-    private static Area circle(final Area.Point centre, final double radius) {
-        final List<Area.Point> corners = new ArrayList<>(ROUND);
-        for (int i = 0; i < ROUND; i++) {
-            final double angle = 2 * Math.PI * i / ROUND;
-            corners.add(new Area.Point(centre.x() + radius * Math.cos(angle), centre.z() + radius * Math.sin(angle)));
-        }
-        return new Area(corners);
     }
 }

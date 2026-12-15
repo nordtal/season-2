@@ -11,6 +11,7 @@ import javax.imageio.ImageIO
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -19,10 +20,10 @@ import kotlin.math.sin
  * Veil opacity varies continuously, and every sampled UV corner carries a marker for core/item.vsh.
  */
 object BorderFallbacks {
-    /** Constant item tint shared by all body, top, bottom, float and sky fallback faces. */
+    /** Constant item tint shared by all body, top, bottom and sky fallback faces. */
     const val FALLBACK_TINT = 0xFEFFFD
 
-    /** Marker RGB stamped at UV corners of animated particle sheets (alpha 1/255). */
+    /** Marker RGB stamped at UV corners of animated particle sheets (alpha 0). */
     const val PARTICLE_MARKER_RGB = 0xF0F5FE
 
     /** Constant item tint of the Overworld flight snowfall overlay. */
@@ -34,16 +35,19 @@ object BorderFallbacks {
     /** Number of horizontal distance alpha tiers baked into fallback textures. */
     const val TIER_COUNT = 8
 
-    /** Body depth classes in blocks for Overworld and End grounded fallbacks. */
-    val GROUND_DEPTHS = listOf(6, 12, 18, 24)
+    /** Body depth classes in blocks for Overworld grounded fallbacks. */
+    val GROUND_DEPTHS = listOf(10, 16, 24, 30)
+
+    /** Body depth classes in blocks for End grounded fallbacks. */
+    val END_GROUND_DEPTHS = listOf(8, 12, 16)
 
     /** Below-foot bridging depth extensions in blocks for Nether grounded fallbacks. */
-    val NETHER_EXTENSIONS = listOf(0, 2, 4, 8, 16)
+    val NETHER_EXTENSIONS = listOf(0, 4, 8, 16, 24, 28)
 
-    private const val BOTTOM_FADE_BLOCKS = 4
+    private const val BOTTOM_FADE_BLOCKS = 14
     private const val CREST_WIDTH = 128
-    private const val FLOAT_HEIGHT = 128
-    private const val END_CREST_MIST = 0xA08CCF
+    private const val END_CREST_MIST = 0x241B40
+    private const val END_BOTTOM_MIST = 0x1A1430
     private const val SNOW_W = 128
     private const val SNOW_H = 128
     private const val SNOW_FRAMES = 64
@@ -54,8 +58,8 @@ object BorderFallbacks {
     private const val EMBER_FRAMES = 32
     private const val MOTE_FRAMES = 24
 
-    /** Distance of particle faces in front of each side of the body, in model units. */
-    private const val PARTICLE_Z = 0.64
+    /** Distance of particle faces in front of each side of the body, in model units (inside shader shadow bias). */
+    private const val PARTICLE_Z = 0.015
 
     private val LARGE_PARTICLE_MARKER_X = intArrayOf(0, 15, 16, 31, 32, 47, 48, 63, 64, 79, 80, 95, 96, 111, 112, 127)
     private val SNOW_MARKER_Y = intArrayOf(0, SNOW_H - 1)
@@ -63,9 +67,9 @@ object BorderFallbacks {
     private val SMALL_PARTICLE_MARKER_X = intArrayOf(0, 7, 8, 15, 16, 23, 24, 31, 32, 39, 40, 47, 48, 55, 56, 63)
     private val SMALL_PARTICLE_MARKER_Y = intArrayOf(0, SMALL_PARTICLE_H - 1)
 
-    private fun bodyWidth(look: LookSpec): Int = if (look.jaggedTop) 64 else 128
+    private fun bodyWidth(look: LookSpec): Int = 128
 
-    private fun bodyTileHeight(look: LookSpec): Int = 128
+    private fun bodyTileHeight(): Int = 128
 
     private fun bodyMarkerX(w: Int): IntArray {
         val step = w / 8
@@ -84,8 +88,6 @@ object BorderFallbacks {
         val topBlocks: Int,
         val jaggedTop: Boolean,
         val hasBottomFade: Boolean,
-        val hasFloat: Boolean,
-        val smoothBody: Boolean,
         val starRgb: Int?,
         val seed: Int,
     )
@@ -94,52 +96,46 @@ object BorderFallbacks {
         listOf(
             LookSpec(
                 name = "field",
-                shades = intArrayOf(0x3060D2, 0x4678EC, 0x6698FF),
-                light = 0x8CB8FF,
-                mist = 0x90BAF6,
-                markerRgb = 0x5282E9,
+                shades = intArrayOf(0x4688FA, 0x62A4FF, 0x90C4FF),
+                light = 0xD8ECFF,
+                mist = 0x5682CC,
+                markerRgb = 0x62A4FE,
                 particleTint = SKY_SNOW_TINT,
                 particleSheet = null,
-                tiers = intArrayOf(134, 116, 98, 82, 66, 50, 36, 28),
-                topBlocks = 6,
+                tiers = intArrayOf(124, 134, 144, 152, 154, 140, 102, 54),
+                topBlocks = 11,
                 jaggedTop = true,
                 hasBottomFade = false,
-                hasFloat = true,
-                smoothBody = true,
                 starRgb = null,
                 seed = 101,
             ),
             LookSpec(
                 name = "nether",
-                shades = intArrayOf(0x8E4A3A, 0xB45E44, 0xD27A50),
-                light = 0xF0A068,
-                mist = 0x6A3026,
-                markerRgb = 0xB45E45,
+                shades = intArrayOf(0xFF5208, 0xFF7B14, 0xFFAE2A),
+                light = 0xFFD966,
+                mist = 0x3A1A14,
+                markerRgb = 0xFF7B15,
                 particleTint = 0xFFD8A0,
                 particleSheet = "nether_embers",
-                tiers = intArrayOf(165, 144, 124, 104, 84, 65, 48, 32),
-                topBlocks = 3,
+                tiers = intArrayOf(136, 144, 152, 158, 160, 148, 112, 60),
+                topBlocks = 10,
                 jaggedTop = false,
                 hasBottomFade = false,
-                hasFloat = false,
-                smoothBody = true,
                 starRgb = null,
                 seed = 202,
             ),
             LookSpec(
                 name = "end",
-                shades = intArrayOf(0x7462C4, 0x8E7AE0, 0xAC98F6),
-                light = 0xC6B8FA,
-                mist = 0x261C3C,
-                markerRgb = 0x8E7AE1,
+                shades = intArrayOf(0x5E4CC4, 0x7662DC, 0x927EF0),
+                light = 0xB8A6FF,
+                mist = 0x20183A,
+                markerRgb = 0x7662DD,
                 particleTint = 0xE8E2FF,
                 particleSheet = "end_motes",
-                tiers = intArrayOf(176, 152, 128, 104, 82, 60, 38, 18),
-                topBlocks = 6,
+                tiers = intArrayOf(146, 138, 130, 120, 108, 92, 74, 54),
+                topBlocks = 12,
                 jaggedTop = false,
                 hasBottomFade = true,
-                hasFloat = true,
-                smoothBody = true,
                 starRgb = 0xF4F0FF,
                 seed = 303,
             ),
@@ -148,7 +144,7 @@ object BorderFallbacks {
     /** Body-palette marker RGB of every look, which core/item.vsh matches on faces with [FALLBACK_TINT]. */
     val BODY_MARKER_RGBS: List<Int> = LOOKS.map { it.markerRgb }
 
-    /** Particle tint of every look's ground and float items, which core/item.vsh matches with particle markers. */
+    /** Particle tint of every look's ground and sky items, which core/item.vsh matches with particle markers. */
     val PARTICLE_TINTS: List<Int> = LOOKS.map { it.particleTint } + SKY_SNOW_TINT
 
     /** Writes all generated border fallback textures, animations, models and item definitions under [root]. */
@@ -197,8 +193,8 @@ object BorderFallbacks {
             frametime = 1,
             interpolate = false,
         )
-        writeSheet(texDir, "nether_embers", drawEmbers(), EMBER_W, EMBER_H, EMBER_FRAMES, frametime = 3, interpolate = false)
-        writeSheet(texDir, "end_motes", drawEndMotes(), SMALL_PARTICLE_W, SMALL_PARTICLE_H, MOTE_FRAMES, frametime = 4, interpolate = false)
+        writeSheet(texDir, "nether_embers", drawEmbers(), EMBER_W, EMBER_H, EMBER_FRAMES, frametime = 3, interpolate = true)
+        writeSheet(texDir, "end_motes", drawEndMotes(), SMALL_PARTICLE_W, SMALL_PARTICLE_H, MOTE_FRAMES, frametime = 4, interpolate = true)
     }
 
     private fun writeSheet(
@@ -223,21 +219,9 @@ object BorderFallbacks {
         for (tier in 0 until TIER_COUNT) {
             val alpha = look.tiers[tier]
             writeVeilTextures(look, texDir, "t$tier", alpha, alpha)
-            if (look.hasFloat) {
-                val body = drawFloatBody(look, alpha)
-                writeVeilPng(body, File(texDir, "${look.name}_float_t$tier.png"))
-                val capName = "${look.name}_float_cap_t$tier"
-                writeVeilPng(drawFloatEdge(look, body, 8, cap = true), File(texDir, "$capName.png"))
-                for (width in WIDTHS) {
-                    val name = "${look.name}_float_edge_t${tier}_w$width"
-                    writeVeilPng(drawFloatEdge(look, body, width, cap = false), File(texDir, "$name.png"))
-                }
-            }
         }
-        if (look.name != "nether") {
-            for ((near, far) in rampTiers()) {
-                writeVeilTextures(look, texDir, "r${near}_$far", look.tiers[near], look.tiers.getOrElse(far) { 0 })
-            }
+        for ((near, far) in rampTiers()) {
+            writeVeilTextures(look, texDir, "r${near}_$far", look.tiers[near], look.tiers.getOrElse(far) { 0 })
         }
     }
 
@@ -250,17 +234,24 @@ object BorderFallbacks {
         near: Int,
         far: Int,
     ) {
-        val columns = columnAlphas(bodyWidth(look), near, far)
+        val linearOuter = look.hasBottomFade
+        val columns = columnAlphas(bodyWidth(look), near, far, linearOuter)
         val nether = look.name == "nether"
         val body = drawBody(look, columns, groundFeather = nether)
         writeVeilPng(body, File(texDir, "${look.name}_body_$suffix.png"))
-        writeVeilPng(drawTopFade(look, columnAlphas(CREST_WIDTH, near, far), body), File(texDir, "${look.name}_top_$suffix.png"))
-        val skyColumns = if (nether) columnAlphas(32, near, far) else columns
+        writeVeilPng(
+            drawTopFade(look, columnAlphas(CREST_WIDTH, near, far, linearOuter), body),
+            File(texDir, "${look.name}_top_$suffix.png"),
+        )
+        val skyColumns = if (nether) columnAlphas(32, near, far) else columnAlphas(64, near, far, linearOuter)
         val sky = if (nether) drawBody(look, skyColumns, groundFeather = false) else body
         if (nether) writeVeilPng(sky, File(texDir, "nether_sky_$suffix.png"))
         writeVeilPng(drawSkyFade(look, skyColumns, sky), File(texDir, "${look.name}_fade_$suffix.png"))
         if (look.hasBottomFade) {
-            writeVeilPng(drawBottomFade(look, columnAlphas(64, near, far), body), File(texDir, "${look.name}_bottom_$suffix.png"))
+            writeVeilPng(
+                drawBottomFade(look, columnAlphas(64, near, far, linearOuter), body),
+                File(texDir, "${look.name}_bottom_$suffix.png"),
+            )
         }
     }
 
@@ -268,11 +259,15 @@ object BorderFallbacks {
         w: Int,
         near: Int,
         far: Int,
+        linearOuter: Boolean = false,
     ): DoubleArray =
         DoubleArray(w) { x ->
             val t = joinedColumn(x, w / 8).toDouble() / (w - 1)
-            val fraction = if (far == 0) smoothstep(0.0, 1.0, t) else t
-            near + (far - near) * fraction
+            if (far == 0) {
+                if (linearOuter) near * (1.0 - t) else near * quintic(1.0 - t).pow(1.25)
+            } else {
+                near + (far - near) * t
+            }
         }
 
     /** Makes both texels straddling a UV split share the same sample. */
@@ -287,37 +282,42 @@ object BorderFallbacks {
         step: Int,
     ): Int = if (x == w - 1) 0 else joinedColumn(x, step)
 
+    private fun outerWispFactor(
+        look: LookSpec,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int,
+        step: Int,
+    ): Double {
+        if (x !in 1 until (w - 1)) return 1.0
+        val jx = joinedColumn(x, step)
+        val t = jx.toDouble() / (w - 1)
+        val env = smoothstep(0.0, 0.16, t) * smoothstep(1.0, 0.16, t)
+        val wave = periodicValueNoise2D(jx / (w / 2.0), y / (h / 2.0).coerceAtLeast(1.0), 2, 2, look.seed + 131) - 0.5
+        val fine = periodicValueNoise2D(jx / (w / 4.0), y / (h / 4.0).coerceAtLeast(1.0), 4, 4, look.seed + 157) - 0.5
+        return (1.0 + (wave * 0.45 + fine * 0.22) * env).coerceIn(0.65, 1.35)
+    }
+
     private fun drawBody(
         look: LookSpec,
         columns: DoubleArray,
         groundFeather: Boolean,
     ): BufferedImage {
         val w = columns.size
-        val h = if (w == 32) 64 else bodyTileHeight(look)
+        val h = if (w == 32) 64 else bodyTileHeight()
         val step = w / 8
-        val outerFade = look.jaggedTop && columns.last() < 1.0
+        val outerFade = columns.last() < 1.0 && !look.hasBottomFade
         val tile = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
-            // The same footer feathers less than two blocks even on a full 21-block chasm strip.
-            val envelope = if (groundFeather) smoothstep(0.0, h * 0.09, (h - 1 - y).toDouble()) else 1.0
+            val envelope = if (groundFeather) quintic(((h - 1 - y).toDouble() / (h * 0.22)).coerceIn(0.0, 1.0)) else 1.0
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
-                val baseCol = columns[x]
-                val wisp =
-                    if (outerFade && x in 1 until (w - 1)) {
-                        val jx = joinedColumn(x, step)
-                        val t = jx.toDouble() / (w - 1)
-                        val env = smoothstep(0.0, 0.14, t) * smoothstep(1.0, 0.18, t)
-                        val wave = periodicValueNoise2D(jx / (w / 2.0), y / (h / 4.0), 2, 4, look.seed + 131) - 0.5
-                        val fine = periodicValueNoise2D(jx / (w / 4.0), y / (h / 8.0), 4, 8, look.seed + 157) - 0.5
-                        (wave * 18.0 + fine * 10.0) * env
-                    } else {
-                        0.0
-                    }
-                val opacity = (baseCol + wisp).coerceAtLeast(0.0) * envelope
-                val a = smoothAlpha(opacity)
+                val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
+                val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * envelope
+                val a = smoothAlpha(opacity, envelope)
                 val base = bodyShade(look, u, y, w, h)
-                val rgb = applyFadeMist(base, look.mist, opacity, envelope)
+                val rgb = applyFadeMist(base, look.mist, opacity, envelope, alphaStart = if (look.hasBottomFade) 52.0 else 76.0)
                 tile.setRGB(x, y, if (a == 0) 0 else argb(a, rgb))
             }
         }
@@ -327,7 +327,7 @@ object BorderFallbacks {
             return tile
         }
 
-        bakeStars(tile, look, 0, h, 5, 5)
+        bakeStars(tile, look, columns, 0, h, 5, 5)
         val img = BufferedImage(w, h * 2, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until img.height) {
             val row = if (y % h == h - 1) 0 else y % h
@@ -336,8 +336,8 @@ object BorderFallbacks {
         stampBodyRow(img, 0, look)
         stampBodyRow(img, img.height - 1, look)
         if (look.name != "nether") {
-            // Only ground strip depth cuts introduce interior V corners.
-            for (depth in GROUND_DEPTHS) stampBodyRow(img, depth * h / 16 - 1, look)
+            val depths = if (look.name == "end") END_GROUND_DEPTHS else GROUND_DEPTHS
+            for (depth in depths) stampBodyRow(img, depth * h / 16 - 1, look)
         }
         return img
     }
@@ -349,14 +349,15 @@ object BorderFallbacks {
     ) {
         for (mx in bodyMarkerX(img.width)) {
             val alpha = img.getRGB(mx, y) ushr 24
-            img.setRGB(mx, y, argb(max(1, alpha), look.markerRgb))
+            img.setRGB(mx, y, argb(alpha, look.markerRgb))
         }
     }
 
-    /** Bakes crisp symmetric stars (1px points and 5px pluses) into safe non-marker texels of rows [y0]..[y1]. */
+    /** Bakes distance-faded symmetric stars into safe non-marker texels of rows [y0]..[y1], dropping them on far tiers. */
     private fun bakeStars(
         img: BufferedImage,
         look: LookSpec,
+        columns: DoubleArray,
         y0: Int,
         y1: Int,
         cols: Int,
@@ -374,17 +375,17 @@ object BorderFallbacks {
                 if (isNearMarker(sx, step)) sx = (sx / step) * step + 3
                 if (isNearMarker(sy, step)) sy = (sy / step) * step + 3
                 if (sx !in 2 until img.width - 2 || sy !in (y0 + 2) until (y1 - 2)) continue
-                val under = img.getRGB(sx, sy)
-                if ((under ushr 24) < 48) continue
-                plotStarPixel(img, sx, sy, star, fullAlpha = true)
+                val strength = smoothstep(94.0, 134.0, columns[sx])
+                if (strength <= 0.02) continue
+                plotStarPixel(img, sx, sy, star, fullAlpha = true, strength = strength)
                 if (hash2D(i, 3, look.seed + 211) < 0.30 && !isNearMarker(sx - 1, step) && !isNearMarker(sx + 1, step) &&
                     !isNearMarker(sy - 1, step) &&
                     !isNearMarker(sy + 1, step)
                 ) {
-                    plotStarPixel(img, sx - 1, sy, star, fullAlpha = false)
-                    plotStarPixel(img, sx + 1, sy, star, fullAlpha = false)
-                    plotStarPixel(img, sx, sy - 1, star, fullAlpha = false)
-                    plotStarPixel(img, sx, sy + 1, star, fullAlpha = false)
+                    plotStarPixel(img, sx - 1, sy, star, fullAlpha = false, strength = strength)
+                    plotStarPixel(img, sx + 1, sy, star, fullAlpha = false, strength = strength)
+                    plotStarPixel(img, sx, sy - 1, star, fullAlpha = false, strength = strength)
+                    plotStarPixel(img, sx, sy + 1, star, fullAlpha = false, strength = strength)
                 }
             }
         }
@@ -404,14 +405,18 @@ object BorderFallbacks {
         y: Int,
         star: Int,
         fullAlpha: Boolean,
+        strength: Double,
     ) {
         val under = img.getRGB(x, y)
         val a = (under ushr 24) and 255
         if (a < 32) return
         if (fullAlpha) {
-            img.setRGB(x, y, argb(255, star))
+            val alpha = (a + (255 - a) * strength).roundToInt().coerceIn(a, 255)
+            img.setRGB(x, y, argb(alpha, blendRgb(under and 0xFFFFFF, star, strength)))
         } else {
-            img.setRGB(x, y, argb(min(255, max(a, 195)), blendRgb(under and 0xFFFFFF, star, 0.78)))
+            val targetAlpha = min(255, max(a, 195))
+            val alpha = (a + (targetAlpha - a) * strength).roundToInt().coerceIn(a, 255)
+            img.setRGB(x, y, argb(alpha, blendRgb(under and 0xFFFFFF, star, 0.78 * strength)))
         }
     }
 
@@ -421,13 +426,15 @@ object BorderFallbacks {
         body: BufferedImage,
     ): BufferedImage {
         val w = columns.size
-        val bodyH = bodyTileHeight(look)
+        val bodyH = bodyTileHeight()
         val step = w / 8
         val h = look.topBlocks * step
+        val outerFade = columns.last() < 1.0 && !look.hasBottomFade
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         val rays = rayReach(look, w)
         val rayGlow = if (look.jaggedTop) rayShimmer(look, w) else DoubleArray(w)
-        val wave = edgeWave(w, look.seed + 17)
+        val endReach = if (look.hasBottomFade) endNebulaReach(look, w, look.seed + 17) else DoubleArray(0)
+        val wave = gentleWave(w, look.seed + 17)
         val mist = if (look.hasBottomFade) END_CREST_MIST else look.mist
         for (y in 0 until h - 1) {
             val fromBottom = (h - 1 - y).toDouble() / (h - 1)
@@ -436,49 +443,54 @@ object BorderFallbacks {
                 val eased =
                     when {
                         look.jaggedTop -> {
-                            // Keep the lower 18% near full strength so the body-to-top transition above grass is seamless.
-                            val adjusted = ((fromBottom - 0.18) / 0.82).coerceAtLeast(0.0)
-                            val rayProfile = smoothstep(0.0, 1.0, 1.0 - adjusted / rays[u])
-                            (rayProfile * (0.92 + 0.14 * rayGlow[u])).coerceIn(0.0, 1.0)
+                            val progress = (fromBottom / rays[u]).coerceIn(0.0, 1.0)
+                            val profile = quintic(1.0 - progress).pow(1.45)
+                            val shimmer = 1.0 + 0.04 * (rayGlow[u] - 0.5) * smoothstep(0.0, 0.25, fromBottom)
+                            (profile * shimmer).coerceIn(0.0, 1.0)
                         }
 
                         look.hasBottomFade -> {
-                            val shift = 0.17 + 4.0 * wave[u] / (h - 1)
-                            smoothstep(0.0, 1.0, (1.0 - fromBottom - shift) / (1.0 - shift))
+                            val progress = (fromBottom / endReach[u]).coerceIn(0.0, 1.0)
+                            quintic(1.0 - progress).pow(1.50)
                         }
 
                         else -> {
-                            smoothstep(0.0, 1.0, 1.0 - fromBottom * (1.0 + wave[u] / (h - 1)))
+                            val reach = (0.90 + 0.035 * wave[u]).coerceIn(0.84, 0.96)
+                            val progress = (fromBottom / reach).coerceIn(0.0, 1.0)
+                            quintic(1.0 - progress).pow(1.65)
                         }
                     }
-                val opacity = columns[x] * eased
-                val a = smoothAlpha(opacity)
+                val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
+                val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * eased
+                val a = smoothAlpha(opacity, eased)
                 if (a == 0) {
                     img.setRGB(x, y, 0)
                 } else {
                     val baseShade = bodyShade(look, u, 0, w, bodyH)
+                    val riseLift = smoothstep(0.06, 0.72, fromBottom)
                     val lit =
                         when {
-                            look.hasBottomFade -> baseShade
-                            look.jaggedTop -> blendRgb(baseShade, look.light, (0.20 + 0.35 * rayGlow[u]) * (1.0 - eased * 0.5))
-                            else -> blendRgb(baseShade, look.light, (1.0 - eased) * 0.40)
+                            look.hasBottomFade -> {
+                                blendRgb(baseShade, look.light, riseLift * 0.36)
+                            }
+
+                            look.jaggedTop -> {
+                                blendRgb(baseShade, look.light, (0.18 + 0.22 * rayGlow[u]) * riseLift)
+                            }
+
+                            else -> {
+                                val midGlow = smoothstep(0.05, 0.42, fromBottom) * (1.0 - smoothstep(0.50, 0.90, fromBottom))
+                                blendRgb(baseShade, look.light, midGlow * 0.22)
+                            }
                         }
-                    val mistCap = if (look.jaggedTop) 0.45 else 0.90
-                    img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased, mistCap)))
+                    val mistCap = if (look.jaggedTop) 0.85 else 0.92
+                    val alphaStart = if (look.hasBottomFade) 52.0 else 76.0
+                    img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased, mistCap, alphaStart)))
                 }
             }
         }
-        val bodyStep = body.width / 8
         for (x in 0 until w) {
-            val source = x * body.width / w
-            // Expanding the compact field body must keep a marker one texel wide.
-            val sample =
-                if (w > body.width && isNearMarker(source, bodyStep) && !isNearMarker(x, step)) {
-                    if (source % bodyStep == 0) source + 1 else source - 1
-                } else {
-                    source
-                }
-            img.setRGB(x, h - 1, body.getRGB(sample, 0))
+            img.setRGB(x, h - 1, body.getRGB(x, 0))
         }
         stampBodyRow(img, 0, look)
         stampBodyRow(img, h - 1, look)
@@ -491,23 +503,24 @@ object BorderFallbacks {
         body: BufferedImage,
     ): BufferedImage {
         val w = columns.size
-        val bodyH = bodyTileHeight(look)
+        val bodyH = bodyTileHeight()
         val step = w / 8
         val h = BOTTOM_FADE_BLOCKS * step
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
-        val wave = edgeWave(w, look.seed + 53)
+        val endReach = endNebulaReach(look, w, look.seed + 53)
         for (y in 1 until h) {
             val fromTop = y.toDouble() / (h - 1).coerceAtLeast(1)
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
-                val eased = smoothstep(0.0, 1.0, 1.0 - fromTop * (1.0 + wave[u] / (h - 1)))
-                val opacity = columns[x] * eased
-                val a = smoothAlpha(opacity)
+                val progress = (fromTop / endReach[u]).coerceIn(0.0, 1.0)
+                val eased = quintic(1.0 - progress).pow(1.50)
+                val opacity = columns[x].coerceAtLeast(0.0) * eased
+                val a = smoothAlpha(opacity, eased)
                 if (a == 0) {
                     img.setRGB(x, y, 0)
                 } else {
-                    val base = bodyShade(look, u, y, w, bodyH)
-                    img.setRGB(x, y, argb(a, applyFadeMist(base, look.mist, opacity, eased)))
+                    val base = bodyShade(look, u, 0, w, bodyH)
+                    img.setRGB(x, y, argb(a, applyFadeMist(base, END_BOTTOM_MIST, opacity, eased, 0.92, alphaStart = 52.0)))
                 }
             }
         }
@@ -517,17 +530,27 @@ object BorderFallbacks {
         return img
     }
 
-    /** Per-column reach of curtain rays, using smooth non-repeating waves so cutout shaders never clip hard vertical bars. */
+    /** Returns a broad periodic per-column height factor so End top and bottom edges drift gently without jagged steps. */
+    private fun endNebulaReach(
+        look: LookSpec,
+        w: Int,
+        seed: Int,
+    ): DoubleArray =
+        DoubleArray(w) { x ->
+            val n1 = periodicValueNoise1D(x * 1.0 / w, 1, seed)
+            val n2 = periodicValueNoise1D(x * 2.0 / w, 2, seed + 29)
+            (0.76 + 0.12 * n1 + 0.08 * n2).coerceIn(0.74, 0.96)
+        }
+
+    /** Per-column reach of curtain rays, using broad flowing waves so the upper crest never forms jagged teeth. */
     private fun rayReach(
         look: LookSpec,
         w: Int,
     ): DoubleArray =
         DoubleArray(w) { x ->
-            val n1 = periodicValueNoise1D(x * 2.0 / w, 2, look.seed + 17)
-            val n2 = periodicValueNoise1D(x * 3.0 / w, 3, look.seed + 41)
-            val n3 = periodicValueNoise1D(x * 5.0 / w, 5, look.seed + 73)
-            val n4 = periodicValueNoise1D(x * 7.0 / w, 7, look.seed + 109)
-            (0.70 + 0.08 * n1 + 0.08 * n2 + 0.07 * n3 + 0.05 * n4).coerceIn(0.68, 0.98)
+            val n1 = periodicValueNoise1D(x * 1.0 / w, 1, look.seed + 17)
+            val n2 = periodicValueNoise1D(x * 2.0 / w, 2, look.seed + 41)
+            (0.84 + 0.07 * n1 + 0.05 * n2).coerceIn(0.82, 0.96)
         }
 
     /** Per-column vertical curtain shimmer for Overworld aurora rays. */
@@ -542,92 +565,15 @@ object BorderFallbacks {
             (0.45 * s1 + 0.35 * s2 + 0.20 * s3).coerceIn(0.0, 1.0)
         }
 
-    /** A gentle low-frequency wavy edge offset, periodic over the tile width. */
-    private fun edgeWave(
+    /** A broad single-cycle gentle wave offset in [-1, 1], periodic over the tile width. */
+    private fun gentleWave(
         w: Int,
         seed: Int,
-    ): DoubleArray {
-        val scale = w / 64.0
-        return DoubleArray(w) { x ->
-            val n1 = periodicValueNoise1D(x / (w / 4.0), 4, seed)
-            val n2 = periodicValueNoise1D(x / (w / 8.0), 8, seed + 23)
-            (1.8 * (2.0 * n1 - 1.0) + 0.8 * (2.0 * n2 - 1.0)) * scale
+    ): DoubleArray =
+        DoubleArray(w) { x ->
+            val n1 = periodicValueNoise1D(x * 2.0 / w, 2, seed)
+            2.0 * n1 - 1.0
         }
-    }
-
-    private fun drawFloatBody(
-        look: LookSpec,
-        tierAlpha: Int,
-    ): BufferedImage {
-        val w = CREST_WIDTH
-        val h = FLOAT_HEIGHT
-        val step = w / 8
-        val topPx = if (look.jaggedTop) (h * 34) / 80 else (h * 24) / 80
-        val bottomPx = if (look.jaggedTop) (h * 20) / 80 else (h * 16) / 80
-        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
-        val rays = rayReach(look, w)
-        val topWave = edgeWave(w, look.seed + 89)
-        val bottomWave = edgeWave(w, look.seed + 97)
-        for (y in 0 until h) {
-            val intoTop = (y + 0.5) / topPx
-            for (x in 0 until w) {
-                val u = tileColumn(x, w, step)
-                val top =
-                    if (look.jaggedTop) {
-                        smoothstep(0.0, 1.0, 1.0 - (1.0 - intoTop) / rays[u])
-                    } else {
-                        smoothstep(0.0, 1.0, intoTop + topWave[u] / topPx)
-                    }
-                val bottom = smoothstep(0.0, 1.0, (h - y - 0.5) / bottomPx + bottomWave[u] / bottomPx)
-                val envelope = min(top, bottom)
-                val opacity = tierAlpha * envelope
-                val a = smoothAlpha(opacity)
-                if (a == 0) {
-                    img.setRGB(x, y, 0)
-                } else {
-                    val lift = if (y < topPx && !look.hasBottomFade) (1.0 - y.toDouble() / topPx) * 0.35 else 0.0
-                    val lit = blendRgb(bodyShade(look, u, y, w, h), look.light, lift)
-                    img.setRGB(x, y, argb(a, applyFadeMist(lit, look.mist, opacity, envelope)))
-                }
-            }
-        }
-        bakeStars(img, look, topPx, h - bottomPx / 2, 4, 2)
-        for (y in 0 until h) img.setRGB(w - 1, y, img.getRGB(0, y))
-        return markFloat(img, look)
-    }
-
-    private fun drawFloatEdge(
-        look: LookSpec,
-        body: BufferedImage,
-        width: Int,
-        cap: Boolean,
-    ): BufferedImage {
-        val w = body.width / 2
-        val h = body.height
-        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
-        val span = width * (w / 8)
-        for (x in 0 until w) {
-            val sourceX = wideColumn(x, w)
-            val t = (x % span).toDouble() / (span - 1)
-            val fade = if (cap) smoothstep(0.0, 1.0, 2.0 * min(t, 1.0 - t)) else smoothstep(1.0, 0.0, t)
-            for (y in 0 until h) {
-                val pixel = body.getRGB(sourceX, y)
-                val a = pixel ushr 24
-                if (fade == 1.0) {
-                    img.setRGB(x, y, pixel)
-                } else {
-                    val opacity = a * fade
-                    val faded = smoothAlpha(opacity)
-                    if (faded == 0) {
-                        img.setRGB(x, y, 0)
-                    } else {
-                        img.setRGB(x, y, argb(faded, applyFadeMist(pixel and 0xFFFFFF, look.mist, opacity, fade)))
-                    }
-                }
-            }
-        }
-        return markFloat(img, look)
-    }
 
     /** Preserves both sides of each UV split when sampling a tile at half width. */
     private fun wideColumn(
@@ -635,54 +581,36 @@ object BorderFallbacks {
         compactWidth: Int,
     ): Int = 2 * x + if ((x + 1) % (compactWidth / 8) == 0) 1 else 0
 
-    private fun markFloat(
-        img: BufferedImage,
-        look: LookSpec,
-    ): BufferedImage {
-        for (mx in bodyMarkerX(img.width)) {
-            img.setRGB(mx, 0, argb(1, look.markerRgb))
-            img.setRGB(mx, img.height - 1, argb(1, look.markerRgb))
-        }
-        return img
-    }
-
     private fun drawSkyFade(
         look: LookSpec,
         columns: DoubleArray,
         body: BufferedImage,
     ): BufferedImage {
-        val w = body.width
-        val h = if (look.jaggedTop) 128 else 64
+        val w = columns.size
+        val h = 64
         val step = w / 8
-        val outerFade = look.jaggedTop && columns.last() < 1.0
+        val outerFade = columns.last() < 1.0 && !look.hasBottomFade
         val img = BufferedImage(w, h * 2, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
-            val envelope = smoothstep(0.0, 1.0, y / (h * 0.78))
+            val progress = (1.0 - y / (h * 0.92)).coerceIn(0.0, 1.0)
+            val envelope = quintic(1.0 - progress).pow(1.45)
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
-                val wisp =
-                    if (outerFade && x in 1 until (w - 1)) {
-                        val jx = joinedColumn(x, step)
-                        val t = jx.toDouble() / (w - 1)
-                        val env = smoothstep(0.0, 0.14, t) * smoothstep(1.0, 0.18, t)
-                        val wave = periodicValueNoise2D(jx / (w / 2.0), y / (h / 4.0), 2, 4, look.seed + 131) - 0.5
-                        val fine = periodicValueNoise2D(jx / (w / 4.0), y / (h / 8.0), 4, 8, look.seed + 157) - 0.5
-                        (wave * 18.0 + fine * 10.0) * env
-                    } else {
-                        0.0
-                    }
-                val opacity = (columns[x] + wisp).coerceAtLeast(0.0) * envelope
-                val a = smoothAlpha(opacity)
+                val bx = if (body.width > w) wideColumn(x, w) else x
+                val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
+                val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * envelope
+                val a = smoothAlpha(opacity, envelope)
                 val base = bodyShade(look, u, y, w, h)
+                val alphaStart = if (look.hasBottomFade) 52.0 else 76.0
                 val topPixel =
                     when {
-                        y == h - 1 -> body.getRGB(x, 0)
+                        y == h - 1 -> body.getRGB(bx, 0)
                         a == 0 -> 0
-                        else -> argb(a, applyFadeMist(base, look.mist, opacity, envelope))
+                        else -> argb(a, applyFadeMist(base, look.mist, opacity, envelope, 0.90, alphaStart))
                     }
                 img.setRGB(x, y, topPixel)
                 val bodyRow = y * (body.height / 2 - 1) / (h - 1)
-                img.setRGB(x, y + h, body.getRGB(x, bodyRow))
+                img.setRGB(x, y + h, body.getRGB(bx, bodyRow))
             }
         }
         stampBodyRow(img, 0, look)
@@ -690,10 +618,16 @@ object BorderFallbacks {
         return img
     }
 
-    /** Smooths opacity without dithering and reserves alpha 1 for drop markers. */
-    private fun smoothAlpha(opacity: Double): Int {
-        val a = opacity.roundToInt()
-        return if (a < 2) 0 else min(255, a)
+    /**
+     * Preserves continuous smooth translucency all the way to alpha 2 without checkerboard dithering or a hard
+     * cutout cliff, paired with a gentle quintic fade profile so top, bottom and distance edges dissolve smoothly.
+     */
+    private fun smoothAlpha(
+        opacity: Double,
+        eased: Double,
+    ): Int {
+        if (eased <= 0.005 || opacity < 2.0) return 0
+        return opacity.roundToInt().coerceIn(2, 255)
     }
 
     /** Blends RGB smoothly toward [mist] as opacity approaches the low-alpha cutoff so both smooth and cutout shaders dissolve cleanly. */
@@ -702,10 +636,11 @@ object BorderFallbacks {
         mist: Int,
         opacity: Double,
         envelope: Double,
-        maxMix: Double = 0.90,
+        maxMix: Double = 0.92,
+        alphaStart: Double = 76.0,
     ): Int {
-        val alphaMix = smoothstep(64.0, 20.0, opacity) * 0.85
-        val envMix = smoothstep(0.40, 0.0, envelope) * 0.70
+        val alphaMix = smoothstep(alphaStart, 22.0, opacity) * 0.92
+        val envMix = smoothstep(0.45, 0.04, envelope) * 0.85
         val mix = max(alphaMix, envMix).coerceIn(0.0, maxMix)
         return if (mix <= 0.0) rgb else blendRgb(rgb, mist, mix)
     }
@@ -744,12 +679,12 @@ object BorderFallbacks {
     ): BufferedImage {
         val w = SNOW_W
         val h = SNOW_H
-        val nearPoints = stratified(w, h, if (far) 6 else 10, if (far) 5 else 8, 401)
-        val farPoints = stratified(w, h, if (far) 6 else 10, if (far) 5 else 8, 501)
+        val nearPoints = stratified(w, h, if (far) 6 else 9, if (far) 5 else 7, 401)
+        val farPoints = stratified(w, h, if (far) 6 else 9, if (far) 5 else 7, 501)
         val frames = Array(SNOW_FRAMES) { IntArray(w * h) }
-        val nearCore = if (far) 66 else 88
-        val nearWisp = if (far) 46 else 60
-        val farAlpha = if (far) 40 else 52
+        val nearCore = if (far) 92 else 132
+        val nearWisp = if (far) 62 else 86
+        val farAlpha = if (far) 54 else 76
         val fadeRows = h / 2
 
         fun put(
@@ -790,8 +725,8 @@ object BorderFallbacks {
                 val a = (nearCore * edgeScale).roundToInt()
                 put(buf, fx, fy, a)
                 val shape = hash2D(i, 3, 401)
-                if (shape < 0.18) {
-                    put(buf, fx + if (shape < 0.09) 1 else -1, fy, (nearWisp * edgeScale).roundToInt())
+                if (shape < 0.16) {
+                    put(buf, fx + if (shape < 0.08) 1 else -1, fy, (nearWisp * edgeScale).roundToInt())
                 }
             }
             farPoints.forEachIndexed { i, (bx, by) ->
@@ -849,7 +784,7 @@ object BorderFallbacks {
                 put(buf, bx, Math.floorMod(by - 2 * step, h), 115)
             }
         }
-        return animate(w, h, EMBER_FRAMES, LARGE_PARTICLE_MARKER_X, EMBER_MARKER_Y) { frame, x, y ->
+        return animate(w, h, EMBER_FRAMES, LARGE_PARTICLE_MARKER_X, EMBER_MARKER_Y, keepRgb = true) { frame, x, y ->
             argb(frames[frame][y * w + x], 0xFFFFFF)
         }
     }
@@ -906,7 +841,7 @@ object BorderFallbacks {
         texel: (frame: Int, x: Int, y: Int) -> Int,
     ): BufferedImage {
         val sheet = BufferedImage(w, h * frames, BufferedImage.TYPE_INT_ARGB)
-        val marker = argb(1, PARTICLE_MARKER_RGB)
+        val marker = argb(0, PARTICLE_MARKER_RGB)
         for (frame in 0 until frames) {
             val yOff = frame * h
             for (y in 0 until h) {
@@ -957,7 +892,12 @@ object BorderFallbacks {
             File(itemDir, "$name.json").writeText(buildItemJson(name, look.particleTint, particles))
         }
 
-        val depths = if (look.name == "nether") NETHER_EXTENSIONS else GROUND_DEPTHS
+        val depths =
+            when (look.name) {
+                "nether" -> NETHER_EXTENSIONS
+                "end" -> END_GROUND_DEPTHS
+                else -> GROUND_DEPTHS
+            }
 
         fun emit(
             suffix: String,
@@ -971,7 +911,7 @@ object BorderFallbacks {
                 val particles = tier <= 4
                 val model =
                     if (look.name == "nether") {
-                        buildNetherGroundModel(look, depth, tier, w, phase, mirror, particles)
+                        buildNetherGroundModel(look, depth, suffix, w, phase, mirror, particles)
                     } else {
                         buildOpenGroundModel(look, depth, suffix, tier, w, phase, mirror, particles)
                     }
@@ -986,21 +926,10 @@ object BorderFallbacks {
         for ((w, phase) in alignedVariants()) {
             for (tier in 0 until TIER_COUNT) {
                 emit("t$tier", tier, w, phase, false)
-                if (look.hasFloat) {
-                    val particles = tier <= 4 && look.particleSheet != null
-                    val variant = variantSuffix(w, phase, mirror = false)
-                    for (edge in FloatEdge.entries) {
-                        val shape = if (edge == FloatEdge.NONE) "" else "_${edge.name.lowercase()}"
-                        val name = "${look.name}_fb_float${shape}_t$tier$variant"
-                        write(name, buildFloatModel(look, tier, w, phase, particles, edge), particles)
-                    }
-                }
             }
-            if (look.name != "nether") {
-                for ((near, far) in rampTiers()) {
-                    for (mirror in listOf(false, true)) {
-                        emit("r${near}_$far", far, w, phase, mirror)
-                    }
+            for ((near, far) in rampTiers()) {
+                for (mirror in listOf(false, true)) {
+                    emit("r${near}_$far", far, w, phase, mirror)
                 }
             }
         }
@@ -1033,22 +962,6 @@ object BorderFallbacks {
                 }
             }
         }
-        for (top in listOf(false, true)) {
-            val textures = linkedMapOf("particle" to "nordtal:item/border/snow", "snow" to "nordtal:item/border/snow")
-            if (top) textures["snow_fade"] = "nordtal:item/border/snow_fade"
-            val prefix = if (top) "field_fb_float_snow_top" else "field_fb_float_snow"
-            for ((w, phase) in alignedVariants()) {
-                val name = "$prefix${variantSuffix(w, phase, mirror = false)}"
-                val x0 = 8.0 - w / 2.0
-                val x1 = 8.0 + w / 2.0
-                val (ua, ub) = uvRange(w, phase, mirror = false)
-                val elements = mutableListOf<String>()
-                appendParticleFacePair(elements, x0, 0, x1, 8, ua, 0, ub, 16, "#snow", 0)
-                appendParticleFacePair(elements, x0, 8, x1, 16, ua, 0, ub, 16, if (top) "#snow_fade" else "#snow", 0)
-                File(modelDir, "$name.json").writeText(modelJson(textures, elements))
-                File(itemDir, "$name.json").writeText(skySnowItemJson(name))
-            }
-        }
     }
 
     private fun skySnowItemJson(name: String): String =
@@ -1074,7 +987,7 @@ object BorderFallbacks {
         val x0 = 8.0 - w / 2.0
         val x1 = 8.0 + w / 2.0
         val (ua, ub) = uvRange(w, phase, mirror)
-        val bodyTop = 12
+        val bodyTop = if (look.hasBottomFade) 10 else 15
         val bodyBottom = bodyTop - depth
         elements += doubleSidedFace(x0, bodyBottom, x1, bodyTop, 8.0, ua, 0, ub, depth / 2.0, "#body", 0)
         elements += doubleSidedFace(x0, bodyTop, x1, bodyTop + look.topBlocks, 8.0, ua, 0, ub, 16, "#top", 0)
@@ -1086,16 +999,15 @@ object BorderFallbacks {
         if (hasParticles) {
             val (pua, pub) = uvRange(w, phase, mirror = false)
             if (look.particleSheet == null) {
-                // Model Y=10 is two blocks below bodyTop: snow covers foot..foot+8 and snow_fade covers foot+8..foot+16.
-                val snowTex = if (tier >= 4) "snow_far" else "snow"
-                val fadeTex = if (tier >= 4) "snow_far_fade" else "snow_fade"
+                val snowTex = if (tier >= 3) "snow_far" else "snow"
+                val fadeTex = if (tier >= 3) "snow_far_fade" else "snow_fade"
                 textures["snow"] = "nordtal:item/border/$snowTex"
                 textures["snow_fade"] = "nordtal:item/border/$fadeTex"
-                appendParticleFacePair(elements, x0, 10, x1, 18, pua, 0, pub, 16, "#snow", 1)
-                appendParticleFacePair(elements, x0, 18, x1, 26, pua, 0, pub, 16, "#snow_fade", 1)
+                appendParticleFacePair(elements, x0, 11, x1, 19, pua, 0, pub, 16, "#snow", 1)
+                appendParticleFacePair(elements, x0, 19, x1, 27, pua, 0, pub, 16, "#snow_fade", 1)
             } else {
                 textures["motes"] = "nordtal:item/border/${look.particleSheet}"
-                appendParticleFacePair(elements, x0, 9, x1, 17, pua, 0, pub, 16, "#motes", 1)
+                appendParticleFacePair(elements, x0, 6, x1, 14, pua, 0, pub, 16, "#motes", 1)
             }
         }
         return modelJson(textures, elements)
@@ -1104,7 +1016,7 @@ object BorderFallbacks {
     private fun buildNetherGroundModel(
         look: LookSpec,
         ext: Int,
-        tier: Int,
+        texSuffix: String,
         w: Int,
         phase: Int,
         mirror: Boolean,
@@ -1112,82 +1024,23 @@ object BorderFallbacks {
     ): String {
         val textures =
             linkedMapOf(
-                "particle" to "nordtal:item/border/nether_body_t$tier",
-                "body" to "nordtal:item/border/nether_body_t$tier",
-                "top" to "nordtal:item/border/nether_top_t$tier",
+                "particle" to "nordtal:item/border/nether_body_$texSuffix",
+                "body" to "nordtal:item/border/nether_body_$texSuffix",
+                "top" to "nordtal:item/border/nether_top_$texSuffix",
             )
         val elements = mutableListOf<String>()
         val x0 = 8.0 - w / 2.0
         val x1 = 8.0 + w / 2.0
         val (ua, ub) = uvRange(w, phase, mirror)
-        // Model height 19 is the panel's ground: the body rises 2 blocks above it and fades out 3 blocks higher.
+        // Model height 19 is the panel's ground: body rises 2 blocks above it and fades out 10 blocks higher.
         val bodyTop = 21
-        val depth = 5 + ext
+        val depth = 8 + ext
         elements += doubleSidedFace(x0, bodyTop - depth, x1, bodyTop, 8.0, ua, 0, ub, 16, "#body", 0)
         elements += doubleSidedFace(x0, bodyTop, x1, bodyTop + look.topBlocks, 8.0, ua, 0, ub, 16, "#top", 0)
         if (hasParticles) {
+            val (pua, pub) = uvRange(w, phase, mirror = false)
             textures["embers"] = "nordtal:item/border/${look.particleSheet}"
-            appendParticleFacePair(elements, x0, 18, x1, 26, ua, 0, ub, 16, "#embers", 1)
-        }
-        return modelJson(textures, elements)
-    }
-
-    private enum class FloatEdge {
-        NONE,
-        LEFT,
-        RIGHT,
-        CAP,
-    }
-
-    private fun buildFloatModel(
-        look: LookSpec,
-        tier: Int,
-        w: Int,
-        phase: Int,
-        hasParticles: Boolean,
-        edge: FloatEdge,
-    ): String {
-        val texVariant =
-            when (edge) {
-                FloatEdge.NONE -> "float_t$tier"
-                FloatEdge.CAP -> "float_cap_t$tier"
-                else -> "float_edge_t${tier}_w$w"
-            }
-        val textures =
-            linkedMapOf(
-                "particle" to "nordtal:item/border/${look.name}_$texVariant",
-                "body" to "nordtal:item/border/${look.name}_$texVariant",
-            )
-        val elements = mutableListOf<String>()
-        val x0 = 8.0 - w / 2.0
-        val x1 = 8.0 + w / 2.0
-        val (ua, ub) = uvRange(w, phase, mirror = false)
-        val (bodyU0, bodyU1) =
-            when (edge) {
-                FloatEdge.CAP -> {
-                    0 to 16
-                }
-
-                FloatEdge.LEFT -> {
-                    // Reverse the next slice so the inner end samples the texel shared with the adjoining slice.
-                    val (nextU0, nextU1) = uvRange(w, (phase + w) % 8, mirror = false)
-                    nextU1 to nextU0
-                }
-
-                else -> {
-                    ua to ub
-                }
-            }
-        // Model height 6 is the player's feet: the body covers 3 blocks below them to 7 above.
-        elements += doubleSidedFace(x0, 3, x1, 13, 8.0, bodyU0, 0, bodyU1, 16, "#body", 0)
-        if (hasParticles) {
-            if (look.particleSheet == null) {
-                textures["snow_fade"] = "nordtal:item/border/snow_fade"
-                appendParticleFacePair(elements, x0, 7, x1, 15, ua, 0, ub, 16, "#snow_fade", 1)
-            } else {
-                textures["motes"] = "nordtal:item/border/${look.particleSheet}"
-                appendParticleFacePair(elements, x0, 6, x1, 14, ua, 0, ub, 16, "#motes", 1)
-            }
+            appendParticleFacePair(elements, x0, 18, x1, 26, pua, 0, pub, 16, "#embers", 1)
         }
         return modelJson(textures, elements)
     }
@@ -1305,25 +1158,21 @@ object BorderFallbacks {
         w: Int,
         h: Int,
     ): Int {
-        val n1 = periodicValueNoise2D(x / (w / 4.0), y / (h / 8.0), 4, 8, look.seed)
-        val n2 = periodicValueNoise2D(x / (w / 8.0), y / (h / 16.0), 8, 16, look.seed + 31)
-        if (look.smoothBody) {
-            val soft = (0.65 * n1 + 0.35 * n2).coerceIn(0.0, 1.0)
-            return if (soft < 0.5) {
-                blendRgb(look.shades[0], look.shades[1], soft * 2.0)
+        // Keep vertical contrast subtle so depth cuts and slope offsets join without visible horizontal bands.
+        val n1 = periodicValueNoise2D(x / (w / 4.0), y / (h / 2.0).coerceAtLeast(1.0), 4, if (look.hasBottomFade) 1 else 2, look.seed)
+        val n2 = periodicValueNoise2D(x / (w / 8.0), y / (h / 4.0).coerceAtLeast(1.0), 8, if (look.hasBottomFade) 1 else 4, look.seed + 31)
+        val ribbon = periodicValueNoise1D(x * 8.0 / w, 8, look.seed + 71)
+        val soft =
+            if (look.hasBottomFade) {
+                (0.58 * n1 + 0.36 * n2 + 0.06 * ribbon).coerceIn(0.0, 1.0)
             } else {
-                blendRgb(look.shades[1], look.shades[2], (soft - 0.5) * 2.0)
+                (0.50 * n1 + 0.30 * n2 + (if (look.jaggedTop) 0.20 * ribbon else 0.10)).coerceIn(0.0, 1.0)
             }
+        return if (soft < 0.5) {
+            blendRgb(look.shades[0], look.shades[1], soft * 2.0)
+        } else {
+            blendRgb(look.shades[1], look.shades[2], (soft - 0.5) * 2.0)
         }
-        val dither = (hash2D(x, y, look.seed + 59) - 0.5) * 0.14
-        val tone = (0.55 * n1 + 0.45 * n2 + dither).coerceIn(0.0, 0.999)
-        val idx =
-            when {
-                tone < 0.36 -> 0
-                tone < 0.64 -> 1
-                else -> 2
-            }
-        return look.shades[idx]
     }
 
     private fun periodicValueNoise1D(

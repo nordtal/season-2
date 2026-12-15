@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,6 +17,15 @@ final class Strips {
 
     /** Maximum columns in one field strip or fallback strip. */
     static final int MAX_WIDTH = 8;
+
+    /** Discrete vertical rise steps emitted across {@link Band#STRETCH_TICKS} during fallback take-off and landing. */
+    static final int RISE_STEPS = 20;
+
+    /** Segment key of the upper rising fallback strip during take-off and landing. */
+    static final int RISING_SEGMENT_Y = Integer.MIN_VALUE;
+
+    /** Segment key of the lower extension strip keeping the rising fallback rooted in terrain. */
+    static final int RISING_LOWER_SEGMENT_Y = Integer.MIN_VALUE + 1;
 
     /** Height in blocks of one world-anchored flight fallback segment (3 stacked 32-block tiles). */
     static final int SKY_SEGMENT_HEIGHT = 96;
@@ -32,41 +42,25 @@ final class Strips {
     /** Vertical reach above and below the player's feet for flight snowfall segments, in blocks. */
     static final int SKY_SNOW_REACH = 32;
 
-    /** Height in blocks of one world-anchored Overworld floating-band snowfall segment. */
-    static final int FLOAT_SNOW_SEGMENT_HEIGHT = 16;
-
-    /** Horizontal distance beyond which ground fallback strips quantize height to 2-block steps. */
-    static final double FAR_QUANTIZE_DISTANCE = 32.0;
-
     /** Horizontal distance beyond which ground and sky-snow fallback strips drop particle overlays. */
-    static final double FAR_PARTICLE_DISTANCE = 48.0;
+    static final double FAR_PARTICLE_DISTANCE = 72.0;
 
     /** Maximum horizontal distance for shader-pack fallback strips before hiding completely. */
-    static final double FALLBACK_MAX_DISTANCE = 110.0 + Band.LEAD;
+    static final double FALLBACK_MAX_DISTANCE = 114.0 + Band.LEAD;
 
     /** Chunk-level horizontal hysteresis in blocks to prevent tier flicker while walking. */
     static final double TIER_HYSTERESIS = 1.5;
 
     /** Highest alpha tier carrying particle overlays (tier 4 ends at {@link #FAR_PARTICLE_DISTANCE}). */
-    private static final int MAX_PARTICLE_TIER = 4;
+    static final int MAX_PARTICLE_TIER = 4;
 
-    /** Upper distance bounds for the 8 baked fallback alpha tiers (gaps >= 8.5 so 8-block chunks never skip a tier). */
+    /** Upper distance bounds for the 8 baked fallback alpha tiers (gaps >= 12 so 8-block chunks never skip a tier). */
     private static final double[] TIER_BOUNDS = {
-        13.0, 21.5, 30.0, 39.0, FAR_PARTICLE_DISTANCE, 70.0, 92.0, FALLBACK_MAX_DISTANCE
+        16.0, 30.0, 44.0, 58.0, FAR_PARTICLE_DISTANCE, 86.0, 102.0, FALLBACK_MAX_DISTANCE
     };
-
-    /** Body depth classes in blocks for Overworld and End grounded fallbacks. */
-    private static final int[] GROUND_DEPTHS = {6, 12, 18, 24};
-
-    /** Below-foot bridging depth extensions in blocks for Nether grounded fallbacks. */
-    private static final int[] NETHER_EXTENSIONS = {0, 2, 4, 8, 16};
 
     private static final double MIN_SPACING = 0.99;
     private static final double MAX_SPACING = 1.01;
-    private static final int END_SUPPRESS_TOP = -32;
-    private static final int END_VOID_FLOOR = -48;
-
-    private static final double FLOAT_LATERAL_EDGE = 24.0;
 
     private Strips() {}
 
@@ -74,13 +68,22 @@ final class Strips {
     static Map<FieldKey, FieldStrip> fieldStrips(
             final Look look,
             final Map<Panel, Band.Ground> panels,
-            final double playerX,
             final double playerY,
-            final double playerZ,
+            final boolean underground,
+            final int minHeight) {
+        return fieldStrips(look, panels, playerY, underground, minHeight, Set.of());
+    }
+
+    /** Groups visible panels into field strips, keeping every panel in {@code isolated} as a 1-column dynamic strip. */
+    static Map<FieldKey, FieldStrip> fieldStrips(
+            final Look look,
+            final Map<Panel, Band.Ground> panels,
+            final double playerY,
+            final boolean underground,
             final int minHeight,
-            final int maxHeight) {
+            final Set<Panel> isolated) {
         final Map<FieldKey, FieldStrip> result = new LinkedHashMap<>();
-        for (final List<Panel> run : contiguousRuns(panels.keySet())) {
+        for (final List<Panel> run : contiguousRuns(panels.keySet(), isolated)) {
             int start = 0;
             while (start < run.size()) {
                 final int chunk = Math.floorDiv(run.get(start).slot(), MAX_WIDTH);
@@ -91,8 +94,7 @@ final class Strips {
                     end++;
                 }
                 final List<Panel> slice = run.subList(start, end);
-                final FieldStrip strip =
-                        buildFieldStrip(look, slice, panels, playerX, playerY, playerZ, minHeight, maxHeight);
+                final FieldStrip strip = buildFieldStrip(look, slice, panels, playerY, underground, minHeight);
                 result.put(strip.key(), strip);
                 start = end;
             }
@@ -100,32 +102,88 @@ final class Strips {
         return result;
     }
 
-    /** Builds aligned fallback strips using an explicit sky segment reveal count and previous tiers for hysteresis. */
+    /**
+     * Builds aligned shader-pack fallback strips anchored strictly to terrain or flight height.
+     * At take-off and landing a sky-top curtain glides vertically from the ground top into the sky and back.
+     */
     static Map<FallbackKey, FallbackStrip> fallbackStrips(
             final Look look,
             final Map<Panel, Band.Ground> panels,
             final double playerX,
             final double playerY,
             final double playerZ,
-            final boolean skyward,
             final double stretched,
+            final boolean underground,
             final int minHeight,
             final int maxHeight,
             final int revealCount,
             final Map<FallbackKey, Integer> prevTiers) {
+        return fallbackStrips(
+                look,
+                panels,
+                playerX,
+                playerY,
+                playerZ,
+                stretched,
+                underground,
+                minHeight,
+                maxHeight,
+                revealCount,
+                prevTiers,
+                Set.of());
+    }
+
+    /** Builds fallback strips, keeping panels in {@code isolated} single-column and flat-sloped while width glides. */
+    static Map<FallbackKey, FallbackStrip> fallbackStrips(
+            final Look look,
+            final Map<Panel, Band.Ground> panels,
+            final double playerX,
+            final double playerY,
+            final double playerZ,
+            final double stretched,
+            final boolean underground,
+            final int minHeight,
+            final int maxHeight,
+            final int revealCount,
+            final Map<FallbackKey, Integer> prevTiers,
+            final Set<Panel> isolated) {
         final Map<FallbackKey, FallbackStrip> result = new LinkedHashMap<>();
-        final List<List<Panel>> runs = contiguousRuns(panels.keySet());
+        final List<List<Panel>> runs = contiguousRuns(panels.keySet(), isolated);
         final Map<ChunkKey, Integer> prevChunkTiers = chunkTiersOf(prevTiers);
-        if (skyward || stretched > 0.05) {
+        if (stretched <= 1e-9) {
+            GroundFallbacks.add(
+                    result, look, runs, panels, playerX, playerY, playerZ, underground, prevChunkTiers, isolated);
+            return result;
+        }
+        if (stretched >= 1.0 - 1e-9) {
             addSkyFallbacks(
                     result, look, runs, playerX, playerY, playerZ, revealCount, minHeight, maxHeight, prevChunkTiers);
             return result;
         }
-        addGroundFallbacks(result, look, runs, panels, playerX, playerY, playerZ, prevChunkTiers);
-        if (look != Look.NETHER) {
-            addFloatFallbacks(result, look, runs, panels, playerX, playerY, playerZ, prevChunkTiers);
-        }
+        GroundFallbacks.addRising(
+                result,
+                look,
+                runs,
+                panels,
+                playerX,
+                playerY,
+                playerZ,
+                stretched,
+                underground,
+                prevChunkTiers,
+                isolated);
         return result;
+    }
+
+    /** Discrete fallback rise state at {@code stretched}, changing every 2 ticks across take-off and landing. */
+    static int fadeState(final double stretched) {
+        if (stretched <= 1e-9) {
+            return 0;
+        }
+        if (stretched >= 1.0 - 1e-9) {
+            return RISE_STEPS;
+        }
+        return Math.clamp((int) Math.floor(stretched * RISE_STEPS + 1e-9) + 1, 1, RISE_STEPS - 1);
     }
 
     private static Map<ChunkKey, Integer> chunkTiersOf(final Map<FallbackKey, Integer> prevTiers) {
@@ -160,11 +218,9 @@ final class Strips {
             final Look look,
             final List<Panel> slice,
             final Map<Panel, Band.Ground> grounds,
-            final double playerX,
             final double playerY,
-            final double playerZ,
-            final int minHeight,
-            final int maxHeight) {
+            final boolean underground,
+            final int minHeight) {
         final int width = slice.size();
         final Panel first = slice.getFirst();
         final Panel last = slice.getLast();
@@ -176,8 +232,8 @@ final class Strips {
         for (final Panel panel : slice) {
             final Band.Ground ground = grounds.getOrDefault(panel, Band.Ground.UNKNOWN);
             tints.add(Band.tint(ground));
-            final Band.Range grounded = Band.groundedRange(look, ground, playerY, panel.distance(playerX, playerZ));
-            final Band.Range sky = Band.skyRange(ground, grounded, minHeight, maxHeight);
+            final Band.Range grounded = Band.groundedRange(look, ground, playerY, underground);
+            final Band.Range sky = Band.skyRange(ground, grounded, minHeight);
             groundMin = Math.min(groundMin, grounded.bottom());
             groundMax = Math.max(groundMax, grounded.top());
             skyMin = Math.min(skyMin, sky.bottom());
@@ -190,255 +246,10 @@ final class Strips {
                 (first.z() + last.z()) * 0.5,
                 first.yaw(),
                 width,
+                first.width(),
                 new FieldAppearance(look.stripModel(width), List.copyOf(tints)),
                 new Band.Range(groundMin, groundMax),
                 new Band.Range(skyMin, skyMax));
-    }
-
-    private static void addGroundFallbacks(
-            final Map<FallbackKey, FallbackStrip> out,
-            final Look look,
-            final List<List<Panel>> runs,
-            final Map<Panel, Band.Ground> grounds,
-            final double playerX,
-            final double playerY,
-            final double playerZ,
-            final Map<ChunkKey, Integer> prevChunkTiers) {
-        for (final List<Panel> run : runs) {
-            final GroundContext ctx = new GroundContext(look, run.size(), playerX, playerZ);
-            computeGroundAttributes(ctx, run, grounds, playerY);
-            emitAlignedRun(
-                    run,
-                    Layer.GROUND,
-                    0,
-                    playerX,
-                    playerZ,
-                    prevChunkTiers,
-                    look != Look.NETHER,
-                    (p, s, t, fade) -> decomposeGround(out, ctx, p, s, 0, MAX_WIDTH, t, fade));
-        }
-    }
-
-    private static void computeGroundAttributes(
-            final GroundContext ctx,
-            final List<Panel> run,
-            final Map<Panel, Band.Ground> grounds,
-            final double playerY) {
-        final Look look = ctx.look;
-        final int floorFeet = (int) Math.floor(playerY);
-        for (int i = 0; i < run.size(); i++) {
-            final Panel panel = run.get(i);
-            final Band.Ground ground = grounds.getOrDefault(panel, Band.Ground.UNKNOWN);
-            final double dist = panel.distance(ctx.playerX, ctx.playerZ);
-            if (look == Look.NETHER) {
-                final int rawFoot = quantize(
-                        ground.equals(Band.Ground.UNKNOWN) ? floorFeet : ground.foot() + ground.rise() + seamUp(ground),
-                        dist);
-                final int topFoot = rawFoot < floorFeet && dist <= Band.FLOAT_FAR && (floorFeet - rawFoot) <= 16
-                        ? floorFeet
-                        : rawFoot;
-                ctx.anchors[i] = topFoot - 11;
-                final int bottomFoot = Math.min(rawFoot, netherNeighborMinFoot(run, i, grounds, rawFoot));
-                ctx.depths[i] = pickDepthClass(Math.max(0, topFoot - bottomFoot), NETHER_EXTENSIONS);
-                ctx.active[i] = true;
-            } else {
-                final int bodyTop = openBodyTop(ground, dist, playerY, floorFeet);
-                if (look == Look.END && bodyTop < END_SUPPRESS_TOP) {
-                    ctx.active[i] = false;
-                    continue;
-                }
-                ctx.anchors[i] = bodyTop - 4;
-                if (look == Look.END && ground.equals(Band.Ground.UNKNOWN)) {
-                    ctx.depths[i] = GROUND_DEPTHS[GROUND_DEPTHS.length - 1];
-                } else {
-                    final int foot = ground.equals(Band.Ground.UNKNOWN)
-                                    || (playerY < ground.foot() - 2.0 && dist <= Band.CAVE_FAR)
-                            ? floorFeet
-                            : ground.foot();
-                    final int desiredBottom = look == Look.END ? Math.max(foot - 3, END_VOID_FLOOR) : foot - 3;
-                    ctx.depths[i] = pickDepthClass(Math.max(1, bodyTop - desiredBottom), GROUND_DEPTHS);
-                }
-                ctx.active[i] = true;
-            }
-        }
-    }
-
-    private static int seamUp(final Band.Ground ground) {
-        return (int) Math.ceil(Math.max(0, Math.max(ground.left(), ground.right())) * 0.5);
-    }
-
-    private static int quantize(final int raw, final double dist) {
-        return dist > FAR_QUANTIZE_DISTANCE ? Math.floorDiv(raw, 2) * 2 : raw;
-    }
-
-    private static int netherNeighborMinFoot(
-            final List<Panel> run, final int idx, final Map<Panel, Band.Ground> grounds, final int ownFoot) {
-        int minFoot = ownFoot;
-        for (final int neighbor : new int[] {idx - 1, idx + 1}) {
-            if (neighbor >= 0 && neighbor < run.size()) {
-                final Band.Ground g = grounds.getOrDefault(run.get(neighbor), Band.Ground.UNKNOWN);
-                if (!g.equals(Band.Ground.UNKNOWN)) {
-                    minFoot = Math.min(minFoot, g.foot());
-                }
-            }
-        }
-        return minFoot;
-    }
-
-    private static int openBodyTop(
-            final Band.Ground ground, final double dist, final double playerY, final int floorFeet) {
-        final int raw = ground.equals(Band.Ground.UNKNOWN) || (playerY < ground.foot() - 2.0 && dist <= Band.CAVE_FAR)
-                ? floorFeet + 2
-                : ground.foot() + ground.rise() + seamUp(ground) + 2;
-        return quantize(raw, dist);
-    }
-
-    private static int pickDepthClass(final int needed, final int[] classes) {
-        for (final int c : classes) {
-            if (c >= needed) {
-                return c;
-            }
-        }
-        return classes[classes.length - 1];
-    }
-
-    private static void decomposeGround(
-            final Map<FallbackKey, FallbackStrip> out,
-            final GroundContext ctx,
-            final Panel[] panels,
-            final int[] runIndices,
-            final int lo,
-            final int hi,
-            final int chunkTier,
-            final Fade fade) {
-        final int size = hi - lo;
-        boolean allValid = true;
-        int anchorY = 0;
-        int depth = 0;
-        for (int i = lo; i < hi; i++) {
-            final int ri = runIndices[i];
-            if (ri < 0 || !ctx.active[ri]) {
-                allValid = false;
-                break;
-            }
-            if (i == lo) {
-                anchorY = ctx.anchors[ri];
-                depth = ctx.depths[ri];
-            } else if (ctx.anchors[ri] != anchorY || ctx.depths[ri] != depth) {
-                allValid = false;
-                break;
-            }
-        }
-        if (allValid) {
-            final Panel first = panels[lo];
-            final Panel last = panels[hi - 1];
-            final FallbackKey key = new FallbackKey(
-                    first.edgeSeed(), first.yaw(), Math.min(first.slot(), last.slot()), size, Layer.GROUND, 0);
-            final String model = ctx.look != Look.NETHER
-                    ? ctx.look.fallbackGroundRampModel(depth, fade, size, lo)
-                    : ctx.look.fallbackGroundModel(depth, chunkTier, size, lo, false);
-            out.put(
-                    key,
-                    new FallbackStrip(
-                            key,
-                            (first.x() + last.x()) * 0.5,
-                            (first.z() + last.z()) * 0.5,
-                            first.yaw(),
-                            anchorY,
-                            model,
-                            chunkTier));
-            return;
-        }
-        if (size > 1) {
-            final int mid = lo + size / 2;
-            decomposeGround(out, ctx, panels, runIndices, lo, mid, chunkTier, fade);
-            decomposeGround(out, ctx, panels, runIndices, mid, hi, chunkTier, fade);
-        }
-    }
-
-    private static final class GroundContext {
-        final Look look;
-        final int[] anchors;
-        final int[] depths;
-        final boolean[] active;
-        final double playerX;
-        final double playerZ;
-
-        GroundContext(final Look look, final int size, final double playerX, final double playerZ) {
-            this.look = look;
-            this.anchors = new int[size];
-            this.depths = new int[size];
-            this.active = new boolean[size];
-            this.playerX = playerX;
-            this.playerZ = playerZ;
-        }
-    }
-
-    private static void addFloatFallbacks(
-            final Map<FallbackKey, FallbackStrip> out,
-            final Look look,
-            final List<List<Panel>> runs,
-            final Map<Panel, Band.Ground> grounds,
-            final double playerX,
-            final double playerY,
-            final double playerZ,
-            final Map<ChunkKey, Integer> prevChunkTiers) {
-        for (final List<Panel> run : runs) {
-            final Panel edge = run.getFirst();
-            final double angle = Math.toRadians(edge.yaw());
-            final double perpendicular =
-                    Math.abs((edge.x() - playerX) * Math.sin(angle) - (edge.z() - playerZ) * Math.cos(angle));
-            final int tier = tierForDistance(perpendicular, -1);
-            final SimpleSpec spec = new SimpleSpec(
-                    Layer.FLOAT,
-                    0,
-                    (int) Math.floor(playerY) + 2,
-                    playerX,
-                    playerZ,
-                    prevChunkTiers,
-                    false,
-                    (fade, width, phase, left, right) -> look.fallbackFloatModel(tier, width, phase, left, right));
-            final boolean[] active = new boolean[run.size()];
-            for (int i = 0; i < run.size(); i++) {
-                final Panel p = run.get(i);
-                active[i] = Math.abs(signedLateral(p.yaw(), p.x() - playerX, p.z() - playerZ)) <= FLOAT_LATERAL_EDGE
-                        && needsFloat(grounds.getOrDefault(p, Band.Ground.UNKNOWN), p, playerX, playerY, playerZ);
-            }
-            emitSimpleRun(out, run, active, spec);
-            if (look == Look.FIELD && tier >= 0 && tier <= MAX_PARTICLE_TIER) {
-                emitFloatSnow(out, run, active, playerX, playerY, playerZ, prevChunkTiers);
-            }
-        }
-    }
-
-    private static void emitFloatSnow(
-            final Map<FallbackKey, FallbackStrip> out,
-            final List<Panel> run,
-            final boolean[] active,
-            final double playerX,
-            final double playerY,
-            final double playerZ,
-            final Map<ChunkKey, Integer> prevChunkTiers) {
-        final int feet = (int) Math.floor(playerY);
-        final int minSeg = Math.floorDiv(feet, FLOAT_SNOW_SEGMENT_HEIGHT) * FLOAT_SNOW_SEGMENT_HEIGHT;
-        final int maxSeg = Math.floorDiv(feet + FLOAT_SNOW_SEGMENT_HEIGHT - 1, FLOAT_SNOW_SEGMENT_HEIGHT)
-                * FLOAT_SNOW_SEGMENT_HEIGHT;
-        for (int seg = minSeg; seg <= maxSeg; seg += FLOAT_SNOW_SEGMENT_HEIGHT) {
-            final boolean top = seg == maxSeg;
-            emitSimpleRun(
-                    out,
-                    run,
-                    active,
-                    new SimpleSpec(
-                            Layer.SKY_SNOW,
-                            seg,
-                            seg + FLOAT_SNOW_SEGMENT_HEIGHT / 2,
-                            playerX,
-                            playerZ,
-                            prevChunkTiers,
-                            false,
-                            (fade, width, phase, left, right) -> Look.fallbackFloatSnowModel(width, phase, top)));
-        }
     }
 
     private static void addSkyFallbacks(
@@ -463,12 +274,12 @@ final class Strips {
             final SimpleSpec spec = new SimpleSpec(
                     Layer.SKY,
                     segBottom,
-                    segBottom + SKY_SEGMENT_HEIGHT / 2,
+                    segBottom + SKY_SEGMENT_HEIGHT / 2.0,
                     playerX,
                     playerZ,
                     prevChunkTiers,
-                    look != Look.NETHER,
-                    (fade, width, phase, left, right) -> look.fallbackSkyModel(fade, width, phase, top));
+                    true,
+                    (fade, width, phase) -> look.fallbackSkyModel(fade, width, phase, top));
             emitUniformRuns(out, runs, spec);
         }
         if (look == Look.FIELD) {
@@ -477,13 +288,12 @@ final class Strips {
                 final SimpleSpec snowSpec = new SimpleSpec(
                         Layer.SKY_SNOW,
                         segBottom,
-                        segBottom + SKY_SNOW_SEGMENT_HEIGHT / 2,
+                        segBottom + SKY_SNOW_SEGMENT_HEIGHT / 2.0,
                         playerX,
                         playerZ,
                         prevChunkTiers,
                         false,
-                        (fade, width, phase, left, right) ->
-                                Look.fallbackSkySnowModel(fade.start(), width, phase, top));
+                        (fade, width, phase) -> Look.fallbackSkySnowModel(fade.start(), width, phase, top));
                 emitUniformRuns(out, runs, snowSpec);
             }
         }
@@ -539,8 +349,6 @@ final class Strips {
             final Panel last = panels[hi - 1];
             final double cx = (first.x() + last.x()) * 0.5;
             final double cz = (first.z() + last.z()) * 0.5;
-            final boolean leftEdge = active != null && !floatActive(active, runIndices[lo] - 1);
-            final boolean rightEdge = active != null && !floatActive(active, runIndices[hi - 1] + 1);
             final FallbackKey key = new FallbackKey(
                     first.edgeSeed(),
                     first.yaw(),
@@ -548,8 +356,10 @@ final class Strips {
                     size,
                     spec.layer(),
                     spec.segmentY());
-            final String model = spec.modelFactory().model(fade, size, lo, leftEdge, rightEdge);
-            out.put(key, new FallbackStrip(key, cx, cz, first.yaw(), spec.anchorY(), model, chunkTier));
+            final String model = spec.modelFactory().model(fade, size, lo);
+            out.put(
+                    key,
+                    new FallbackStrip(key, cx, cz, first.yaw(), first.width(), spec.anchorY(), 0.0, model, chunkTier));
             return;
         }
         if (size > 1) {
@@ -559,20 +369,10 @@ final class Strips {
         }
     }
 
-    /** Signed offset along display local +X from the player to a strip {@code dx}, {@code dz} away. */
-    private static double signedLateral(final float yaw, final double dx, final double dz) {
-        final double rad = Math.toRadians(yaw);
-        return -Math.cos(rad) * dx - Math.sin(rad) * dz;
-    }
-
-    private static boolean floatActive(final boolean[] active, final int index) {
-        return index >= 0 && index < active.length && active[index];
-    }
-
     private record SimpleSpec(
             Layer layer,
             int segmentY,
-            int anchorY,
+            double anchorY,
             double playerX,
             double playerZ,
             Map<ChunkKey, Integer> prevChunkTiers,
@@ -599,6 +399,7 @@ final class Strips {
         final int slot = Math.floorMod(first.slot(), MAX_WIDTH);
         final int offset = ascending ? slot : MAX_WIDTH - 1 - slot;
         final double angle = Math.toRadians(first.yaw());
+        // Step in unit 1-block slots so corner stubs share the 8-block fade boundaries of adjacent full chunks.
         final double dx = -Math.cos(angle);
         final double dz = -Math.sin(angle);
         final double from = -offset - 0.5;
@@ -615,7 +416,7 @@ final class Strips {
         return tier >= 0 ? tier : TIER_BOUNDS.length;
     }
 
-    private static void emitAlignedRun(
+    static void emitAlignedRun(
             final List<Panel> run,
             final Layer layer,
             final int segmentY,
@@ -641,7 +442,7 @@ final class Strips {
             final int chunkTier = tierForDistance(midDist, prevTier);
             final Fade fade =
                     ramped ? chunkFade(first, slotAscending, playerX, playerZ) : new Fade(chunkTier, chunkTier);
-            if (ramped ? fade.visible() : chunkTier >= 0) {
+            if (ramped ? fade.visible() : chunkTier >= 0 && fade.visible()) {
                 final int tier = chunkTier >= 0 ? chunkTier : TIER_BOUNDS.length - 1;
                 dispatchChunk(run, start, end, chunk8 * MAX_WIDTH, slotAscending, tier, fade, emitter);
             }
@@ -705,15 +506,13 @@ final class Strips {
         return segments;
     }
 
-    private static boolean needsFloat(
-            final Band.Ground g, final Panel p, final double px, final double py, final double pz) {
-        return !g.equals(Band.Ground.UNKNOWN)
-                && py > g.foot() + Band.FLOAT_START
-                && p.distance(px, pz) <= Band.FLOAT_FAR;
-    }
-
     /** Splits panels into contiguous unit-spaced runs ordered along each display's local +X axis. */
     static List<List<Panel>> contiguousRuns(final Iterable<Panel> panels) {
+        return contiguousRuns(panels, Set.of());
+    }
+
+    /** Splits panels into contiguous unit runs, keeping every non-unit or {@code isolated} panel in its own run. */
+    static List<List<Panel>> contiguousRuns(final Iterable<Panel> panels, final Set<Panel> isolated) {
         final Map<EdgeKey, List<Panel>> byEdge = new HashMap<>();
         for (final Panel panel : panels) {
             byEdge.computeIfAbsent(new EdgeKey(panel.edgeSeed(), panel.yaw()), ignored -> new ArrayList<>())
@@ -728,6 +527,15 @@ final class Strips {
             sorted.sort(Comparator.comparingDouble(p -> p.x() * dirX + p.z() * dirZ));
             List<Panel> current = new ArrayList<>();
             for (final Panel panel : sorted) {
+                final boolean single = Math.abs(panel.width() - 1.0) > 1e-4 || isolated.contains(panel);
+                if (single) {
+                    if (!current.isEmpty()) {
+                        runs.add(current);
+                        current = new ArrayList<>();
+                    }
+                    runs.add(List.of(panel));
+                    continue;
+                }
                 if (!current.isEmpty()) {
                     final Panel prev = current.getLast();
                     final double dist = panel.distance(prev.x(), prev.z());
@@ -746,7 +554,7 @@ final class Strips {
     }
 
     @FunctionalInterface
-    private interface ChunkEmitter {
+    interface ChunkEmitter {
 
         void emit(Panel[] panels, int[] runIndices, int chunkTier, Fade fade);
     }
@@ -754,20 +562,19 @@ final class Strips {
     @FunctionalInterface
     private interface TierModelFactory {
 
-        String model(Fade fade, int width, int phase, boolean leftEdge, boolean rightEdge);
+        String model(Fade fade, int width, int phase);
     }
 
     /** Which fallback layer a strip belongs to. */
     enum Layer {
         GROUND,
-        FLOAT,
         SKY,
         SKY_SNOW
     }
 
     private record EdgeKey(long edgeSeed, float yaw) {}
 
-    private record ChunkKey(long edgeSeed, float yaw, int chunk, Layer layer, int segmentY) {}
+    record ChunkKey(long edgeSeed, float yaw, int chunk, Layer layer, int segmentY) {}
 
     /** Stable identity of a field strip along an edge. */
     record FieldKey(long edgeSeed, float yaw, int firstSlot, int width) {}
@@ -782,6 +589,7 @@ final class Strips {
             double z,
             float yaw,
             int width,
+            double columnWidth,
             FieldAppearance appearance,
             Band.Range grounded,
             Band.Range sky) {}
@@ -789,6 +597,18 @@ final class Strips {
     /** Stable identity of an unscaled shader-pack fallback strip. */
     record FallbackKey(long edgeSeed, float yaw, int firstSlot, int width, Layer layer, int segmentY) {}
 
-    /** Unscaled shader-pack fallback strip: model centre height, model and chunk distance tier for hysteresis. */
-    record FallbackStrip(FallbackKey key, double x, double z, float yaw, int anchorY, String model, int tier) {}
+    /**
+     * An unscaled shader-pack fallback strip with its model centre height and slope, model and distance tier.
+     * The slope is the blocks its edges rise per block along the display's transformation +X axis.
+     */
+    record FallbackStrip(
+            FallbackKey key,
+            double x,
+            double z,
+            float yaw,
+            double columnWidth,
+            double anchorY,
+            double slope,
+            String model,
+            int tier) {}
 }

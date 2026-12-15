@@ -7,14 +7,17 @@ import org.jspecify.annotations.Nullable;
 /** The push back inside for a player who walked through the wall. */
 final class Push {
 
-    /** The speed in blocks per tick that turns a player on foot back cleanly by a few blocks. */
-    static final double WALK = 0.85;
+    /** The inward speed in blocks per tick that turns a player on foot back without flinging them. */
+    static final double WALK = 0.36;
 
-    /** The upward speed in blocks per tick that clears ground friction on a walking pushback. */
-    static final double WALK_LIFT = 0.32;
+    /** Maximum inward walking pushback speed when sprinting or approaching rapidly, in blocks per tick. */
+    static final double WALK_MAX = 0.56;
+
+    /** Upward speed in blocks per tick that clears ground friction without a high hop. */
+    static final double WALK_LIFT = 0.12;
 
     /** Minimum time in milliseconds between ground pushback impulses while inside the border. */
-    static final long WALK_COOLDOWN = 250;
+    static final long WALK_COOLDOWN = 200;
 
     /** The speed in blocks per tick that turns a glider or a vehicle back, above the fastest glide into the wall. */
     static final double REBOUND = 1.4;
@@ -22,12 +25,12 @@ final class Push {
     /** The speed in blocks per tick that lifts a glider outside the wall while it turns back. */
     static final double LIFT = 0.35;
 
-    /** How far before the wall a player on foot is turned back, in blocks, so the camera stays inside. */
-    static final double CUSHION = 0.75;
+    /** How far before the wall a player on foot is turned back, in blocks, keeping the body clear of the wall plane. */
+    static final double CUSHION = 0.85;
 
     /**
      * The velocity {x, y, z} that pushes a player on foot back before the wall, or null when not approaching it.
-     * Pushes along the wall's inward normal with a small upward lift so ground friction does not cause stuttering.
+     * Pushes along the inward normal while keeping clamped tangential motion for diagonal sliding.
      */
     static double @Nullable [] walk(
             final Wall wall, final double x, final double z, final double dx, final double dz, final double vertical) {
@@ -41,7 +44,17 @@ final class Push {
             return null;
         }
         final double[] inward = wall.inward(x + dx * ahead * hit, z + dz * ahead * hit);
-        return new double[] {inward[0] * WALK, Math.max(vertical, WALK_LIFT), inward[1] * WALK};
+        final double approach = -(dx * inward[0] + dz * inward[1]);
+        final double pushSpeed = Math.clamp(WALK + Math.max(0.0, approach - 0.15) * 0.5, WALK, WALK_MAX);
+        final double tx = -inward[1];
+        final double tz = inward[0];
+        final double tangent = Math.clamp((dx * tx + dz * tz) * 0.6, -0.22, 0.22);
+        final double vx = inward[0] * pushSpeed + tx * tangent;
+        final double vz = inward[1] * pushSpeed + tz * tangent;
+        if (Double.isFinite(wall.exit(x, z, x + vx, z + vz))) {
+            return new double[] {inward[0] * pushSpeed, Math.max(vertical, WALK_LIFT), inward[1] * pushSpeed};
+        }
+        return new double[] {vx, Math.max(vertical, WALK_LIFT), vz};
     }
 
     /** Whether a player on foot last pushed at {@code last} may receive another impulse at {@code now}. */
@@ -56,7 +69,7 @@ final class Push {
 
     /**
      * The velocity {x, y, z} that pushes a player at {@code x}, {@code z} back inside, or null while inside.
-     * A player on foot clears ground friction and a {@code gliding} one is lifted.
+     * A player on foot clears ground friction gently and a {@code gliding} one is lifted.
      */
     static double @Nullable [] velocity(
             final Wall wall, final double x, final double z, final boolean gliding, final double vertical) {

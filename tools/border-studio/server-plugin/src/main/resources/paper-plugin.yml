@@ -1,0 +1,10 @@
+name: wb-driver
+version: 1.0.0
+main: eu.nordtal.wbharness.WbDriverPlugin
+api-version: "26.1"
+dependencies:
+  server:
+    packetevents:
+      load: BEFORE
+      required: true
+      join-classpath: true

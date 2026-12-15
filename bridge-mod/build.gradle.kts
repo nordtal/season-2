@@ -12,6 +12,8 @@ dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
     implementation(libs.fabric.loader)
     implementation(libs.fabric.api)
+    implementation(project(":area-protocol"))
+    include(project(":area-protocol"))
 }
 
 tasks.processResources {

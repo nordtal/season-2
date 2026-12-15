@@ -12,6 +12,7 @@ val checkedModules =
         ":pack-rendering",
         ":pack-builder",
         ":limbo-protocol",
+        ":area-protocol",
         ":settings",
         ":spec",
         ":paper-common",

@@ -1,14 +1,17 @@
 package eu.nordtal.season.bridgemod.area;
 
+import eu.nordtal.season.areaprotocol.AreaProtocol;
+import eu.nordtal.season.areaprotocol.AreaProtocol.SessionMode;
+import eu.nordtal.season.areaprotocol.Corner;
+import eu.nordtal.season.bridgemod.area.AreaEditor.Action;
+import eu.nordtal.season.bridgemod.area.AreaEditor.Button;
 import eu.nordtal.season.bridgemod.area.AreaEditor.Hint;
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.UnaryOperator;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -19,6 +22,7 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -29,8 +33,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -39,14 +41,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Wires the area editor into the client.
- * It registers the command that starts it, the clicks of the breeze rod, the drawing and the crosshair's hint.
- * While the rod is held, no click breaks, places or uses anything.
+ * Wires the {@code nordtal:areas} protocol, click-first editor input, rendering and crosshair hints into the client.
+ * Active sessions are driven by the server; while editing, normal block and entity interactions are suppressed.
  */
 public final class EditorClient {
-
-    /** The client command that starts the editor on sample polygons around the player. */
-    public static final String COMMAND = "nordtal-editor-poc";
 
     private static final int HINT_TEXT = 0xFFF2F5F8;
     private static final int HINT_KEY = 0xFFFFD60A;
@@ -57,47 +55,59 @@ public final class EditorClient {
     private static final int HINT_PAD_Y = 3;
     private static final int HINT_COLUMN_GAP = 8;
 
-    private static @Nullable AreaEditor editor;
-    private static @Nullable ResourceKey<Level> editorDimension;
+    private static final ServerLink LINK = new ServerLink(EditorClient::send);
+    private static @Nullable ResourceKey<Level> lastDimension;
 
     private EditorClient() {}
 
-    /** Registers the command, the input, the drawing and the hint. */
+    /** Registers the {@code nordtal:areas} channel, input hooks, world rendering and crosshair hint HUD. */
     public static void register() {
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) ->
-                dispatcher.register(ClientCommands.literal(COMMAND).executes(command -> {
-                    start(command.getSource().getClient());
-                    return 1;
-                })));
-        ClientTickEvents.START_CLIENT_TICK.register(EditorClient::clicks);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            editor = null;
-            editorDimension = null;
+        PayloadTypeRegistry.serverboundPlay().register(AreaPayload.TYPE, AreaPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(AreaPayload.TYPE, AreaPayload.CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(
+                AreaPayload.TYPE,
+                (payload, context) -> context.client()
+                        .execute(() -> AreaProtocol.decode(payload.data()).ifPresent(LINK::onMessage)));
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            lastDimension = client.level == null ? null : client.level.dimension();
+            if (ClientPlayNetworking.canSend(AreaPayload.TYPE)) {
+                LINK.announce();
+            }
         });
-        ClientPreAttackCallback.EVENT.register((client, player, clicks) -> holdsTool(player));
+        ServerboundPlayChannelEvents.REGISTER.register((handler, sender, client, channels) -> {
+            if (channels.contains(AreaPayload.TYPE.id())) {
+                LINK.announce();
+            }
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            LINK.onDisconnect();
+            lastDimension = null;
+        });
+        registerInputAndRendering();
+    }
+
+    private static void registerInputAndRendering() {
+        ClientTickEvents.START_CLIENT_TICK.register(EditorClient::tick);
+        ClientPreAttackCallback.EVENT.register((client, player, clicks) -> blocksInput(player));
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> refuse(player, level));
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuse(player, level));
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> refuse(player, level));
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuse(player, level));
         UseItemCallback.EVENT.register((player, level, hand) -> refuse(player, level));
         ClientHotbarScrollEvents.ALLOW.register((inventory, from, to, horizontal, vertical) -> {
-            final AreaEditor current = editor;
-            return current == null || !holdsTool(inventory.player) || !current.scroll(vertical);
+            final AreaEditor editor = LINK.editor();
+            return editor == null || !holdsPolygonTool(inventory.player) || !editor.scroll(vertical);
         });
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-            final AreaEditor current = editor;
-            if (current == null) {
+            if (LINK.mode() == SessionMode.NONE) {
                 return;
             }
             final Minecraft client = Minecraft.getInstance();
-            if (client.gui.screen() == null && client.player != null && holdsTool(client.player)) {
-                look(client, client.player, current);
+            if (client.gui.screen() == null && client.player != null) {
+                updateHover(client, client.player);
             }
             AreaRenderer.submit(
-                    current,
-                    context.submitNodeCollector(),
-                    context.poseStack(),
-                    context.levelState().cameraRenderState);
+                    LINK, context.submitNodeCollector(), context.poseStack(), context.levelState().cameraRenderState);
         });
         HudElementRegistry.attachElementAfter(
                 VanillaHudElements.CROSSHAIR,
@@ -105,128 +115,95 @@ public final class EditorClient {
                 EditorClient::hint);
     }
 
-    private static void start(final Minecraft client) {
-        final LocalPlayer player = client.player;
-        if (player == null) {
-            return;
+    private static void send(final AreaProtocol.Message message) {
+        if (ClientPlayNetworking.canSend(AreaPayload.TYPE)) {
+            ClientPlayNetworking.send(new AreaPayload(AreaProtocol.encode(message)));
         }
-        final BlockPos at = player.blockPosition();
-        editorDimension = client.level == null ? null : client.level.dimension();
-        editor = new AreaEditor(samples(
-                at.getX(),
-                at.getY(),
-                at.getZ(),
-                sample -> Component.translatable("nordtal-bridge.editor.sample." + sample)
-                        .getString()));
-        if (player.hasInfiniteMaterials()
-                && client.gameMode != null
-                && !player.getMainHandItem().is(Items.BREEZE_ROD)) {
-            final int slot = player.getInventory().getSelectedSlot();
-            final ItemStack rod = new ItemStack(Items.BREEZE_ROD);
-            player.getInventory().setItem(slot, rod);
-            client.gameMode.handleCreativeModeItemAdd(rod, InventoryMenu.USE_ROW_SLOT_START + slot);
-        }
-        player.sendSystemMessage(Component.translatable(
-                "nordtal-bridge.editor.started", new ItemStack(Items.BREEZE_ROD).getHoverName()));
     }
 
-    /**
-     * Returns the sample polygons around {@code x}, {@code y}, {@code z}.
-     * They are a concave area with heights, a flat one, and an area with heights holding a smaller one.
-     *
-     * @param label returns the label of the sample named {@code area}, {@code flat}, {@code outer} or {@code inner}
-     */
-    static List<AreaPolygon> samples(final int x, final int y, final int z, final UnaryOperator<String> label) {
-        final AreaPolygon area = new AreaPolygon(
-                label.apply("area"),
-                List.of(
-                        new Corner(x + 4, z - 6),
-                        new Corner(x + 16, z - 6),
-                        new Corner(x + 16, z),
-                        new Corner(x + 10, z),
-                        new Corner(x + 10, z + 6),
-                        new Corner(x + 4, z + 6)),
-                true,
-                y,
-                y + 5);
-        final AreaPolygon flat = new AreaPolygon(
-                label.apply("flat"),
-                List.of(
-                        new Corner(x - 6, z + 12),
-                        new Corner(x + 6, z + 14),
-                        new Corner(x + 8, z + 24),
-                        new Corner(x, z + 28),
-                        new Corner(x - 8, z + 22)),
-                false,
-                y - 6,
-                y + 24);
-        final AreaPolygon outer = new AreaPolygon(
-                label.apply("outer"),
-                List.of(
-                        new Corner(x - 20, z - 4),
-                        new Corner(x - 7, z - 4),
-                        new Corner(x - 7, z + 9),
-                        new Corner(x - 20, z + 9)),
-                true,
-                y,
-                y + 6);
-        final AreaPolygon inner = new AreaPolygon(
-                label.apply("inner"),
-                List.of(
-                        new Corner(x - 16, z),
-                        new Corner(x - 11, z),
-                        new Corner(x - 11, z + 5),
-                        new Corner(x - 16, z + 5)),
-                true,
-                y,
-                y + 3);
-        return List.of(area, flat, outer, inner);
+    private static boolean holdsPolygonTool(final Player player) {
+        return LINK.mode() == SessionMode.POLYGON_EDITOR
+                && player.getMainHandItem().is(Items.BREEZE_ROD);
     }
 
-    private static boolean holdsTool(final Player player) {
-        return editor != null && player.getMainHandItem().is(Items.BREEZE_ROD);
+    private static boolean blocksInput(final Player player) {
+        return holdsPolygonTool(player) || LINK.mode() == SessionMode.SPAWN_EXCEPTIONS;
     }
 
     private static InteractionResult refuse(final Player player, final Level level) {
-        return level.isClientSide() && holdsTool(player) ? InteractionResult.FAIL : InteractionResult.PASS;
+        return level.isClientSide() && blocksInput(player) ? InteractionResult.FAIL : InteractionResult.PASS;
     }
 
-    private static void clicks(final Minecraft client) {
-        final AreaEditor current = editor;
+    private static void tick(final Minecraft client) {
+        final ResourceKey<Level> currentDimension = client.level == null ? null : client.level.dimension();
+        if (lastDimension != null && !lastDimension.equals(currentDimension)) {
+            LINK.onDimensionChanged();
+        }
+        lastDimension = currentDimension;
         final LocalPlayer player = client.player;
-        if (current != null
-                && editorDimension != null
-                && (client.level == null || !client.level.dimension().equals(editorDimension))) {
-            editor = null;
-            editorDimension = null;
+        if (player == null || client.gui.screen() != null || LINK.mode() == SessionMode.NONE) {
             return;
         }
-        if (current == null || player == null || client.gui.screen() != null || !holdsTool(player)) {
+        if (LINK.mode() == SessionMode.POLYGON_EDITOR) {
+            tickPolygonEditor(client, player);
+        } else if (LINK.mode() == SessionMode.SPAWN_EXCEPTIONS) {
+            tickSpawnExceptions(client, player);
+        }
+    }
+
+    private static void tickPolygonEditor(final Minecraft client, final LocalPlayer player) {
+        final AreaEditor editor = LINK.editor();
+        if (editor == null || !holdsPolygonTool(player)) {
             return;
         }
         // Taken before the game reads them, so no click reaches a block while the rod is held.
         while (client.options.keyUse.consumeClick()) {
-            look(client, player, current);
-            if (current.rightClick() == AreaEditor.Outcome.OPEN_MENU) {
-                client.gui.setScreen(new EditorMenu(current, () -> stop(player)));
+            lookPolygon(client, player, editor);
+            if (editor.rightClick() == AreaEditor.Outcome.OPEN_MENU) {
+                client.gui.setScreen(new EditorMenu(LINK, () -> notifyCancelled(player)));
                 return;
             }
         }
         while (client.options.keyAttack.consumeClick()) {
-            look(client, player, current);
-            if (current.leftClick() == AreaEditor.Outcome.TOO_FEW_CORNERS) {
+            lookPolygon(client, player, editor);
+            if (editor.leftClick() == AreaEditor.Outcome.TOO_FEW_CORNERS) {
                 player.sendOverlayMessage(
                         Component.translatable("nordtal-bridge.editor.too_few_corners", AreaEditor.MIN_CORNERS));
             }
         }
     }
 
-    private static void stop(final LocalPlayer player) {
-        editor = null;
+    private static void tickSpawnExceptions(final Minecraft client, final LocalPlayer player) {
+        while (client.options.keyUse.consumeClick()) {
+            final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            final HitResult hit = player.pick(5.0, partial, false);
+            if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block) {
+                final BlockPos pos = block.getBlockPos();
+                LINK.toggleBlock(pos.getX(), pos.getY(), pos.getZ());
+            } else {
+                client.gui.setScreen(new EditorMenu(LINK, () -> notifyCancelled(player)));
+                return;
+            }
+        }
+    }
+
+    private static void notifyCancelled(final LocalPlayer player) {
         player.sendSystemMessage(Component.translatable("nordtal-bridge.editor.cancelled"));
     }
 
-    private static void look(final Minecraft client, final LocalPlayer player, final AreaEditor current) {
+    private static void updateHover(final Minecraft client, final LocalPlayer player) {
+        if (LINK.mode() == SessionMode.POLYGON_EDITOR && LINK.editor() != null && holdsPolygonTool(player)) {
+            lookPolygon(client, player, LINK.editor());
+        } else if (LINK.mode() == SessionMode.SPAWN_EXCEPTIONS) {
+            final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            final int hovered = AreaTargeting.boxTarget(
+                            LINK.boxes(), player.getEyePosition(partial), player.getViewVector(partial))
+                    .orElse(-1);
+            LINK.setHoveredBox(hovered);
+        }
+    }
+
+    private static void lookPolygon(final Minecraft client, final LocalPlayer player, final AreaEditor editor) {
         final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
         final Vec3 eye = player.getEyePosition(partial);
         final Vec3 direction = player.getViewVector(partial);
@@ -235,16 +212,29 @@ public final class EditorClient {
         if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block) {
             aimed = new Corner(block.getBlockPos().getX(), block.getBlockPos().getZ());
         }
-        current.look(eye, direction, aimed);
+        editor.look(eye, direction, aimed);
+    }
+
+    private static List<Hint> activeHints(final Minecraft client, final LocalPlayer player) {
+        if (LINK.mode() == SessionMode.POLYGON_EDITOR && LINK.editor() != null && holdsPolygonTool(player)) {
+            return LINK.editor().hints();
+        }
+        if (LINK.mode() == SessionMode.SPAWN_EXCEPTIONS) {
+            final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+            final HitResult hit = player.pick(5.0, partial, false);
+            return hit.getType() == HitResult.Type.BLOCK
+                    ? List.of(new Hint(Button.RIGHT, Action.TOGGLE_EXCEPTION))
+                    : List.of(new Hint(Button.RIGHT, Action.OPEN_MENU));
+        }
+        return List.of();
     }
 
     private static void hint(final GuiGraphicsExtractor graphics, final DeltaTracker delta) {
         final Minecraft client = Minecraft.getInstance();
-        final AreaEditor current = editor;
-        if (current == null || client.player == null || client.gui.screen() != null || !holdsTool(client.player)) {
+        if (client.player == null || client.gui.screen() != null || LINK.mode() == SessionMode.NONE) {
             return;
         }
-        final List<Hint> hints = current.hints();
+        final List<Hint> hints = activeHints(client, client.player);
         if (hints.isEmpty()) {
             return;
         }

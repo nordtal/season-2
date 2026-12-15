@@ -194,6 +194,17 @@ final class AreaDraftSessions {
         active.remove(playerId);
     }
 
+    /** Cancels any active draft in-game, marking it closed so Steward resets live. */
+    boolean cancel(final UUID playerId, final Runnable onClosed) {
+        final @Nullable AreaDraft current = active.remove(playerId);
+        if (current == null) {
+            return false;
+        }
+        closedIds.put(current.draftId(), Boolean.TRUE);
+        onClosed.run();
+        return true;
+    }
+
     private static SmpRequest.AreaDraft.Answer ok(final AreaDraft draft, final String playerWorld) {
         return new SmpRequest.AreaDraft.Answer(
                 "ok",

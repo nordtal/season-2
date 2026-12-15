@@ -1,5 +1,4 @@
 {
-  "nordtal-bridge.editor.started": "Area editor started. Hold the %s and look at a corner, an edge or a face.",
   "nordtal-bridge.editor.cancelled": "Editing cancelled. Every change is discarded.",
   "nordtal-bridge.editor.too_few_corners": "An area needs at least %s corners.",
   "nordtal-bridge.editor.button.right": "Right-click",
@@ -15,6 +14,7 @@
   "nordtal-bridge.editor.action.put_back": "Put back",
   "nordtal-bridge.editor.action.set_height": "Set height",
   "nordtal-bridge.editor.action.wheel_height": "Higher or lower",
+  "nordtal-bridge.editor.action.toggle_exception": "Toggle exception",
   "nordtal-bridge.editor.menu.title": "Area editor",
   "nordtal-bridge.editor.menu.undo": "Undo",
   "nordtal-bridge.editor.menu.redo": "Redo",
@@ -26,9 +26,5 @@
   "nordtal-bridge.editor.menu.confirm": "Cancel editing?",
   "nordtal-bridge.editor.menu.confirm.detail": "Every change is discarded.",
   "nordtal-bridge.editor.menu.discard": "Discard changes",
-  "nordtal-bridge.editor.menu.keep": "Keep editing",
-  "nordtal-bridge.editor.sample.area": "Spawn area (3D)",
-  "nordtal-bridge.editor.sample.flat": "Border region (2D)",
-  "nordtal-bridge.editor.sample.outer": "Market square (3D)",
-  "nordtal-bridge.editor.sample.inner": "Fountain (3D)"
+  "nordtal-bridge.editor.menu.keep": "Keep editing"
 }

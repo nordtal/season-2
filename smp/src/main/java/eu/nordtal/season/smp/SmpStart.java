@@ -17,6 +17,7 @@ import eu.nordtal.season.papercommon.npc.Feel;
 import eu.nordtal.season.papercommon.npc.NpcDialogues;
 import eu.nordtal.season.papercommon.npc.NpcMenus;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
+import eu.nordtal.season.smp.area.AreaChannel;
 import eu.nordtal.season.smp.area.AreaEditor;
 import eu.nordtal.season.smp.aura.DeathPenalty;
 import eu.nordtal.season.smp.board.Boards;
@@ -363,11 +364,15 @@ final class SmpStart {
         plugin.borderWall = wireBorderWall(plugin);
         plugin.customItems = wireCustomItems(plugin);
         plugin.tunnelMiner = wireTunnelMiner(plugin);
-        final AreaEditor editor =
-                wireAreaEditor(plugin, wired.effects(), plugin.worldsSpec().worldNordtal(), captureSessions);
+        final AreaChannel areaChannel =
+                new AreaChannel(plugin, id -> plugin.identities().of(id).admin());
+        areaChannel.start();
+        plugin.areaChannel = areaChannel;
+        final AreaEditor editor = wireAreaEditor(
+                plugin, wired.effects(), plugin.worldsSpec().worldNordtal(), captureSessions, areaChannel);
         plugin.areaEditor = editor;
         final SpawnExceptionCapture exceptionCapture =
-                wireSpawnExceptionCapture(plugin, captureSessions, captureFeedback);
+                wireSpawnExceptionCapture(plugin, captureSessions, captureFeedback, areaChannel);
         plugin.spawnExceptionCapture = exceptionCapture;
         final ItemTakeIn takeIn = new ItemTakeIn(
                 plugin, plugin.pool(), plugin.renderer(), plugin.documents(), plugin.identities(), captureSessions);
@@ -396,13 +401,17 @@ final class SmpStart {
 
     /** Starts the in-game capture listener for spawn exception doors and trapdoors. */
     static SpawnExceptionCapture wireSpawnExceptionCapture(
-            final SmpPlugin plugin, final CaptureSessions captureSessions, final CaptureFeedback feedback) {
+            final SmpPlugin plugin,
+            final CaptureSessions captureSessions,
+            final CaptureFeedback feedback,
+            final AreaChannel areaChannel) {
         final SpawnExceptionCapture capture = new SpawnExceptionCapture(
                 plugin,
                 Inbox.over(plugin.pool(), SmpRequest.TABLE),
                 () -> plugin.protectedAreas,
                 captureSessions,
-                feedback);
+                feedback,
+                areaChannel);
         plugin.getServer().getPluginManager().registerEvents(capture, plugin);
         return capture;
     }
@@ -493,7 +502,8 @@ final class SmpStart {
             final SmpPlugin plugin,
             final WorldEffects effects,
             final String overworld,
-            final CaptureSessions captureSessions) {
+            final CaptureSessions captureSessions,
+            final AreaChannel areaChannel) {
         final AreaEditor editor = new AreaEditor(
                 plugin,
                 Inbox.over(plugin.pool(), SmpRequest.TABLE),
@@ -501,7 +511,8 @@ final class SmpStart {
                 (player, document) -> Lines.joined(plugin.renderer()
                         .format(plugin.identities().languageOf(player.getUniqueId()), Sent.of(document))),
                 overworld::equals,
-                captureSessions);
+                captureSessions,
+                areaChannel);
         final PaperScheduler scheduler = PaperScheduler.of(plugin);
         scheduler.onMainEvery(
                 PaperScheduler.TICK,

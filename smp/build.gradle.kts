@@ -126,6 +126,7 @@ dependencies {
 
     // The :display-tags module, shaded into this plugin.
     implementation(project(":display-tags"))
+    implementation(project(":area-protocol"))
 
     testImplementation(testFixtures(project(":database")))
     testImplementation(testFixtures(project(":settings")))

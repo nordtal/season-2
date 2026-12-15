@@ -1,7 +1,8 @@
 // Extends the idea of RegionTargeting of OneLiteFeatherNET/Ducula under the Apache License 2.0, see NOTICE.
 package eu.nordtal.season.bridgemod.area;
 
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
+import eu.nordtal.season.areaprotocol.AreaProtocol;
+import eu.nordtal.season.areaprotocol.Corner;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.world.phys.AABB;
@@ -78,6 +79,33 @@ public final class AreaTargeting {
         }
         return Optional.ofNullable(
                 corner != null && cornerDistance <= surfaceDistance + CORNER_LEAD ? corner : surface);
+    }
+
+    /** Returns the index of the nearest box hit by the look from {@code eye} along {@code direction}, or empty. */
+    public static Optional<Integer> boxTarget(
+            final List<AreaProtocol.BoxRegion> boxes, final Vec3 eye, final Vec3 direction) {
+        final Vec3 look = direction.normalize();
+        final Vec3 end = eye.add(look.scale(REACH));
+        int best = -1;
+        double bestDistance = Double.MAX_VALUE;
+        for (int i = 0; i < boxes.size(); i++) {
+            final AreaProtocol.BoxRegion box = boxes.get(i);
+            final AABB bounds = new AABB(
+                    box.minX() - CORNER_MARGIN,
+                    box.minY() - CORNER_MARGIN,
+                    box.minZ() - CORNER_MARGIN,
+                    box.maxX() + 1 + CORNER_MARGIN,
+                    box.maxY() + 1 + CORNER_MARGIN,
+                    box.maxZ() + 1 + CORNER_MARGIN);
+            final double distance = bounds.contains(eye)
+                    ? 0
+                    : bounds.clip(eye, end).map(eye::distanceTo).orElse(Double.MAX_VALUE);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best >= 0 ? Optional.of(best) : Optional.empty();
     }
 
     /** Returns the lowest height the walls of {@code polygon} cover. */

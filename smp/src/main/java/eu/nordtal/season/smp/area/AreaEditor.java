@@ -1,5 +1,6 @@
 package eu.nordtal.season.smp.area;
 
+import eu.nordtal.season.areaprotocol.AreaProtocol;
 import eu.nordtal.season.database.inbox.AreaShape;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
@@ -27,15 +28,12 @@ import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.entity.BlockDisplay;
-import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.Player;
@@ -61,9 +59,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.util.Transformation;
-import org.joml.AxisAngle4f;
-import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -104,6 +99,7 @@ public final class AreaEditor implements Listener {
     private final BiFunction<Player, DocumentSpec<DocumentSpec.None>, Component> text;
     private final Predicate<String> overworld;
     private final CaptureSessions captureSessions;
+    private final AreaChannel channel;
     private final NamespacedKey toolKey;
     private final AreaDraftSessions drafts = new AreaDraftSessions();
     private final Map<UUID, Session> sessions = new HashMap<>();
@@ -118,14 +114,18 @@ public final class AreaEditor implements Listener {
             final WorldEffects effects,
             final BiFunction<Player, DocumentSpec<DocumentSpec.None>, Component> text,
             final Predicate<String> overworld,
-            final CaptureSessions captureSessions) {
+            final CaptureSessions captureSessions,
+            final AreaChannel channel) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.inbox = Objects.requireNonNull(inbox, "inbox");
         this.effects = Objects.requireNonNull(effects, "effects");
         this.text = Objects.requireNonNull(text, "text");
         this.overworld = Objects.requireNonNull(overworld, "overworld");
         this.captureSessions = Objects.requireNonNull(captureSessions, "captureSessions");
+        this.channel = Objects.requireNonNull(channel, "channel");
         this.toolKey = new NamespacedKey(plugin, "area-editor");
+        this.channel.onSync(this::syncConnected);
+        this.channel.onMessage(this::handleProtocolMessage);
     }
 
     /** What a handle moves: a corner, or the bottom or the top of a shape with heights. */
@@ -138,20 +138,9 @@ public final class AreaEditor implements Listener {
     /** Which handle of the draft: the shape, the corner for a corner handle, and the kind. */
     private record Key(int shape, int corner, Kind kind) {}
 
-    private record Handle(BlockDisplay display, Interaction hitbox) {
-        boolean valid() {
-            return display.isValid() && hitbox.isValid();
-        }
-
-        void remove() {
-            display.remove();
-            hitbox.remove();
-        }
-    }
-
     private static final class Session {
         private final AreaDraft draft;
-        private final Map<Key, Handle> handles = new HashMap<>();
+        private final Map<Key, AreaFallbackView.Handle> handles = new HashMap<>();
         private @Nullable Key carried;
         private int clickedAt = -1;
 
@@ -292,7 +281,7 @@ public final class AreaEditor implements Listener {
             if (admin != null) {
                 close(admin);
             } else {
-                Objects.requireNonNull(sessions.remove(id)).handles.values().forEach(Handle::remove);
+                Objects.requireNonNull(sessions.remove(id)).handles.values().forEach(AreaFallbackView.Handle::remove);
                 captureSessions.end(id, CaptureMode.AREA_EDITOR);
             }
         }
@@ -302,7 +291,7 @@ public final class AreaEditor implements Listener {
     public void tick(final int tick) {
         for (final Map.Entry<UUID, Session> entry : sessions.entrySet()) {
             final Player admin = plugin.getServer().getPlayer(entry.getKey());
-            if (admin == null) {
+            if (admin == null || channel.hasMod(admin.getUniqueId())) {
                 continue;
             }
             final Session session = entry.getValue();
@@ -316,7 +305,7 @@ public final class AreaEditor implements Listener {
                 sync(admin, session);
             }
             if (tick % 5 == 0) {
-                drawEdges(admin, session);
+                AreaFallbackView.drawEdges(effects, admin, session.draft, overworld.test(session.draft.world()));
             }
         }
     }
@@ -329,10 +318,32 @@ public final class AreaEditor implements Listener {
     private void closeVisuals(final Player admin) {
         final Session session = sessions.remove(admin.getUniqueId());
         if (session != null) {
-            session.handles.values().forEach(Handle::remove);
+            session.handles.values().forEach(AreaFallbackView.Handle::remove);
         }
+        channel.send(admin, new AreaProtocol.RegionsClear());
         captureSessions.end(admin.getUniqueId(), CaptureMode.AREA_EDITOR);
         removeTools(admin);
+    }
+
+    private void syncConnected(final Player admin) {
+        final Session session = sessions.get(admin.getUniqueId());
+        if (session != null) {
+            sync(admin, session);
+        }
+    }
+
+    private void handleProtocolMessage(final Player admin, final AreaProtocol.Message message) {
+        final Session session = sessions.get(admin.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        AreaEditorSync.apply(
+                channel,
+                admin,
+                session.draft,
+                message,
+                () -> admin.sendActionBar(text.apply(admin, KEEPS_THREE)),
+                () -> drafts.cancel(admin.getUniqueId(), () -> closeVisuals(admin)));
     }
 
     @EventHandler
@@ -465,6 +476,9 @@ public final class AreaEditor implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (channel.hasMod(admin.getUniqueId())) {
+            return;
+        }
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
             return;
         }
@@ -527,41 +541,14 @@ public final class AreaEditor implements Listener {
 
     /** Spawns the handles near the admin that are missing, moves those whose place changed and removes the rest. */
     private void sync(final Player admin, final Session session) {
-        final World world = plugin.getServer().getWorld(session.draft.world());
-        final Map<Key, Location> wanted = new HashMap<>();
-        if (world != null && admin.getWorld().equals(world)) {
-            final Location at = Objects.requireNonNull(admin.getLocation());
-            final double eyeY = admin.getEyeLocation().getY();
-            for (int shape = 0; shape < session.draft.size(); shape++) {
-                final AreaShape area = session.draft.shape(shape);
-                final double cornerY = cornerHeight(area, eyeY);
-                for (int corner = 0; corner < area.corners().size(); corner++) {
-                    final AreaShape.Corner point = area.corners().get(corner);
-                    final double y = session.draft.heights() ? cornerY : ground(world, point.x(), point.z(), at);
-                    wanted.put(
-                            new Key(shape, corner, Kind.CORNER),
-                            new Location(world, point.x() + 0.5, y, point.z() + 0.5));
-                }
-                if (session.draft.heights()) {
-                    final double[] centre = centre(area);
-                    final double topY = topEdge(area);
-                    final int cx = (int) Math.floor(centre[0]);
-                    final int cz = (int) Math.floor(centre[1]);
-                    final double bottomY = world.isChunkLoaded(cx >> 4, cz >> 4)
-                            ? bottomHandleY(
-                                    area.bottom(),
-                                    topY,
-                                    world.getMaxHeight(),
-                                    y -> world.getBlockAt(cx, y, cz).isPassable())
-                            : area.bottom();
-                    wanted.put(new Key(shape, -1, Kind.BOTTOM), new Location(world, centre[0], bottomY, centre[1]));
-                    wanted.put(new Key(shape, -1, Kind.TOP), new Location(world, centre[0], topY, centre[1]));
-                }
-            }
-            wanted.values()
-                    .removeIf(place -> !withinSight(place.getX(), place.getZ(), at.getX(), at.getZ())
-                            || !world.isChunkLoaded(place.getBlockX() >> 4, place.getBlockZ() >> 4));
+        if (channel.hasMod(admin.getUniqueId())) {
+            session.handles.values().forEach(AreaFallbackView.Handle::remove);
+            session.handles.clear();
+            session.carried = null;
+            AreaEditorSync.sendBatch(channel, admin, session.draft);
+            return;
         }
+        final Map<Key, Location> wanted = wantedHandles(admin, session);
         session.handles.entrySet().removeIf(entry -> {
             if (wanted.containsKey(entry.getKey()) && entry.getValue().valid()) {
                 return false;
@@ -570,20 +557,61 @@ public final class AreaEditor implements Listener {
             return true;
         });
         for (final Map.Entry<Key, Location> entry : wanted.entrySet()) {
-            final Handle handle = session.handles.get(entry.getKey());
+            final AreaFallbackView.Handle handle = session.handles.get(entry.getKey());
             final boolean carried = entry.getKey().equals(session.carried);
+            final boolean corner = entry.getKey().kind() == Kind.CORNER;
+            final boolean top = entry.getKey().kind() == Kind.TOP;
             if (handle == null) {
                 session.handles.put(
-                        entry.getKey(),
-                        spawn(admin, entry.getValue(), entry.getKey().kind(), carried));
+                        entry.getKey(), AreaFallbackView.spawn(plugin, admin, entry.getValue(), corner, top, carried));
             } else {
                 if (!handle.display().getLocation().equals(entry.getValue())) {
                     handle.display().teleport(entry.getValue());
                     handle.hitbox().teleport(entry.getValue().clone().subtract(0, 0.4, 0));
                 }
-                handle.display().setGlowColorOverride(glow(entry.getKey().kind(), carried));
+                handle.display().setGlowColorOverride(AreaFallbackView.glow(corner, top, carried));
             }
         }
+    }
+
+    private Map<Key, Location> wantedHandles(final Player admin, final Session session) {
+        final World world = plugin.getServer().getWorld(session.draft.world());
+        final Map<Key, Location> wanted = new HashMap<>();
+        if (world == null || !admin.getWorld().equals(world)) {
+            return wanted;
+        }
+        final Location at = Objects.requireNonNull(admin.getLocation());
+        final double eyeY = admin.getEyeLocation().getY();
+        for (int shape = 0; shape < session.draft.size(); shape++) {
+            final AreaShape area = session.draft.shape(shape);
+            final double cornerY = cornerHeight(area, eyeY);
+            for (int corner = 0; corner < area.corners().size(); corner++) {
+                final AreaShape.Corner point = area.corners().get(corner);
+                final double y =
+                        session.draft.heights() ? cornerY : AreaFallbackView.ground(world, point.x(), point.z(), at);
+                wanted.put(
+                        new Key(shape, corner, Kind.CORNER), new Location(world, point.x() + 0.5, y, point.z() + 0.5));
+            }
+            if (session.draft.heights()) {
+                final double[] centre = centre(area);
+                final double topY = topEdge(area);
+                final int cx = (int) Math.floor(centre[0]);
+                final int cz = (int) Math.floor(centre[1]);
+                final double bottomY = world.isChunkLoaded(cx >> 4, cz >> 4)
+                        ? bottomHandleY(
+                                area.bottom(),
+                                topY,
+                                world.getMaxHeight(),
+                                y -> world.getBlockAt(cx, y, cz).isPassable())
+                        : area.bottom();
+                wanted.put(new Key(shape, -1, Kind.BOTTOM), new Location(world, centre[0], bottomY, centre[1]));
+                wanted.put(new Key(shape, -1, Kind.TOP), new Location(world, centre[0], topY, centre[1]));
+            }
+        }
+        wanted.values()
+                .removeIf(place -> !withinSight(place.getX(), place.getZ(), at.getX(), at.getZ())
+                        || !world.isChunkLoaded(place.getBlockX() >> 4, place.getBlockZ() >> 4));
+        return wanted;
     }
 
     /** The top face height of a 3D area, shared by its top handle, corner clamp and top dust ring. */
@@ -618,11 +646,6 @@ public final class AreaEditor implements Listener {
         return dx * dx + dz * dz <= SIGHT * SIGHT;
     }
 
-    /** The block above the ground at a corner, or the admin's height where the ground is not loaded. */
-    private static double ground(final World world, final int x, final int z, final Location admin) {
-        return world.isChunkLoaded(x >> 4, z >> 4) ? world.getHighestBlockYAt(x, z) + 1 : admin.getY();
-    }
-
     private static double[] centre(final AreaShape shape) {
         double x = 0;
         double z = 0;
@@ -634,104 +657,13 @@ public final class AreaEditor implements Listener {
         return new double[] {x / n, z / n};
     }
 
-    private static Color glow(final Kind kind, final boolean carried) {
-        if (carried) {
-            return Color.WHITE;
-        }
-        return kind == Kind.CORNER ? Color.AQUA : kind == Kind.TOP ? Color.LIME : Color.ORANGE;
-    }
-
-    private Handle spawn(final Player admin, final Location at, final Kind kind, final boolean carried) {
-        final World world = at.getWorld();
-        final BlockDisplay display = world.spawn(at, BlockDisplay.class, block -> {
-            block.setBlock((kind == Kind.CORNER ? Material.SEA_LANTERN : Material.OCHRE_FROGLIGHT).createBlockData());
-            block.setPersistent(false);
-            block.setVisibleByDefault(false);
-            block.setGlowing(true);
-            block.setGlowColorOverride(glow(kind, carried));
-            block.setBrightness(new Display.Brightness(15, 15));
-            // A BlockDisplay is drawn from its corner, so the translation centres the half block on the handle.
-            block.setTransformation(new Transformation(
-                    new Vector3f(-0.25f, -0.25f, -0.25f),
-                    new AxisAngle4f(),
-                    new Vector3f(0.5f, 0.5f, 0.5f),
-                    new AxisAngle4f()));
-        });
-        final Interaction hitbox = world.spawn(at.clone().subtract(0, 0.4, 0), Interaction.class, box -> {
-            box.setInteractionWidth(0.8f);
-            box.setInteractionHeight(0.8f);
-            box.setResponsive(true);
-            box.setPersistent(false);
-            box.setVisibleByDefault(false);
-        });
-        admin.showEntity(plugin, display);
-        admin.showEntity(plugin, hitbox);
-        return new Handle(display, hitbox);
-    }
-
     private static @Nullable Key keyOf(final Session session, final Entity clicked) {
-        for (final Map.Entry<Key, Handle> entry : session.handles.entrySet()) {
+        for (final Map.Entry<Key, AreaFallbackView.Handle> entry : session.handles.entrySet()) {
             if (entry.getValue().hitbox().equals(clicked)) {
                 return entry.getKey();
             }
         }
         return null;
-    }
-
-    /** Draws each edge near the admin as dust, red while its shape could not be saved. */
-    private void drawEdges(final Player admin, final Session session) {
-        if (!admin.getWorld().getName().equals(session.draft.world())) {
-            return;
-        }
-        final Location at = Objects.requireNonNull(admin.getLocation());
-        final boolean inOverworld = overworld.test(session.draft.world());
-        for (int shape = 0; shape < session.draft.size(); shape++) {
-            final AreaShape area = session.draft.shape(shape);
-            final boolean valid = Polygons.problem(area, session.draft.heights(), inOverworld) == null;
-            final List<double[]> rings = new ArrayList<>();
-            if (session.draft.heights()) {
-                rings.add(new double[] {area.bottom()});
-                rings.add(new double[] {topEdge(area)});
-            } else {
-                rings.add(new double[] {Double.NaN});
-            }
-            final List<AreaShape.Corner> corners = area.corners();
-            for (int i = 0; i < corners.size(); i++) {
-                final AreaShape.Corner from = corners.get(i);
-                final AreaShape.Corner to = corners.get((i + 1) % corners.size());
-                for (final double[] ring : rings) {
-                    final double fromY =
-                            Double.isNaN(ring[0]) ? ground(admin.getWorld(), from.x(), from.z(), at) : ring[0];
-                    final double toY = Double.isNaN(ring[0]) ? ground(admin.getWorld(), to.x(), to.z(), at) : ring[0];
-                    AreaEdgePainter.trace(
-                            effects,
-                            admin,
-                            valid,
-                            at,
-                            SIGHT,
-                            from.x() + 0.5,
-                            fromY,
-                            from.z() + 0.5,
-                            to.x() + 0.5,
-                            toY,
-                            to.z() + 0.5);
-                }
-                if (session.draft.heights()) {
-                    AreaEdgePainter.trace(
-                            effects,
-                            admin,
-                            valid,
-                            at,
-                            SIGHT,
-                            from.x() + 0.5,
-                            area.bottom(),
-                            from.z() + 0.5,
-                            from.x() + 0.5,
-                            topEdge(area),
-                            from.z() + 0.5);
-                }
-            }
-        }
     }
 
     private ItemStack tool(final Player admin) {

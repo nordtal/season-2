@@ -114,6 +114,7 @@ class ArchitectureTest {
                 "com.google.gson..",
                 "eu.nordtal.season.common..");
         onlyOn("eu.nordtal.season.limboprotocol..", "java..", "org.jspecify..", "eu.nordtal.season.limboprotocol..");
+        onlyOn("eu.nordtal.season.areaprotocol..", "java..", "org.jspecify..", "eu.nordtal.season.areaprotocol..");
     }
 
     @Test

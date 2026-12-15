@@ -83,10 +83,11 @@ change.
 
 ## Area editor
 
-The client command `/nordtal-editor-poc` starts the editor on sample polygons around the
-player: a concave 3D area, a flat 2D border region and a nested 3D pair. It puts a breeze rod into the hand in
-creative mode. While the rod is held, no click breaks, places or uses anything, and the crosshair
-names what the mouse buttons do:
+When connecting to `smp`, the mod completes a `nordtal:areas` handshake (`HELLO` and `HELLO_ACK`).
+Active editing sessions start in Steward and push polygons and 3D boxes over `nordtal:areas`
+(`REGION_BATCH`, `REGION_ADD`, `REGION_REMOVE` and `REGIONS_CLEAR`). While holding the breeze rod in
+a polygon session, no click breaks, places or uses anything, and the crosshair names what the mouse
+buttons do:
 
 | Aimed at                 | Right-click                                    | Left-click |
 | ------------------------ | ---------------------------------------------- | ---------- |
@@ -95,12 +96,15 @@ names what the mouse buttons do:
 | the bottom or the top    | grabs it, the look or the mouse wheel moves it |            |
 | nothing                  | opens the menu                                 |            |
 
-A grabbed part follows the look at once and lands on whole blocks: on the block the look hits within
-64 blocks or, against the sky, at the height it was grabbed. A left-click puts it back. A polygon
-keeps at least 3 corners, and its bottom stays at or below its top. A polygon whose edges cross or
-touch turns red. The menu holds Undo and Redo for every placed edit, Snapping (Off, Chunk for the
-outer blocks of a chunk, 90° for a line with the corner before), and Cancel editing, which asks once
-more before it discards every change.
+A grabbed part follows the look locally with zero latency and lands on whole blocks: on the block
+the look hits within 64 blocks or, against the sky, at the height it was grabbed. A left-click puts
+it back without messaging the server. Placing or removing sends the edit to `smp`, which keeps the
+authoritative undo and redo history. A polygon keeps at least 3 corners, and its bottom stays at or
+below its top. A polygon whose edges cross or touch turns red. In spawn exception sessions, the
+active spawn polygon renders as translucent context, marked doors and trapdoors render as 3D boxes,
+right-clicking a block toggles it and right-clicking air opens the menu. The menu holds Undo, Redo,
+Snapping (Off, Chunk for the outer blocks of a chunk, 90° for a line with the corner before), and
+Cancel editing, which asks once more before closing the capture session on `smp`.
 
 The outlines run around the corner blocks, as the server's block containment counts them. Parts of
 the drawing adapt the region rendering of Ducula, see `NOTICE`.

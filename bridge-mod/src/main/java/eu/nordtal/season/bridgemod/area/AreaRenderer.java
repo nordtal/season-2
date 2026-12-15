@@ -3,7 +3,9 @@ package eu.nordtal.season.bridgemod.area;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
+import eu.nordtal.season.areaprotocol.AreaProtocol.BoxRegion;
+import eu.nordtal.season.areaprotocol.AreaProtocol.SessionMode;
+import eu.nordtal.season.areaprotocol.Corner;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.CornerTarget;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.EdgeTarget;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.FaceTarget;
@@ -30,14 +32,15 @@ import org.jspecify.annotations.Nullable;
  */
 final class AreaRenderer {
 
-    private static final int AREA = 0x4CB4FF;
-    private static final int FLAT = 0xCFE6FF;
     private static final int CROSSING = 0xFF453A;
     private static final int HOVER = 0xFFD60A;
     private static final int GRABBED = 0x30D158;
     private static final int GHOST = 0xFFFFFF;
     private static final int SHADOW = 0x0B1A2A;
     private static final int LINE_ALPHA = 235;
+    private static final int CONTEXT_LINE_ALPHA = 120;
+    private static final int CONTEXT_FACE_ALPHA = 20;
+    private static final int BOX_FACE_ALPHA = 72;
     private static final int PILLAR_ALPHA = 120;
     private static final int AREA_FACE_ALPHA = 44;
     private static final int FLAT_FACE_ALPHA = 24;
@@ -65,8 +68,20 @@ final class AreaRenderer {
 
     private AreaRenderer() {}
 
-    /** Submits every polygon of {@code editor} for this frame, seen from {@code camera}. */
+    /** Submits the active session's polygons and boxes for this frame, seen from {@code camera}. */
     static void submit(
+            final ServerLink link,
+            final SubmitNodeCollector collector,
+            final PoseStack poseStack,
+            final CameraRenderState camera) {
+        if (link.mode() == SessionMode.POLYGON_EDITOR && link.editor() != null) {
+            submitEditor(link.editor(), collector, poseStack, camera);
+        } else if (link.mode() == SessionMode.SPAWN_EXCEPTIONS) {
+            submitExceptions(link, collector, poseStack, camera);
+        }
+    }
+
+    private static void submitEditor(
             final AreaEditor editor,
             final SubmitNodeCollector collector,
             final PoseStack poseStack,
@@ -90,8 +105,130 @@ final class AreaRenderer {
             }
             highlightFaces(pose.pose(), faces, polygons, hover, grabbed, face);
         });
-        labels(editor, collector, poseStack, camera, active(hover, grabbed, face));
+        labels(polygons, collector, poseStack, camera, active(hover, grabbed, face));
         poseStack.popPose();
+    }
+
+    private static void submitExceptions(
+            final ServerLink link,
+            final SubmitNodeCollector collector,
+            final PoseStack poseStack,
+            final CameraRenderState camera) {
+        final Vec3 at = camera.pos;
+        poseStack.pushPose();
+        poseStack.translate(-at.x, -at.y, -at.z);
+        final List<AreaPolygon> context = link.contextPolygons();
+        final List<BoxRegion> boxes = link.boxes();
+        final int hovered = link.hoveredBox();
+        collector.submitCustomGeometry(poseStack, RenderTypes.lines(), (pose, lines) -> {
+            for (final AreaPolygon polygon : context) {
+                contextOutline(pose, lines, polygon);
+            }
+            for (int i = 0; i < boxes.size(); i++) {
+                final BoxRegion region = boxes.get(i);
+                final boolean isHover = i == hovered;
+                box(
+                        pose,
+                        lines,
+                        region.minX() - FLUSH,
+                        region.minY() - FLUSH,
+                        region.minZ() - FLUSH,
+                        region.maxX() + 1 + FLUSH,
+                        region.maxY() + 1 + FLUSH,
+                        region.maxZ() + 1 + FLUSH,
+                        isHover ? HOVER : region.color(),
+                        255,
+                        isHover ? HIGHLIGHT_WIDTH : MARKER_WIDTH);
+            }
+        });
+        collector.submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(), (pose, faces) -> {
+            for (final AreaPolygon polygon : context) {
+                contextFaces(pose.pose(), faces, polygon);
+            }
+            for (int i = 0; i < boxes.size(); i++) {
+                final BoxRegion region = boxes.get(i);
+                final boolean isHover = i == hovered;
+                solidBox(
+                        pose.pose(),
+                        faces,
+                        region.minX() - FLUSH,
+                        region.minY() - FLUSH,
+                        region.minZ() - FLUSH,
+                        region.maxX() + 1 + FLUSH,
+                        region.maxY() + 1 + FLUSH,
+                        region.maxZ() + 1 + FLUSH,
+                        isHover ? HOVER : region.color(),
+                        isHover ? HIGHLIGHT_FACE_ALPHA : BOX_FACE_ALPHA);
+            }
+        });
+        labels(context, collector, poseStack, camera, -1);
+        poseStack.popPose();
+    }
+
+    private static void contextOutline(
+            final PoseStack.Pose pose, final VertexConsumer lines, final AreaPolygon polygon) {
+        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final float y1 = (float) AreaTargeting.wallBottom(polygon);
+        final float y2 = (float) AreaTargeting.wallTop(polygon);
+        final int rgb = polygon.color();
+        for (int i = 0; i < outline.size(); i++) {
+            final PolygonFootprint.Point a = outline.get(i);
+            final PolygonFootprint.Point b = outline.get((i + 1) % outline.size());
+            line(pose, lines, a.x(), y1, a.z(), b.x(), y1, b.z(), rgb, CONTEXT_LINE_ALPHA, LINE_WIDTH);
+            line(pose, lines, a.x(), y2, a.z(), b.x(), y2, b.z(), rgb, CONTEXT_LINE_ALPHA, LINE_WIDTH);
+        }
+    }
+
+    private static void contextFaces(final Matrix4f matrix, final VertexConsumer faces, final AreaPolygon polygon) {
+        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final float y1 = (float) AreaTargeting.wallBottom(polygon);
+        final float y2 = (float) AreaTargeting.wallTop(polygon);
+        final int rgb = polygon.color();
+        for (int i = 0; i < outline.size(); i++) {
+            final PolygonFootprint.Point a = outline.get(i);
+            final PolygonFootprint.Point b = outline.get((i + 1) % outline.size());
+            quad(
+                    matrix,
+                    faces,
+                    a.x(),
+                    y1,
+                    a.z(),
+                    b.x(),
+                    y1,
+                    b.z(),
+                    b.x(),
+                    y2,
+                    b.z(),
+                    a.x(),
+                    y2,
+                    a.z(),
+                    rgb,
+                    CONTEXT_FACE_ALPHA);
+        }
+        if (polygon.heights()) {
+            final List<int[]> triangles = PolygonFootprint.triangulate(outline);
+            cap(matrix, faces, outline, triangles, y1, rgb, CONTEXT_FACE_ALPHA, false);
+            cap(matrix, faces, outline, triangles, y2, rgb, CONTEXT_FACE_ALPHA, true);
+        }
+    }
+
+    private static void solidBox(
+            final Matrix4f matrix,
+            final VertexConsumer faces,
+            final float x1,
+            final float b,
+            final float z1,
+            final float x2,
+            final float t,
+            final float z2,
+            final int rgb,
+            final int alpha) {
+        quad(matrix, faces, x1, b, z1, x2, b, z1, x2, t, z1, x1, t, z1, rgb, alpha);
+        quad(matrix, faces, x2, b, z2, x1, b, z2, x1, t, z2, x2, t, z2, rgb, alpha);
+        quad(matrix, faces, x1, b, z2, x1, b, z1, x1, t, z1, x1, t, z2, rgb, alpha);
+        quad(matrix, faces, x2, b, z1, x2, b, z2, x2, t, z2, x2, t, z1, rgb, alpha);
+        quad(matrix, faces, x1, t, z1, x2, t, z1, x2, t, z2, x1, t, z2, rgb, alpha);
+        quad(matrix, faces, x1, b, z2, x2, b, z2, x2, b, z1, x1, b, z1, rgb, alpha);
     }
 
     /** Returns the polygon the player works on, hovered or grabbed, or -1. */
@@ -108,7 +245,7 @@ final class AreaRenderer {
     private record PlacedLabel(int polygon, Vec3 anchor, double depth, FormattedCharSequence text, int width) {}
 
     private static void labels(
-            final AreaEditor editor,
+            final List<AreaPolygon> polygons,
             final SubmitNodeCollector collector,
             final PoseStack poseStack,
             final CameraRenderState camera,
@@ -121,7 +258,6 @@ final class AreaRenderer {
                 new Vec3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
         final Vec3 up = new Vec3(-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch));
         final Vec3 right = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
-        final List<AreaPolygon> polygons = editor.polygons();
         final List<PlacedLabel> visible = new ArrayList<>();
         for (int p = 0; p < polygons.size(); p++) {
             final Vec3 anchor = labelAnchor(polygons.get(p), at.y);
@@ -175,7 +311,7 @@ final class AreaRenderer {
         if (editor.crosses(index)) {
             return CROSSING;
         }
-        return editor.polygons().get(index).heights() ? AREA : FLAT;
+        return editor.polygons().get(index).color();
     }
 
     private static Vec3 labelAnchor(final AreaPolygon polygon, final double eyeY) {

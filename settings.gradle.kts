@@ -57,6 +57,9 @@ include("pack-rendering")
 // The wire protocol between the proxy and limbo.
 include("limbo-protocol")
 
+// The wire protocol and polygon geometry shared by smp and bridge-mod.
+include("area-protocol")
+
 // Shared code that needs a Paper type, shaded into the three Paper plugins.
 include("paper-common")
 

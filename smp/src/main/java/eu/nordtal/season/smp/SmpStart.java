@@ -1,5 +1,6 @@
 package eu.nordtal.season.smp;
 
+import eu.nordtal.season.areaprotocol.AreaProtocol;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.SmpRequest;
 import eu.nordtal.season.database.npc.NpcMenuStore;
@@ -19,6 +20,7 @@ import eu.nordtal.season.papercommon.npc.NpcMenus;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.smp.area.AreaChannel;
 import eu.nordtal.season.smp.area.AreaEditor;
+import eu.nordtal.season.smp.area.AreaOverlay;
 import eu.nordtal.season.smp.aura.DeathPenalty;
 import eu.nordtal.season.smp.board.Boards;
 import eu.nordtal.season.smp.capture.CaptureFeedback;
@@ -374,6 +376,21 @@ final class SmpStart {
         final SpawnExceptionCapture exceptionCapture =
                 wireSpawnExceptionCapture(plugin, captureSessions, captureFeedback, areaChannel);
         plugin.spawnExceptionCapture = exceptionCapture;
+        final AreaOverlay areaOverlay = new AreaOverlay(
+                plugin,
+                areaChannel,
+                id -> plugin.identities().of(id).admin(),
+                id -> exceptionCapture.isEditing(id)
+                        ? AreaProtocol.OverlayCategory.SPAWN_EXCEPTIONS
+                        : editor.activeCategory(id),
+                SmpOverlaySources.of(
+                        () -> plugin.protectedAreas,
+                        () -> plugin.spawnExceptionsSettings.get().entries(),
+                        () -> plugin.duelSettings.get(),
+                        plugin::appliedBorder));
+        editor.onSessionChanged(areaOverlay::refresh);
+        exceptionCapture.onSessionChanged(areaOverlay::refresh);
+        plugin.areaOverlay = areaOverlay;
         final ItemTakeIn takeIn = new ItemTakeIn(
                 plugin, plugin.pool(), plugin.renderer(), plugin.documents(), plugin.identities(), captureSessions);
         takeIn.watch(plugin.hub());

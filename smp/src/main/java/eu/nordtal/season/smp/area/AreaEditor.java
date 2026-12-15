@@ -1,6 +1,7 @@
 package eu.nordtal.season.smp.area;
 
 import eu.nordtal.season.areaprotocol.AreaProtocol;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayCategory;
 import eu.nordtal.season.database.inbox.AreaShape;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
@@ -24,6 +25,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -103,6 +105,7 @@ public final class AreaEditor implements Listener {
     private final NamespacedKey toolKey;
     private final AreaDraftSessions drafts = new AreaDraftSessions();
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private final List<Consumer<Player>> sessionListeners = new ArrayList<>();
 
     /**
      * @param text renders a document in the language of the player it is for
@@ -126,6 +129,32 @@ public final class AreaEditor implements Listener {
         this.toolKey = new NamespacedKey(plugin, "area-editor");
         this.channel.onSync(this::syncConnected);
         this.channel.onMessage(this::handleProtocolMessage);
+    }
+
+    /** Registers a callback invoked whenever an editing session opens or closes for a player. */
+    public void onSessionChanged(final Consumer<Player> listener) {
+        sessionListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Returns the overlay category actively edited by {@code playerId}, or null when no session is open. */
+    public @Nullable OverlayCategory activeCategory(final UUID playerId) {
+        final Session session = sessions.get(playerId);
+        return session == null ? null : categoryForPurpose(session.draft.purpose());
+    }
+
+    static @Nullable OverlayCategory categoryForPurpose(final String purpose) {
+        return switch (purpose) {
+            case "smp/spawn/protected-areas" -> OverlayCategory.SPAWN;
+            case "smp/duels/negotiation-areas", "smp/duels/arenas" -> OverlayCategory.DUELS;
+            case "smp/custom-border/areas", "border" -> OverlayCategory.BORDERS;
+            default -> null;
+        };
+    }
+
+    private void notifySessionChanged(final Player admin) {
+        for (final Consumer<Player> listener : sessionListeners) {
+            listener.accept(admin);
+        }
     }
 
     /** What a handle moves: a corner, or the bottom or the top of a shape with heights. */
@@ -174,6 +203,7 @@ public final class AreaEditor implements Listener {
             final Session session = new Session(draft);
             sessions.put(admin.getUniqueId(), session);
             sync(admin, session);
+            notifySessionChanged(admin);
             admin.sendActionBar(text.apply(admin, HOW));
             return Answer.done(Sent.of(HOW));
         });
@@ -238,6 +268,7 @@ public final class AreaEditor implements Listener {
                 final Session session = sessions.computeIfAbsent(id, ignored -> new Session(active));
                 sync(admin, session);
                 if (created) {
+                    notifySessionChanged(admin);
                     admin.sendActionBar(text.apply(admin, HOW));
                 }
             }
@@ -320,6 +351,7 @@ public final class AreaEditor implements Listener {
         if (session != null) {
             session.handles.values().forEach(AreaFallbackView.Handle::remove);
             channel.send(admin, new AreaProtocol.RegionsClear());
+            notifySessionChanged(admin);
         }
         captureSessions.end(admin.getUniqueId(), CaptureMode.AREA_EDITOR);
         removeTools(admin);

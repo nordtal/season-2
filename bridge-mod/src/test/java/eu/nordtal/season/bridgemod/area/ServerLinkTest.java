@@ -12,6 +12,10 @@ import eu.nordtal.season.areaprotocol.AreaProtocol.Cancel;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Hello;
 import eu.nordtal.season.areaprotocol.AreaProtocol.HelloAck;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Message;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayBatch;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayCategory;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayFilter;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayRegion;
 import eu.nordtal.season.areaprotocol.AreaProtocol.PolygonRegion;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Redo;
 import eu.nordtal.season.areaprotocol.AreaProtocol.RegionAdd;
@@ -24,6 +28,7 @@ import eu.nordtal.season.areaprotocol.AreaProtocol.Undo;
 import eu.nordtal.season.areaprotocol.Corner;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class ServerLinkTest {
@@ -126,5 +131,58 @@ class ServerLinkTest {
         link.onMessage(new RegionsClear());
         assertEquals(SessionMode.NONE, link.mode());
         assertTrue(link.contextPolygons().isEmpty());
+    }
+
+    @Test
+    void overlayRestoresPersistedTogglesOnPermittedHandshakeAndFiltersVisibleRegions() {
+        final List<Message> sent = new ArrayList<>();
+        final List<Set<OverlayCategory>> persisted = new ArrayList<>();
+        final ServerLink link = new ServerLink(sent::add, Set.of(OverlayCategory.SPAWN), persisted::add);
+
+        link.onMessage(new HelloAck(AreaProtocol.VERSION, false));
+        assertTrue(sent.isEmpty());
+        assertFalse(link.hasVisuals());
+
+        link.onMessage(new HelloAck(AreaProtocol.VERSION, true));
+        assertEquals(List.of(new OverlayFilter(Set.of(OverlayCategory.SPAWN))), sent);
+
+        link.setOverlayCategory(OverlayCategory.SPAWN_EXCEPTIONS, true);
+        assertEquals(Set.of(OverlayCategory.SPAWN, OverlayCategory.SPAWN_EXCEPTIONS), persisted.getLast());
+        assertEquals(
+                new OverlayFilter(Set.of(OverlayCategory.SPAWN, OverlayCategory.SPAWN_EXCEPTIONS)), sent.getLast());
+
+        final PolygonRegion spawn = new PolygonRegion(
+                "overlay:spawn:0",
+                "Spawn",
+                OverlayCategory.SPAWN.color(),
+                false,
+                true,
+                60,
+                120,
+                List.of(new Corner(0, 0), new Corner(10, 0), new Corner(10, 10)));
+        final BoxRegion door = new BoxRegion(
+                "overlay:exception:0", "Door", OverlayCategory.SPAWN_EXCEPTIONS.color(), false, 1, 64, 1, 1, 65, 1);
+        link.onMessage(new OverlayBatch(
+                "nordtal",
+                List.of(
+                        new OverlayRegion(OverlayCategory.SPAWN, spawn),
+                        new OverlayRegion(OverlayCategory.SPAWN_EXCEPTIONS, door))));
+
+        assertTrue(link.hasVisuals());
+        assertEquals(1, link.visibleOverlayPolygons(false).size());
+        assertTrue(link.visibleOverlayPolygons(true).isEmpty());
+        assertEquals(1, link.visibleOverlayBoxes().size());
+
+        link.setOverlayCategory(OverlayCategory.SPAWN, false);
+        assertTrue(link.visibleOverlayPolygons(false).isEmpty());
+        assertEquals(1, link.visibleOverlayBoxes().size());
+
+        link.onDimensionChanged();
+        assertTrue(link.hasVisuals());
+        assertTrue(link.isOverlayEnabled(OverlayCategory.SPAWN_EXCEPTIONS));
+
+        link.onMessage(new HelloAck(AreaProtocol.VERSION, false));
+        assertFalse(link.overlayAllowed());
+        assertFalse(link.hasVisuals());
     }
 }

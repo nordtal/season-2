@@ -26,5 +26,15 @@
   "nordtal-bridge.editor.menu.confirm": "Cancel editing?",
   "nordtal-bridge.editor.menu.confirm.detail": "Every change is discarded.",
   "nordtal-bridge.editor.menu.discard": "Discard changes",
-  "nordtal-bridge.editor.menu.keep": "Keep editing"
+  "nordtal-bridge.editor.menu.keep": "Keep editing",
+  "key.category.nordtal-bridge.nordtal": "Nordtal",
+  "key.nordtal-bridge.area_overlay": "Area overlay",
+  "nordtal-bridge.overlay.pause_button": "Area overlay",
+  "nordtal-bridge.overlay.title": "Area overlay",
+  "nordtal-bridge.overlay.category.spawn": "Spawn areas",
+  "nordtal-bridge.overlay.category.spawn_exceptions": "Spawn exceptions",
+  "nordtal-bridge.overlay.category.duels": "Duel areas",
+  "nordtal-bridge.overlay.category.borders": "Border regions",
+  "nordtal-bridge.overlay.done": "Done",
+  "nordtal-bridge.overlay.unavailable": "The area overlay is not available on this server."
 }

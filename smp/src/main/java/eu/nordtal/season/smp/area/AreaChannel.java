@@ -48,6 +48,7 @@ public final class AreaChannel implements PluginMessageListener, Listener {
     private final Set<UUID> connected = new HashSet<>();
     private final List<Consumer<Player>> syncListeners = new ArrayList<>();
     private final List<BiConsumer<Player, Message>> messageListeners = new ArrayList<>();
+    private final List<Consumer<UUID>> disconnectListeners = new ArrayList<>();
 
     public AreaChannel(final Plugin plugin, final Predicate<UUID> adminOverlay) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
@@ -76,6 +77,11 @@ public final class AreaChannel implements PluginMessageListener, Listener {
     /** Registers a handler for incoming client editor messages from handshaked players. */
     public void onMessage(final BiConsumer<Player, Message> listener) {
         messageListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Registers a callback invoked when a player disconnects. */
+    public void onDisconnect(final Consumer<UUID> listener) {
+        disconnectListeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
     /** Whether {@code playerId} completed the {@code nordtal:areas} handshake on this connection. */
@@ -124,7 +130,11 @@ public final class AreaChannel implements PluginMessageListener, Listener {
 
     @EventHandler
     public void onQuit(final PlayerQuitEvent event) {
-        connected.remove(event.getPlayer().getUniqueId());
+        final UUID id = event.getPlayer().getUniqueId();
+        connected.remove(id);
+        for (final Consumer<UUID> listener : disconnectListeners) {
+            listener.accept(id);
+        }
     }
 
     @EventHandler

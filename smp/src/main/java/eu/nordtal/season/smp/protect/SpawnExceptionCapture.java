@@ -44,6 +44,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
@@ -108,6 +109,7 @@ public final class SpawnExceptionCapture implements Listener {
     private final CaptureFeedback feedback;
     private final AreaChannel channel;
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private final List<Consumer<Player>> sessionListeners = new ArrayList<>();
     private final Map<String, SmpRequest.SpawnExceptionDraft.Answer> openOutcomes = boundedMap();
     private final Map<String, SmpRequest.SpawnExceptionDraft.Answer> opOutcomes = boundedMap();
     private final Map<String, Boolean> closedIds = boundedMap();
@@ -201,6 +203,22 @@ public final class SpawnExceptionCapture implements Listener {
         this.channel.onMessage(this::handleProtocolMessage);
     }
 
+    /** Registers a callback invoked whenever a capture session opens or closes for a player. */
+    public void onSessionChanged(final Consumer<Player> listener) {
+        sessionListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Whether {@code playerId} currently has an open spawn-exception capture session. */
+    public boolean isEditing(final UUID playerId) {
+        return sessions.containsKey(playerId);
+    }
+
+    private void notifySessionChanged(final Player admin) {
+        for (final Consumer<Player> listener : sessionListeners) {
+            listener.accept(admin);
+        }
+    }
+
     /** Starts a spawn exception capture session for {@code edit}'s player. Refused if offline or busy. */
     public Answer open(final SmpRequest.EditSpawnExceptions edit) {
         return onMain(() -> {
@@ -225,6 +243,7 @@ public final class SpawnExceptionCapture implements Listener {
             if (hasMod) {
                 sendBatch(admin, session);
             }
+            notifySessionChanged(admin);
             feedback.tell(admin, HOW, Feedback.SMALL_SUCCESS);
             return Answer.done(Sent.of(HOW));
         });
@@ -294,6 +313,7 @@ public final class SpawnExceptionCapture implements Listener {
         if (hasMod) {
             sendBatch(admin, session);
         }
+        notifySessionChanged(admin);
         feedback.tell(admin, HOW, Feedback.SMALL_SUCCESS);
         final SmpRequest.SpawnExceptionDraft.Answer answer = ok(session);
         if (reqKey != null) {
@@ -591,6 +611,7 @@ public final class SpawnExceptionCapture implements Listener {
         if (removed != null) {
             removed.highlights.values().forEach(BlockDisplay::remove);
             channel.send(admin, new RegionsClear());
+            notifySessionChanged(admin);
         }
         captureSessions.end(admin.getUniqueId(), CaptureMode.SPAWN_EXCEPTIONS);
     }

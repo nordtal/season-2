@@ -350,7 +350,12 @@ final class DisplayClientSim implements WallSink {
             return "GROUND:main";
         }
         if (layer == Strips.Layer.SKY_SNOW) {
-            return "SKY_SNOW:" + Math.round(stripAnchorY);
+            final double snowMod = Math.abs(((stripAnchorY + 16.0) % 32.0 + 32.0) % 32.0);
+            final boolean isRisingTop = model != null && model.contains("_top_") && stripAnchorY < 280.0;
+            if (!isRisingTop && (snowMod < 0.01 || Math.abs(snowMod - 32.0) < 0.01)) {
+                return "SKY_SNOW:" + Math.round(stripAnchorY);
+            }
+            return "SKY_SNOW:" + (model != null && model.contains("_top_") ? "rising_top" : "rising_lower");
         }
         final double mod = Math.abs(((stripAnchorY + 16.0) % 96.0 + 96.0) % 96.0);
         if (mod < 0.01 || Math.abs(mod - 96.0) < 0.01) {

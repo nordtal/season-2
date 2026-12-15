@@ -16,6 +16,7 @@ class WallPacketsTest {
             for (final float sx : new float[] {16f, 7.52f, 19f}) {
                 for (final double slope : new double[] {0.0, 0.03, -0.03, 0.8, -1.7}) {
                     assertSheared(yaw, new Vector3f(sx, 16f, 1f), slope);
+                    assertSheared(yaw, new Vector3f(sx * 2f, 64f, 1f), slope);
                 }
             }
         }

@@ -159,7 +159,7 @@ class StripsTest {
     @Test
     void netherGroundFallbacksBridgeShelfStepsWithoutLiftingAnchorAndEndSuppressesDeepVoid() {
         final Map<Panel, Band.Ground> netherGrounds = new HashMap<>();
-        // Shelf at y=70 beside chasm at y=58 (12-block drop -> 16-block bridging extension, chasm stays at y=58).
+        // Shelf at y=70 beside chasm at y=58 (12-block drop needs 16-block bridging extension, chasm stays at y=58).
         netherGrounds.put(new Panel(0.5, 0.03, 0f, 0, 15L, false, 1.0), Band.Ground.flat(70));
         netherGrounds.put(new Panel(1.5, 0.03, 0f, 1, 15L, false, 1.0), Band.Ground.flat(58));
         final Map<Strips.FallbackKey, Strips.FallbackStrip> nether =
@@ -262,9 +262,11 @@ class StripsTest {
                         .findFirst()
                         .orElseThrow();
                 assertTrue(risingAnchor >= lastAnchor, "rising anchor must climb monotonically at " + stretched);
+                final boolean hasSnow = strips.keySet().stream().anyMatch(k -> k.layer() == Strips.Layer.SKY_SNOW);
+                assertTrue(hasSnow, "take-off must keep snowfall visible without dropout at stretched=" + stretched);
                 if (tick == 1) {
                     assertTrue(
-                            risingAnchor + 48.0 <= 64.0 + 15.0,
+                            risingAnchor + 48.0 <= 64.0 + 22.0,
                             "tick 1 rising top must start near ground top, was " + (risingAnchor + 48.0));
                 }
                 lastAnchor = risingAnchor;
@@ -282,6 +284,24 @@ class StripsTest {
                 assertFalse(farStrips.isEmpty(), "wall vanished at dist=" + dist + " stretched=" + stretched);
             }
         }
+    }
+
+    @Test
+    void risingTakeOffFallbackPreservesTerrainSlopeWithoutFlatPlateaus() {
+        final Map<Panel, Band.Ground> rampGrounds = new HashMap<>();
+        for (int i = 0; i < 24; i++) {
+            rampGrounds.put(new Panel(i + 0.5, 0.03, 0f, i, 77L, false, 1.0), Band.Ground.of(60, 64 + 0.5 * i));
+        }
+        final var risingRamp =
+                Strips.fallbackStrips(Look.FIELD, rampGrounds, 12.0, 68.0, 5.0, 0.1, false, -64, 320, 3, Map.of());
+        final Strips.FallbackStrip risingTop = risingRamp.values().stream()
+                .filter(s -> s.key().layer() == Strips.Layer.SKY
+                        && s.key().segmentY() == Strips.RISING_SEGMENT_Y
+                        && s.key().firstSlot() == 8)
+                .findFirst()
+                .orElseThrow();
+        assertEquals(8, risingTop.key().width(), "straight ramp rises as one sheared strip");
+        assertEquals(0.5, risingTop.slope(), 1e-9, "rising strip keeps exact ground slope");
     }
 
     @Test

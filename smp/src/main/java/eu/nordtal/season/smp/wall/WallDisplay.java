@@ -135,6 +135,27 @@ final class WallDisplay {
         }
     }
 
+    /** Immediately snaps a viewer to full flight height when they arrive at a destination already flying. */
+    void snapIfFlying(final Map<String, Walls.Drawn> walls, final Player player, final Location at) {
+        if (!player.isFlying()) {
+            return;
+        }
+        final World world = at.getWorld();
+        final Walls.Drawn drawn = walls.get(world.getName());
+        if (drawn == null || !drawn.look().field()) {
+            return;
+        }
+        final UUID id = player.getUniqueId();
+        final Viewer before = viewers.get(id);
+        if (before != null && !before.world().equals(world.getName())) {
+            viewers.remove(id);
+        }
+        final Viewer viewer = viewers.computeIfAbsent(id, ignored -> new Viewer(world.getName()));
+        final int total = Strips.skySegments(viewer.anchorFeet(at.getY()), world.getMinHeight(), world.getMaxHeight())
+                .size();
+        viewer.snapSkyward(clock.millis(), total);
+    }
+
     /** Sends the player what changed in their part of the wall at {@code at}. */
     void show(final Map<String, Walls.Drawn> walls, final Player player, final Location at) {
         show(walls, player, at, false);

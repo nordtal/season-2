@@ -37,6 +37,12 @@ final class GroundFallbacks {
     /** Largest gap in blocks between a column seam and a merged strip's straight top. */
     private static final double MERGE_TOLERANCE = 0.25;
 
+    /** Minimum vertical climb of a rising fallback strip above the chunk's ground top, in blocks. */
+    private static final double RISING_CLIMB = 82.0;
+
+    /** Vertical offset placing rising {@code SKY_SNOW} fade aligned with the rising {@code sky_top} veil. */
+    private static final double RISING_SNOW_OFFSET = 30.0;
+
     private GroundFallbacks() {}
 
     static void add(
@@ -62,7 +68,37 @@ final class GroundFallbacks {
                     playerZ,
                     prevChunkTiers,
                     true,
-                    (p, s, t, fade) -> decompose(out, ctx, p, s, 0, Strips.MAX_WIDTH, t, fade));
+                    (p, s, t, fade) -> decompose(out, ctx, p, s, 0, Strips.MAX_WIDTH, t, fade, false, 0.0, playerY));
+        }
+    }
+
+    /** Emits sheared rising flight fallbacks and matching snowfall so take-off glides smoothly without flat steps. */
+    static void addRising(
+            final Map<Strips.FallbackKey, Strips.FallbackStrip> out,
+            final Look look,
+            final List<List<Panel>> runs,
+            final Map<Panel, Band.Ground> grounds,
+            final double playerX,
+            final double playerY,
+            final double playerZ,
+            final double stretched,
+            final boolean underground,
+            final Map<Strips.ChunkKey, Integer> prevChunkTiers,
+            final Set<Panel> zeroSlope) {
+        final double ease = stretched * stretched * stretched;
+        final int floorFeet = (int) Math.floor(playerY);
+        for (final List<Panel> run : runs) {
+            final GroundContext ctx = new GroundContext(look, floorFeet, underground, run.size(), zeroSlope);
+            computeAttributes(ctx, run, grounds);
+            Strips.emitAlignedRun(
+                    run,
+                    Strips.Layer.SKY,
+                    Strips.RISING_SEGMENT_Y,
+                    playerX,
+                    playerZ,
+                    prevChunkTiers,
+                    true,
+                    (p, s, t, fade) -> decompose(out, ctx, p, s, 0, Strips.MAX_WIDTH, t, fade, true, ease, playerY));
         }
     }
 
@@ -157,11 +193,14 @@ final class GroundFallbacks {
             final int lo,
             final int hi,
             final int chunkTier,
-            final Strips.Fade fade) {
+            final Strips.Fade fade,
+            final boolean rising,
+            final double ease,
+            final double playerY) {
         final int size = hi - lo;
         boolean mergeable = true;
         for (int i = lo; i < hi && mergeable; i++) {
-            mergeable = runIndices[i] >= 0 && ctx.active[runIndices[i]];
+            mergeable = runIndices[i] >= 0 && (rising || ctx.active[runIndices[i]]);
         }
         if (mergeable) {
             final double start = ctx.lowEdges[runIndices[lo]];
@@ -177,15 +216,137 @@ final class GroundFallbacks {
                 needed = Math.max(needed, Math.max(low, high) + ctx.look.bodyAboveGround() - ctx.bottoms[ri]);
             }
             if (mergeable) {
-                emit(out, ctx, panels, lo, hi, chunkTier, fade, start, end, (int) Math.ceil(needed));
+                if (rising) {
+                    emitRising(out, ctx, panels, lo, hi, chunkTier, fade, start, end, ease, playerY);
+                } else {
+                    emit(out, ctx, panels, lo, hi, chunkTier, fade, start, end, (int) Math.ceil(needed));
+                }
                 return;
             }
         }
         if (size > 1) {
             final int mid = lo + size / 2;
-            decompose(out, ctx, panels, runIndices, lo, mid, chunkTier, fade);
-            decompose(out, ctx, panels, runIndices, mid, hi, chunkTier, fade);
+            decompose(out, ctx, panels, runIndices, lo, mid, chunkTier, fade, rising, ease, playerY);
+            decompose(out, ctx, panels, runIndices, mid, hi, chunkTier, fade, rising, ease, playerY);
         }
+    }
+
+    private static void emitRising(
+            final Map<Strips.FallbackKey, Strips.FallbackStrip> out,
+            final GroundContext ctx,
+            final Panel[] panels,
+            final int lo,
+            final int hi,
+            final int chunkTier,
+            final Strips.Fade fade,
+            final double start,
+            final double end,
+            final double ease,
+            final double playerY) {
+        final int size = hi - lo;
+        final Panel first = panels[lo];
+        final Panel last = panels[hi - 1];
+        final double cx = (first.x() + last.x()) * 0.5;
+        final double cz = (first.z() + last.z()) * 0.5;
+        final int firstSlot = Math.min(first.slot(), last.slot());
+        final double centerTop = (start + end) * 0.5;
+        final double startAnchorY = centerTop - risingStartOffset(ctx.look);
+        final double endAnchorY = Math.max(centerTop + RISING_CLIMB, playerY + Strips.SKY_ABOVE + 16.0);
+        final double anchorY = startAnchorY + (endAnchorY - startAnchorY) * ease;
+        final double slope = size == 1 && ctx.zeroSlope.contains(first) ? 0.0 : -(end - start) / (size * first.width());
+        final Strips.FallbackKey topKey = new Strips.FallbackKey(
+                first.edgeSeed(), first.yaw(), firstSlot, size, Strips.Layer.SKY, Strips.RISING_SEGMENT_Y);
+        out.put(
+                topKey,
+                new Strips.FallbackStrip(
+                        topKey,
+                        cx,
+                        cz,
+                        first.yaw(),
+                        first.width(),
+                        anchorY,
+                        slope,
+                        ctx.look.fallbackSkyModel(fade, size, lo, true),
+                        chunkTier));
+        if (ease > 0.02) {
+            final Strips.FallbackKey lowerKey = new Strips.FallbackKey(
+                    first.edgeSeed(), first.yaw(), firstSlot, size, Strips.Layer.SKY, Strips.RISING_LOWER_SEGMENT_Y);
+            out.put(
+                    lowerKey,
+                    new Strips.FallbackStrip(
+                            lowerKey,
+                            cx,
+                            cz,
+                            first.yaw(),
+                            first.width(),
+                            anchorY - Strips.SKY_SEGMENT_HEIGHT,
+                            slope,
+                            ctx.look.fallbackSkyModel(fade, size, lo, false),
+                            chunkTier));
+        }
+        emitRisingSnow(out, ctx.look, first, firstSlot, size, lo, cx, cz, anchorY, slope, ease, chunkTier);
+    }
+
+    private static void emitRisingSnow(
+            final Map<Strips.FallbackKey, Strips.FallbackStrip> out,
+            final Look look,
+            final Panel first,
+            final int firstSlot,
+            final int size,
+            final int phase,
+            final double cx,
+            final double cz,
+            final double anchorY,
+            final double slope,
+            final double ease,
+            final int chunkTier) {
+        if (look != Look.FIELD || chunkTier > Strips.MAX_PARTICLE_TIER) {
+            return;
+        }
+        final double snowAnchorY = anchorY + RISING_SNOW_OFFSET;
+        final Strips.FallbackKey snowTop = new Strips.FallbackKey(
+                first.edgeSeed(), first.yaw(), firstSlot, size, Strips.Layer.SKY_SNOW, Strips.RISING_SEGMENT_Y);
+        out.put(
+                snowTop,
+                new Strips.FallbackStrip(
+                        snowTop,
+                        cx,
+                        cz,
+                        first.yaw(),
+                        first.width(),
+                        snowAnchorY,
+                        slope,
+                        Look.fallbackSkySnowModel(chunkTier, size, phase, true),
+                        chunkTier));
+        if (ease > 0.01) {
+            final Strips.FallbackKey snowLow = new Strips.FallbackKey(
+                    first.edgeSeed(),
+                    first.yaw(),
+                    firstSlot,
+                    size,
+                    Strips.Layer.SKY_SNOW,
+                    Strips.RISING_LOWER_SEGMENT_Y);
+            out.put(
+                    snowLow,
+                    new Strips.FallbackStrip(
+                            snowLow,
+                            cx,
+                            cz,
+                            first.yaw(),
+                            first.width(),
+                            snowAnchorY - Strips.SKY_SNOW_SEGMENT_HEIGHT,
+                            slope,
+                            Look.fallbackSkySnowModel(chunkTier, size, phase, false),
+                            chunkTier));
+        }
+    }
+
+    private static double risingStartOffset(final Look look) {
+        return switch (look) {
+            case FIELD -> 27.0;
+            case END -> 31.5;
+            default -> 32.5;
+        };
     }
 
     private static void emit(

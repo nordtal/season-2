@@ -750,6 +750,7 @@ public final class BorderWall implements Listener {
                 player.teleport(inside(at, drawn.wall().returnPoint(at.getX(), at.getZ())));
             }
             final Location current = Objects.requireNonNull(player.getLocation());
+            display.snapIfFlying(walls, player, current);
             display.show(
                     walls, player, current, expansionActive(current.getWorld().getName()));
         }

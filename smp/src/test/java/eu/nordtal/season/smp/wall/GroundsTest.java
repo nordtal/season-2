@@ -362,8 +362,7 @@ class GroundsTest {
 
     @Test
     void steppedShelfBesideHigherCliffProducesMonotonicSawtoothFreeContour() {
-        // Reproduces the Nether shelf-to-lava drop beside a rising cliff: shelf y=64 at x<=49, lava y=57 at 50..73,
-        // cliff y=85 at x>=74.
+        // Nether shelf-to-lava drop beside a rising cliff: shelf y=64, lava y=57, cliff y=85.
         final IntUnaryOperator netherShelf = x -> {
             if (x <= 39) {
                 return 67;

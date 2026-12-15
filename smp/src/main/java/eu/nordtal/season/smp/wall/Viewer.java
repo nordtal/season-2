@@ -197,6 +197,15 @@ final class Viewer {
         this.skyward = skyward;
     }
 
+    /** Snaps the stretch immediately to full flight when a player joins or teleports already flying. */
+    void snapSkyward(final long now, final int revealCount) {
+        stretchedFrom = 1.0;
+        turnedAt = now - Band.STRETCH_TICKS * 50L;
+        skyward = true;
+        lastSkyReveal = revealCount;
+        lastFallbackRise = Strips.RISE_STEPS;
+    }
+
     /** How far the client has stretched the field's strips at {@code now}: 0 the ground band, 1 the whole wall. */
     double stretched(final long now) {
         final double target = skyward ? 1 : 0;

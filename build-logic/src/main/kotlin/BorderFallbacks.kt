@@ -48,8 +48,6 @@ object BorderFallbacks {
     private const val CREST_WIDTH = 128
     private const val END_CREST_MIST = 0xAA92EE
     private const val END_BOTTOM_MIST = 0x5E4CB8
-    private const val END_DISSOLVE_BAND = 50.0
-    private val BAYER4 = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
     private const val SNOW_W = 128
     private const val SNOW_H = 128
     private const val SNOW_FRAMES = 64
@@ -104,8 +102,8 @@ object BorderFallbacks {
                 markerRgb = 0x62A4FE,
                 particleTint = SKY_SNOW_TINT,
                 particleSheet = null,
-                tiers = intArrayOf(132, 142, 154, 170, 190, 204, 166, 92),
-                topBlocks = 7,
+                tiers = intArrayOf(124, 134, 144, 152, 154, 140, 102, 54),
+                topBlocks = 11,
                 jaggedTop = true,
                 hasBottomFade = false,
                 starRgb = null,
@@ -115,12 +113,12 @@ object BorderFallbacks {
                 name = "nether",
                 shades = intArrayOf(0xFF5208, 0xFF7B14, 0xFFAE2A),
                 light = 0xFFD966,
-                mist = 0xFF881E,
+                mist = 0xE86A1A,
                 markerRgb = 0xFF7B15,
                 particleTint = 0xFFD8A0,
                 particleSheet = "nether_embers",
-                tiers = intArrayOf(222, 230, 238, 246, 250, 252, 224, 132),
-                topBlocks = 7,
+                tiers = intArrayOf(156, 164, 172, 178, 180, 168, 126, 68),
+                topBlocks = 10,
                 jaggedTop = false,
                 hasBottomFade = false,
                 starRgb = null,
@@ -134,8 +132,8 @@ object BorderFallbacks {
                 markerRgb = 0x7662DD,
                 particleTint = 0xE8E2FF,
                 particleSheet = "end_motes",
-                tiers = intArrayOf(154, 144, 134, 122, 108, 92, 72, 48),
-                topBlocks = 10,
+                tiers = intArrayOf(146, 138, 130, 120, 106, 88, 64, 38),
+                topBlocks = 12,
                 jaggedTop = false,
                 hasBottomFade = true,
                 starRgb = 0xF4F0FF,
@@ -257,8 +255,11 @@ object BorderFallbacks {
     ): DoubleArray =
         DoubleArray(w) { x ->
             val t = joinedColumn(x, w / 8).toDouble() / (w - 1)
-            val fraction = if (far == 0) smoothstep(0.0, 1.0, t) else t
-            near + (far - near) * fraction
+            if (far == 0) {
+                near * quintic(1.0 - t).pow(1.25)
+            } else {
+                near + (far - near) * t
+            }
         }
 
     /** Makes both texels straddling a UV split share the same sample. */
@@ -301,17 +302,12 @@ object BorderFallbacks {
         val outerFade = columns.last() < 1.0
         val tile = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
-            val envelope = if (groundFeather) smoothstep(2.0, h * 0.16, (h - 1 - y).toDouble()) else 1.0
+            val envelope = if (groundFeather) quintic(((h - 1 - y).toDouble() / (h * 0.22)).coerceIn(0.0, 1.0)) else 1.0
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
                 val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * envelope
-                val a =
-                    if (look.hasBottomFade) {
-                        endDissolveAlpha(opacity, envelope, u, y, w, h, look.seed + 307)
-                    } else {
-                        smoothAlpha(opacity, envelope)
-                    }
+                val a = smoothAlpha(opacity, envelope)
                 val base = bodyShade(look, u, y, w, h)
                 val rgb = applyFadeMist(base, look.mist, opacity, envelope)
                 tile.setRGB(x, y, if (a == 0) 0 else argb(a, rgb))
@@ -425,7 +421,7 @@ object BorderFallbacks {
         val rays = rayReach(look, w)
         val rayGlow = if (look.jaggedTop) rayShimmer(look, w) else DoubleArray(w)
         val endReach = if (look.hasBottomFade) endNebulaReach(look, w, look.seed + 17) else DoubleArray(0)
-        val wave = edgeWave(w, look.seed + 17)
+        val wave = gentleWave(w, look.seed + 17)
         val mist = if (look.hasBottomFade) END_CREST_MIST else look.mist
         for (y in 0 until h - 1) {
             val fromBottom = (h - 1 - y).toDouble() / (h - 1)
@@ -435,48 +431,52 @@ object BorderFallbacks {
                     when {
                         look.jaggedTop -> {
                             val progress = (fromBottom / rays[u]).coerceIn(0.0, 1.0)
-                            val profile = (1.0 - progress * progress).coerceIn(0.0, 1.0).pow(1.15)
-                            val shimmer = 1.0 + 0.05 * (rayGlow[u] - 0.5) * smoothstep(0.0, 0.25, fromBottom)
+                            val profile = quintic(1.0 - progress).pow(1.45)
+                            val shimmer = 1.0 + 0.04 * (rayGlow[u] - 0.5) * smoothstep(0.0, 0.25, fromBottom)
                             (profile * shimmer).coerceIn(0.0, 1.0)
                         }
 
                         look.hasBottomFade -> {
                             val progress = (fromBottom / endReach[u]).coerceIn(0.0, 1.0)
-                            quintic(1.0 - progress).pow(1.15)
+                            quintic(1.0 - progress).pow(1.50)
                         }
 
                         else -> {
-                            val reach = (0.82 + 0.030 * wave[u]).coerceIn(0.68, 0.94)
+                            val reach = (0.90 + 0.035 * wave[u]).coerceIn(0.84, 0.96)
                             val progress = (fromBottom / reach).coerceIn(0.0, 1.0)
-                            quintic(1.0 - progress)
+                            quintic(1.0 - progress).pow(1.65)
                         }
                     }
                 val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * eased
-                val a =
-                    if (look.hasBottomFade) {
-                        endDissolveAlpha(opacity, eased, u, y, w, h, look.seed + 311)
-                    } else {
-                        smoothAlpha(opacity, eased)
-                    }
+                val a = smoothAlpha(opacity, eased)
                 if (a == 0) {
                     img.setRGB(x, y, 0)
                 } else {
                     val baseShade = bodyShade(look, u, 0, w, bodyH)
-                    val riseLift = smoothstep(0.06, 0.78, fromBottom)
+                    val riseLift = smoothstep(0.06, 0.72, fromBottom)
                     val lit =
                         when {
-                            look.hasBottomFade -> blendRgb(baseShade, look.light, riseLift * 0.42)
-                            look.jaggedTop -> blendRgb(baseShade, look.light, (0.20 + 0.28 * rayGlow[u]) * riseLift)
-                            else -> blendRgb(baseShade, look.light, riseLift * 0.32)
+                            look.hasBottomFade -> {
+                                blendRgb(baseShade, look.light, riseLift * 0.36)
+                            }
+
+                            look.jaggedTop -> {
+                                blendRgb(baseShade, look.light, (0.18 + 0.22 * rayGlow[u]) * riseLift)
+                            }
+
+                            else -> {
+                                val midGlow = smoothstep(0.05, 0.42, fromBottom) * (1.0 - smoothstep(0.50, 0.90, fromBottom))
+                                blendRgb(baseShade, look.light, midGlow * 0.22)
+                            }
                         }
                     val mistCap =
                         if (look.hasBottomFade) {
-                            0.80
+                            0.72
                         } else if (look.jaggedTop) {
-                            0.40
+                            0.45
                         } else {
-                            0.55
+                            0.65
                         }
                     img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased, mistCap)))
                 }
@@ -507,15 +507,15 @@ object BorderFallbacks {
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
                 val progress = (fromTop / endReach[u]).coerceIn(0.0, 1.0)
-                val eased = quintic(1.0 - progress).pow(1.20)
+                val eased = quintic(1.0 - progress).pow(1.50)
                 val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * eased
-                val a = endDissolveAlpha(opacity, eased, u, y, w, h, look.seed + 317)
+                val a = smoothAlpha(opacity, eased)
                 if (a == 0) {
                     img.setRGB(x, y, 0)
                 } else {
                     val base = bodyShade(look, u, 0, w, bodyH)
-                    val mistMix = smoothstep(76.0, 26.0, opacity) * 0.55
+                    val mistMix = smoothstep(76.0, 20.0, opacity) * 0.55
                     img.setRGB(x, y, argb(a, blendRgb(base, END_BOTTOM_MIST, mistMix)))
                 }
             }
@@ -526,29 +526,27 @@ object BorderFallbacks {
         return img
     }
 
-    /** Returns a periodic per-column height factor so End top and bottom edges stay wavy past shader alpha cutouts. */
+    /** Returns a broad periodic per-column height factor so End top and bottom edges drift gently without jagged steps. */
     private fun endNebulaReach(
         look: LookSpec,
         w: Int,
         seed: Int,
     ): DoubleArray =
         DoubleArray(w) { x ->
-            val n1 = periodicValueNoise1D(x * 2.0 / w, 2, seed)
-            val n2 = periodicValueNoise1D(x * 3.0 / w, 3, seed + 29)
-            val n3 = periodicValueNoise1D(x * 5.0 / w, 5, seed + 61)
-            (0.46 + 0.22 * n1 + 0.16 * n2 + 0.10 * n3).coerceIn(0.44, 0.94)
+            val n1 = periodicValueNoise1D(x * 1.0 / w, 1, seed)
+            val n2 = periodicValueNoise1D(x * 2.0 / w, 2, seed + 29)
+            (0.76 + 0.12 * n1 + 0.08 * n2).coerceIn(0.74, 0.96)
         }
 
-    /** Per-column reach of curtain rays, using gentle flowing waves so the upper crest never forms jagged teeth or a flat box. */
+    /** Per-column reach of curtain rays, using broad flowing waves so the upper crest never forms jagged teeth. */
     private fun rayReach(
         look: LookSpec,
         w: Int,
     ): DoubleArray =
         DoubleArray(w) { x ->
-            val n1 = periodicValueNoise1D(x * 2.0 / w, 2, look.seed + 17)
-            val n2 = periodicValueNoise1D(x * 3.0 / w, 3, look.seed + 41)
-            val n3 = periodicValueNoise1D(x * 5.0 / w, 5, look.seed + 73)
-            (0.68 + 0.12 * n1 + 0.09 * n2 + 0.05 * n3).coerceIn(0.66, 0.94)
+            val n1 = periodicValueNoise1D(x * 1.0 / w, 1, look.seed + 17)
+            val n2 = periodicValueNoise1D(x * 2.0 / w, 2, look.seed + 41)
+            (0.84 + 0.07 * n1 + 0.05 * n2).coerceIn(0.82, 0.96)
         }
 
     /** Per-column vertical curtain shimmer for Overworld aurora rays. */
@@ -563,18 +561,15 @@ object BorderFallbacks {
             (0.45 * s1 + 0.35 * s2 + 0.20 * s3).coerceIn(0.0, 1.0)
         }
 
-    /** A broad gentle wavy edge offset, periodic over the tile width. */
-    private fun edgeWave(
+    /** A broad single-cycle gentle wave offset in [-1, 1], periodic over the tile width. */
+    private fun gentleWave(
         w: Int,
         seed: Int,
-    ): DoubleArray {
-        val scale = w / 64.0
-        return DoubleArray(w) { x ->
-            val n1 = periodicValueNoise1D(x / (w / 2.0), 2, seed)
-            val n2 = periodicValueNoise1D(x / (w / 4.0), 4, seed + 23)
-            (1.6 * (2.0 * n1 - 1.0) + 0.6 * (2.0 * n2 - 1.0)) * scale
+    ): DoubleArray =
+        DoubleArray(w) { x ->
+            val n1 = periodicValueNoise1D(x * 2.0 / w, 2, seed)
+            2.0 * n1 - 1.0
         }
-    }
 
     /** Preserves both sides of each UV split when sampling a tile at half width. */
     private fun wideColumn(
@@ -593,19 +588,14 @@ object BorderFallbacks {
         val outerFade = columns.last() < 1.0
         val img = BufferedImage(w, h * 2, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
-            val progress = (1.0 - y / (h * 0.85)).coerceIn(0.0, 1.0)
-            val envelope = (1.0 - progress * progress).coerceIn(0.0, 1.0).pow(1.15)
+            val progress = (1.0 - y / (h * 0.92)).coerceIn(0.0, 1.0)
+            val envelope = quintic(1.0 - progress).pow(1.45)
             for (x in 0 until w) {
                 val u = tileColumn(x, w, step)
                 val bx = if (body.width > w) wideColumn(x, w) else x
                 val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * envelope
-                val a =
-                    if (look.hasBottomFade) {
-                        endDissolveAlpha(opacity, envelope, u, y, w, h, look.seed + 307)
-                    } else {
-                        smoothAlpha(opacity, envelope)
-                    }
+                val a = smoothAlpha(opacity, envelope)
                 val base = bodyShade(look, u, y, w, h)
                 val topPixel =
                     when {
@@ -625,7 +615,7 @@ object BorderFallbacks {
 
     /**
      * Preserves continuous smooth translucency all the way to alpha 2 without checkerboard dithering or a hard
-     * cutout cliff, paired with a steep-ending fade profile so the low-alpha tail stays only a few texels wide.
+     * cutout cliff, paired with a gentle quintic fade profile so top, bottom and distance edges dissolve smoothly.
      */
     private fun smoothAlpha(
         opacity: Double,
@@ -633,30 +623,6 @@ object BorderFallbacks {
     ): Int {
         if (eased <= 0.005 || opacity < 2.0) return 0
         return opacity.roundToInt().coerceIn(2, 255)
-    }
-
-    /**
-     * Dissolves low-opacity End nebula edges into wispy tendrils above shader alphaTestRef (0.1, about 26/255)
-     * so cutout entity shaders feather the top, underside and ends instead of slicing a hard box.
-     */
-    private fun endDissolveAlpha(
-        opacity: Double,
-        eased: Double,
-        u: Int,
-        y: Int,
-        w: Int,
-        h: Int,
-        seed: Int,
-    ): Int {
-        if (eased <= 0.005 || opacity < 2.0) return 0
-        if (opacity >= END_DISSOLVE_BAND) return opacity.roundToInt().coerceIn(2, 255)
-        val n1 = periodicValueNoise2D(u * 4.0 / w, y * 4.0 / h.coerceAtLeast(1), 4, 4, seed)
-        val n2 = periodicValueNoise2D(u * 8.0 / w, y * 8.0 / h.coerceAtLeast(1), 8, 8, seed + 47)
-        val nebula = 0.65 * n1 + 0.35 * n2
-        val bayer = (BAYER4[(y and 3) * 4 + (u and 3)] + 0.5) / 16.0
-        val cutoff = 0.60 * nebula + 0.40 * bayer
-        val density = (opacity / END_DISSOLVE_BAND).pow(1.10)
-        return if (density > cutoff) max(28, opacity.roundToInt()) else 0
     }
 
     /** Blends RGB smoothly toward [mist] as opacity approaches the low-alpha cutoff so both smooth and cutout shaders dissolve cleanly. */
@@ -1060,8 +1026,8 @@ object BorderFallbacks {
         val x0 = 8.0 - w / 2.0
         val x1 = 8.0 + w / 2.0
         val (ua, ub) = uvRange(w, phase, mirror)
-        // Model height 19 is the panel's ground: body rises 3 blocks above it and fades out 7 blocks higher.
-        val bodyTop = 22
+        // Model height 19 is the panel's ground: body rises 2 blocks above it and fades out 10 blocks higher.
+        val bodyTop = 21
         val depth = 8 + ext
         elements += doubleSidedFace(x0, bodyTop - depth, x1, bodyTop, 8.0, ua, 0, ub, 16, "#body", 0)
         elements += doubleSidedFace(x0, bodyTop, x1, bodyTop + look.topBlocks, 8.0, ua, 0, ub, 16, "#top", 0)

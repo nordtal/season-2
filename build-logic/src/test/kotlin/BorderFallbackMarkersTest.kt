@@ -204,29 +204,36 @@ class BorderFallbackMarkersTest {
     }
 
     @Test
-    fun endCrestDissolvesCleanlyInALavenderWaveWithoutLowAlphaFogTrap() {
+    fun allCrestsDissolveSmoothlyWithoutHardCutoffCliffsOrDithering() {
         val textures = generateTextures()
-        val top = texture(textures, "end_top_t0")
-        val body = texture(textures, "end_body_t0")
-        assertTrue(top.height >= 96)
-        assertTrue((0 until top.width).all { top.getRGB(it, 0) ushr 24 == 0 })
-        assertTrue((0 until top.width).all { top.getRGB(it, top.height - 1) == body.getRGB(it, 0) })
-
+        for (look in listOf("field", "nether", "end")) {
+            val top = texture(textures, "${look}_top_t0")
+            val body = texture(textures, "${look}_body_t0")
+            assertTrue(top.height >= 160, "$look top fade height must span at least 10 blocks")
+            assertTrue((0 until top.width).all { top.getRGB(it, 0) ushr 24 == 0 })
+            assertTrue((0 until top.width).all { top.getRGB(it, top.height - 1) == body.getRGB(it, 0) })
+            for (x in 0 until top.width) {
+                var prev = 0
+                for (y in 1 until top.height - 1) {
+                    val alpha = top.getRGB(x, y) ushr 24
+                    assertTrue(alpha >= prev, "$look top fade must increase monotonically downward at ($x,$y): $prev -> $alpha")
+                    assertTrue(alpha - prev <= 12, "$look top fade jumps too steeply at ($x,$y): $prev to $alpha")
+                    prev = alpha
+                }
+            }
+        }
+        val endTop = texture(textures, "end_top_t0")
         val contour =
-            (0 until top.width).map { x ->
-                val alphas = (1 until top.height - 1).map { y -> top.getRGB(x, y) ushr 24 }
-                assertTrue(alphas.all { it == 0 || it >= 28 }, "sub-cutoff non-marker pixel at column $x")
-                val y = alphas.indexOfFirst { it >= 28 } + 1
-                assertTrue(y > 1, "missing crest start at column $x")
-                val rgb = top.getRGB(x, y)
+            (0 until endTop.width).map { x ->
+                val y = (1 until endTop.height - 1).first { (endTop.getRGB(x, it) ushr 24) >= 2 }
+                val rgb = endTop.getRGB(x, y)
                 val red = (rgb ushr 16) and 255
                 val green = (rgb ushr 8) and 255
                 val blue = rgb and 255
-                assertTrue(green >= 120 && red > green && blue > red, "dark or non-violet crest at ($x,$y)")
+                assertTrue(green >= 110 && red > green && blue > red, "dark or non-violet crest at ($x,$y)")
                 y
             }
         assertEquals(contour.first(), contour.last(), "the wave must wrap seamlessly")
-        assertTrue(contour.max() - contour.min() >= 6, "the wave varies too little")
     }
 
     @Test
@@ -235,7 +242,7 @@ class BorderFallbackMarkersTest {
         val end = texture(textures, "end_body_t0")
         val nether = texture(textures, "nether_body_t0")
         val netherTop = texture(textures, "nether_top_t0")
-        for ((body, alpha) in listOf(end to 154, nether to 222)) {
+        for ((body, alpha) in listOf(end to 146, nether to 156)) {
             val marker = BorderFallbacks.BODY_MARKER_RGBS[if (body == end) 2 else 1]
             val laneCorners = (0 until 8).flatMap { lane -> listOf(lane * 16, lane * 16 + 15) }
             val interiorRows =

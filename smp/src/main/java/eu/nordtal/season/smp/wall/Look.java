@@ -61,7 +61,7 @@ enum Look {
         return switch (this) {
             case FIELD -> 7.0;
             case END -> 2.0;
-            default -> 3.0;
+            default -> 2.0;
         };
     }
 

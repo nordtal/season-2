@@ -55,7 +55,7 @@ const float WALL_TOP = 6.0;                 // blocks over which the Overworld a
 const float WALL_SNOW_IN = 3.5;             // blocks over which Nether embers and End motes fade in
 const float WALL_OVERWORLD_SNOW_IN = 5.5;   // blocks over which Overworld snowfall fades in softly
 const float WALL_SNOW_OUT = 1.0;            // blocks above the band's lower end where a flake starts to go
-const float WALL_FADE_START = 0.62;         // fraction of fadeEnd where the horizontal dissolve begins
+const float WALL_FADE_START = 0.56;         // fraction of fadeEnd where the horizontal dissolve begins
 const float WALL_FADE_END = 122.0;          // base horizontal reach before organic wisp modulation (+/- 14 blocks)
 const float WALL_PALE_START = 20.0;         // blocks from the camera where the wall starts to soften
 const float WALL_PALE_END = 76.0;           // and where it settles before the outer dissolve
@@ -200,7 +200,7 @@ float wallSnow(vec2 texel, float gameTime, float away) {
     return snow;
 }
 
-// Five shades of the Overworld curtain, darkest first; middle shades share alpha 0.66 for OIT_TRANSMITTANCE.
+// Five shades of the Overworld curtain, darkest first. Middle shades share alpha 0.66 for OIT_TRANSMITTANCE.
 const vec4 WALL_SHADE[5] = vec4[5](
     vec4(vec3(30.0, 62.0, 168.0) / 255.0, 0.72),   // #1E3EA8
     vec4(vec3(42.0, 86.0, 200.0) / 255.0, 0.66),   // #2A56C8
@@ -217,9 +217,9 @@ const float WALL_GRAIN = 0.10;
 const float WALL_FOLD_LIFT = 0.36;
 const float WALL_RAY_LOW = 0.64;
 const float WALL_RAY_HIGH = 0.82;
-const float WALL_TOP_HIGH = 0.45;
-const float WALL_TOP_LOW = 1.50;
-const float WALL_TAIL = 2.60;
+const float WALL_TOP_HIGH = 0.35;
+const float WALL_TOP_LOW = 1.10;
+const float WALL_TAIL = 3.40;
 const float WALL_BODY_HIGH = 2.20;
 const float WALL_BODY_LOW = 3.10;
 const float WALL_BODY_LENGTH = 1.20;
@@ -392,7 +392,7 @@ const float WALL_END_FOG = 0.24;
 const float WALL_END_FLOOR = 0.0;
 const float WALL_END_SINK = 48.0;
 
-// Warm ember-crimson Nether palette; three middle shades share alpha 0.62 for OIT_TRANSMITTANCE.
+// Warm ember-crimson Nether palette. Three middle shades share alpha 0.62 for OIT_TRANSMITTANCE.
 const vec4 WALL_NETHER_SHADE[5] = vec4[5](
     vec4(vec3(92.0, 36.0, 30.0) / 255.0, 0.70),    // #5C241E
     vec4(vec3(132.0, 56.0, 44.0) / 255.0, 0.62),   // #84382C
@@ -403,7 +403,7 @@ const vec4 WALL_NETHER_SHADE[5] = vec4[5](
 const vec3 WALL_NETHER_GLOW = vec3(244.0, 166.0, 108.0) / 255.0;
 const vec3 WALL_NETHER_EMBER = vec3(255.0, 212.0, 156.0) / 255.0;
 
-// Cosmic lavender End palette; three middle shades share alpha 0.62 for OIT_TRANSMITTANCE.
+// Cosmic lavender End palette. Three middle shades share alpha 0.62 for OIT_TRANSMITTANCE.
 const vec4 WALL_END_SHADE[5] = vec4[5](
     vec4(vec3(58.0, 46.0, 110.0) / 255.0, 0.70),   // #3A2E6E
     vec4(vec3(90.0, 74.0, 168.0) / 255.0, 0.62),   // #5A4AA8
@@ -451,8 +451,8 @@ vec4 wallNetherField(vec4 coord, vec3 view, float fromTop, float fromBottom, flo
     float away = length(view);
     WallTexel t = wallTexel(coord, view);
     vec2 middle = t.q + 0.5;
-    float crest = (wallLutSmooth(vec2(coord.x * 0.35 + 17.0, gameTime * 640.0 + 43.0)).g - 0.5) * 1.8;
-    float depth = clamp(fromTop + t.middle - WALL_ROOM + crest, 0.0, 5.0);
+    float crest = (wallLutSmooth(vec2(coord.x * 0.18 + 17.0, gameTime * 640.0 + 43.0)).g - 0.5) * 0.9;
+    float depth = clamp(fromTop + t.middle - WALL_ROOM + crest, 0.0, 6.5);
     float bottomFade = wallEase(0.0, 2.0, fromBottom - t.middle);
     float emberShow = wallSnowShows(fromTop + t.middle, fromBottom - t.middle, WALL_SNOW_IN);
 
@@ -473,12 +473,13 @@ vec4 wallNetherField(vec4 coord, vec3 view, float fromTop, float fromBottom, flo
         return ember > 0.005 ? vec4(WALL_NETHER_EMBER, min(0.88 * ember * (1.0 + 0.18 * t.close), 0.96) * bottomFade * reach) : vec4(0.0);
     }
 
-    float bodyMask = wallEase(0.0, 4.5, depth);
+    float bodyMask = wallEase(0.0, 6.0, depth);
     #ifdef OIT_TRANSMITTANCE
     float alpha = mix(WALL_NETHER_SHADE[2].a * bodyMask, 0.88, ember);
     return vec4(0.0, 0.0, 0.0, min(alpha * (1.0 + 0.18 * t.close), 0.96) * bottomFade * reach);
     #else
-    float heat = wallLutSmooth(vec2(middle.x * 0.2 + 83.0, middle.y * 0.25 - gameTime * 1920.0 + 19.0)).b;
+    float heatRaw = wallLutSmooth(vec2(middle.x * 0.2 + 83.0, middle.y * 0.25 - gameTime * 1920.0 + 19.0)).b;
+    float heat = mix(0.5, heatRaw, 1.0 - 0.65 * smoothstep(28.0, 74.0, away));
     float glow = smoothstep(0.52, 0.85, heat);
     float blobs = wallBlobs(
         away,

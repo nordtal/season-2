@@ -360,6 +360,32 @@ class GroundsTest {
         assertEquals(70.0, shaped(76, valley).top(), 1e-6);
     }
 
+    @Test
+    void steppedShelfBesideHigherCliffProducesMonotonicSawtoothFreeContour() {
+        // Reproduces the Nether shelf-to-lava drop beside a rising cliff: shelf y=64 at x<=49, lava y=57 at 50..73,
+        // cliff y=85 at x>=74.
+        final IntUnaryOperator netherShelf = x -> {
+            if (x <= 39) {
+                return 67;
+            }
+            if (x <= 49) {
+                return 64;
+            }
+            if (x <= 73) {
+                return 57;
+            }
+            return 85;
+        };
+        double prev = shaped(45, netherShelf).top();
+        for (int x = 46; x <= 74; x++) {
+            final double cur = shaped(x, netherShelf).top();
+            assertTrue(cur >= prev - 1e-6, "sawtooth dip at x=" + x + " from " + prev + " to " + cur);
+            assertTrue(cur - prev <= 1.0, "abrupt jump at x=" + x + " from " + prev + " to " + cur);
+            prev = cur;
+        }
+        assertEquals(85.0, prev, 1e-6);
+    }
+
     private static Band.Ground shaped(final int x, final IntUnaryOperator height) {
         return Grounds.shape(new Panel(x + 0.5, 0.03, 0f), row(), near -> {
             final int surface = height.applyAsInt((int) Math.floor(near.x()));

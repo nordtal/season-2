@@ -34,20 +34,17 @@ final class Grounds {
     /** How far along the wall a panel's foot stays flat at a lower neighbour before ramping up. */
     static final double FOOT_FLAT = 3.0;
 
-    /** Minimum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
-    static final double MIN_SMOOTH_WIDTH = 56.0;
-
     /** Maximum cosine smoothing half-width along open-sky terrain slopes, in blocks. */
     static final double SPREAD = 64.0;
+
+    /** Parabolic upper-envelope drop factor in blocks per squared block of distance, keeping contours C1 smooth. */
+    private static final double PARABOLIC_DROP = 0.022;
 
     /** Maximum span between higher valley rims bridged by the upper chord, in blocks. */
     private static final double VALLEY_BRIDGE_SPAN = 80.0;
 
     /** Narrower half-width for End void panels so island rims stay local without lifting distant void strips. */
     private static final double END_VOID_SPREAD = 26.0;
-
-    /** Exponent flattening the upper cosine envelope so valleys stay smooth without U-dips or narrow peaks. */
-    private static final double SMOOTH_EXPONENT = 0.60;
 
     /** Fixed world height anchoring pure open-void End borders when no island stands within reach. */
     static final int END_VOID_GROUND = 62;
@@ -407,14 +404,9 @@ final class Grounds {
             }
             final int lowered = surface.low() + (int) Math.floor(Math.max(0.0, distance - FOOT_FLAT) * 1.5);
             foot = Math.min(foot, lowered);
-            final double over = surface.high() - own.high();
-            if (over > 0) {
-                final double width = Math.clamp(over * 4.0, MIN_SMOOTH_WIDTH, SPREAD);
-                if (distance < width) {
-                    final double envelope =
-                            Math.pow(0.5 * (1.0 + Math.cos(Math.PI * distance / width)), SMOOTH_EXPONENT);
-                    top = Math.max(top, own.high() + over * envelope);
-                }
+            // Parabolic dilation depends only on neighbour height and distance, preventing steps when own height drops.
+            top = Math.max(top, surface.high() - PARABOLIC_DROP * distance * distance);
+            if (distance >= 0.5) {
                 final int bucket = Math.clamp(Math.round(distance), 1, maxBucket);
                 final double proj = (other.x() - panel.x()) * tang[0] + (other.z() - panel.z()) * tang[1];
                 if (proj < -0.5) {
@@ -424,13 +416,12 @@ final class Grounds {
                 }
             }
         }
-        top = bridgeValley(own.high(), top, leftMax, rightMax);
+        top = bridgeValley(top, leftMax, rightMax);
         final int topQ = (int) Math.round(top * 4.0);
         return new Band.Ground(Math.min(foot, (int) Math.floor(top)), topQ, 0, 0);
     }
 
-    private static double bridgeValley(
-            final int ownHigh, final double baseTop, final int[] leftMax, final int[] rightMax) {
+    private static double bridgeValley(final double baseTop, final int[] leftMax, final int[] rightMax) {
         double top = baseTop;
         final int limit = Math.min(leftMax.length - 1, (int) SPREAD);
         for (int dl = 1; dl < limit; dl++) {
@@ -445,8 +436,11 @@ final class Grounds {
                     continue;
                 }
                 final double chord = hl + (hr - hl) * (double) dl / (dl + dr);
+                if (chord <= baseTop) {
+                    continue;
+                }
                 final double w = bridgeFade(dl + dr, VALLEY_BRIDGE_SPAN) * wl * bridgeFade(dr, SPREAD);
-                top = Math.max(top, ownHigh + (chord - ownHigh) * w);
+                top = Math.max(top, baseTop + (chord - baseTop) * w);
             }
         }
         return top;

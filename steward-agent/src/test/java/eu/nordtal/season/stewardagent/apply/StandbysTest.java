@@ -102,6 +102,21 @@ class StandbysTest {
     }
 
     @Test
+    void aStrayNonVersionedServerJarDoesNotShadowTheLiveServicesServerJar() throws IOException {
+        write("limbo/plugins/limbo-0.9.3.jar", "new");
+        write("limbo/.server/paper-0-backup.jar", "backup");
+        write("limbo/.server/paper-26.2-129.jar", "26.2");
+        mounted(DeclaredTopology.topology().standbyOf(Topology.LIMBO).orElseThrow());
+
+        final List<ApplyResult.Outcome> outcomes =
+                Standbys.fill(volumes, List.of(Topology.LIMBO), DeclaredTopology.topology());
+
+        assertTrue(
+                outcomes.stream().allMatch(outcome -> outcome.status() == ApplyResult.Status.DONE), detail(outcomes));
+        assertEquals("26.2", read("limbo-standby/.server/paper-26.2-129.jar"));
+    }
+
+    @Test
     void aJarTheLiveServiceNoLongerHasIsRemovedFromTheStandby() throws IOException {
         write("limbo/plugins/limbo-0.9.3.jar", "new");
         write("limbo-standby/plugins/limbo-0.9.2.jar", "old");

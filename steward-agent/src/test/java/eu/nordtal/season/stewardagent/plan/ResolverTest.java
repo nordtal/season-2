@@ -143,6 +143,26 @@ class ResolverTest {
     }
 
     @Test
+    void aNewerStrayServerJarBesideThePinnedJarReportsOutdatedSoCleanupRuns() throws IOException {
+        installCurrentEverything();
+        Files.writeString(volumes.resolve("proxy/.server/velocity-4.4.0-1.jar"), "newer");
+
+        final Installation installed = Installation.scan("proxy", volumes.resolve("proxy"));
+        assertEquals(
+                "velocity-4.4.0-1.jar",
+                installed.matching("velocity-4.3.1-45.jar").fileName());
+
+        final UpdatePlan plan = resolve();
+
+        assertEquals(Change.Status.OUTDATED, statusOf(plan, "proxy", "velocity"));
+        assertEquals(
+                "velocity-4.4.0-1.jar", changeFor(plan, "proxy", "velocity").installed());
+        assertEquals(
+                "velocity-4.3.1-45.jar",
+                changeFor(plan, "proxy", "velocity").wanted().fileName());
+    }
+
+    @Test
     void aDeploymentThatIsExactlyWhatTheSourcesSayIsUpToDateWithNoWork() throws IOException {
         installCurrentEverything();
 

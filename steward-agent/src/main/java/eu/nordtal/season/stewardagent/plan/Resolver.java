@@ -11,6 +11,7 @@ import eu.nordtal.season.stewardagent.source.GitHubReleases;
 import eu.nordtal.season.stewardagent.source.Modrinth;
 import eu.nordtal.season.stewardagent.source.PaperFill;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
+import eu.nordtal.season.stewardagent.source.Versions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -317,7 +318,7 @@ public final class Resolver {
         }
         try {
             final String latest = fill.newestStableVersion(Topology.VELOCITY, Platform.VELOCITY_FAMILY);
-            if (!Platform.VELOCITY_API.equals(latest)) {
+            if (Versions.compare(latest, Platform.VELOCITY_API) > 0) {
                 notes.add(TEXTS.report().velocityAhead(latest, Platform.VELOCITY_API));
             }
         } catch (final IOException ignored) {

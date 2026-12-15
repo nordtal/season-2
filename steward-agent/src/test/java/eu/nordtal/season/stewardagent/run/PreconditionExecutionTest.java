@@ -275,6 +275,53 @@ class PreconditionExecutionTest {
                 bound));
     }
 
+    @Test
+    void oneShotHandoverRefusesWhenAnExistingHoldIsLifted() throws IOException {
+        final Path volumes = temp.resolve("volumes-oneshot-lifted-hold");
+        final Path localJar = volumes.resolve("smp/plugins/smp-0.17.0.jar");
+        PluginJars.write(localJar, "{\"id\": \"smp\", \"local\": true}", Map.of("build.txt", "build-A"));
+        final String digestA = new LocalJars(volumes).freshDigestsOf("smp").get("smp-0.17.0.jar");
+
+        final Instant evaluatedAt = Instant.parse("2026-12-06T09:01:00Z");
+        final UpdatePlan releasePlan = smpReleasePlan("v0.18.0");
+        final UpdatePlanner.Evaluation reviewed = UpdatePlanner.evaluate(
+                releasePlan,
+                smpLocalImageAndJar(ImageResult.State.LOCAL, digestA, "sha256:localimage1", "sha256:remote1"),
+                smpTopology("ghcr.io/nordtal/smp:0.17.0"),
+                List.of(),
+                List.of("limbo"),
+                List.of(),
+                List.of(),
+                "0.17.0",
+                evaluatedAt,
+                UpdatePlanner.resolverRevisionOf(releasePlan),
+                Map.of("smp", Map.of("smp-0.17.0.jar", digestA)));
+        final PreconditionStore.Bound bound = reserveAndBind(reviewed, evaluatedAt, 52L);
+        final AgentWire.Topology newTopology = smpTopology("ghcr.io/nordtal/smp:0.18.0");
+        final ImageResult newImages =
+                smpLocalImageAndJar(ImageResult.State.OUTDATED, digestA, "sha256:localimage1", "sha256:remote2");
+
+        // Same hold still active passes; lifting the hold changes the scoped hold set and must refuse.
+        assertNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of("limbo"),
+                List.of(),
+                evaluatedAt.plusSeconds(10),
+                bound));
+        assertNotNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of(),
+                List.of(),
+                evaluatedAt.plusSeconds(11),
+                bound));
+    }
+
     private static PreconditionStore.Bound reserveReleaseHandover(
             final UpdatePlan releasePlan, final String digestA, final Instant evaluatedAt, final long runId) {
         final UpdatePlanner.Evaluation reviewed = UpdatePlanner.evaluate(

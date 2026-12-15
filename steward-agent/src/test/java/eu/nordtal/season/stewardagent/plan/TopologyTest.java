@@ -231,9 +231,9 @@ class TopologyTest {
                     version,
                     service.name() + " sets no SERVER_VERSION, so its entrypoint" + " cannot name the jar it runs");
 
-            // Paper is an exact Minecraft version and the proxy is Fill's name for Velocity's major; see Platform.
+            // Paper and Velocity both pin their exact compiled version; see Platform.
             final String expected =
-                    "velocity".equals(service.kind().fillProject()) ? Platform.VELOCITY_FAMILY : Platform.MINECRAFT;
+                    "velocity".equals(service.kind().fillProject()) ? Platform.VELOCITY_API : Platform.MINECRAFT;
             assertEquals(
                     expected,
                     version,

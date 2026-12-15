@@ -301,23 +301,28 @@ public final class Resolver {
     }
 
     /**
-     * The newest stable build inside {@link Platform#VELOCITY_FAMILY}.
+     * The newest stable build of {@link Platform#VELOCITY_API}, with a best-effort check for a newer minor in Fill.
      *
-     * Moving past {@link Platform#VELOCITY_API} is noted, not refused.
+     * A newer Velocity minor in {@link Platform#VELOCITY_FAMILY} is noted, never installed automatically.
      */
     private void resolveVelocity(
             final Map<String, RemoteFile> newest,
             final Map<String, MessageRef> failures,
             final List<MessageRef> notes) {
         try {
-            final String version = fill.newestStableVersion(Topology.VELOCITY, Platform.VELOCITY_FAMILY);
-            newest.put(Topology.VELOCITY, fill.newestStable(Topology.VELOCITY, version));
-
-            if (!Platform.VELOCITY_API.equals(version)) {
-                notes.add(TEXTS.report().velocityAhead(version, Platform.VELOCITY_API));
-            }
+            newest.put(Topology.VELOCITY, fill.newestStable(Topology.VELOCITY, Platform.VELOCITY_API));
         } catch (final IOException failed) {
             failures.put(Topology.VELOCITY, TEXTS.report().words(String.valueOf(failed.getMessage())));
+            return;
+        }
+        try {
+            final String latest = fill.newestStableVersion(Topology.VELOCITY, Platform.VELOCITY_FAMILY);
+            if (!Platform.VELOCITY_API.equals(latest)) {
+                notes.add(TEXTS.report().velocityAhead(latest, Platform.VELOCITY_API));
+            }
+        } catch (final IOException ignored) {
+            // Best-effort advisory check: keep the resolved pinned Velocity build when the family lookup fails.
+            log.debug("velocity family check skipped: cause={}", ignored.getMessage());
         }
     }
 

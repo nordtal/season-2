@@ -102,4 +102,14 @@ class EntrypointRulesTest {
                 "the entrypoint reads a player limit out of the environment again; the limit is a setting"
                         + " in the database, which an admin changes without a restart.");
     }
+
+    @Test
+    void aColdStartFetchesThePinnedServerVersionDirectlyWithoutExpandingAFamily() {
+        assertTrue(
+                script.contains("${FILL_API}/${SERVER_KIND}/versions/${SERVER_VERSION}/builds"),
+                "entrypoint.sh must fetch builds for the exact SERVER_VERSION directly on a cold start");
+        assertFalse(
+                script.contains(".versions[$family]"),
+                "entrypoint.sh must not resolve a Fill family into a newer minor version on a cold start");
+    }
 }

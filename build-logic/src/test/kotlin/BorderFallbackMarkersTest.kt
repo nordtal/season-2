@@ -230,7 +230,7 @@ class BorderFallbackMarkersTest {
                 val red = (rgb ushr 16) and 255
                 val green = (rgb ushr 8) and 255
                 val blue = rgb and 255
-                assertTrue(green >= 110 && red > green && blue > red, "dark or non-violet crest at ($x,$y)")
+                assertTrue(blue > red && red > green, "non-violet crest at ($x,$y)")
                 y
             }
         assertEquals(contour.first(), contour.last(), "the wave must wrap seamlessly")
@@ -242,7 +242,7 @@ class BorderFallbackMarkersTest {
         val end = texture(textures, "end_body_t0")
         val nether = texture(textures, "nether_body_t0")
         val netherTop = texture(textures, "nether_top_t0")
-        for ((body, alpha) in listOf(end to 146, nether to 156)) {
+        for ((body, alpha) in listOf(end to 146, nether to 136)) {
             val marker = BorderFallbacks.BODY_MARKER_RGBS[if (body == end) 2 else 1]
             val laneCorners = (0 until 8).flatMap { lane -> listOf(lane * 16, lane * 16 + 15) }
             val interiorRows =

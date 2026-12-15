@@ -42,8 +42,8 @@ class WallDisplayTest {
         assertEquals(8 << 4 | 10 << 20, WallPackets.OVERWORLD_NIGHT_BRIGHT);
         assertEquals(WallPackets.OVERWORLD_DAY_BRIGHT, WallPackets.fallbackBright(Look.FIELD, false));
         assertEquals(WallPackets.OVERWORLD_NIGHT_BRIGHT, WallPackets.fallbackBright(Look.FIELD, true));
-        assertEquals(WallPackets.FULL_BRIGHT, WallPackets.fallbackBright(Look.NETHER, false));
-        assertEquals(WallPackets.FULL_BRIGHT, WallPackets.fallbackBright(Look.NETHER, true));
+        assertEquals(12 << 4 | 15 << 20, WallPackets.fallbackBright(Look.NETHER, false));
+        assertEquals(12 << 4 | 15 << 20, WallPackets.fallbackBright(Look.NETHER, true));
         assertEquals(10 << 4 | 15 << 20, WallPackets.fallbackBright(Look.END, false));
         assertEquals(10 << 4 | 15 << 20, WallPackets.fallbackBright(Look.END, true));
 

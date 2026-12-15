@@ -46,8 +46,8 @@ object BorderFallbacks {
 
     private const val BOTTOM_FADE_BLOCKS = 14
     private const val CREST_WIDTH = 128
-    private const val END_CREST_MIST = 0xAA92EE
-    private const val END_BOTTOM_MIST = 0x5E4CB8
+    private const val END_CREST_MIST = 0x241B40
+    private const val END_BOTTOM_MIST = 0x1A1430
     private const val SNOW_W = 128
     private const val SNOW_H = 128
     private const val SNOW_FRAMES = 64
@@ -98,7 +98,7 @@ object BorderFallbacks {
                 name = "field",
                 shades = intArrayOf(0x4688FA, 0x62A4FF, 0x90C4FF),
                 light = 0xD8ECFF,
-                mist = 0x80BAFF,
+                mist = 0x5682CC,
                 markerRgb = 0x62A4FE,
                 particleTint = SKY_SNOW_TINT,
                 particleSheet = null,
@@ -113,11 +113,11 @@ object BorderFallbacks {
                 name = "nether",
                 shades = intArrayOf(0xFF5208, 0xFF7B14, 0xFFAE2A),
                 light = 0xFFD966,
-                mist = 0xE86A1A,
+                mist = 0x3A1A14,
                 markerRgb = 0xFF7B15,
                 particleTint = 0xFFD8A0,
                 particleSheet = "nether_embers",
-                tiers = intArrayOf(156, 164, 172, 178, 180, 168, 126, 68),
+                tiers = intArrayOf(136, 144, 152, 158, 160, 148, 112, 60),
                 topBlocks = 10,
                 jaggedTop = false,
                 hasBottomFade = false,
@@ -128,7 +128,7 @@ object BorderFallbacks {
                 name = "end",
                 shades = intArrayOf(0x5E4CC4, 0x7662DC, 0x927EF0),
                 light = 0xB8A6FF,
-                mist = 0x826EE0,
+                mist = 0x20183A,
                 markerRgb = 0x7662DD,
                 particleTint = 0xE8E2FF,
                 particleSheet = "end_motes",
@@ -470,14 +470,7 @@ object BorderFallbacks {
                                 blendRgb(baseShade, look.light, midGlow * 0.22)
                             }
                         }
-                    val mistCap =
-                        if (look.hasBottomFade) {
-                            0.72
-                        } else if (look.jaggedTop) {
-                            0.45
-                        } else {
-                            0.65
-                        }
+                    val mistCap = if (look.jaggedTop) 0.85 else 0.92
                     img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased, mistCap)))
                 }
             }
@@ -515,8 +508,7 @@ object BorderFallbacks {
                     img.setRGB(x, y, 0)
                 } else {
                     val base = bodyShade(look, u, 0, w, bodyH)
-                    val mistMix = smoothstep(76.0, 20.0, opacity) * 0.55
-                    img.setRGB(x, y, argb(a, blendRgb(base, END_BOTTOM_MIST, mistMix)))
+                    img.setRGB(x, y, argb(a, applyFadeMist(base, END_BOTTOM_MIST, opacity, eased, 0.92)))
                 }
             }
         }
@@ -601,7 +593,7 @@ object BorderFallbacks {
                     when {
                         y == h - 1 -> body.getRGB(bx, 0)
                         a == 0 -> 0
-                        else -> argb(a, applyFadeMist(base, look.mist, opacity, envelope, 0.55))
+                        else -> argb(a, applyFadeMist(base, look.mist, opacity, envelope, 0.90))
                     }
                 img.setRGB(x, y, topPixel)
                 val bodyRow = y * (body.height / 2 - 1) / (h - 1)
@@ -631,10 +623,10 @@ object BorderFallbacks {
         mist: Int,
         opacity: Double,
         envelope: Double,
-        maxMix: Double = 0.90,
+        maxMix: Double = 0.92,
     ): Int {
-        val alphaMix = smoothstep(76.0, 14.0, opacity) * 0.85
-        val envMix = smoothstep(0.45, 0.02, envelope) * 0.70
+        val alphaMix = smoothstep(76.0, 22.0, opacity) * 0.92
+        val envMix = smoothstep(0.45, 0.04, envelope) * 0.85
         val mix = max(alphaMix, envMix).coerceIn(0.0, maxMix)
         return if (mix <= 0.0) rgb else blendRgb(rgb, mist, mix)
     }

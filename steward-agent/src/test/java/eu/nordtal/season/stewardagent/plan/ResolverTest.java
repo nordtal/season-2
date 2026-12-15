@@ -90,8 +90,10 @@ class ResolverTest {
 
         final UpdatePlan plan = resolve();
 
-        // A different prefix is a different jar: MISSING and not OUTDATED.
-        assertEquals(Change.Status.MISSING, statusOf(plan, "proxy", "velocity"));
+        // A newer minor of the same server kind is OUTDATED, not MISSING.
+        assertEquals(Change.Status.OUTDATED, statusOf(plan, "proxy", "velocity"));
+        assertEquals(
+                "velocity-4.3.1-45.jar", changeFor(plan, "proxy", "velocity").installed());
         assertTrue(plan.hasWork());
         assertEquals(
                 "velocity-4.4.0-31.jar",

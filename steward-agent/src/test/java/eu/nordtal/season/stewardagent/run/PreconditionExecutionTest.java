@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
 import eu.nordtal.season.internalapi.agent.UpdatePreviewWire;
@@ -18,6 +19,7 @@ import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.descriptor.LocalJars;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
+import eu.nordtal.season.stewardagent.plan.Work;
 import eu.nordtal.season.stewardagent.source.Checksum;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
 import java.io.IOException;
@@ -185,16 +187,100 @@ class PreconditionExecutionTest {
         PluginJars.write(localJar, "{\"id\": \"smp\", \"local\": true}", Map.of("build.txt", "build-A"));
         final String digestA = new LocalJars(volumes).freshDigestsOf("smp").get("smp-0.17.0.jar");
 
-        final AgentWire.Topology topology = smpTopology();
-        final UpdatePlan releasePlan = smpReleasePlan("v0.18.0");
-        final ImageResult images = smpLocalImageAndJar(digestA);
         final Instant evaluatedAt = Instant.parse("2026-12-06T09:01:00Z");
+        final UpdatePlan releasePlan = smpReleasePlan("v0.18.0");
+        final PreconditionStore.Bound bound = reserveReleaseHandover(releasePlan, digestA, evaluatedAt, 50L);
+        final AgentWire.Topology newTopology = smpTopology("ghcr.io/nordtal/smp:0.18.0");
+        final ImageResult newImages =
+                smpLocalImageAndJar(ImageResult.State.OUTDATED, digestA, "sha256:localimage1", "sha256:remote2");
 
-        // Long-running agent at 0.17.0 evaluates and reserves the release upgrade to v0.18.0.
+        // One-shot container runs at 0.18.0 with the new-release topology and OUTDATED ImageResult.
+        assertNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of(),
+                List.of(),
+                evaluatedAt.plusSeconds(10),
+                bound));
+
+        // A changed local image ID must be refused across handover.
+        final ImageResult driftedImage =
+                smpLocalImageAndJar(ImageResult.State.OUTDATED, digestA, "sha256:localimage2", "sha256:remote2");
+        assertNotNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                driftedImage,
+                newTopology,
+                List.of(),
+                List.of(),
+                evaluatedAt.plusSeconds(15),
+                bound));
+
+        // If a local jar changes on disk before the one-shot runs, verification must still refuse.
+        PluginJars.write(localJar, "{\"id\": \"smp\", \"local\": true}", Map.of("build.txt", "build-B"));
+        assertNotNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of(),
+                List.of(),
+                evaluatedAt.plusSeconds(20),
+                bound));
+    }
+
+    @Test
+    void oneShotHandoverRefusesDifferentSeasonTagNewHoldOrMissingSecret() throws IOException {
+        final Path volumes = temp.resolve("volumes-oneshot-invariants");
+        final Path localJar = volumes.resolve("smp/plugins/smp-0.17.0.jar");
+        PluginJars.write(localJar, "{\"id\": \"smp\", \"local\": true}", Map.of("build.txt", "build-A"));
+        final String digestA = new LocalJars(volumes).freshDigestsOf("smp").get("smp-0.17.0.jar");
+
+        final Instant evaluatedAt = Instant.parse("2026-12-06T09:01:00Z");
+        final UpdatePlan releasePlan = smpReleasePlan("v0.18.0");
+        final PreconditionStore.Bound bound = reserveReleaseHandover(releasePlan, digestA, evaluatedAt, 51L);
+        final AgentWire.Topology newTopology = smpTopology("ghcr.io/nordtal/smp:0.18.0");
+        final ImageResult newImages =
+                smpLocalImageAndJar(ImageResult.State.OUTDATED, digestA, "sha256:localimage1", "sha256:remote2");
+
+        assertNotNull(verifyOneShot(
+                volumes,
+                smpReleasePlan("v0.19.0"),
+                newImages,
+                newTopology,
+                List.of(),
+                List.of(),
+                evaluatedAt.plusSeconds(12),
+                bound));
+        assertNotNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of("smp"),
+                List.of(),
+                evaluatedAt.plusSeconds(13),
+                bound));
+        assertNotNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of(),
+                List.of(new Work.Finding(
+                        "smp", RunStep.Outcome.WARNING, RunStep.Reason.MISSING_SECRET, List.of("KEY"))),
+                evaluatedAt.plusSeconds(14),
+                bound));
+    }
+
+    private static PreconditionStore.Bound reserveReleaseHandover(
+            final UpdatePlan releasePlan, final String digestA, final Instant evaluatedAt, final long runId) {
         final UpdatePlanner.Evaluation reviewed = UpdatePlanner.evaluate(
                 releasePlan,
-                images,
-                topology,
+                smpLocalImageAndJar(ImageResult.State.LOCAL, digestA, "sha256:localimage1", "sha256:remote1"),
+                smpTopology("ghcr.io/nordtal/smp:0.17.0"),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -205,22 +291,12 @@ class PreconditionExecutionTest {
                 Map.of("smp", Map.of("smp-0.17.0.jar", digestA)));
         assertEquals(Release.Standing.NEWER, reviewed.standing());
         assertEquals(2, reviewed.localReplacements().size());
-
-        final PreconditionStore.Bound bound = reserveAndBind(reviewed, evaluatedAt, 50L);
-
-        // One-shot container runs at 0.18.0 (equals target release): verification must still pass.
-        assertNull(verifyOneShot(volumes, releasePlan, images, topology, evaluatedAt.plusSeconds(10), bound));
-
-        // If a local jar changes on disk before the one-shot runs, verification must still refuse.
-        PluginJars.write(localJar, "{\"id\": \"smp\", \"local\": true}", Map.of("build.txt", "build-B"));
-        assertNotNull(verifyOneShot(volumes, releasePlan, images, topology, evaluatedAt.plusSeconds(20), bound));
+        return reserveAndBind(reviewed, evaluatedAt, runId);
     }
 
-    private static AgentWire.Topology smpTopology() {
+    private static AgentWire.Topology smpTopology(final String image) {
         return new AgentWire.Topology(
-                List.of(new AgentWire.Service(
-                        "smp", "ghcr.io/nordtal/smp:0.17.0", true, true, null, null, AgentWire.Renewal.RUN)),
-                List.of());
+                List.of(new AgentWire.Service("smp", image, true, true, null, null, AgentWire.Renewal.RUN)), List.of());
     }
 
     private static UpdatePlan smpReleasePlan(final String tag) {
@@ -239,19 +315,18 @@ class PreconditionExecutionTest {
                 List.of());
     }
 
-    private static ImageResult smpLocalImageAndJar(final String jarDigest) {
-        return ImageResult.of(Map.of("smp", ImageResult.State.LOCAL))
+    private static ImageResult smpLocalImageAndJar(
+            final ImageResult.State state, final String jarDigest, final String imageId, final String remoteDigest) {
+        return ImageResult.of(Map.of("smp", state))
                 .withLocalBuilds(Map.of(
                         "smp",
                         new ImageResult.LocalBuild(
                                 "ghcr.io/nordtal/smp:0.17.0",
                                 List.of("smp-0.17.0.jar"),
-                                "sha256:localimage1",
+                                imageId,
                                 Map.of("smp-0.17.0.jar", jarDigest))))
-                .withIdentities(Map.of(
-                        "smp",
-                        new ImageResult.Identity(
-                                "ghcr.io/nordtal/smp:0.17.0", "sha256:localimage1", "sha256:remote1")));
+                .withIdentities(
+                        Map.of("smp", new ImageResult.Identity("ghcr.io/nordtal/smp:0.17.0", imageId, remoteDigest)));
     }
 
     private static PreconditionStore.Bound reserveAndBind(
@@ -264,7 +339,10 @@ class PreconditionExecutionTest {
                 true,
                 operator,
                 reviewed.localReplacements(),
-                reviewed.ownVersion());
+                reviewed.ownVersion(),
+                reviewed.preview().seasonTag(),
+                reviewed.holds(),
+                reviewed.missingSecrets());
         assertTrue(store.bind(token, runId));
         return store.findForRun(runId).orElseThrow();
     }
@@ -274,6 +352,8 @@ class PreconditionExecutionTest {
             final UpdatePlan releasePlan,
             final ImageResult images,
             final AgentWire.Topology topology,
+            final List<String> holds,
+            final List<Work.Finding> missingSecrets,
             final Instant at,
             final PreconditionStore.Bound bound) {
         return PreconditionStore.verify(
@@ -282,9 +362,9 @@ class PreconditionExecutionTest {
                 images,
                 topology,
                 List.of(),
+                holds,
                 List.of(),
-                List.of(),
-                List.of(),
+                missingSecrets,
                 at,
                 "0.18.0",
                 true,

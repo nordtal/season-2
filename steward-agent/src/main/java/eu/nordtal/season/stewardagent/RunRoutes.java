@@ -204,7 +204,10 @@ final class RunRoutes {
                 check.replaceLocal(),
                 check.actor(),
                 preview.localReplacements(),
-                fresh.ownVersion());
+                fresh.ownVersion(),
+                preview.seasonTag(),
+                fresh.holds(),
+                fresh.missingSecrets());
         ctx.json(new UpdatePreviewWire.PreconditionResult(true, token, null, null, preview));
     }
 

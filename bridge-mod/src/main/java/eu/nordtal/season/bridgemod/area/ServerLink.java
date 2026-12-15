@@ -81,14 +81,12 @@ public final class ServerLink {
         clearSession();
     }
 
-    /** Clears transient interaction and overlay state on a local dimension switch while awaiting the server's sync. */
+    /** Clears interaction state on a dimension switch; the server pushes new overlay regions. */
     public void onDimensionChanged() {
         if (editor != null) {
             editor.clearInteraction();
         }
         hoveredBox = -1;
-        overlayWorld = "";
-        overlayRegions = List.of();
     }
 
     /** Applies one server-to-client message decoded from {@code nordtal:areas}. */
@@ -98,7 +96,10 @@ public final class ServerLink {
                 if (ack.protocolVersion() == AreaProtocol.VERSION) {
                     connected = true;
                     overlayAllowed = ack.overlayAllowed();
-                    if (overlayAllowed && !overlayEnabled.isEmpty()) {
+                    if (!overlayAllowed) {
+                        overlayWorld = "";
+                        overlayRegions = List.of();
+                    } else if (!overlayEnabled.isEmpty()) {
                         sender.accept(new OverlayFilter(Set.copyOf(overlayEnabled)));
                     }
                 }

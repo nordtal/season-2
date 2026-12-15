@@ -178,7 +178,11 @@ class ServerLinkTest {
         assertEquals(1, link.visibleOverlayBoxes().size());
 
         link.onDimensionChanged();
-        assertFalse(link.hasVisuals());
+        assertTrue(link.hasVisuals());
         assertTrue(link.isOverlayEnabled(OverlayCategory.SPAWN_EXCEPTIONS));
+
+        link.onMessage(new HelloAck(AreaProtocol.VERSION, false));
+        assertFalse(link.overlayAllowed());
+        assertFalse(link.hasVisuals());
     }
 }

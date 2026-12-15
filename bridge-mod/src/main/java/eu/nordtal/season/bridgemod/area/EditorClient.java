@@ -135,8 +135,9 @@ public final class EditorClient {
                     .mapToInt(widget -> widget.getY() + widget.getHeight())
                     .max()
                     .orElse(scaledHeight / 2 + 80);
-            final int x = (scaledWidth - PAUSE_BUTTON_WIDTH) / 2;
-            final int y = Math.min(maxBottom + 4, scaledHeight - PAUSE_BUTTON_HEIGHT - 4);
+            final boolean fitsBelow = maxBottom + 4 + PAUSE_BUTTON_HEIGHT <= scaledHeight - 4;
+            final int x = fitsBelow ? (scaledWidth - PAUSE_BUTTON_WIDTH) / 2 : scaledWidth - PAUSE_BUTTON_WIDTH - 6;
+            final int y = fitsBelow ? maxBottom + 4 : 6;
             widgets.add(net.minecraft.client.gui.components.Button.builder(
                             Component.translatable("nordtal-bridge.overlay.pause_button"),
                             b -> client.gui.setScreen(new OverlayMenu(LINK, screen)))

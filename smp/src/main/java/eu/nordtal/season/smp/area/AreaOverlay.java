@@ -1,5 +1,6 @@
 package eu.nordtal.season.smp.area;
 
+import eu.nordtal.season.areaprotocol.AreaProtocol;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Message;
 import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayBatch;
 import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayCategory;
@@ -82,8 +83,12 @@ public final class AreaOverlay {
     public void refreshAll() {
         for (final UUID id : List.copyOf(subscriptions.keySet())) {
             final Player player = plugin.getServer().getPlayer(id);
-            if (player == null || !channel.hasMod(id) || !adminOverlay.test(id)) {
+            if (player == null || !channel.hasMod(id)) {
                 subscriptions.remove(id);
+                continue;
+            }
+            if (!adminOverlay.test(id)) {
+                revoke(player);
                 continue;
             }
             final Set<OverlayCategory> wanted = subscriptions.get(id);
@@ -99,7 +104,7 @@ public final class AreaOverlay {
         }
         final UUID id = player.getUniqueId();
         if (!adminOverlay.test(id)) {
-            subscriptions.remove(id);
+            revoke(player);
             return;
         }
         if (filter.categories().isEmpty()) {
@@ -114,12 +119,20 @@ public final class AreaOverlay {
     private void sync(final Player player) {
         final UUID id = player.getUniqueId();
         if (!adminOverlay.test(id)) {
-            subscriptions.remove(id);
+            revoke(player);
             return;
         }
         final Set<OverlayCategory> wanted = subscriptions.get(id);
         if (wanted != null) {
             push(player, wanted);
+        }
+    }
+
+    private void revoke(final Player player) {
+        final boolean hadSubscription = subscriptions.remove(player.getUniqueId()) != null;
+        if (hadSubscription && channel.hasMod(player.getUniqueId())) {
+            channel.send(player, new OverlayBatch("", List.of()));
+            channel.send(player, new AreaProtocol.HelloAck(AreaProtocol.VERSION, false));
         }
     }
 

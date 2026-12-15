@@ -1,20 +1,31 @@
 package eu.nordtal.season.bridgemod.area;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.brigadier.Command;
 import eu.nordtal.season.areaprotocol.AreaProtocol;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayCategory;
 import eu.nordtal.season.areaprotocol.AreaProtocol.SessionMode;
 import eu.nordtal.season.areaprotocol.Corner;
 import eu.nordtal.season.bridgemod.area.AreaEditor.Action;
 import eu.nordtal.season.bridgemod.area.AreaEditor.Button;
 import eu.nordtal.season.bridgemod.area.AreaEditor.Hint;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents;
 import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
@@ -23,9 +34,13 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -39,6 +54,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Wires the {@code nordtal:areas} protocol, click-first editor input, rendering and crosshair hints into the client.
@@ -46,6 +63,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class EditorClient {
 
+    private static final Logger LOG = LoggerFactory.getLogger("nordtal-bridge");
     private static final int HINT_TEXT = 0xFFF2F5F8;
     private static final int HINT_KEY = 0xFFFFD60A;
     private static final int HINT_BACKDROP = 0xB0101820;
@@ -54,8 +72,14 @@ public final class EditorClient {
     private static final int HINT_PAD_X = 5;
     private static final int HINT_PAD_Y = 3;
     private static final int HINT_COLUMN_GAP = 8;
+    private static final int PAUSE_BUTTON_WIDTH = 204;
+    private static final int PAUSE_BUTTON_HEIGHT = 20;
 
-    private static final ServerLink LINK = new ServerLink(EditorClient::send);
+    private static final Path OVERLAY_PREFS =
+            FabricLoader.getInstance().getConfigDir().resolve(OverlayPreferences.FILE);
+    private static final ServerLink LINK =
+            new ServerLink(EditorClient::send, OverlayPreferences.read(OVERLAY_PREFS), EditorClient::saveOverlayPrefs);
+    private static @Nullable KeyMapping overlayKey;
     private static @Nullable ResourceKey<Level> lastDimension;
 
     private EditorClient() {}
@@ -84,6 +108,49 @@ public final class EditorClient {
             lastDimension = null;
         });
         registerInputAndRendering();
+        registerOverlayEntryPoints();
+    }
+
+    private static void registerOverlayEntryPoints() {
+        final KeyMapping.Category category =
+                KeyMapping.Category.register(Identifier.fromNamespaceAndPath("nordtal-bridge", "nordtal"));
+        overlayKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.nordtal-bridge.area_overlay", InputConstants.UNKNOWN.getValue(), category));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
+                dispatcher.register(ClientCommands.literal("areas").executes(context -> {
+                    if (!LINK.overlayAllowed()) {
+                        context.getSource().sendError(Component.translatable("nordtal-bridge.overlay.unavailable"));
+                        return 0;
+                    }
+                    final Minecraft client = context.getSource().getClient();
+                    client.schedule(() -> client.gui.setScreen(new OverlayMenu(LINK, null)));
+                    return Command.SINGLE_SUCCESS;
+                })));
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (!(screen instanceof final PauseScreen pause) || !pause.showsPauseMenu() || !LINK.overlayAllowed()) {
+                return;
+            }
+            final List<AbstractWidget> widgets = Screens.getWidgets(screen);
+            final int maxBottom = widgets.stream()
+                    .mapToInt(widget -> widget.getY() + widget.getHeight())
+                    .max()
+                    .orElse(scaledHeight / 2 + 80);
+            final int x = (scaledWidth - PAUSE_BUTTON_WIDTH) / 2;
+            final int y = Math.min(maxBottom + 4, scaledHeight - PAUSE_BUTTON_HEIGHT - 4);
+            widgets.add(net.minecraft.client.gui.components.Button.builder(
+                            Component.translatable("nordtal-bridge.overlay.pause_button"),
+                            b -> client.gui.setScreen(new OverlayMenu(LINK, screen)))
+                    .bounds(x, y, PAUSE_BUTTON_WIDTH, PAUSE_BUTTON_HEIGHT)
+                    .build());
+        });
+    }
+
+    private static void saveOverlayPrefs(final Set<OverlayCategory> enabled) {
+        try {
+            OverlayPreferences.write(OVERLAY_PREFS, enabled);
+        } catch (final IOException failure) {
+            LOG.warn("area overlay preferences not saved: file={}", OVERLAY_PREFS, failure);
+        }
     }
 
     private static void registerInputAndRendering() {
@@ -99,11 +166,11 @@ public final class EditorClient {
             return editor == null || !holdsPolygonTool(inventory.player) || !editor.scroll(vertical);
         });
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-            if (LINK.mode() == SessionMode.NONE) {
+            if (!LINK.hasVisuals()) {
                 return;
             }
             final Minecraft client = Minecraft.getInstance();
-            if (client.gui.screen() == null && client.player != null) {
+            if (LINK.mode() != SessionMode.NONE && client.gui.screen() == null && client.player != null) {
                 updateHover(client, client.player);
             }
             AreaRenderer.submit(
@@ -141,7 +208,18 @@ public final class EditorClient {
         }
         lastDimension = currentDimension;
         final LocalPlayer player = client.player;
-        if (player == null || client.gui.screen() != null || LINK.mode() == SessionMode.NONE) {
+        if (player == null || client.gui.screen() != null) {
+            return;
+        }
+        if (overlayKey != null) {
+            while (overlayKey.consumeClick()) {
+                if (LINK.overlayAllowed()) {
+                    client.gui.setScreen(new OverlayMenu(LINK, null));
+                    return;
+                }
+            }
+        }
+        if (LINK.mode() == SessionMode.NONE) {
             return;
         }
         if (LINK.mode() == SessionMode.POLYGON_EDITOR) {

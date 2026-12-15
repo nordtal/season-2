@@ -6,6 +6,10 @@ import eu.nordtal.season.areaprotocol.AreaProtocol.Cancel;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Hello;
 import eu.nordtal.season.areaprotocol.AreaProtocol.HelloAck;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Message;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayBatch;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayCategory;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayFilter;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayRegion;
 import eu.nordtal.season.areaprotocol.AreaProtocol.PolygonRegion;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Redo;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Region;
@@ -17,7 +21,9 @@ import eu.nordtal.season.areaprotocol.AreaProtocol.SessionMode;
 import eu.nordtal.season.areaprotocol.AreaProtocol.ToggleBlock;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Undo;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +34,8 @@ import org.jspecify.annotations.Nullable;
 public final class ServerLink {
 
     private final Consumer<Message> sender;
+    private final Consumer<Set<OverlayCategory>> saveOverlayPreferences;
+    private final EnumSet<OverlayCategory> overlayEnabled = EnumSet.noneOf(OverlayCategory.class);
     private boolean helloSent;
     private boolean connected;
     private boolean overlayAllowed;
@@ -39,9 +47,20 @@ public final class ServerLink {
     private List<AreaPolygon> contextPolygons = List.of();
     private List<BoxRegion> boxes = List.of();
     private int hoveredBox = -1;
+    private String overlayWorld = "";
+    private List<OverlayRegion> overlayRegions = List.of();
 
     public ServerLink(final Consumer<Message> sender) {
+        this(sender, Set.of(), ignored -> {});
+    }
+
+    public ServerLink(
+            final Consumer<Message> sender,
+            final Set<OverlayCategory> initialOverlay,
+            final Consumer<Set<OverlayCategory>> saveOverlayPreferences) {
         this.sender = sender;
+        this.saveOverlayPreferences = saveOverlayPreferences;
+        this.overlayEnabled.addAll(initialOverlay);
     }
 
     /** Sends {@link Hello} once per connection when the server advertises {@code nordtal:areas}. */
@@ -52,20 +71,24 @@ public final class ServerLink {
         }
     }
 
-    /** Resets all handshake and session state on server disconnect. */
+    /** Resets all handshake, overlay and session state on server disconnect. */
     public void onDisconnect() {
         helloSent = false;
         connected = false;
         overlayAllowed = false;
+        overlayWorld = "";
+        overlayRegions = List.of();
         clearSession();
     }
 
-    /** Clears transient interaction state on a local dimension switch while awaiting the server's sync. */
+    /** Clears transient interaction and overlay state on a local dimension switch while awaiting the server's sync. */
     public void onDimensionChanged() {
         if (editor != null) {
             editor.clearInteraction();
         }
         hoveredBox = -1;
+        overlayWorld = "";
+        overlayRegions = List.of();
     }
 
     /** Applies one server-to-client message decoded from {@code nordtal:areas}. */
@@ -75,12 +98,19 @@ public final class ServerLink {
                 if (ack.protocolVersion() == AreaProtocol.VERSION) {
                     connected = true;
                     overlayAllowed = ack.overlayAllowed();
+                    if (overlayAllowed && !overlayEnabled.isEmpty()) {
+                        sender.accept(new OverlayFilter(Set.copyOf(overlayEnabled)));
+                    }
                 }
             }
             case RegionBatch batch -> applyBatch(batch);
             case RegionAdd add -> applyAdd(add);
             case RegionRemove remove -> applyRemove(remove);
             case RegionsClear ignored -> clearSession();
+            case OverlayBatch batch -> {
+                overlayWorld = batch.world();
+                overlayRegions = batch.regions();
+            }
             default -> {}
         }
     }
@@ -196,6 +226,75 @@ public final class ServerLink {
 
     public boolean overlayAllowed() {
         return overlayAllowed;
+    }
+
+    /** Whether {@code category} is currently toggled on in the local overlay preferences. */
+    public boolean isOverlayEnabled(final OverlayCategory category) {
+        return overlayEnabled.contains(category);
+    }
+
+    /** Updates one overlay category toggle, persists it locally and notifies the server when permitted. */
+    public void setOverlayCategory(final OverlayCategory category, final boolean enabled) {
+        final boolean changed = enabled ? overlayEnabled.add(category) : overlayEnabled.remove(category);
+        if (!changed) {
+            return;
+        }
+        final Set<OverlayCategory> snapshot = Set.copyOf(overlayEnabled);
+        saveOverlayPreferences.accept(snapshot);
+        if (connected && overlayAllowed) {
+            sender.accept(new OverlayFilter(snapshot));
+        }
+    }
+
+    /** Returns the visible read-only overlay polygons, optionally skipping {@link OverlayCategory#SPAWN}. */
+    public List<AreaPolygon> visibleOverlayPolygons(final boolean excludeSpawn) {
+        if (!overlayAllowed || overlayEnabled.isEmpty() || overlayRegions.isEmpty()) {
+            return List.of();
+        }
+        final List<AreaPolygon> visible = new ArrayList<>();
+        for (final OverlayRegion entry : overlayRegions) {
+            if (excludeSpawn && entry.category() == OverlayCategory.SPAWN) {
+                continue;
+            }
+            if (overlayEnabled.contains(entry.category()) && entry.region() instanceof final PolygonRegion polygon) {
+                visible.add(AreaPolygon.from(polygon));
+            }
+        }
+        return visible;
+    }
+
+    /** Returns the visible read-only overlay boxes (spawn exceptions). */
+    public List<BoxRegion> visibleOverlayBoxes() {
+        if (!overlayAllowed || overlayEnabled.isEmpty() || overlayRegions.isEmpty()) {
+            return List.of();
+        }
+        final List<BoxRegion> visible = new ArrayList<>();
+        for (final OverlayRegion entry : overlayRegions) {
+            if (overlayEnabled.contains(entry.category()) && entry.region() instanceof final BoxRegion box) {
+                visible.add(box);
+            }
+        }
+        return visible;
+    }
+
+    /** Whether any editing session or overlay region is currently visible for rendering. */
+    public boolean hasVisuals() {
+        if (mode != SessionMode.NONE) {
+            return true;
+        }
+        if (!overlayAllowed || overlayEnabled.isEmpty()) {
+            return false;
+        }
+        for (final OverlayRegion entry : overlayRegions) {
+            if (overlayEnabled.contains(entry.category())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public String overlayWorld() {
+        return overlayWorld;
     }
 
     public SessionMode mode() {

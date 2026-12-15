@@ -38,6 +38,8 @@ final class AreaRenderer {
     private static final int GHOST = 0xFFFFFF;
     private static final int SHADOW = 0x0B1A2A;
     private static final int LINE_ALPHA = 235;
+    private static final int OVERLAY_LINE_ALPHA = 210;
+    private static final int OVERLAY_FACE_ALPHA = 32;
     private static final int CONTEXT_LINE_ALPHA = 120;
     private static final int CONTEXT_FACE_ALPHA = 20;
     private static final int BOX_FACE_ALPHA = 72;
@@ -68,17 +70,54 @@ final class AreaRenderer {
 
     private AreaRenderer() {}
 
-    /** Submits the active session's polygons and boxes for this frame, seen from {@code camera}. */
+    /** Submits the active session and enabled admin overlay regions for this frame, seen from {@code camera}. */
     static void submit(
             final ServerLink link,
             final SubmitNodeCollector collector,
             final PoseStack poseStack,
             final CameraRenderState camera) {
+        final List<AreaPolygon> overlayPolygons =
+                link.visibleOverlayPolygons(link.mode() == SessionMode.SPAWN_EXCEPTIONS);
+        final List<BoxRegion> overlayBoxes = link.visibleOverlayBoxes();
+        if (!overlayPolygons.isEmpty() || !overlayBoxes.isEmpty()) {
+            submitOverlay(overlayPolygons, overlayBoxes, collector, poseStack, camera);
+        }
         if (link.mode() == SessionMode.POLYGON_EDITOR && link.editor() != null) {
             submitEditor(link.editor(), collector, poseStack, camera);
         } else if (link.mode() == SessionMode.SPAWN_EXCEPTIONS) {
             submitExceptions(link, collector, poseStack, camera);
         }
+    }
+
+    private static void submitOverlay(
+            final List<AreaPolygon> polygons,
+            final List<BoxRegion> boxes,
+            final SubmitNodeCollector collector,
+            final PoseStack poseStack,
+            final CameraRenderState camera) {
+        final Vec3 at = camera.pos;
+        poseStack.pushPose();
+        poseStack.translate(-at.x, -at.y, -at.z);
+        collector.submitCustomGeometry(poseStack, RenderTypes.lines(), (pose, lines) -> {
+            for (final AreaPolygon polygon : polygons) {
+                readOnlyOutline(pose, lines, polygon, at.y, OVERLAY_LINE_ALPHA);
+            }
+            for (final BoxRegion region : boxes) {
+                outlineBox(pose, lines, region, region.color(), OVERLAY_LINE_ALPHA, MARKER_WIDTH);
+            }
+        });
+        collector.submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(), (pose, faces) -> {
+            for (final AreaPolygon polygon : polygons) {
+                readOnlyFaces(pose.pose(), faces, polygon, polygon.heights() ? OVERLAY_FACE_ALPHA : CONTEXT_FACE_ALPHA);
+            }
+            for (final BoxRegion region : boxes) {
+                fillBox(pose.pose(), faces, region, region.color(), BOX_FACE_ALPHA);
+            }
+        });
+        if (!polygons.isEmpty()) {
+            labels(polygons, collector, poseStack, camera, -1);
+        }
+        poseStack.popPose();
     }
 
     private static void submitEditor(
@@ -122,20 +161,15 @@ final class AreaRenderer {
         final int hovered = link.hoveredBox();
         collector.submitCustomGeometry(poseStack, RenderTypes.lines(), (pose, lines) -> {
             for (final AreaPolygon polygon : context) {
-                contextOutline(pose, lines, polygon);
+                readOnlyOutline(pose, lines, polygon, at.y, CONTEXT_LINE_ALPHA);
             }
             for (int i = 0; i < boxes.size(); i++) {
                 final BoxRegion region = boxes.get(i);
                 final boolean isHover = i == hovered;
-                box(
+                outlineBox(
                         pose,
                         lines,
-                        region.minX() - FLUSH,
-                        region.minY() - FLUSH,
-                        region.minZ() - FLUSH,
-                        region.maxX() + 1 + FLUSH,
-                        region.maxY() + 1 + FLUSH,
-                        region.maxZ() + 1 + FLUSH,
+                        region,
                         isHover ? HOVER : region.color(),
                         255,
                         isHover ? HIGHLIGHT_WIDTH : MARKER_WIDTH);
@@ -143,20 +177,15 @@ final class AreaRenderer {
         });
         collector.submitCustomGeometry(poseStack, RenderTypes.debugFilledBox(), (pose, faces) -> {
             for (final AreaPolygon polygon : context) {
-                contextFaces(pose.pose(), faces, polygon);
+                readOnlyFaces(pose.pose(), faces, polygon, CONTEXT_FACE_ALPHA);
             }
             for (int i = 0; i < boxes.size(); i++) {
                 final BoxRegion region = boxes.get(i);
                 final boolean isHover = i == hovered;
-                solidBox(
+                fillBox(
                         pose.pose(),
                         faces,
-                        region.minX() - FLUSH,
-                        region.minY() - FLUSH,
-                        region.minZ() - FLUSH,
-                        region.maxX() + 1 + FLUSH,
-                        region.maxY() + 1 + FLUSH,
-                        region.maxZ() + 1 + FLUSH,
+                        region,
                         isHover ? HOVER : region.color(),
                         isHover ? HIGHLIGHT_FACE_ALPHA : BOX_FACE_ALPHA);
             }
@@ -165,21 +194,66 @@ final class AreaRenderer {
         poseStack.popPose();
     }
 
-    private static void contextOutline(
-            final PoseStack.Pose pose, final VertexConsumer lines, final AreaPolygon polygon) {
+    private static void outlineBox(
+            final PoseStack.Pose pose,
+            final VertexConsumer lines,
+            final BoxRegion region,
+            final int rgb,
+            final int alpha,
+            final float width) {
+        box(
+                pose,
+                lines,
+                region.minX() - FLUSH,
+                region.minY() - FLUSH,
+                region.minZ() - FLUSH,
+                region.maxX() + 1 + FLUSH,
+                region.maxY() + 1 + FLUSH,
+                region.maxZ() + 1 + FLUSH,
+                rgb,
+                alpha,
+                width);
+    }
+
+    private static void fillBox(
+            final Matrix4f matrix, final VertexConsumer faces, final BoxRegion region, final int rgb, final int alpha) {
+        solidBox(
+                matrix,
+                faces,
+                region.minX() - FLUSH,
+                region.minY() - FLUSH,
+                region.minZ() - FLUSH,
+                region.maxX() + 1 + FLUSH,
+                region.maxY() + 1 + FLUSH,
+                region.maxZ() + 1 + FLUSH,
+                rgb,
+                alpha);
+    }
+
+    private static void readOnlyOutline(
+            final PoseStack.Pose pose,
+            final VertexConsumer lines,
+            final AreaPolygon polygon,
+            final double eyeY,
+            final int alpha) {
         final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
         final float y1 = (float) AreaTargeting.wallBottom(polygon);
         final float y2 = (float) AreaTargeting.wallTop(polygon);
+        final float marked = eyeLine(polygon, eyeY);
         final int rgb = polygon.color();
         for (int i = 0; i < outline.size(); i++) {
             final PolygonFootprint.Point a = outline.get(i);
             final PolygonFootprint.Point b = outline.get((i + 1) % outline.size());
-            line(pose, lines, a.x(), y1, a.z(), b.x(), y1, b.z(), rgb, CONTEXT_LINE_ALPHA, LINE_WIDTH);
-            line(pose, lines, a.x(), y2, a.z(), b.x(), y2, b.z(), rgb, CONTEXT_LINE_ALPHA, LINE_WIDTH);
+            line(pose, lines, a.x(), y1, a.z(), b.x(), y1, b.z(), rgb, alpha, LINE_WIDTH);
+            line(pose, lines, a.x(), y2, a.z(), b.x(), y2, b.z(), rgb, alpha, LINE_WIDTH);
+            if (!polygon.heights()) {
+                line(pose, lines, a.x(), marked, a.z(), b.x(), marked, b.z(), rgb, alpha / 2, LINE_WIDTH);
+            }
         }
     }
 
-    private static void contextFaces(final Matrix4f matrix, final VertexConsumer faces, final AreaPolygon polygon) {
+    private static void readOnlyFaces(
+            final Matrix4f matrix, final VertexConsumer faces, final AreaPolygon polygon, final int alpha) {
         final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
         final float y1 = (float) AreaTargeting.wallBottom(polygon);
         final float y2 = (float) AreaTargeting.wallTop(polygon);
@@ -187,28 +261,12 @@ final class AreaRenderer {
         for (int i = 0; i < outline.size(); i++) {
             final PolygonFootprint.Point a = outline.get(i);
             final PolygonFootprint.Point b = outline.get((i + 1) % outline.size());
-            quad(
-                    matrix,
-                    faces,
-                    a.x(),
-                    y1,
-                    a.z(),
-                    b.x(),
-                    y1,
-                    b.z(),
-                    b.x(),
-                    y2,
-                    b.z(),
-                    a.x(),
-                    y2,
-                    a.z(),
-                    rgb,
-                    CONTEXT_FACE_ALPHA);
+            quad(matrix, faces, a.x(), y1, a.z(), b.x(), y1, b.z(), b.x(), y2, b.z(), a.x(), y2, a.z(), rgb, alpha);
         }
         if (polygon.heights()) {
             final List<int[]> triangles = PolygonFootprint.triangulate(outline);
-            cap(matrix, faces, outline, triangles, y1, rgb, CONTEXT_FACE_ALPHA, false);
-            cap(matrix, faces, outline, triangles, y2, rgb, CONTEXT_FACE_ALPHA, true);
+            cap(matrix, faces, outline, triangles, y1, rgb, alpha, false);
+            cap(matrix, faces, outline, triangles, y2, rgb, alpha, true);
         }
     }
 

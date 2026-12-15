@@ -26,5 +26,15 @@
   "nordtal-bridge.editor.menu.confirm": "Bearbeitung abbrechen?",
   "nordtal-bridge.editor.menu.confirm.detail": "Alle Änderungen werden verworfen.",
   "nordtal-bridge.editor.menu.discard": "Änderungen verwerfen",
-  "nordtal-bridge.editor.menu.keep": "Weiter bearbeiten"
+  "nordtal-bridge.editor.menu.keep": "Weiter bearbeiten",
+  "key.category.nordtal-bridge.nordtal": "Nordtal",
+  "key.nordtal-bridge.area_overlay": "Bereichsübersicht",
+  "nordtal-bridge.overlay.pause_button": "Bereichsübersicht",
+  "nordtal-bridge.overlay.title": "Bereichsübersicht",
+  "nordtal-bridge.overlay.category.spawn": "Spawnbereiche",
+  "nordtal-bridge.overlay.category.spawn_exceptions": "Spawnausnahmen",
+  "nordtal-bridge.overlay.category.duels": "Duellbereiche",
+  "nordtal-bridge.overlay.category.borders": "Grenzbereiche",
+  "nordtal-bridge.overlay.done": "Fertig",
+  "nordtal-bridge.overlay.unavailable": "Die Bereichsübersicht ist auf diesem Server nicht verfügbar."
 }

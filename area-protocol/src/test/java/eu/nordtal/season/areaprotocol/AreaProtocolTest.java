@@ -11,6 +11,10 @@ import eu.nordtal.season.areaprotocol.AreaProtocol.HelloAck;
 import eu.nordtal.season.areaprotocol.AreaProtocol.InsertCorner;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Message;
 import eu.nordtal.season.areaprotocol.AreaProtocol.MoveCorner;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayBatch;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayCategory;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayFilter;
+import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayRegion;
 import eu.nordtal.season.areaprotocol.AreaProtocol.PolygonRegion;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Redo;
 import eu.nordtal.season.areaprotocol.AreaProtocol.RegionAdd;
@@ -24,6 +28,7 @@ import eu.nordtal.season.areaprotocol.AreaProtocol.ToggleBlock;
 import eu.nordtal.season.areaprotocol.AreaProtocol.Undo;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class AreaProtocolTest {
@@ -57,7 +62,15 @@ class AreaProtocolTest {
                 new ToggleBlock(12, 65, -8),
                 new Undo(),
                 new Redo(),
-                new Cancel());
+                new Cancel(),
+                new OverlayFilter(Set.of()),
+                new OverlayFilter(Set.of(OverlayCategory.SPAWN, OverlayCategory.BORDERS)),
+                new OverlayFilter(Set.of(OverlayCategory.values())),
+                new OverlayBatch(
+                        "nordtal",
+                        List.of(
+                                new OverlayRegion(OverlayCategory.SPAWN, polygon),
+                                new OverlayRegion(OverlayCategory.SPAWN_EXCEPTIONS, box))));
         for (final Message message : messages) {
             assertEquals(Optional.of(message), AreaProtocol.decode(AreaProtocol.encode(message)));
         }
@@ -71,6 +84,7 @@ class AreaProtocolTest {
         assertEquals(Optional.empty(), AreaProtocol.decode(new byte[] {99, 1, 0, 0, 0, 1}));
         assertEquals(Optional.empty(), AreaProtocol.decode(new byte[] {AreaProtocol.VERSION, 99}));
         assertEquals(Optional.empty(), AreaProtocol.decode(new byte[] {AreaProtocol.VERSION, 1, 0}));
+        assertEquals(Optional.empty(), AreaProtocol.decode(new byte[] {AreaProtocol.VERSION, 15, (byte) 0x80}));
     }
 
     @Test

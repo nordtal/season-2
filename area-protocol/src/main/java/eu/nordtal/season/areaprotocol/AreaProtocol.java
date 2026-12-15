@@ -7,9 +7,11 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,9 +43,12 @@ public final class AreaProtocol {
     private static final byte TYPE_UNDO = 12;
     private static final byte TYPE_REDO = 13;
     private static final byte TYPE_CANCEL = 14;
+    private static final byte TYPE_OVERLAY_FILTER = 15;
+    private static final byte TYPE_OVERLAY_BATCH = 16;
 
     private static final byte KIND_POLYGON = 1;
     private static final byte KIND_BOX = 2;
+    private static final int ALL_OVERLAY_MASK = (1 << OverlayCategory.values().length) - 1;
 
     private AreaProtocol() {}
 
@@ -56,6 +61,39 @@ public final class AreaProtocol {
         static @Nullable SessionMode fromOrdinal(final int ordinal) {
             final SessionMode[] values = values();
             return ordinal >= 0 && ordinal < values.length ? values[ordinal] : null;
+        }
+    }
+
+    /** One toggleable category of configured areas in the admin overlay. */
+    public enum OverlayCategory {
+        SPAWN(0x4CB4FF),
+        SPAWN_EXCEPTIONS(0x30D158),
+        DUELS(0xFF9F0A),
+        BORDERS(0xBF5AF2);
+
+        private final int color;
+
+        OverlayCategory(final int color) {
+            this.color = color;
+        }
+
+        /** The RGB tint shared by the world renderer and the overlay legend. */
+        public int color() {
+            return color;
+        }
+
+        static @Nullable OverlayCategory fromOrdinal(final int ordinal) {
+            final OverlayCategory[] values = values();
+            return ordinal >= 0 && ordinal < values.length ? values[ordinal] : null;
+        }
+    }
+
+    /** One read-only region belonging to an {@link OverlayCategory}. */
+    public record OverlayRegion(OverlayCategory category, Region region) {
+
+        public OverlayRegion {
+            Objects.requireNonNull(category, "category");
+            Objects.requireNonNull(region, "region");
         }
     }
 
@@ -124,7 +162,9 @@ public final class AreaProtocol {
                     ToggleBlock,
                     Undo,
                     Redo,
-                    Cancel {}
+                    Cancel,
+                    OverlayFilter,
+                    OverlayBatch {}
 
     /** Client handshake announcing its supported protocol version. */
     public record Hello(int protocolVersion) implements Message {}
@@ -206,6 +246,23 @@ public final class AreaProtocol {
     /** Client request to cancel and close the active capture session cleanly. */
     public record Cancel() implements Message {}
 
+    /** Client subscription naming which overlay categories the admin wants to see. */
+    public record OverlayFilter(Set<OverlayCategory> categories) implements Message {
+
+        public OverlayFilter {
+            categories = Set.copyOf(categories);
+        }
+    }
+
+    /** Server snapshot replacing all read-only admin overlay regions for {@code world}. */
+    public record OverlayBatch(String world, List<OverlayRegion> regions) implements Message {
+
+        public OverlayBatch {
+            Objects.requireNonNull(world, "world");
+            regions = List.copyOf(regions);
+        }
+    }
+
     /** Encodes {@code message} into a wire payload. */
     public static byte[] encode(final Message message) {
         Objects.requireNonNull(message, "message");
@@ -268,6 +325,27 @@ public final class AreaProtocol {
             case Undo ignored -> out.writeByte(TYPE_UNDO);
             case Redo ignored -> out.writeByte(TYPE_REDO);
             case Cancel ignored -> out.writeByte(TYPE_CANCEL);
+            case OverlayFilter filter -> writeOverlayFilter(out, filter);
+            case OverlayBatch batch -> writeOverlayBatch(out, batch);
+        }
+    }
+
+    private static void writeOverlayFilter(final DataOutputStream out, final OverlayFilter filter) throws IOException {
+        out.writeByte(TYPE_OVERLAY_FILTER);
+        int mask = 0;
+        for (final OverlayCategory category : filter.categories()) {
+            mask |= 1 << category.ordinal();
+        }
+        out.writeByte(mask);
+    }
+
+    private static void writeOverlayBatch(final DataOutputStream out, final OverlayBatch batch) throws IOException {
+        out.writeByte(TYPE_OVERLAY_BATCH);
+        out.writeUTF(batch.world());
+        out.writeInt(batch.regions().size());
+        for (final OverlayRegion entry : batch.regions()) {
+            out.writeByte(entry.category().ordinal());
+            writeRegion(out, entry.region());
         }
     }
 
@@ -365,8 +443,45 @@ public final class AreaProtocol {
             case TYPE_UNDO -> new Undo();
             case TYPE_REDO -> new Redo();
             case TYPE_CANCEL -> new Cancel();
+            case TYPE_OVERLAY_FILTER -> readOverlayFilter(in);
+            case TYPE_OVERLAY_BATCH -> readOverlayBatch(in);
             default -> null;
         };
+    }
+
+    private static @Nullable OverlayFilter readOverlayFilter(final DataInputStream in) throws IOException {
+        final int mask = in.readUnsignedByte();
+        if ((mask & ~ALL_OVERLAY_MASK) != 0) {
+            return null;
+        }
+        final Set<OverlayCategory> categories = EnumSet.noneOf(OverlayCategory.class);
+        for (final OverlayCategory category : OverlayCategory.values()) {
+            if ((mask & (1 << category.ordinal())) != 0) {
+                categories.add(category);
+            }
+        }
+        return new OverlayFilter(categories);
+    }
+
+    private static @Nullable OverlayBatch readOverlayBatch(final DataInputStream in) throws IOException {
+        final String world = in.readUTF();
+        final int count = in.readInt();
+        if (count < 0 || count > MAX_REGIONS) {
+            return null;
+        }
+        final List<OverlayRegion> regions = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            final OverlayCategory category = OverlayCategory.fromOrdinal(in.readUnsignedByte());
+            if (category == null) {
+                return null;
+            }
+            final Region region = readRegion(in);
+            if (region == null) {
+                return null;
+            }
+            regions.add(new OverlayRegion(category, region));
+        }
+        return new OverlayBatch(world, regions);
     }
 
     private static @Nullable RegionBatch readBatch(final DataInputStream in) throws IOException {

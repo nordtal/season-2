@@ -792,12 +792,13 @@ function tab.open(context)
       installPack()
     elseif action == "bridge" then
       instanceTask({ "installBridgeMod", { gh=context.bootstrap.gh } }, tr("minecraft.installing_bridge"), function()
-        ctl.readInstance()
-        table.insert(queue, function(done)
-          setStatus(tr("minecraft.bridge_installed"))
-          done()
+        ctl.readInstance(function(read)
+          if read and instance and instance.problem then
+            setStatus(instance.problem)
+          elseif read then
+            setStatus(tr("minecraft.bridge_installed"))
+          end
         end)
-        pump()
       end)
     elseif action == "choose" then
       local folder = api.chooseFolder{ title=tr("minecraft.choose"), path=instance and instance.instance or nil }

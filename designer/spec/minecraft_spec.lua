@@ -170,6 +170,16 @@ describe("minecraft", function()
       assert.same({ kind="text", text="minecraft.state_problem", color="bad", tip="Two jars." }, items[5])
     end)
 
+    it("shows missing Fabric API as a problem with the required version when the bridge mod is installed", function()
+      local items = minecraft.bar({
+        instance={ instance="/i", fabric=true, bridge="nordtal-bridge-0.63.0.jar", fabricApiRequired="0.169.0+26.3" },
+      }, tr)
+      assert.same({
+        kind="text", text="minecraft.state_problem", color="bad",
+        tip="minecraft.missing_fabric_api 0.169.0+26.3",
+      }, items[5])
+    end)
+
     it("shows the folder name of the instance and its whole path as the tip, on Windows too", function()
       assert.same({ "fabric", "/Users/me/mc/fabric/" },
         { minecraft.bar({ instance={ instance="/Users/me/mc/fabric/" } }, tr)[1].text,

@@ -137,6 +137,11 @@ function minecraft.bar(view, tr)
     table.insert(list, { kind="text", text=tr("minecraft.state_problem"), color="bad", tip=view.instance.problem })
     return list
   end
+  if jar and view.instance.fabricApiRequired and not view.instance.fabricApi then
+    table.insert(list, { kind="text", text=tr("minecraft.state_problem"), color="bad",
+                         tip=tr("minecraft.missing_fabric_api", view.instance.fabricApiRequired) })
+    return list
+  end
   -- A jar without a connection reads as unreachable
   local state = view.bridge or (jar and "unreachable" or "none")
   local item = { kind="text", text=tr("minecraft.state_" .. state), color=tones[state], tip=tr("minecraft.bridge_" .. state) }

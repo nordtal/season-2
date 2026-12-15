@@ -1,8 +1,11 @@
 import type { CommandRun } from "@/lib/api"
 import type { TopicId } from "@/lib/settings-registry"
 
+/** The lowest block on either axis of the overworld's map, as smp checks it. */
+export const MAP_MIN = 0
+
 /** The highest block on either axis of the overworld's map, as smp checks it. */
-const MAP_MAX = 10239
+export const MAP_MAX = 10239
 
 /** How far an overworld border region keeps from the edge of the map, so the vanilla border stays out of sight. */
 export const EDGE_MARGIN = 160
@@ -11,6 +14,16 @@ const SEED_STORAGE_KEY = "steward.area-draft.v1"
 
 /** A shape of the draft in the game, as smp answers a step of it. */
 export type AreaShape = { name: string; corners: { x: number; z: number }[]; bottom: number; top: number }
+
+/** Optional live player position reported by SMP while an in-game area draft is open. */
+export type LivePlayerPosition = { x: number; y?: number; z: number; world?: string }
+
+/** Geometry validation error on an area shape, mirroring Polygons.java on SMP. */
+export type AreaShapeProblem =
+  | { kind: "too-few-corners"; count: number }
+  | { kind: "self-intersects" }
+  | { kind: "outside-map"; x: number; z: number }
+  | { kind: "inverted-height"; bottom: number; top: number }
 
 /** Identifies which settings collection owns an in-game area draft. */
 export type AreaEditorPurpose =
@@ -37,6 +50,7 @@ export type LiveDraft = {
   world: string
   revision: number
   shapes: AreaShape[]
+  player?: LivePlayerPosition | null
 }
 
 export type ProtocolAnswer = {
@@ -49,6 +63,7 @@ export type ProtocolAnswer = {
   shapes: AreaShape[]
   activeMode: string | null
   playerWorld: string | null
+  player: LivePlayerPosition | null
 }
 
 function isCorner(value: unknown): value is { x: number; z: number } {
@@ -87,6 +102,47 @@ function isPurpose(value: unknown): value is AreaEditorPurpose {
   )
 }
 
+function parseLivePlayer(raw: Record<string, unknown>, fallbackWorld: string | null): LivePlayerPosition | null {
+  const nested = raw.player
+  if (
+    typeof nested === "object" &&
+    nested !== null &&
+    "x" in nested &&
+    typeof nested.x === "number" &&
+    Number.isFinite(nested.x) &&
+    "z" in nested &&
+    typeof nested.z === "number" &&
+    Number.isFinite(nested.z)
+  ) {
+    const y =
+      "y" in nested && typeof nested.y === "number" && Number.isFinite(nested.y) ? Math.round(nested.y) : undefined
+    const world =
+      "world" in nested && typeof nested.world === "string" && nested.world.length > 0
+        ? nested.world
+        : (fallbackWorld ?? undefined)
+    return {
+      x: Math.round(nested.x),
+      z: Math.round(nested.z),
+      ...(y !== undefined ? { y } : {}),
+      ...(world !== undefined ? { world } : {}),
+    }
+  }
+  if (
+    typeof raw.playerX === "number" &&
+    Number.isFinite(raw.playerX) &&
+    typeof raw.playerZ === "number" &&
+    Number.isFinite(raw.playerZ)
+  ) {
+    return {
+      x: Math.round(raw.playerX),
+      z: Math.round(raw.playerZ),
+      ...(typeof raw.playerY === "number" && Number.isFinite(raw.playerY) ? { y: Math.round(raw.playerY) } : {}),
+      ...(fallbackWorld ? { world: fallbackWorld } : {}),
+    }
+  }
+  return null
+}
+
 /** Parses structured area draft protocol fields from a completed SMP command run. */
 export function parseAreaDraftAnswer(run: CommandRun): ProtocolAnswer | undefined {
   const raw = run.answer
@@ -100,8 +156,9 @@ export function parseAreaDraftAnswer(run: CommandRun): ProtocolAnswer | undefine
   const shapes = Array.isArray(raw.shapes) && raw.shapes.every(isAreaShape) ? raw.shapes : []
   const activeMode = typeof raw.activeMode === "string" ? raw.activeMode : null
   const playerWorld = typeof raw.playerWorld === "string" ? raw.playerWorld : null
+  const player = parseLivePlayer(raw, playerWorld ?? world)
   if (status === null && world === null) return undefined
-  return { status, draftId, purpose, mode, world, revision, shapes, activeMode, playerWorld }
+  return { status, draftId, purpose, mode, world, revision, shapes, activeMode, playerWorld, player }
 }
 
 /** Returns the shapes a done draft step carries, or undefined when the answer has another shape. */
@@ -114,6 +171,90 @@ export function shapesOf(run: CommandRun): { world: string; shapes: AreaShape[] 
 /** The fewest blocks between a corner of `shape` and the edge of the overworld's map. */
 export function edgeDistance(shape: AreaShape): number {
   return Math.min(...shape.corners.map(({ x, z }) => Math.min(x, MAP_MAX - x, z, MAP_MAX - z)))
+}
+
+function cross(origin: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }): number {
+  return (a.x - origin.x) * (b.z - origin.z) - (a.z - origin.z) * (b.x - origin.x)
+}
+
+function dot(origin: { x: number; z: number }, a: { x: number; z: number }, b: { x: number; z: number }): number {
+  return (a.x - origin.x) * (b.x - origin.x) + (a.z - origin.z) * (b.z - origin.z)
+}
+
+function within(a: { x: number; z: number }, b: { x: number; z: number }, p: { x: number; z: number }): boolean {
+  return (
+    Math.min(a.x, b.x) <= p.x && p.x <= Math.max(a.x, b.x) && Math.min(a.z, b.z) <= p.z && p.z <= Math.max(a.z, b.z)
+  )
+}
+
+function segmentsTouch(
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+  c: { x: number; z: number },
+  d: { x: number; z: number },
+): boolean {
+  const d1 = Math.sign(cross(c, d, a))
+  const d2 = Math.sign(cross(c, d, b))
+  const d3 = Math.sign(cross(a, b, c))
+  const d4 = Math.sign(cross(a, b, d))
+  if (d1 * d2 < 0 && d3 * d4 < 0) return true
+  return (
+    (d1 === 0 && within(c, d, a)) ||
+    (d2 === 0 && within(c, d, b)) ||
+    (d3 === 0 && within(a, b, c)) ||
+    (d4 === 0 && within(a, b, d))
+  )
+}
+
+/**
+ * Returns whether any two edges of the closed polygon cross or touch, mirroring Polygons.selfIntersects on SMP.
+ * Consecutive duplicate corners and adjacent edges folding back onto each other count as self-intersecting.
+ */
+export function polygonSelfIntersects(corners: readonly { x: number; z: number }[]): boolean {
+  const n = corners.length
+  if (n < 3) return false
+  for (let i = 0; i < n; i++) {
+    const a = corners[i]
+    const b = corners[(i + 1) % n]
+    if (a.x === b.x && a.z === b.z) return true
+    for (let j = i + 1; j < n; j++) {
+      const c = corners[j]
+      const d = corners[(j + 1) % n]
+      const next = j === i + 1
+      const previous = i === 0 && j === n - 1
+      if (next || previous) {
+        const shared = next ? b : a
+        const own = next ? a : b
+        const other = next ? d : c
+        if (cross(shared, own, other) === 0 && dot(shared, own, other) > 0) return true
+      } else if (segmentsTouch(a, b, c, d)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/** Returns all blocking geometry validation issues on `shape`, matching Polygons.problem on SMP. */
+export function validateAreaShape(
+  shape: Pick<AreaShape, "corners" | "bottom" | "top">,
+  options: { heights: boolean; overworld: boolean },
+): AreaShapeProblem[] {
+  const problems: AreaShapeProblem[] = []
+  if (shape.corners.length < 3) {
+    problems.push({ kind: "too-few-corners", count: shape.corners.length })
+  }
+  if (options.overworld) {
+    const out = shape.corners.find((c) => c.x < MAP_MIN || c.x > MAP_MAX || c.z < MAP_MIN || c.z > MAP_MAX)
+    if (out) problems.push({ kind: "outside-map", x: out.x, z: out.z })
+  }
+  if (shape.corners.length >= 3 && polygonSelfIntersects(shape.corners)) {
+    problems.push({ kind: "self-intersects" })
+  }
+  if (options.heights && shape.bottom > shape.top) {
+    problems.push({ kind: "inverted-height", bottom: shape.bottom, top: shape.top })
+  }
+  return problems
 }
 
 /** Deterministic canonical fingerprint of a collection's world-scoped shapes for seed-change detection. */

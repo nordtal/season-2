@@ -7,8 +7,12 @@ import {
   areaSeedFingerprint,
   EDGE_MARGIN,
   edgeDistance,
+  LIVE_POLL_INTERVAL_MS,
   mergeInGameShapes,
+  parseAreaDraftAnswer,
+  polygonSelfIntersects,
   shapesOf,
+  validateAreaShape,
   writeSeedRecord,
   type AreaShape,
   type LiveDraft,
@@ -94,6 +98,81 @@ describe("border-editor helpers", () => {
       "nordtal:BrandNew",
     ])
     expect(createResult.firstAffectedIndex).toBe(3)
+  })
+
+  it("detects self-intersecting, out-of-bounds and inverted-height shapes matching Polygons.java", () => {
+    expect(
+      polygonSelfIntersects([
+        { x: 0, z: 0 },
+        { x: 10, z: 10 },
+        { x: 10, z: 0 },
+        { x: 0, z: 10 },
+      ]),
+    ).toBe(true)
+    expect(
+      polygonSelfIntersects([
+        { x: 0, z: 0 },
+        { x: 10, z: 0 },
+        { x: 10, z: 0 },
+        { x: 0, z: 10 },
+      ]),
+    ).toBe(true)
+    expect(
+      polygonSelfIntersects([
+        { x: 0, z: 0 },
+        { x: 60, z: 0 },
+        { x: 60, z: 40 },
+        { x: 30, z: 40 },
+        { x: 30, z: 20 },
+        { x: 0, z: 20 },
+      ]),
+    ).toBe(false)
+
+    const problems = validateAreaShape(
+      {
+        corners: [
+          { x: -5, z: 0 },
+          { x: 100, z: 100 },
+          { x: 100, z: 0 },
+          { x: 0, z: 100 },
+        ],
+        bottom: 120,
+        top: 60,
+      },
+      { heights: true, overworld: true },
+    )
+    expect(problems.map((p) => p.kind)).toEqual(["outside-map", "self-intersects", "inverted-height"])
+  })
+
+  it("parses optional live player coordinates from nested or flat protocol answers", () => {
+    const nested = parseAreaDraftAnswer({
+      id: "smp:1",
+      status: "DONE",
+      answer: {
+        status: "ok",
+        draftId: "d-1",
+        world: "nordtal",
+        revision: 2,
+        shapes: [TRIANGLE],
+        player: { x: 120.4, y: 64.9, z: 240.2, world: "nordtal" },
+      },
+    })
+    expect(nested?.player).toEqual({ x: 120, y: 65, z: 240, world: "nordtal" })
+
+    const flat = parseAreaDraftAnswer({
+      id: "smp:2",
+      status: "DONE",
+      answer: {
+        status: "ok",
+        draftId: "d-1",
+        world: "nordtal",
+        revision: 2,
+        shapes: [TRIANGLE],
+        playerX: 50,
+        playerZ: 75,
+      },
+    })
+    expect(flat?.player).toEqual({ x: 50, z: 75, world: "nordtal" })
   })
 })
 
@@ -377,5 +456,90 @@ describe("AreaEditorPanel (SMP 6 and 6.1)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply to draft" }))
     expect(await screen.findByText("The game draft changed. Apply again.")).toBeTruthy()
     expect(undo).toHaveBeenCalledTimes(1)
+  })
+
+  it("polls in the background without window focus, updates live shapes and clears state when cancelled in-game", async () => {
+    expect(LIVE_POLL_INTERVAL_MS).toBeLessThanOrEqual(2000)
+    const activeDraft: LiveDraft = {
+      draftId: "d-live",
+      purpose: "smp/spawn/protected-areas",
+      mode: "edit",
+      world: "nordtal",
+      revision: 1,
+      shapes: [{ ...TRIANGLE, bottom: 60, top: 120 }],
+    }
+    writeSeedRecord({
+      draftId: "d-live",
+      purpose: "smp/spawn/protected-areas",
+      mode: "edit",
+      world: "nordtal",
+      seedFingerprint: areaSeedFingerprint([TRIANGLE]),
+      slots: [0],
+    })
+    let readCount = 0
+    const runs = new Map<string, Record<string, unknown>>()
+    let seq = 1
+    const askRun = (payload: Record<string, unknown>) => {
+      const id = `smp:${seq++}`
+      runs.set(id, { id, ...payload })
+      return json({ id, status: "PENDING" })
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: { body?: string }) => {
+        const body = init?.body ? JSON.parse(init.body) : undefined
+        if (url === "/api/smp/capture") return json({ taker: "READY" })
+        if (url === "/api/smp/area-draft" && body?.step === "READ") {
+          readCount++
+          if (readCount <= 2) {
+            return askRun({
+              status: "DONE",
+              answer: {
+                status: "ok",
+                draftId: "d-live",
+                purpose: "smp/spawn/protected-areas",
+                mode: "edit",
+                world: "nordtal",
+                revision: 2,
+                shapes: [
+                  {
+                    name: "Plaza",
+                    corners: [
+                      { x: 100, z: 100 },
+                      { x: 250, z: 100 },
+                      { x: 150, z: 200 },
+                    ],
+                    bottom: 64,
+                    top: 128,
+                  },
+                ],
+                player: { x: 140, z: 140, world: "nordtal" },
+              },
+            })
+          }
+          return askRun({ status: "DONE", answer: { status: "none", draftId: "d-live" } })
+        }
+        if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
+        return json({ error: "unexpected" }, 404)
+      }),
+    )
+
+    const { onDraftChange } = renderPanel({ liveDraft: activeDraft, heights: true, overworld: true })
+    expect(screen.getByText("Live")).toBeTruthy()
+    expect(screen.getByText("Y 60 to 120")).toBeTruthy()
+
+    await waitFor(
+      () =>
+        expect(onDraftChange).toHaveBeenCalledWith(
+          expect.objectContaining({
+            revision: 2,
+            player: { x: 140, z: 140, world: "nordtal" },
+          }),
+        ),
+      { timeout: 3000 },
+    )
+
+    await waitFor(() => expect(onDraftChange).toHaveBeenCalledWith(null), { timeout: 4000 })
+    expect(screen.getByText("The game draft closed. Changes in the game were not applied.")).toBeTruthy()
   })
 })

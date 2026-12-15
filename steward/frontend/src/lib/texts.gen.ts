@@ -1214,6 +1214,8 @@ export type TextArgs = {
   "steward.backups.download-file": {
     file: Arg["text"]
   }
+  "steward.backups.drive-unverified": Record<string, never>
+  "steward.backups.drive-verified": Record<string, never>
   "steward.backups.empty-directory": Record<string, never>
   "steward.backups.google-result": {
     result: Arg["choice"]
@@ -1240,12 +1242,12 @@ export type TextArgs = {
   "steward.backups.none": Record<string, never>
   "steward.backups.none-finished": Record<string, never>
   "steward.backups.not-catalogued": Record<string, never>
-  "steward.backups.not-copied": Record<string, never>
   "steward.backups.nothing-to-restore": Record<string, never>
   "steward.backups.offsite": Record<string, never>
   "steward.backups.offsite-state": {
     offsite: Arg["choice"]
   }
+  "steward.backups.open-drive-folder": Record<string, never>
   "steward.backups.pruned": {
     rule: Arg["choice"]
   }
@@ -1418,6 +1420,10 @@ export type TextArgs = {
   "steward.game.advancement": Record<string, never>
   "steward.game.apply-to-draft": Record<string, never>
   "steward.game.area-draft-failed": Record<string, never>
+  "steward.game.area-inverted-height": {
+    bottom: Arg["number"]
+    top: Arg["number"]
+  }
   "steward.game.area-near-edge": {
     name: Arg["text"]
     distance: Arg["number"]
@@ -1426,9 +1432,14 @@ export type TextArgs = {
   "steward.game.area-numbered": {
     index: Arg["number"]
   }
+  "steward.game.area-outside-map": {
+    x: Arg["number"]
+    z: Arg["number"]
+  }
   "steward.game.area-purpose": {
     purpose: Arg["choice"]
   }
+  "steward.game.area-self-intersects": Record<string, never>
   "steward.game.area-world": Record<string, never>
   "steward.game.attribute": {
     amount: Arg["text"]
@@ -1507,7 +1518,12 @@ export type TextArgs = {
   "steward.game.game-draft-discard-page-confirm": Record<string, never>
   "steward.game.game-draft-discard-page-title": Record<string, never>
   "steward.game.game-draft-ended": Record<string, never>
+  "steward.game.game-draft-height": {
+    bottom: Arg["number"]
+    top: Arg["number"]
+  }
   "steward.game.game-draft-hotbar-full": Record<string, never>
+  "steward.game.game-draft-live": Record<string, never>
   "steward.game.game-draft-locked": Record<string, never>
   "steward.game.game-draft-open-topic": {
     topic: Arg["text"]
@@ -1519,6 +1535,7 @@ export type TextArgs = {
   "steward.game.game-draft-other-tab": {
     world: Arg["text"]
   }
+  "steward.game.game-draft-player": Record<string, never>
   "steward.game.game-draft-read-failed": Record<string, never>
   "steward.game.game-draft-retry": Record<string, never>
   "steward.game.game-draft-seed-changed": Record<string, never>

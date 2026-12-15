@@ -2461,6 +2461,18 @@ describe("the Minecraft bar of the Nordtal tab", function()
     assert.is_truthy(shown:find("<tone> minecraft.state_connecting", 1, true))
   end)
 
+  it("reports a clear status error when installing the bridge mod and Fabric API fails", function()
+    local t = setUp()
+    t.world.instance = '{"instance":"/mc/fabric","fabric":true}'
+    local dlg = loaded(t)
+    click(dlg, "minecraft.install_bridge")
+    finish(t, 1,
+      "* What went wrong:",
+      "Execution failed for task ':resource-pack:installBridgeMod'.",
+      "> Could not reach Fabric Maven to download fabric-api 0.169.0+26.3 (Connection refused).")
+    assert.is_truthy(status(dlg):find("fabric-api 0.169.0+26.3", 1, true))
+  end)
+
   it("draws a change of the bridge's state at once, with one tick of a timer", function()
     local t = setUp()
     t.world.instance = fabric

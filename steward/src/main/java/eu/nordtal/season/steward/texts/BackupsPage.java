@@ -259,11 +259,17 @@ public interface BackupsPage {
     @Name("Copied")
     MessageRef copied();
 
-    @Name("Not copied yet")
-    MessageRef notCopied();
-
     @Name("Last copy failed")
     MessageRef copyFailed();
+
+    @Name("Verified in Google Drive")
+    MessageRef driveVerified();
+
+    @Name("Not verified in Google Drive yet")
+    MessageRef driveUnverified();
+
+    @Name("Open in Google Drive")
+    MessageRef openDriveFolder();
 
     @Name("Destination saved")
     MessageRef destinationSaved();

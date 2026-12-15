@@ -330,6 +330,24 @@ public interface GameTexts {
     @Name("Game draft ended")
     MessageRef gameDraftEnded();
 
+    @Name("Game draft live")
+    MessageRef gameDraftLive();
+
+    @Name("Game draft height")
+    MessageRef gameDraftHeight(@Arg("bottom") @Example("-64") int bottom, @Arg("top") @Example("320") int top);
+
+    @Name("Game draft player")
+    MessageRef gameDraftPlayer();
+
+    @Name("Area self intersects")
+    MessageRef areaSelfIntersects();
+
+    @Name("Area outside map")
+    MessageRef areaOutsideMap(@Arg("x") @Example("-10") int x, @Arg("z") @Example("12000") int z);
+
+    @Name("Area inverted height")
+    MessageRef areaInvertedHeight(@Arg("bottom") @Example("120") int bottom, @Arg("top") @Example("60") int top);
+
     @Name("Game draft hotbar full")
     MessageRef gameDraftHotbarFull();
 

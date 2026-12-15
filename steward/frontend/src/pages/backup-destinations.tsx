@@ -18,7 +18,7 @@ import { t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Panel } from "@/components/steward/panel"
 import { Empty, QueryState, SkeletonText } from "@/components/steward/query-state"
-import { AlertCue } from "@/components/steward/status"
+import { AlertCue, StatusBadge } from "@/components/steward/status"
 import { When } from "@/components/steward/when"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -133,20 +133,39 @@ function SeriesCopy({ series, accounts }: { series: BackupSeries; accounts: Back
 
 function CopyState({ series }: { series: BackupSeries }) {
   if (!series.accountId) return null
+  const verified = series.verified
   return (
-    <div className="flex flex-col gap-1 text-caption text-muted-foreground">
-      <p>
-        {series.lastCopiedAt ? (
+    <div className="flex flex-col gap-2 text-caption text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-2">
+        {verified ? (
           <>
-            {t("steward.backups.copied")} <When at={series.lastCopiedAt} />
-            {series.lastBytes != null ? `, ${bytes(series.lastBytes)}` : ""}
+            <StatusBadge tone="ok">{t("steward.backups.drive-verified")}</StatusBadge>
+            <When at={verified.verifiedAt} />
+            <a
+              href={`https://drive.google.com/drive/folders/${encodeURIComponent(verified.folderId)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary-text underline-offset-4 hover:underline"
+            >
+              {t("steward.backups.open-drive-folder")}
+            </a>
           </>
         ) : (
-          t("steward.backups.not-copied")
+          <StatusBadge tone="idle">{t("steward.backups.drive-unverified")}</StatusBadge>
         )}
-      </p>
+      </div>
+      {verified && verified.files.length > 0 ? (
+        <ul className="flex flex-col gap-1 border-t border-border pt-2">
+          {verified.files.map((file) => (
+            <li key={file.driveFileId} className="flex items-baseline justify-between gap-2">
+              <code className="min-w-0 text-caption text-foreground break-all">{file.name}</code>
+              <span className="shrink-0 tnum">{bytes(file.bytes)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {series.lastError ? (
-        <p className="text-warning">
+        <p className="text-destructive-text">
           {t("steward.backups.copy-failed")} {series.lastFailedAt ? <When at={series.lastFailedAt} /> : null}:{" "}
           {series.lastError}
         </p>

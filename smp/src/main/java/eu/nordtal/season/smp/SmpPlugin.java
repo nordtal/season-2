@@ -35,7 +35,9 @@ import eu.nordtal.season.settings.SettingRefused;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.NpcDialogueSpec;
 import eu.nordtal.season.settings.network.SoundsSpec;
+import eu.nordtal.season.smp.area.AreaChannel;
 import eu.nordtal.season.smp.area.AreaEditor;
+import eu.nordtal.season.smp.area.AreaOverlay;
 import eu.nordtal.season.smp.aura.AuraDao;
 import eu.nordtal.season.smp.board.Boards;
 import eu.nordtal.season.smp.command.SmpAdmin;
@@ -180,6 +182,12 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Nullable
     CustomItems customItems;
+
+    @Nullable
+    AreaChannel areaChannel;
+
+    @Nullable
+    AreaOverlay areaOverlay;
 
     @Nullable
     AreaEditor areaEditor;
@@ -536,6 +544,8 @@ public final class SmpPlugin extends NordtalPlugin {
         }
         stopQuietly("areaEditor.stop", areaEditor, AreaEditor::stop);
         stopQuietly("spawnExceptionCapture.stop", spawnExceptionCapture, SpawnExceptionCapture::stop);
+        stopQuietly("areaOverlay.stop", areaOverlay, AreaOverlay::stop);
+        stopQuietly("areaChannel.stop", areaChannel, AreaChannel::stop);
         stopQuietly("spawnExceptions.stop", spawnExceptions, SpawnExceptions::stop);
         stopQuietly("borderWall.stop", borderWall, wall -> wall.stop(getServer().getOnlinePlayers()));
         stopQuietly(
@@ -694,24 +704,24 @@ public final class SmpPlugin extends NordtalPlugin {
         SmpSettingsReload.reload(
                 problems, "the boards", boardSettings, () -> scheduler.onMain(Objects.requireNonNull(boards)::stop));
         SmpSettingsReload.reload(problems, "the NPC dialogues", npcDialogueSettings, () -> {});
-        SmpSettingsReload.reload(
-                problems,
-                "the spawn",
-                spawnSettings,
-                () -> protectedAreas = ConfigAreas.ofSpawn(spawnSettings.get().protectedAreas()));
+        SmpSettingsReload.reload(problems, "the spawn", spawnSettings, () -> {
+            protectedAreas = ConfigAreas.ofSpawn(spawnSettings.get().protectedAreas());
+            refreshAreaOverlay();
+        });
         SmpSettingsReload.reload(
                 problems,
                 "the spawn exceptions",
                 spawnExceptionsSettings,
-                () -> scheduler.onMain(
-                        () -> Objects.requireNonNull(spawnExceptions).apply(spawnExceptionsSettings.get())));
+                () -> scheduler.onMain(() -> {
+                    Objects.requireNonNull(spawnExceptions).apply(spawnExceptionsSettings.get());
+                    refreshAreaOverlayOnMain();
+                }));
         SmpSettingsReload.reload(problems, "the wheel", wheelSettings, () -> {});
         SmpSettingsReload.reload(problems, "the advancement awards", awardSettings, () -> {});
-        SmpSettingsReload.reload(
-                problems,
-                "the duels",
-                duelSettings,
-                () -> Objects.requireNonNull(duels).reload());
+        SmpSettingsReload.reload(problems, "the duels", duelSettings, () -> {
+            Objects.requireNonNull(duels).reload();
+            refreshAreaOverlay();
+        });
         SmpSettingsReload.reload(problems, "the deaths and graves", deathSettings, () -> {});
         SmpSettingsReload.reload(problems, "the rails", railSettings, () -> {});
         SmpSettingsReload.reload(problems, "the tunnel miner", tunnelMinerSettings, () -> {});
@@ -760,7 +770,18 @@ public final class SmpPlugin extends NordtalPlugin {
             if (boards != null) {
                 boards.stop();
             }
+            refreshAreaOverlayOnMain();
         });
+    }
+
+    private void refreshAreaOverlay() {
+        PaperScheduler.of(this).onMain(this::refreshAreaOverlayOnMain);
+    }
+
+    private void refreshAreaOverlayOnMain() {
+        if (areaOverlay != null) {
+            areaOverlay.refreshAll();
+        }
     }
 
     /** Reads the track progress and sets the border of Nordtal from the completed milestones. */

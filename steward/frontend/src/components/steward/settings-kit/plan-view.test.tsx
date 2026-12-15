@@ -388,6 +388,34 @@ describe("the plan's corners and unified map", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close map" }))
     await waitFor(() => expect(screen.queryByText("Expanded controls")).toBeNull())
   })
+
+  it("renders live 2D SVG preview cues: invalid red outline, heights label and live player marker", () => {
+    draw({
+      polygons: [
+        {
+          id: "live-0",
+          label: "Arena",
+          corners: [
+            { x: 0, z: 0 },
+            { x: 200, z: 200 },
+            { x: 200, z: 0 },
+            { x: 0, z: 200 },
+          ],
+          heights: { bottom: 60, top: 140 },
+          invalid: true,
+          live: true,
+        },
+      ],
+      playerMarker: { id: "live-player", label: "Player", at: { x: 100, z: 100 } },
+    })
+
+    const poly = document.querySelector('[data-polygon="live-0"]')
+    expect(poly?.getAttribute("data-invalid-polygon")).toBe("true")
+    expect(poly?.getAttribute("data-live-polygon")).toBe("true")
+    expect(poly?.textContent).toContain("Arena")
+    expect(poly?.textContent).toContain("Y 60 to 140")
+    expect(document.querySelector('[data-player-marker="true"]')?.textContent).toContain("Player")
+  })
 })
 
 describe("TerrainStatusBar", () => {

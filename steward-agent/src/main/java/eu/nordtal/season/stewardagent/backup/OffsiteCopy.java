@@ -1,5 +1,6 @@
 package eu.nordtal.season.stewardagent.backup;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -14,8 +15,10 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -28,27 +31,21 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Copies the newest finished archive of every series into an encrypted restic repository on Google Drive.
- * Writes an offsite mark only after verifying the archive's presence and size in the destination snapshot receipt.
+ * Encrypts the newest finished archive of every series with age and copies it into a timestamped Drive folder.
+ * Verifies every uploaded file via {@code rclone lsjson} before writing local offsite marks or pruning retention.
  */
 public final class OffsiteCopy {
 
     private static final Logger log = LoggerFactory.getLogger(OffsiteCopy.class);
 
-    /** The directory inside the backups that holds one mark per archive the repository has. */
+    /** The directory inside the backups that holds one mark per verified offsite archive. */
     public static final String MARKS = "offsite";
 
-    /** The rclone remote that the repository lives on. */
+    /** The rclone remote that the backup folder lives on. */
     static final String REMOTE = "gdrive";
 
-    /** The time for a first copy of every world over a slow uplink. A run holds the inbox that long. */
+    /** The time for a copy of every world over a slow uplink. A run holds the inbox that long. */
     private static final Duration PATIENCE = Duration.ofHours(2);
-
-    /** restic's exit status for a repository that does not exist yet. */
-    private static final int NO_REPOSITORY = 10;
-
-    /** restic's exit status when a snapshot was created with some unreadable source files. */
-    private static final int PARTIAL_BACKUP = 3;
 
     /** Where the copies go, as steward names it. */
     public interface Destination {
@@ -64,49 +61,43 @@ public final class OffsiteCopy {
             public void report(final BackupDestinationWire.Report outcome) {}
         };
 
-        /** Returns the account and repository of the next copy, or nothing while the stack copies nowhere. */
+        /** Returns the account and age recipient of the next copy, or nothing while the stack copies nowhere. */
         Optional<BackupDestinationWire.Credentials> credentials() throws IOException;
 
         /** Tells steward how a copy went. A failed report is logged and never fails the copy. */
         void report(BackupDestinationWire.Report outcome);
     }
 
-    /** Executes restic commands against the destination repository; replaceable in tests. */
-    interface ResticRunner {
+    /** Executes age and rclone commands; replaceable in tests. */
+    interface ToolRunner {
 
-        Pipeline.Result run(
-                BackupDestinationWire.Credentials credentials, Path config, @Nullable Path stdout, String... arguments)
+        Pipeline.Result run(Map<String, String> environment, @Nullable Path stdout, List<String> command)
                 throws IOException, InterruptedException;
     }
 
+    /** Parsed entry from {@code rclone lsjson}. */
+    record DriveEntry(String name, long size, String id, boolean isDir) {}
+
+    private record CopyOutcome(SnapshotResult result, BackupDestinationWire.Report report) {}
+
     private final Path backups;
     private final Destination destination;
-    private final String tag;
     private final Clock clock;
-    private final ResticRunner runner;
+    private final ToolRunner runner;
 
-    /**
-     * @param tag the host and tag of the snapshots, so one repository can hold several deployments
-     */
-    public OffsiteCopy(final Path backups, final Destination destination, final String tag, final Clock clock) {
-        this(backups, destination, tag, clock, Restic::execute);
+    public OffsiteCopy(final Path backups, final Destination destination, final Clock clock) {
+        this(backups, destination, clock, (env, stdout, cmd) -> Pipeline.run(PATIENCE, stdout, env, List.of(cmd)));
     }
 
-    OffsiteCopy(
-            final Path backups,
-            final Destination destination,
-            final String tag,
-            final Clock clock,
-            final ResticRunner runner) {
+    OffsiteCopy(final Path backups, final Destination destination, final Clock clock, final ToolRunner runner) {
         this.backups = Objects.requireNonNull(backups, "backups");
         this.destination = Objects.requireNonNull(destination, "destination");
-        this.tag = Objects.requireNonNull(tag, "tag");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.runner = Objects.requireNonNull(runner, "runner");
     }
 
     /**
-     * Copies the newest finished archive of every series, verifies the destination receipt, and prunes retention.
+     * Encrypts and copies the newest finished archive of every series, verifies Drive read-back, and prunes retention.
      *
      * @return empty when steward names no destination
      */
@@ -121,173 +112,331 @@ public final class OffsiteCopy {
         if (credentials.isEmpty()) {
             return Optional.empty();
         }
-        final SnapshotResult result = copyTo(credentials.get(), policy, startedAt);
-        destination.report(new BackupDestinationWire.Report(
-                credentials.get().accountId(),
-                result.ok(),
-                result.ok() ? clock.instant() : null,
-                result.file(),
-                result.ok() ? result.bytes() : null,
-                result.message()));
-        return Optional.of(result);
+        final CopyOutcome outcome = copyTo(credentials.get(), policy, startedAt);
+        destination.report(outcome.report());
+        return Optional.of(outcome.result());
     }
 
-    private SnapshotResult copyTo(
+    private CopyOutcome copyTo(
             final BackupDestinationWire.Credentials credentials, final Retention policy, final long startedAt) {
         final List<Path> newest = newestOfEverySeries();
         if (newest.isEmpty()) {
-            return failed(startedAt, "no finished archive");
+            return failedOutcome(credentials, startedAt, "no finished archive");
+        }
+        final String recipient = credentials.ageRecipient();
+        if (recipient == null
+                || recipient.isBlank()
+                || !recipient.startsWith("age1")
+                || recipient.chars().anyMatch(c -> c == '\n' || c == '\r')) {
+            return failedOutcome(credentials, startedAt, "steward sent an invalid age recipient");
         }
         final Path config;
         try {
             config = RcloneConfig.write(credentials);
         } catch (final IOException | IllegalArgumentException unwritten) {
-            return failed(startedAt, "the rclone config was not written: " + unwritten.getMessage());
+            return failedOutcome(
+                    credentials, startedAt, "the rclone config was not written: " + unwritten.getMessage());
         }
+        Path staging = null;
         try {
-            return executeCopy(new Restic(credentials, config, tag, runner), newest, policy, startedAt);
+            staging = Files.createTempDirectory(
+                    "age-upload-", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+            return executeCopy(credentials, config, staging, newest, policy, startedAt);
         } catch (final IOException failure) {
-            return failed(startedAt, failure.toString());
+            return failedOutcome(credentials, startedAt, failure.toString());
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return failed(startedAt, "interrupted");
+            return failedOutcome(credentials, startedAt, "interrupted");
         } finally {
+            deleteDirectory(staging);
             RcloneConfig.delete(config);
         }
     }
 
-    private SnapshotResult executeCopy(
-            final Restic restic, final List<Path> newest, final Retention policy, final long startedAt)
+    private CopyOutcome executeCopy(
+            final BackupDestinationWire.Credentials credentials,
+            final Path config,
+            final Path staging,
+            final List<Path> newest,
+            final Retention policy,
+            final long startedAt)
             throws IOException, InterruptedException {
-        final Optional<String> unopened = restic.open();
-        if (unopened.isPresent()) {
-            return failed(startedAt, unopened.get());
+        final Map<String, String> env = Map.of("RCLONE_CONFIG", config.toString());
+        final String runFolder = DriveRetention.formatRunFolder(clock.instant());
+        final String runPath = BackupDestinationWire.STACK + "/" + runFolder;
+
+        final Map<String, Long> expectedSizes = new LinkedHashMap<>();
+        final Optional<String> uploadError =
+                uploadArchives(credentials.ageRecipient(), env, staging, runPath, newest, expectedSizes);
+        if (uploadError.isPresent()) {
+            purgeBestEffort(env, runPath);
+            return failedOutcome(credentials, startedAt, uploadError.get());
         }
-        final BackupOutput output = runBackup(restic, newest);
-        if (output.summary().isEmpty()) {
-            return failed(startedAt, output.failureMessage());
+
+        final Optional<VerifiedRun> verified = verifyRunFolder(env, runFolder, runPath, expectedSizes);
+        if (verified.isEmpty()) {
+            purgeBestEffort(env, runPath);
+            return failedOutcome(credentials, startedAt, "Drive read-back verification failed for " + runPath);
         }
-        final Summary summary = output.summary().get();
-        final Optional<Map<String, Long>> receipt = verifyDestinationReceipt(restic, summary.snapshot());
-        if (receipt.isEmpty()) {
-            return failed(startedAt, "the destination did not confirm snapshot " + summary.snapshot());
+
+        final VerifiedRun run = verified.get();
+        final Instant verifiedAt = clock.instant();
+        final long totalBytes = run.files().stream()
+                .mapToLong(BackupDestinationWire.VerifiedFile::bytes)
+                .sum();
+        mark(newest, runFolder, run.folderId(), run.files());
+
+        final boolean legacyCleaned = cleanupLegacyRestic(env, credentials.legacyResticSubpath());
+        final Optional<String> pruneError = pruneRetention(env, run.stackDirs(), policy, runFolder);
+        if (pruneError.isPresent()) {
+            final String why =
+                    "the verified upload is in Drive, and applying the retention failed: " + pruneError.get();
+            return new CopyOutcome(
+                    failed(startedAt, why),
+                    verifiedReport(
+                            credentials, false, verifiedAt, runFolder, runPath, totalBytes, why, run, legacyCleaned));
         }
-        final List<Path> verified = new ArrayList<>();
-        final List<String> missing = new ArrayList<>();
-        for (final Path file : newest) {
-            final String name = file.getFileName().toString();
-            final Long expectedSize = receipt.get().get(name);
-            if (expectedSize != null && Files.isRegularFile(file) && expectedSize == Files.size(file)) {
-                verified.add(file);
-            } else {
-                missing.add(name);
-            }
-        }
-        if (!verified.isEmpty()) {
-            mark(verified, summary.snapshot());
-        }
-        if (!missing.isEmpty() || output.partial()) {
-            return failed(
-                    startedAt,
-                    "partial offsite copy: verified " + verified.size() + " of " + newest.size()
-                            + " archive(s) in snapshot " + summary.snapshot()
-                            + (missing.isEmpty() ? "" : ", missing " + String.join(", ", missing)));
-        }
-        final Pipeline.Result forgot = restic.forget(policy);
-        if (forgot.failed()) {
-            return failed(startedAt, "the copy is there, and applying the retention failed: " + forgot.describe());
-        }
-        return SnapshotResult.saved(Snapshots.OFFSITE, summary.added(), since(startedAt), summary.snapshot());
+        return new CopyOutcome(
+                SnapshotResult.saved(Snapshots.OFFSITE, totalBytes, since(startedAt), runFolder),
+                verifiedReport(
+                        credentials, true, verifiedAt, runFolder, runPath, totalBytes, null, run, legacyCleaned));
     }
 
-    private static BackupOutput runBackup(final Restic restic, final List<Path> newest)
-            throws IOException, InterruptedException {
-        final List<String> backup = new ArrayList<>(
-                List.of("backup", "--host", restic.tag(), "--tag", restic.tag(), "--no-scan", "--json"));
-        newest.forEach(file -> backup.add(file.toString()));
-        final Path said = Files.createTempFile("restic-backup-", ".json");
-        try {
-            final Pipeline.Result copied = restic.run(said, backup.toArray(String[]::new));
-            final boolean partialExit = copied.exitCodes().equals(List.of(PARTIAL_BACKUP));
-            if (copied.failed() && !partialExit) {
-                return new BackupOutput(Optional.empty(), false, "the copy failed: " + copied.describe());
-            }
-            final Optional<Summary> summary = summary(Files.readAllLines(said));
-            if (summary.isEmpty()) {
-                return new BackupOutput(Optional.empty(), partialExit, "the copy made no snapshot");
-            }
-            return new BackupOutput(summary, partialExit, "");
-        } finally {
-            Files.deleteIfExists(said);
-        }
+    private static BackupDestinationWire.Report verifiedReport(
+            final BackupDestinationWire.Credentials credentials,
+            final boolean ok,
+            final Instant verifiedAt,
+            final String runFolder,
+            final String runPath,
+            final long totalBytes,
+            final @Nullable String error,
+            final VerifiedRun run,
+            final boolean legacyCleaned) {
+        return new BackupDestinationWire.Report(
+                credentials.accountId(),
+                ok,
+                verifiedAt,
+                runFolder,
+                totalBytes,
+                error,
+                run.folderId(),
+                runPath,
+                verifiedAt,
+                run.files(),
+                legacyCleaned);
     }
 
-    /** Queries the destination repository for the files and sizes actually recorded in {@code snapshot}. */
-    private static Optional<Map<String, Long>> verifyDestinationReceipt(final Restic restic, final String snapshot)
-            throws IOException, InterruptedException {
-        final Path listed = Files.createTempFile("restic-ls-", ".json");
-        try {
-            final Pipeline.Result result = restic.run(listed, "ls", "--json", snapshot);
-            if (result.failed()) {
-                return Optional.empty();
-            }
-            return parseReceipt(Files.readAllLines(listed));
-        } finally {
-            Files.deleteIfExists(listed);
-        }
-    }
+    private record VerifiedRun(
+            String folderId, List<BackupDestinationWire.VerifiedFile> files, List<DriveEntry> stackDirs) {}
 
-    /** Parses {@code restic ls --json} output into a filename-to-size receipt map. */
-    static Optional<Map<String, Long>> parseReceipt(final List<String> lines) {
-        final Map<String, Long> files = new LinkedHashMap<>();
-        boolean sawSnapshot = false;
-        for (final String line : lines) {
-            if (!line.startsWith("{")) {
-                continue;
-            }
-            final JsonObject message;
+    private Optional<String> uploadArchives(
+            final String recipient,
+            final Map<String, String> env,
+            final Path staging,
+            final String runPath,
+            final List<Path> newest,
+            final Map<String, Long> expectedSizes)
+            throws IOException, InterruptedException {
+        for (final Path archive : newest) {
+            final String encryptedName = archive.getFileName().toString() + ".age";
+            final Path staged = staging.resolve(encryptedName);
             try {
-                message = Json.decode(line, JsonObject.class);
-            } catch (final JsonParseException malformed) {
-                return Optional.empty();
-            }
-            final String messageType = text(message, "message_type");
-            final String kind = messageType != null ? messageType : text(message, "struct_type");
-            if ("snapshot".equals(kind)) {
-                sawSnapshot = true;
-            } else if ("node".equals(kind) && "file".equals(text(message, "type"))) {
-                final String name = text(message, "name");
-                final JsonElement size = message.get("size");
-                if (name != null
-                        && size != null
-                        && size.isJsonPrimitive()
-                        && size.getAsJsonPrimitive().isNumber()) {
-                    files.put(name, size.getAsLong());
+                final Pipeline.Result encrypted = runner.run(
+                        Map.of(), null, List.of("age", "-r", recipient, "-o", staged.toString(), archive.toString()));
+                if (encrypted.failed()) {
+                    return Optional.of("encrypting " + archive.getFileName() + " failed: " + encrypted.describe());
                 }
-            }
-        }
-        return sawSnapshot || !files.isEmpty() ? Optional.of(Map.copyOf(files)) : Optional.empty();
-    }
-
-    private record BackupOutput(Optional<Summary> summary, boolean partial, String failureMessage) {}
-
-    /** The snapshot of a backup and the bytes it added to the repository. */
-    record Summary(String snapshot, long added) {}
-
-    /** The summary among the lines of {@code restic backup --json}, empty when it made no snapshot. */
-    static Optional<Summary> summary(final List<String> lines) {
-        for (final String line : lines.reversed()) {
-            if (!line.startsWith("{")) {
-                continue;
-            }
-            final JsonObject message = Json.decode(line, JsonObject.class);
-            if ("summary".equals(text(message, "message_type")) && message.has("snapshot_id")) {
-                final JsonElement packed = message.get("data_added_packed");
-                final long added = (packed == null ? message.get("data_added") : packed).getAsLong();
-                return Optional.of(new Summary(message.get("snapshot_id").getAsString(), added));
+                final long encryptedBytes = Files.size(staged);
+                final Pipeline.Result uploaded = runner.run(
+                        env,
+                        null,
+                        List.of(
+                                "rclone",
+                                "copyto",
+                                "--drive-use-trash=false",
+                                staged.toString(),
+                                REMOTE + ":" + runPath + "/" + encryptedName));
+                if (uploaded.failed()) {
+                    return Optional.of("uploading " + encryptedName + " failed: " + uploaded.describe());
+                }
+                expectedSizes.put(encryptedName, encryptedBytes);
+            } finally {
+                Files.deleteIfExists(staged);
             }
         }
         return Optional.empty();
+    }
+
+    private Optional<VerifiedRun> verifyRunFolder(
+            final Map<String, String> env,
+            final String runFolder,
+            final String runPath,
+            final Map<String, Long> expectedSizes)
+            throws IOException, InterruptedException {
+        final Optional<List<DriveEntry>> listedFiles = listDrive(env, "--files-only", REMOTE + ":" + runPath);
+        if (listedFiles.isEmpty()) {
+            return Optional.empty();
+        }
+        final Optional<List<BackupDestinationWire.VerifiedFile>> verified =
+                verifyUploadedFiles(expectedSizes, listedFiles.get());
+        if (verified.isEmpty()) {
+            return Optional.empty();
+        }
+        final Optional<List<DriveEntry>> stackDirs =
+                listDrive(env, "--dirs-only", REMOTE + ":" + BackupDestinationWire.STACK);
+        if (stackDirs.isEmpty()) {
+            return Optional.empty();
+        }
+        final Optional<String> folderId = stackDirs.get().stream()
+                .filter(entry -> entry.name().equals(runFolder) && !entry.id().isBlank())
+                .map(DriveEntry::id)
+                .findFirst();
+        return folderId.map(id -> new VerifiedRun(id, verified.get(), stackDirs.get()));
+    }
+
+    private Optional<List<DriveEntry>> listDrive(
+            final Map<String, String> env, final String filterFlag, final String target)
+            throws IOException, InterruptedException {
+        final Path out = Files.createTempFile("rclone-lsjson-", ".json");
+        try {
+            final Pipeline.Result listed = runner.run(env, out, List.of("rclone", "lsjson", filterFlag, target));
+            if (listed.failed()) {
+                return Optional.empty();
+            }
+            return parseLsJson(Files.readString(out, StandardCharsets.UTF_8));
+        } finally {
+            Files.deleteIfExists(out);
+        }
+    }
+
+    static Optional<List<DriveEntry>> parseLsJson(final String json) {
+        final JsonArray array;
+        try {
+            array = Json.decode(json, JsonArray.class);
+        } catch (final JsonParseException malformed) {
+            return Optional.empty();
+        }
+        if (array == null) {
+            return Optional.empty();
+        }
+        final List<DriveEntry> entries = new ArrayList<>();
+        for (final JsonElement element : array) {
+            if (!element.isJsonObject()) {
+                return Optional.empty();
+            }
+            final JsonObject obj = element.getAsJsonObject();
+            final String name = text(obj, "Name");
+            final String id = Objects.requireNonNullElse(text(obj, "ID"), "");
+            final JsonElement sizeEl = obj.get("Size");
+            final long size = sizeEl != null
+                            && sizeEl.isJsonPrimitive()
+                            && sizeEl.getAsJsonPrimitive().isNumber()
+                    ? sizeEl.getAsLong()
+                    : -1L;
+            final JsonElement dirEl = obj.get("IsDir");
+            final boolean isDir = dirEl != null && dirEl.isJsonPrimitive() && dirEl.getAsBoolean();
+            if (name != null) {
+                entries.add(new DriveEntry(name, size, id, isDir));
+            }
+        }
+        return Optional.of(List.copyOf(entries));
+    }
+
+    static Optional<List<BackupDestinationWire.VerifiedFile>> verifyUploadedFiles(
+            final Map<String, Long> expectedSizes, final List<DriveEntry> remoteFiles) {
+        final Map<String, DriveEntry> byName = new LinkedHashMap<>();
+        for (final DriveEntry entry : remoteFiles) {
+            if (!entry.isDir()) {
+                byName.put(entry.name(), entry);
+            }
+        }
+        final List<BackupDestinationWire.VerifiedFile> verified = new ArrayList<>();
+        for (final Map.Entry<String, Long> expected : expectedSizes.entrySet()) {
+            final DriveEntry found = byName.get(expected.getKey());
+            if (found == null || found.id().isBlank() || found.size() != expected.getValue()) {
+                return Optional.empty();
+            }
+            verified.add(new BackupDestinationWire.VerifiedFile(found.name(), found.size(), found.id()));
+        }
+        return Optional.of(List.copyOf(verified));
+    }
+
+    private boolean cleanupLegacyRestic(final Map<String, String> env, final @Nullable String legacySubpath)
+            throws IOException, InterruptedException {
+        if (legacySubpath == null || legacySubpath.isBlank()) {
+            return false;
+        }
+        final String clean = legacySubpath.strip().replaceAll("^/+|/+$", "");
+        if (clean.isEmpty()
+                || clean.equals(BackupDestinationWire.STACK)
+                || clean.equals(BackupDestinationWire.PLANE)
+                || clean.contains("/")
+                || clean.equals(".")
+                || clean.equals("..")) {
+            return false;
+        }
+        final Optional<List<DriveEntry>> rootDirs = listDrive(env, "--dirs-only", REMOTE + ":");
+        if (rootDirs.isEmpty()) {
+            log.warn("legacy restic cleanup skipped, root folder could not be listed: subpath={}", clean);
+            return false;
+        }
+        final boolean present =
+                rootDirs.get().stream().anyMatch(entry -> entry.name().equals(clean));
+        if (!present) {
+            return true;
+        }
+        final Pipeline.Result purged = deleteDriveFolder(env, REMOTE + ":" + clean);
+        if (purged.failed()) {
+            log.warn(
+                    "legacy restic folder purge failed, will retry next run: subpath={} cause={}",
+                    clean,
+                    purged.describe());
+            return false;
+        }
+        log.info("legacy restic folder purged: subpath={}", clean);
+        return true;
+    }
+
+    private Optional<String> pruneRetention(
+            final Map<String, String> env,
+            final List<DriveEntry> stackDirs,
+            final Retention policy,
+            final String currentRunFolder)
+            throws IOException, InterruptedException {
+        final List<String> names = stackDirs.stream().map(DriveEntry::name).toList();
+        final List<String> expired = DriveRetention.expiredFolders(names, policy, currentRunFolder);
+        for (final String folder : expired) {
+            final String target = REMOTE + ":" + BackupDestinationWire.STACK + "/" + folder;
+            final Pipeline.Result purged = deleteDriveFolder(env, target);
+            if (purged.failed()) {
+                return Optional.of("purging " + folder + " failed: " + purged.describe());
+            }
+        }
+        return Optional.empty();
+    }
+
+    private void purgeBestEffort(final Map<String, String> env, final String runPath) {
+        try {
+            final Pipeline.Result purged = deleteDriveFolder(env, REMOTE + ":" + runPath);
+            if (purged.failed()) {
+                log.warn("partial offsite folder purge failed: path={} cause={}", runPath, purged.describe());
+            }
+        } catch (final IOException failed) {
+            log.warn("partial offsite folder purge failed: path={}", runPath, failed);
+        } catch (final InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Deletes a Drive folder under the {@code drive.file} scope by removing files first, then empty folders. */
+    private Pipeline.Result deleteDriveFolder(final Map<String, String> env, final String target)
+            throws IOException, InterruptedException {
+        final Pipeline.Result deleted =
+                runner.run(env, null, List.of("rclone", "delete", "--drive-use-trash=false", target));
+        if (deleted.failed()) {
+            return deleted;
+        }
+        return runner.run(env, null, List.of("rclone", "rmdirs", "--drive-use-trash=false", target));
     }
 
     private static @Nullable String text(final JsonObject message, final String field) {
@@ -341,17 +490,31 @@ public final class OffsiteCopy {
                 .toList();
     }
 
-    /** Marks verified archives atomically with their snapshot receipt and drops marks whose local archive is gone. */
-    private void mark(final List<Path> copied, final String snapshot) throws IOException {
+    /** Marks verified archives atomically with their Drive receipt and drops marks whose local archive is gone. */
+    private void mark(
+            final List<Path> copied,
+            final String runFolder,
+            final String folderId,
+            final List<BackupDestinationWire.VerifiedFile> verifiedFiles)
+            throws IOException {
+        final Map<String, BackupDestinationWire.VerifiedFile> byName = new LinkedHashMap<>();
+        for (final BackupDestinationWire.VerifiedFile file : verifiedFiles) {
+            byName.put(file.name(), file);
+        }
         final Path marks = Files.createDirectories(backups.resolve(MARKS));
         for (final Path file : copied) {
             final String name = file.getFileName().toString();
+            final BackupDestinationWire.VerifiedFile verified = byName.get(name + ".age");
             final Path mark = marks.resolve(name);
             final Path staged = Files.createTempFile(marks, ".receipt-", ".tmp");
             try {
                 final JsonObject receipt = new JsonObject();
-                receipt.addProperty("snapshot", snapshot);
-                receipt.addProperty("bytes", Files.size(file));
+                receipt.addProperty("runFolder", runFolder);
+                receipt.addProperty("folderId", folderId);
+                if (verified != null) {
+                    receipt.addProperty("driveFileId", verified.driveFileId());
+                    receipt.addProperty("encryptedBytes", verified.bytes());
+                }
                 Files.writeString(staged, receipt.toString(), StandardCharsets.UTF_8);
                 Files.move(staged, mark, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } finally {
@@ -367,6 +530,28 @@ public final class OffsiteCopy {
         }
     }
 
+    private static void deleteDirectory(final @Nullable Path directory) {
+        if (directory == null || !Files.exists(directory)) {
+            return;
+        }
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(directory)) {
+            for (final Path entry : entries) {
+                Files.deleteIfExists(entry);
+            }
+            Files.deleteIfExists(directory);
+        } catch (final IOException left) {
+            log.warn("staging directory not deleted: dir={}", directory, left);
+        }
+    }
+
+    private static CopyOutcome failedOutcome(
+            final BackupDestinationWire.Credentials credentials, final long startedAt, final String why) {
+        return new CopyOutcome(
+                failed(startedAt, why),
+                new BackupDestinationWire.Report(
+                        credentials.accountId(), false, null, null, null, why, null, null, null, null, false));
+    }
+
     private static SnapshotResult failed(final long startedAt, final String why) {
         log.warn("offsite copy failed: cause={}", why);
         return SnapshotResult.failed(Snapshots.OFFSITE, since(startedAt), why);
@@ -374,77 +559,5 @@ public final class OffsiteCopy {
 
     private static Duration since(final long startedAtNanos) {
         return Duration.ofNanos(System.nanoTime() - startedAtNanos);
-    }
-
-    /** One restic command against the repository. The password is in the environment, never on the command line. */
-    private record Restic(BackupDestinationWire.Credentials credentials, Path config, String tag, ResticRunner runner) {
-
-        /** Creates the repository on the first copy; the reason when it neither answers nor could be created. */
-        Optional<String> open() throws IOException, InterruptedException {
-            final Pipeline.Result found = run("cat", "config");
-            if (!found.exitCodes().equals(List.of(NO_REPOSITORY))) {
-                return found.failed()
-                        ? Optional.of("the repository did not answer: " + found.describe())
-                        : Optional.empty();
-            }
-            log.info(
-                    "offsite repository creation started: account=\"{}\" folder={}",
-                    credentials.email(),
-                    credentials.subpath());
-            final Pipeline.Result created = run("init");
-            return created.failed()
-                    ? Optional.of("creating the repository failed: " + created.describe())
-                    : Optional.empty();
-        }
-
-        /** Forgets and prunes what the policy no longer keeps of this deployment's snapshots. */
-        Pipeline.Result forget(final Retention policy) throws IOException, InterruptedException {
-            // Every snapshot names other files, so grouping by paths would keep each one forever.
-            return run(
-                    "forget",
-                    "--host",
-                    tag,
-                    "--tag",
-                    tag,
-                    "--group-by",
-                    "host,tags",
-                    "--keep-daily",
-                    String.valueOf(policy.daily()),
-                    "--keep-weekly",
-                    String.valueOf(policy.weekly()),
-                    "--keep-monthly",
-                    String.valueOf(policy.monthly()),
-                    "--prune");
-        }
-
-        Pipeline.Result run(final String... arguments) throws IOException, InterruptedException {
-            return run(null, arguments);
-        }
-
-        Pipeline.Result run(final @Nullable Path stdout, final String... arguments)
-                throws IOException, InterruptedException {
-            return runner.run(credentials, config, stdout, arguments);
-        }
-
-        static Pipeline.Result execute(
-                final BackupDestinationWire.Credentials credentials,
-                final Path config,
-                final @Nullable Path stdout,
-                final String... arguments)
-                throws IOException, InterruptedException {
-            final List<String> command = new ArrayList<>(List.of("restic", "--retry-lock", "10m"));
-            command.addAll(List.of(arguments));
-            return Pipeline.run(
-                    PATIENCE,
-                    stdout,
-                    Map.of(
-                            "RESTIC_REPOSITORY",
-                            "rclone:" + REMOTE + ":" + credentials.subpath(),
-                            "RESTIC_PASSWORD",
-                            credentials.resticPassword(),
-                            "RCLONE_CONFIG",
-                            config.toString()),
-                    List.of(command));
-        }
     }
 }

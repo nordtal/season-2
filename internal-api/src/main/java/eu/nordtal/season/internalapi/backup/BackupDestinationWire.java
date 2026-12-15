@@ -1,6 +1,7 @@
 package eu.nordtal.season.internalapi.backup;
 
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,28 +30,33 @@ public final class BackupDestinationWire {
     }
 
     /**
-     * What a series needs to write its restic repository into the chosen Google Drive folder.
+     * What a series needs to encrypt and upload its archives into the chosen Google Drive folder.
      *
-     * @param subpath the folder below {@code folderId} that holds the repository
      * @param refreshToken the OAuth refresh token that rclone trades for access tokens
+     * @param ageRecipient the public age recipient key used to encrypt each archive
+     * @param legacyResticSubpath the legacy restic folder below {@code folderId} to purge after a verified upload, or
+     *     {@code null} once cleaned
      */
     public record Credentials(
             String accountId,
             String email,
             String folderId,
             String folderName,
-            String subpath,
             String clientId,
             String clientSecret,
             String refreshToken,
-            String resticPassword) {
+            String ageRecipient,
+            @Nullable String legacyResticSubpath) {
 
         /** Keeps the secrets out of a log line that prints the record. */
         @Override
         public String toString() {
-            return "Credentials[" + email + ", " + folderName + "/" + subpath + "]";
+            return "Credentials[" + email + ", " + folderName + "]";
         }
     }
+
+    /** One uploaded archive confirmed by reading the Google Drive run folder back. */
+    public record VerifiedFile(String name, long bytes, String driveFileId) {}
 
     /**
      * How one remote copy went.
@@ -58,15 +64,25 @@ public final class BackupDestinationWire {
      * @param accountId the account of the {@link Credentials} the copy used, so a copy that ran while an admin chose
      *     another account is not credited to the new one
      * @param copiedAt when the copy finished, or {@code null} if it failed
-     * @param snapshotId the restic snapshot that the copy made, or {@code null} if it failed
-     * @param bytes what the copy added to the repository, or {@code null} if it failed
+     * @param runFolder the UTC timestamp folder created for the run, or {@code null} if it failed before upload
+     * @param bytes total encrypted bytes confirmed on Drive, or {@code null} if it failed before verification
      * @param error the reason of the failure, or {@code null} if it copied
+     * @param verifiedFolderId the Google Drive folder ID of the verified run folder, or {@code null} if unverified
+     * @param verifiedFolderPath the Drive path of the verified run folder, or {@code null} if unverified
+     * @param verifiedAt when Drive read-back verification succeeded, or {@code null} if unverified
+     * @param verifiedFiles the verified encrypted files in the run folder, or {@code null} if unverified
+     * @param legacyCleaned whether the legacy restic folder was confirmed absent or purged
      */
     public record Report(
             String accountId,
             boolean ok,
             @Nullable Instant copiedAt,
-            @Nullable String snapshotId,
+            @Nullable String runFolder,
             @Nullable Long bytes,
-            @Nullable String error) {}
+            @Nullable String error,
+            @Nullable String verifiedFolderId,
+            @Nullable String verifiedFolderPath,
+            @Nullable Instant verifiedAt,
+            @Nullable List<VerifiedFile> verifiedFiles,
+            boolean legacyCleaned) {}
 }

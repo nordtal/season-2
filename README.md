@@ -119,6 +119,7 @@ jars of the services.
 | `discord-rendering` | library         | Documents and messages as Discord components, for the bot and Steward's previews.         |
 | `pack-rendering`    | library         | Glyph constants, the `<glyph:name>` tag, boss bar and tab list.                           |
 | `limbo-protocol`    | library         | Protocol between the proxy and limbo.                                                     |
+| `area-protocol`     | library         | Protocol and polygon geometry shared by `smp` and `bridge-mod`.                           |
 | `internal-api`      | library         | Token-authenticated HTTP between `steward`, `steward-agent` and `steward-bunq`.           |
 | `paper-common`      | library         | Code shared by the Paper plugins.                                                         |
 | `display-tags`      | library         | Name tags as packet-only text displays, started by smp.                                   |

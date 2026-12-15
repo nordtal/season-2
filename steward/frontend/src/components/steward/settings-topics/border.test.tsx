@@ -194,4 +194,30 @@ describe("Border map and corner identity", { timeout: 15_000 }, () => {
     const body = borderSave && typeof borderSave.body === "object" && borderSave.body !== null ? borderSave.body : null
     expect(body && "counterpartRevision" in body ? body.counterpartRevision : undefined).toBe("r1")
   })
+
+  it("highlights self-intersecting polygons red on the 2D SVG map and blocks saving in Steward", async () => {
+    const crossing = {
+      name: "Bowtie",
+      corners: [
+        { x: 100, z: 100 },
+        { x: 300, z: 300 },
+        { x: 300, z: 100 },
+        { x: 100, z: 300 },
+      ],
+    }
+    backend({
+      held: {
+        "smp/custom-border": {
+          worlds: [{ world: "nordtal", enabled: true, polygons: [crossing] }],
+        },
+      },
+    })
+    draw(<BorderSettings title="Border" />)
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Bowtie/ }))
+    const poly = document.querySelector('[data-polygon="0"]')
+    expect(poly?.getAttribute("data-invalid-polygon")).toBe("true")
+    expect(screen.getByRole("alert").textContent).toBe("Edges cross or touch each other.")
+    expect(within(savebar()).getByText("Edges cross or touch each other.")).toBeTruthy()
+  })
 })

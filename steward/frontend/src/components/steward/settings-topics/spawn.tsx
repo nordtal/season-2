@@ -3,13 +3,21 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { scrollBehavior } from "@/lib/motion"
 
 import { FormSection } from "@/components/steward/form-section"
-import { AreaEditorPanel, mergeInGameShapes, type LiveDraft } from "@/components/steward/game-groups/border-editor"
+import {
+  AreaEditorPanel,
+  formatAreaProblem,
+  livePlayerMarker,
+  mergeInGameShapes,
+  polygonSelfIntersects,
+  validateAreaShape,
+  type LiveDraft,
+} from "@/components/steward/game-groups/border-editor"
 import { CaptureNoticeScope } from "@/components/steward/game-groups/in-game-capture"
 import { availableWorlds3d, shapesFrom3d } from "@/components/steward/game-groups/model"
 import {
   AreaPlanEditor,
   starterCorners,
-  useMinimumCornersValidation,
+  useAreaCornerValidation,
   type PlanLayerOption,
 } from "@/components/steward/settings-kit/area-plan-editor"
 import { savedCornersAt } from "@/components/steward/settings-kit/corner-keys"
@@ -172,11 +180,16 @@ function SpawnWorkspaceBody({
   const borderConfig = useConfig("smp/border")
 
   const areas = spawn.get("protected-areas")
-  const shortCornerPaths = useMemo(
-    () => areas.flatMap((area, idx) => (area.corners.length < 3 ? [`protected-areas.${idx}.corners`] : [])),
-    [areas],
-  )
-  useMinimumCornersValidation(spawn, shortCornerPaths)
+  const cornerValidationErrors = useMemo(() => {
+    const errors: Record<string, string> = {}
+    areas.forEach((area, idx) => {
+      const path = `protected-areas.${idx}.corners`
+      if (area.corners.length < 3) errors[path] = t("steward.settings-kit.corners-minimum")
+      else if (polygonSelfIntersects(area.corners)) errors[path] = t("steward.game.area-self-intersects")
+    })
+    return errors
+  }, [areas])
+  useAreaCornerValidation(spawn, cornerValidationErrors)
   const rawSavedAreas = spawn.savedValue("protected-areas")
   const spot = spawn.values["nordtal-spawn"]
   const exceptionRows = exceptions.get("entries")
@@ -233,11 +246,55 @@ function SpawnWorkspaceBody({
   const areaIndex = selection === null ? null : Number(selection.polygon)
   const current = areaIndex !== null && areas[areaIndex]?.world === activeWorld ? areas[areaIndex] : undefined
 
-  const polygons: PlanPolygon[] = worldAreas.map(({ area, index }) => ({
-    id: String(index),
-    label: area.name || t("steward.game.area-numbered", { index: index + 1 }),
-    corners: area.corners,
-  }))
+  const isOverworld = activeWorld === configuredWorlds["world-nordtal"]
+  const isLiveForWorld =
+    liveDraft !== null &&
+    liveDraft.world === activeWorld &&
+    (liveDraft.purpose === null || liveDraft.purpose === "smp/spawn/protected-areas")
+
+  const savedPolygons: PlanPolygon[] = worldAreas.map(({ area, index }) => {
+    const problems = validateAreaShape(
+      { corners: area.corners, bottom: area["min-y"], top: area["max-y"] },
+      { heights: true, overworld: isOverworld },
+    )
+    return {
+      id: String(index),
+      label: area.name || t("steward.game.area-numbered", { index: index + 1 }),
+      corners: area.corners,
+      invalid: problems.length > 0,
+    }
+  })
+
+  const livePolygons: PlanPolygon[] = isLiveForWorld
+    ? liveDraft.shapes.map((shape, index) => {
+        const problems = validateAreaShape(shape, { heights: true, overworld: isOverworld })
+        return {
+          id: liveDraft.mode === "edit" ? String(worldAreas[index]?.index ?? `live-${index}`) : `live-${index}`,
+          label: shape.name || t("steward.game.area-numbered", { index: index + 1 }),
+          corners: shape.corners,
+          heights: { bottom: shape.bottom, top: shape.top },
+          disabled: true,
+          live: true,
+          invalid: problems.length > 0,
+        }
+      })
+    : []
+
+  const polygons: PlanPolygon[] = isLiveForWorld
+    ? liveDraft.mode === "edit"
+      ? livePolygons
+      : [...savedPolygons.map((p) => ({ ...p, disabled: true })), ...livePolygons]
+    : savedPolygons
+
+  const playerMarker = isLiveForWorld ? livePlayerMarker(liveDraft, activeWorld) : null
+  const liveErrors = isLiveForWorld
+    ? liveDraft.shapes.flatMap((shape, index) => {
+        const name = shape.name || t("steward.game.area-numbered", { index: index + 1 })
+        return validateAreaShape(shape, { heights: true, overworld: isOverworld }).map(
+          (problem) => `${name}: ${formatAreaProblem(problem)}`,
+        )
+      })
+    : []
 
   const markers: PlanMarker[] =
     layerState.spawnPoint && spot.world === activeWorld
@@ -377,7 +434,19 @@ function SpawnWorkspaceBody({
       squares={squares}
       polygons={polygons}
       markers={markers}
+      playerMarker={playerMarker}
       exceptionMarkers={exceptionMarkers}
+      belowPlan={
+        liveErrors.length > 0 ? (
+          <ul className="flex shrink-0 flex-col gap-1 border-t border-border px-4 py-2 text-body text-destructive-text">
+            {liveErrors.map((error) => (
+              <li key={error} role="alert">
+                {error}
+              </li>
+            ))}
+          </ul>
+        ) : null
+      }
       onSelectException={handleSelectExceptionFromMap}
       fitPoints={fitPoints}
       terrain={terrain}
@@ -507,6 +576,7 @@ function SpawnWorkspaceBody({
           shapesForWorld={(world) => shapesFrom3d(areas, world)}
           slotsForWorld={(world) => areas.flatMap((entry, idx) => (entry.world === world ? [idx] : []))}
           heights
+          overworld={isOverworld}
           disabled={baseDisabled || exceptionCaptureActive}
           hasUnsavedChanges={spawn.changes + exceptions.changes > 0}
           liveDraft={liveDraft}

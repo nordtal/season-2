@@ -17,6 +17,7 @@ import {
   computePolygonLabels,
   computeXLabels,
   PlanBackdropLayers,
+  PlanPolygonShape,
 } from "@/components/steward/settings-kit/plan-view-layers"
 import {
   extentOf,
@@ -72,6 +73,8 @@ export type PlanViewProps = {
   squares?: PlanSquare[]
   polygons?: PlanPolygon[]
   markers?: PlanMarker[]
+  /** Optional live in-game player marker rendered distinctly on the 2D SVG plan. */
+  playerMarker?: PlanMarker | null
   contextPolygons?: PlanPolygon[]
   contextMarkers?: PlanMarker[]
   exceptionMarkers?: PlanExceptionMarker[]
@@ -248,6 +251,7 @@ function MapSurface({
   squares = [],
   polygons = [],
   markers = [],
+  playerMarker = null,
   contextPolygons = [],
   contextMarkers = [],
   exceptionMarkers = [],
@@ -687,33 +691,13 @@ function MapSurface({
             const selected = selection?.polygon === polygon.id
             return (
               <g key={polygon.id}>
-                <g data-polygon={polygon.id}>
-                  <polygon
-                    points={points.map((point) => `${point.x},${point.y}`).join(" ")}
-                    className={cn(
-                      "cursor-pointer",
-                      selected ? "fill-primary/15 stroke-primary" : "fill-foreground/5 stroke-foreground/60",
-                    )}
-                    strokeWidth={selected ? 2 : 1}
-                    onPointerDown={() => onSelect({ polygon: polygon.id })}
-                  />
-                  {labelPos ? (
-                    <text
-                      x={labelPos.x}
-                      y={labelPos.y}
-                      textAnchor={labelPos.anchor}
-                      dominantBaseline={labelPos.baseline}
-                      strokeWidth={3}
-                      style={{ paintOrder: "stroke" }}
-                      className={cn(
-                        "pointer-events-none stroke-card text-caption",
-                        selected ? "fill-primary-text" : "fill-foreground",
-                      )}
-                    >
-                      {polygon.label}
-                    </text>
-                  ) : null}
-                </g>
+                <PlanPolygonShape
+                  polygon={polygon}
+                  points={points}
+                  labelPos={labelPos}
+                  selected={selected}
+                  onSelect={() => onSelect({ polygon: polygon.id })}
+                />
                 {selected && exceptionStacks.length === 0 ? (
                   <PolygonHandles
                     polygon={polygon}
@@ -733,6 +717,7 @@ function MapSurface({
 
           <PlanOverlayMarkers
             markers={markers}
+            playerMarker={playerMarker}
             exceptionStacks={exceptionStacks}
             polygonBoxes={polygonLabels.flatMap((entry) => (entry.box ? [entry.box] : []))}
             size={size}

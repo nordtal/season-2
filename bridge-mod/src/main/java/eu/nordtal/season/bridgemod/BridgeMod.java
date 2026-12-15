@@ -1,5 +1,6 @@
 package eu.nordtal.season.bridgemod;
 
+import eu.nordtal.season.bridgemod.area.EditorClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -16,6 +17,7 @@ public final class BridgeMod implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        EditorClient.register();
         final Path file = FabricLoader.getInstance().getConfigDir().resolve(BridgeSettings.FILE);
         if (!Files.exists(file)) {
             LOG.info("bridge off, settings file missing: file={}", file);

@@ -16,7 +16,20 @@ export type PlanCircle = { id: string; label: string; centre: PlanPoint; diamete
 
 export type PlanSquare = { id: string; label: string; centre: PlanPoint; diameter: number; hint?: string }
 
-export type PlanPolygon = { id: string; label: string; corners: PlanPoint[]; disabled?: boolean }
+export type PlanPolygon = {
+  id: string
+  label: string
+  corners: PlanPoint[]
+  disabled?: boolean
+  /** Optional vertical bounds shown on 3D polygons during live preview. */
+  heights?: { bottom: number; top: number }
+  /** Marks a polygon with a blocking geometry error (e.g. self-intersection) in red. */
+  invalid?: boolean
+  /** Marks a polygon with a non-blocking warning (e.g. close to the overworld edge) in amber. */
+  warning?: boolean
+  /** Marks a polygon sourced from an active in-game draft. */
+  live?: boolean
+}
 
 export type PlanMarker = { id: string; label: string; at: PlanPoint }
 
@@ -209,9 +222,10 @@ export function withinSafeBounds(box: PlacedBox, size: PlanSize): boolean {
   )
 }
 
-/** Renders active markers with collision-free label placement and selectable exception markers / stacks. */
+/** Renders active markers with collision-free label placement, optional live player marker and selectable exception markers. */
 export function PlanOverlayMarkers({
   markers,
+  playerMarker = null,
   exceptionStacks,
   polygonBoxes,
   size,
@@ -220,6 +234,7 @@ export function PlanOverlayMarkers({
   onOpenStack,
 }: {
   markers: PlanMarker[]
+  playerMarker?: PlanMarker | null
   exceptionStacks: { key: string; x: number; z: number; items: PlanExceptionMarker[] }[]
   polygonBoxes: PlacedBox[]
   size: PlanSize
@@ -230,8 +245,17 @@ export function PlanOverlayMarkers({
   const placed: PlacedBox[] = [...chromeObstacles(size), ...polygonBoxes]
   const labelHeight = 16
   const markerPoints = markers.map((marker) => ({ marker, at: toScreen(marker.at) }))
+  const playerScreen = playerMarker ? toScreen(playerMarker.at) : null
   for (const { at } of markerPoints) {
     placed.push({ left: at.x - 5, right: at.x + 5, top: at.y - 5, bottom: at.y + 5 })
+  }
+  if (playerScreen) {
+    placed.push({
+      left: playerScreen.x - 9,
+      right: playerScreen.x + 9,
+      top: playerScreen.y - 9,
+      bottom: playerScreen.y + 9,
+    })
   }
   const overlaps = (candidate: PlacedBox) => placed.some((box) => boxesOverlap(candidate, box))
   const inBounds = (candidate: PlacedBox) => withinSafeBounds(candidate, size)
@@ -240,52 +264,90 @@ export function PlanOverlayMarkers({
     return { left, right: left + estWidth, top: ly - labelHeight, bottom: ly }
   }
 
+  const placeLabel = (at: { x: number; y: number }, text: string, gap = 8) => {
+    const estWidth = Math.max(text.length * 7.6 + 8, 48)
+    const clampMidX = Math.min(
+      Math.max(at.x, PLAN_SAFE_LEFT + estWidth / 2),
+      size.width - estWidth / 2 - PLAN_SAFE_MARGIN,
+    )
+    const clampY = (y: number) => Math.min(Math.max(y, labelHeight + PLAN_SAFE_TOP), size.height - PLAN_SAFE_MARGIN)
+    const candidates: { lx: number; ly: number; anchor: "start" | "end" | "middle" }[] = [
+      { lx: at.x + gap, ly: clampY(at.y + 4), anchor: "start" },
+      { lx: at.x - gap, ly: clampY(at.y + 4), anchor: "end" },
+      { lx: clampMidX, ly: clampY(at.y - 10), anchor: "middle" },
+      { lx: clampMidX, ly: clampY(at.y + 18), anchor: "middle" },
+    ]
+    for (let k = 1; k <= 8; k++) {
+      const offset = k * (labelHeight + 3)
+      candidates.push({ lx: clampMidX, ly: clampY(at.y - 10 - offset), anchor: "middle" })
+      candidates.push({ lx: clampMidX, ly: clampY(at.y + 18 + offset), anchor: "middle" })
+      candidates.push({ lx: at.x + gap, ly: clampY(at.y + 4 + offset), anchor: "start" })
+      candidates.push({ lx: at.x - gap, ly: clampY(at.y + 4 - offset), anchor: "end" })
+    }
+    const chosen =
+      candidates.find((cand) => {
+        const b = boxFor(cand.lx, cand.ly, cand.anchor, estWidth)
+        return inBounds(b) && !overlaps(b)
+      }) ??
+      candidates.find((cand) => !overlaps(boxFor(cand.lx, cand.ly, cand.anchor, estWidth))) ??
+      candidates[0]
+    placed.push(boxFor(chosen.lx, chosen.ly, chosen.anchor, estWidth))
+    return chosen
+  }
+
+  const placedMarkers = markerPoints.map(({ marker, at }) => ({
+    marker,
+    at,
+    placement: placeLabel(at, marker.label, 8),
+  }))
+  const playerPlacement = playerMarker && playerScreen ? placeLabel(playerScreen, playerMarker.label, 12) : null
+
   return (
     <>
-      {markerPoints.map(({ marker, at }) => {
-        const estWidth = Math.max(marker.label.length * 7.6 + 8, 48)
-        const clampMidX = Math.min(
-          Math.max(at.x, PLAN_SAFE_LEFT + estWidth / 2),
-          size.width - estWidth / 2 - PLAN_SAFE_MARGIN,
-        )
-        const clampY = (y: number) => Math.min(Math.max(y, labelHeight + PLAN_SAFE_TOP), size.height - PLAN_SAFE_MARGIN)
-        const candidates: { lx: number; ly: number; anchor: "start" | "end" | "middle" }[] = [
-          { lx: at.x + 8, ly: clampY(at.y + 4), anchor: "start" },
-          { lx: at.x - 8, ly: clampY(at.y + 4), anchor: "end" },
-          { lx: clampMidX, ly: clampY(at.y - 10), anchor: "middle" },
-          { lx: clampMidX, ly: clampY(at.y + 18), anchor: "middle" },
-        ]
-        for (let k = 1; k <= 8; k++) {
-          const offset = k * (labelHeight + 3)
-          candidates.push({ lx: clampMidX, ly: clampY(at.y - 10 - offset), anchor: "middle" })
-          candidates.push({ lx: clampMidX, ly: clampY(at.y + 18 + offset), anchor: "middle" })
-          candidates.push({ lx: at.x + 8, ly: clampY(at.y + 4 + offset), anchor: "start" })
-          candidates.push({ lx: at.x - 8, ly: clampY(at.y + 4 - offset), anchor: "end" })
-        }
-        const chosenPlacement =
-          candidates.find((cand) => {
-            const b = boxFor(cand.lx, cand.ly, cand.anchor, estWidth)
-            return inBounds(b) && !overlaps(b)
-          }) ??
-          candidates.find((cand) => !overlaps(boxFor(cand.lx, cand.ly, cand.anchor, estWidth))) ??
-          candidates[0]
-        placed.push(boxFor(chosenPlacement.lx, chosenPlacement.ly, chosenPlacement.anchor, estWidth))
-        return (
-          <g key={marker.id} aria-label={marker.label} className="pointer-events-none">
-            <rect x={at.x - 4} y={at.y - 4} width={8} height={8} className="fill-foreground" />
-            <text
-              x={chosenPlacement.lx}
-              y={chosenPlacement.ly}
-              textAnchor={chosenPlacement.anchor}
-              strokeWidth={3}
-              style={{ paintOrder: "stroke" }}
-              className="fill-foreground stroke-card text-caption"
-            >
-              {marker.label}
-            </text>
-          </g>
-        )
-      })}
+      {placedMarkers.map(({ marker, at, placement }) => (
+        <g key={marker.id} aria-label={marker.label} className="pointer-events-none">
+          <rect x={at.x - 4} y={at.y - 4} width={8} height={8} className="fill-foreground" />
+          <text
+            x={placement.lx}
+            y={placement.ly}
+            textAnchor={placement.anchor}
+            strokeWidth={3}
+            style={{ paintOrder: "stroke" }}
+            className="fill-foreground stroke-card text-caption"
+          >
+            {marker.label}
+          </text>
+        </g>
+      ))}
+
+      {playerMarker && playerScreen && playerPlacement ? (
+        <g data-player-marker="true" aria-label={playerMarker.label} className="pointer-events-none">
+          <circle
+            cx={playerScreen.x}
+            cy={playerScreen.y}
+            r={9}
+            className="fill-primary/20 stroke-primary"
+            strokeWidth={1.5}
+          />
+          <circle
+            cx={playerScreen.x}
+            cy={playerScreen.y}
+            r={4}
+            className="fill-primary stroke-foreground"
+            strokeWidth={1.5}
+          />
+          <text
+            x={playerPlacement.lx}
+            y={playerPlacement.ly}
+            textAnchor={playerPlacement.anchor}
+            strokeWidth={3}
+            style={{ paintOrder: "stroke" }}
+            className="fill-primary-text stroke-card text-caption font-medium"
+          >
+            {playerMarker.label}
+          </text>
+        </g>
+      ) : null}
 
       {exceptionStacks.map((stack) => {
         const at = toScreen({ x: stack.x, z: stack.z })

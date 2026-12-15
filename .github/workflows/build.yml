@@ -51,6 +51,9 @@ jobs:
         with:
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
+      - name: Install age for backup keypair tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
+
       # `build` stages the build/image of every image through `assemble`. The integration tests use the Docker daemon of ubuntu-latest.
       # SettingsPageEndToEndTest drives the runner's Chrome; without NORDTAL_CHROMIUM it skips.
       # The frontend job runs viteTest, the longest task, beside this one.

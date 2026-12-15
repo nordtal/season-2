@@ -533,7 +533,7 @@ services:
     # Root with Docker's default capabilities: the socket is root on the host whatever the uid, and it hands every
     # other service's volumes to that service's `user:`. Nothing it runs needs a setuid binary.
     security_opt: ["no-new-privileges:true"]
-    # Its runs count here too: compose, tar and zstd over the worlds, restic and rclone. The page cache they fill
+    # Its runs count here too: compose, tar and zstd over the worlds, age and rclone. The page cache they fill
     # gives way at the limit.
     mem_limit: 2g
     pids_limit: 512

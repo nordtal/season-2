@@ -1,3 +1,5 @@
+import { t } from "@/lib/texts"
+import { cn } from "@/lib/utils"
 import {
   LABEL_ROOM,
   PLAN_SAFE_LEFT,
@@ -324,5 +326,88 @@ export function PlanBackdropLayers({
         )
       })}
     </>
+  )
+}
+
+/** Renders one editable or live-preview polygon outline with its optional name and 3D Y-height caption. */
+export function PlanPolygonShape({
+  polygon,
+  points,
+  labelPos,
+  selected,
+  onSelect,
+}: {
+  polygon: PlanPolygon
+  points: { x: number; y: number }[]
+  labelPos?: PolygonLabelPlacement
+  selected: boolean
+  onSelect: () => void
+}) {
+  const heightLabel = polygon.heights
+    ? t("steward.game.game-draft-height", { bottom: polygon.heights.bottom, top: polygon.heights.top })
+    : null
+  return (
+    <g
+      data-polygon={polygon.id}
+      data-invalid-polygon={polygon.invalid ? "true" : undefined}
+      data-warning-polygon={polygon.warning ? "true" : undefined}
+      data-live-polygon={polygon.live ? "true" : undefined}
+    >
+      <polygon
+        points={points.map((point) => `${point.x},${point.y}`).join(" ")}
+        className={cn(
+          "cursor-pointer",
+          polygon.invalid
+            ? "fill-destructive/15 stroke-destructive"
+            : polygon.warning
+              ? selected || polygon.live
+                ? "fill-primary/15 stroke-warning"
+                : "fill-foreground/5 stroke-warning"
+              : selected || polygon.live
+                ? "fill-primary/15 stroke-primary"
+                : "fill-foreground/5 stroke-foreground/60",
+        )}
+        strokeWidth={selected || polygon.live || polygon.invalid ? 2 : 1}
+        onPointerDown={onSelect}
+      />
+      {labelPos ? (
+        <>
+          <text
+            x={labelPos.x}
+            y={labelPos.y}
+            textAnchor={labelPos.anchor}
+            dominantBaseline={labelPos.baseline}
+            strokeWidth={3}
+            style={{ paintOrder: "stroke" }}
+            className={cn(
+              "pointer-events-none stroke-card text-caption",
+              polygon.invalid
+                ? "fill-destructive-text"
+                : selected || polygon.live
+                  ? "fill-primary-text"
+                  : "fill-foreground",
+            )}
+          >
+            {polygon.label}
+          </text>
+          {heightLabel ? (
+            <text
+              x={labelPos.x}
+              y={labelPos.y + 13}
+              textAnchor={labelPos.anchor}
+              dominantBaseline={labelPos.baseline}
+              strokeWidth={3}
+              style={{ paintOrder: "stroke" }}
+              className={cn(
+                "pointer-events-none stroke-card text-badge tnum",
+                polygon.invalid ? "fill-destructive-text" : "fill-muted-foreground",
+              )}
+            >
+              {heightLabel}
+            </text>
+          ) : null}
+        </>
+      ) : null}
+    </g>
   )
 }

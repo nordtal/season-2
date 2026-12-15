@@ -3,23 +3,33 @@ import { useQueryClient } from "@tanstack/react-query"
 import { use, useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 
-import { AreaEditorDialogs, ForeignDraftBanner } from "@/components/steward/game-groups/border-editor-dialogs"
+import {
+  AreaEditorDialogs,
+  describeProtocolError,
+  ForeignDraftBanner,
+  LiveDraftShapeList,
+  PendingCloseBanner,
+  formatAreaProblem,
+  livePlayerMarker,
+} from "@/components/steward/game-groups/border-editor-dialogs"
 import {
   areaSeedFingerprint,
-  captureModeKey,
   EDGE_MARGIN,
   edgeDistance,
   mergeInGameShapes,
   newProtocolId,
   parseAreaDraftAnswer,
+  polygonSelfIntersects,
   readSeedRecord,
   shapesOf,
+  validateAreaShape,
   writeSeedRecord,
   type AreaDraftSeedRecord,
   type AreaEditorPurpose,
   type AreaShape,
+  type AreaShapeProblem,
   type LiveDraft,
-  type ProtocolAnswer,
+  type LivePlayerPosition,
 } from "@/components/steward/game-groups/border-editor-model"
 import {
   CaptureBlockedNote,
@@ -28,7 +38,7 @@ import {
   useCaptureReadiness,
 } from "@/components/steward/game-groups/in-game-capture"
 import { TopicJumpContext } from "@/components/steward/settings-kit/workspace"
-import { Hint } from "@/components/steward/status"
+import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { WorldIcon } from "@/components/steward/world-icon"
 import { Button } from "@/components/ui/button"
@@ -38,19 +48,28 @@ import { finalRun } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 import { message, t } from "@/lib/texts"
 
+/** Background polling interval while an in-game area draft is open, keeping Steward live within 2 seconds without focus. */
+export const LIVE_POLL_INTERVAL_MS = 1000
+
 export {
   areaSeedFingerprint,
   EDGE_MARGIN,
   edgeDistance,
+  formatAreaProblem,
+  livePlayerMarker,
   mergeInGameShapes,
   parseAreaDraftAnswer,
+  polygonSelfIntersects,
   readSeedRecord,
   shapesOf,
+  validateAreaShape,
   writeSeedRecord,
   type AreaDraftSeedRecord,
   type AreaEditorPurpose,
   type AreaShape,
+  type AreaShapeProblem,
   type LiveDraft,
+  type LivePlayerPosition,
 }
 
 async function ask(client: ReturnType<typeof useQueryClient>, path: string, body: unknown): Promise<CommandRun> {
@@ -68,6 +87,7 @@ export function AreaEditorPanel({
   shapesForWorld,
   slotsForWorld,
   heights,
+  overworld = false,
   disabled,
   collectionLabel,
   hasUnsavedChanges = false,
@@ -82,6 +102,8 @@ export function AreaEditorPanel({
   /** Indices of `world`'s shapes in the full collection list, used for slot-preserving edit merge. */
   slotsForWorld?: (world: string) => number[]
   heights: boolean
+  /** Whether the selected world is the overworld (enables map bounds and edge margin checks in live preview). */
+  overworld?: boolean
   disabled: boolean
   /** Collection display name for Duels accessible labels and Hints (e.g. "Arenas"). */
   collectionLabel?: string
@@ -122,6 +144,7 @@ export function AreaEditorPanel({
   const [confirmForeignClose, setConfirmForeignClose] = useState(false)
 
   const probed = useRef(false)
+  const syncInFlight = useRef(false)
   const statusRef = useRef<HTMLDivElement>(null)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const newButtonRef = useRef<HTMLButtonElement>(null)
@@ -157,9 +180,17 @@ export function AreaEditorPanel({
     prevOwnedActive.current = isOwnedActive
   }, [isOwnedActive])
 
+  const activeDraftId = liveDraft?.draftId ?? null
+
   const syncDraft = useCallback(async () => {
+    if (syncInFlight.current) return
+    syncInFlight.current = true
     try {
-      const done = await ask(client, "/api/smp/area-draft", { step: "READ" })
+      const done = await ask(
+        client,
+        "/api/smp/area-draft",
+        activeDraftId ? { step: "READ", draftId: activeDraftId } : { step: "READ" },
+      )
       if (done.status === "DONE") {
         const answer = parseAreaDraftAnswer(done)
         if (answer?.status === "none" || answer?.status === "gone") {
@@ -183,6 +214,7 @@ export function AreaEditorPanel({
             world: answer.world,
             revision: answer.revision,
             shapes: answer.shapes,
+            player: answer.player,
           })
           return
         }
@@ -200,8 +232,10 @@ export function AreaEditorPanel({
       }
     } catch {
       // Silent background probe leaves current state untouched on transient errors.
+    } finally {
+      syncInFlight.current = false
     }
-  }, [client, onDraftChange, pendingClose, purpose, updateSeed])
+  }, [activeDraftId, client, onDraftChange, pendingClose, purpose, updateSeed])
 
   useEffect(() => {
     if (disabled || taker.data?.taker !== "READY" || probed.current) return
@@ -209,31 +243,29 @@ export function AreaEditorPanel({
     void syncDraft()
   }, [disabled, taker.data?.taker, syncDraft])
 
+  const pollActive = liveDraft !== null && !disabled && !busy && pendingClose === null
   useEffect(() => {
-    if (liveDraft === null || disabled) return undefined
+    if (!pollActive) return undefined
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const schedule = () => {
+      if (cancelled) return
+      timer = setTimeout(() => {
+        void syncDraft().finally(schedule)
+      }, LIVE_POLL_INTERVAL_MS)
+    }
+    schedule()
     const onFocus = () => void syncDraft()
     window.addEventListener("focus", onFocus)
-    return () => window.removeEventListener("focus", onFocus)
-  }, [liveDraft, disabled, syncDraft])
+    return () => {
+      cancelled = true
+      if (timer !== null) clearTimeout(timer)
+      window.removeEventListener("focus", onFocus)
+    }
+  }, [pollActive, syncDraft])
 
-  const describeProtocolError = (answer: ProtocolAnswer | undefined, fallback?: string): string => {
-    if (answer?.status === "hotbar-full") return t("steward.game.game-draft-hotbar-full")
-    if (answer?.status === "unloaded-world") {
-      return t("steward.game.game-draft-unloaded-world", { world: answer.world ?? world ?? "" })
-    }
-    if (answer?.status === "capture-active") {
-      return t("steward.game.game-draft-busy", {
-        mode: t("steward.game.capture-mode", { mode: captureModeKey(answer.activeMode) }),
-      })
-    }
-    if (answer?.status === "wrong-world") {
-      return t("steward.game.game-draft-wrong-world-existing", {
-        playerWorld: answer.playerWorld ?? "",
-        world: answer.world ?? liveDraft?.world ?? world ?? "",
-      })
-    }
-    return fallback ?? t("steward.game.area-draft-failed")
-  }
+  const protocolError = (answer: Parameters<typeof describeProtocolError>[0], fallback?: string) =>
+    describeProtocolError(answer, liveDraft?.world ?? world ?? "", fallback)
 
   const startEdit = async () => {
     if (world === undefined) return
@@ -261,7 +293,7 @@ export function AreaEditorPanel({
       }
       const answer = parseAreaDraftAnswer(done)
       if (!answer || (answer.status !== "ok" && answer.status !== null) || !answer.draftId || !answer.world) {
-        setNotice({ tone: "error", text: describeProtocolError(answer) })
+        setNotice({ tone: "error", text: protocolError(answer) })
         return
       }
       updateSeed({
@@ -279,6 +311,7 @@ export function AreaEditorPanel({
         world: answer.world,
         revision: answer.revision,
         shapes: answer.shapes,
+        player: answer.player,
       })
     } catch (error) {
       notify.failed(error, t("steward.game.area-draft-failed"))
@@ -335,7 +368,7 @@ export function AreaEditorPanel({
           !openAnswer.draftId ||
           !openAnswer.world
         ) {
-          setDialogError(describeProtocolError(openAnswer))
+          setDialogError(protocolError(openAnswer))
           return
         }
         targetDraftId = openAnswer.draftId
@@ -348,6 +381,7 @@ export function AreaEditorPanel({
           world: targetWorld,
           revision: openAnswer.revision,
           shapes: openAnswer.shapes,
+          player: openAnswer.player,
         })
       }
 
@@ -405,11 +439,12 @@ export function AreaEditorPanel({
           world: addAnswer.world,
           revision: addAnswer.revision,
           shapes: addAnswer.shapes,
+          player: addAnswer.player,
         })
         setNewName("")
         setNameDialogOpen(false)
       } else {
-        setDialogError(describeProtocolError(addAnswer))
+        setDialogError(protocolError(addAnswer))
       }
     } catch (error) {
       setDialogError(error instanceof Error ? error.message : t("steward.game.area-draft-failed"))
@@ -606,23 +641,11 @@ export function AreaEditorPanel({
   return (
     <section className="flex flex-col gap-2">
       {pendingClose ? (
-        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-body">
-            <span>{t("steward.game.editing-areas")}</span>
-            <WorldIcon world={pendingClose.world} />
-            <span className="font-mono">{pendingClose.world}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={off}
-              onClick={() => void retryPendingClose(pendingClose)}
-            >
-              {t("steward.game.close-game-draft")}
-            </Button>
-          </div>
-        </div>
+        <PendingCloseBanner
+          world={pendingClose.world}
+          disabled={off}
+          onRetryClose={() => void retryPendingClose(pendingClose)}
+        />
       ) : isOwnedActive && liveDraft ? (
         <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
           <div
@@ -630,15 +653,19 @@ export function AreaEditorPanel({
             role="status"
             aria-live="polite"
             tabIndex={-1}
-            className="flex flex-wrap items-center gap-1.5 text-body outline-none"
+            className="flex flex-wrap items-center justify-between gap-2 text-body outline-none"
           >
-            <span>{t("steward.game.editing-areas")}</span>
-            <WorldIcon world={liveDraft.world} />
-            <span className="font-mono">{liveDraft.world}</span>
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span>{t("steward.game.editing-areas")}</span>
+              <WorldIcon world={liveDraft.world} />
+              <span className="font-mono">{liveDraft.world}</span>
+            </span>
+            <StatusBadge tone="healthy">{t("steward.game.game-draft-live")}</StatusBadge>
           </div>
           {seed?.mode === "edit" ? (
             <p className="text-caption text-muted-foreground">{t("steward.game.game-draft-locked")}</p>
           ) : null}
+          <LiveDraftShapeList shapes={liveDraft.shapes} heights={heights} overworld={overworld} />
           <div className="flex flex-wrap items-center gap-2">
             {!seedMismatch ? (
               <Button type="button" disabled={off} onClick={() => void applyDraft()}>

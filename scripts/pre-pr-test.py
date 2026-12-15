@@ -54,6 +54,31 @@ class PrePrTest(unittest.TestCase):
         status, _, _ = pre_pr.check_commits_and_pr(self.repo, "main", "docs: add readme", body)
         self.assertEqual(status, "PASS")
 
+    def test_human_co_authored_by_passes_while_body_and_bot_co_author_fail(self):
+        with open(os.path.join(self.repo, "ATTRIB.md"), "w", encoding="utf-8") as f:
+            f.write("upstream\n")
+        git(self.repo, "add", "ATTRIB.md")
+        git(
+            self.repo,
+            "commit",
+            "-q",
+            "-m",
+            "feat(bridge-mod): adapt upstream code\n\nCo-Authored-By: Jane Doe <jane@example.invalid>",
+        )
+        status, _, detail = pre_pr.check_commits_and_pr(self.repo, "main", None, None)
+        self.assertEqual(status, "PASS", detail)
+
+        hook = os.path.join(self.repo, ".githooks", "commit-msg")
+        for bad in (
+            "feat(bridge-mod): has body\n\nAn extra prose line.\n",
+            "feat(bridge-mod): bot credit\n\nCo-Authored-By: helper[bot] <bot@example.invalid>\n",
+        ):
+            msg = os.path.join(self.repo, "bad-msg")
+            with open(msg, "w", encoding="utf-8") as f:
+                f.write(bad)
+            res = subprocess.run(["sh", hook, msg], cwd=self.repo, capture_output=True, text=True)
+            self.assertNotEqual(res.returncode, 0, bad)
+
     def test_bad_pr_title_and_body_fail(self):
         body = os.path.join(self.repo, "body.md")
         tracker_id = "NT" + "2-999"

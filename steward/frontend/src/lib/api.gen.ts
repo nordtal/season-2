@@ -2228,6 +2228,7 @@ export type BackupSeries = {
   lastBytes?: number
   lastError?: string
   lastFailedAt?: string
+  verified?: VerifiedProof
 }
 
 export type BackupRepository = {
@@ -2782,6 +2783,13 @@ export type BlockParameter = {
   choices?: string[]
 }
 
+export type VerifiedProof = {
+  folderId: string
+  folderPath: string
+  verifiedAt: string
+  files: VerifiedFile[]
+}
+
 export type TerrainState = "ready" | "pending" | "stale" | "unsupported"
 
 export type TerrainAttempt = {
@@ -2900,5 +2908,11 @@ export type AnnouncementAttemptResult = "POSTED" | "REFUSED" | "AMBIGUOUS" | "OR
 export type HealthCheckKind = "checked" | "absent" | "unreadable"
 
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
+
+export type VerifiedFile = {
+  name: string
+  bytes: number
+  driveFileId: string
+}
 
 export type DocumentLineStyle = "TITLE" | "HEADING"

@@ -43,7 +43,7 @@ abstract class EditMinecraftInstance : DefaultTask() {
     fun run() {
         val store = instanceFile.get().asFile
         when (val kind = kind.get()) {
-            "describe" -> logger.quiet(JsonOutput.toJson(MinecraftInstance.describe(store)))
+            "describe" -> logger.quiet(JsonOutput.toJson(MinecraftInstance.describe(store, repository.get().asFile)))
             "bridge" -> logger.quiet(MinecraftInstance.installBridge(store, gh.getOrElse("gh"), repository.get().asFile).absolutePath)
             else -> throw GradleException("kind is describe or bridge, not $kind.")
         }

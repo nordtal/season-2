@@ -4,10 +4,11 @@ import eu.nordtal.season.common.SecretBox;
 import eu.nordtal.season.database.Jdbis;
 import eu.nordtal.season.internalapi.backup.BackupDestinationWire;
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.HexFormat;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -17,8 +18,8 @@ import org.jdbi.v3.core.mapper.reflect.ColumnName;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Stores the Google accounts, restic repositories and active accounts of the backup series.
- * Refresh tokens and repository passwords are sealed under the backup key and bound to their row.
+ * Stores the Google accounts, age backup keypairs and active accounts of the backup series.
+ * Refresh tokens and age private identities are sealed under the backup key and bound to their row.
  */
 public final class Destinations {
 
@@ -28,14 +29,18 @@ public final class Destinations {
     /** The longest failure reason kept, so a tool's whole output never lands in a row. */
     static final int ERROR_CHARS = 500;
 
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final DestinationDao dao;
     private final SecretBox box;
+    private final AgeKeygen.Generator keygen;
 
     public Destinations(final DataSource dataSource, final SecretBox box) {
+        this(dataSource, box, AgeKeygen::generate);
+    }
+
+    Destinations(final DataSource dataSource, final SecretBox box, final AgeKeygen.Generator keygen) {
         this.dao = Jdbis.over(Objects.requireNonNull(dataSource, "dataSource")).onDemand(DestinationDao.class);
         this.box = Objects.requireNonNull(box, "box");
+        this.keygen = Objects.requireNonNull(keygen, "keygen");
     }
 
     /**
@@ -51,7 +56,7 @@ public final class Destinations {
             boolean connected,
             @ColumnName("connected_at") Instant connectedAt) {}
 
-    /** A restic repository, without its password. */
+    /** A backup series keypair entry on one Google account, without its private identity. */
     public record BackupRepository(
             UUID id,
             @ColumnName("account_id") UUID accountId,
@@ -60,8 +65,26 @@ public final class Destinations {
             @ColumnName("created_at") Instant createdAt,
             @ColumnName("recovery_downloaded_at") @Nullable Instant recoveryDownloadedAt) {}
 
-    /** The active account of a series and how its last copy went. */
+    /** One verified encrypted archive confirmed on Google Drive. */
+    public record VerifiedFile(String name, long bytes, String driveFileId) {}
+
+    /** The latest verified Google Drive run folder and its confirmed encrypted files. */
+    public record VerifiedProof(String folderId, String folderPath, Instant verifiedAt, List<VerifiedFile> files) {}
+
+    /** The active account of a series, how its last copy went, and its verified Drive proof. */
     public record BackupSeries(
+            String series,
+            @Nullable UUID accountId,
+            @Nullable String email,
+            @Nullable Instant lastCopiedAt,
+            @Nullable String lastSnapshotId,
+            @Nullable Long lastBytes,
+            @Nullable String lastError,
+            @Nullable Instant lastFailedAt,
+            @Nullable VerifiedProof verified) {}
+
+    /** Raw database row of {@code backup_series_state}. */
+    record SeriesRow(
             String series,
             @ColumnName("account_id") @Nullable UUID accountId,
             @Nullable String email,
@@ -69,7 +92,21 @@ public final class Destinations {
             @ColumnName("last_snapshot_id") @Nullable String lastSnapshotId,
             @ColumnName("last_bytes") @Nullable Long lastBytes,
             @ColumnName("last_error") @Nullable String lastError,
-            @ColumnName("last_failed_at") @Nullable Instant lastFailedAt) {}
+            @ColumnName("last_failed_at") @Nullable Instant lastFailedAt,
+            @ColumnName("verified_folder_id") @Nullable String verifiedFolderId,
+            @ColumnName("verified_folder_path") @Nullable String verifiedFolderPath,
+            @ColumnName("verified_at") @Nullable Instant verifiedAt) {}
+
+    /** Raw database row of {@code backup_series_verified_files}. */
+    record VerifiedFileRow(
+            String series,
+            @ColumnName("file_name") String fileName,
+            @ColumnName("encrypted_bytes") long encryptedBytes,
+            @ColumnName("drive_file_id") String driveFileId) {}
+
+    /** Key upgrade state of one repository row. */
+    record RepositoryKeyState(
+            UUID id, @ColumnName("age_recipient") @Nullable String ageRecipient) {}
 
     /** The sealed secrets of one repository and its account. */
     record Sealed(
@@ -80,11 +117,15 @@ public final class Destinations {
             @ColumnName("refresh_token") byte @Nullable [] refreshToken,
             @ColumnName("repository_id") UUID repositoryId,
             String subpath,
-            byte[] password) {}
+            @ColumnName("age_recipient") @Nullable String ageRecipient,
+            @ColumnName("age_identity") byte @Nullable [] ageIdentity,
 
-    /** The opened secrets that a recovery file holds. */
+            @ColumnName("legacy_restic_cleaned_at") @Nullable
+            Instant legacyResticCleanedAt) {}
+
+    /** The opened age identity that a recovery file holds. */
     public record Recovery(
-            String series, String email, String folderId, String folderName, String subpath, String password) {
+            String series, String email, String folderId, String folderName, String ageRecipient, String ageIdentity) {
 
         @Override
         public String toString() {
@@ -119,7 +160,32 @@ public final class Destinations {
     }
 
     public List<BackupSeries> series() {
-        return dao.series();
+        final Map<String, List<VerifiedFile>> filesBySeries = new LinkedHashMap<>();
+        for (final VerifiedFileRow row : dao.verifiedFiles()) {
+            filesBySeries
+                    .computeIfAbsent(row.series(), ignored -> new ArrayList<>())
+                    .add(new VerifiedFile(row.fileName(), row.encryptedBytes(), row.driveFileId()));
+        }
+        return dao.seriesRows().stream()
+                .map(row -> new BackupSeries(
+                        row.series(),
+                        row.accountId(),
+                        row.email(),
+                        row.lastCopiedAt(),
+                        row.lastSnapshotId(),
+                        row.lastBytes(),
+                        row.lastError(),
+                        row.lastFailedAt(),
+                        verifiedProofOf(row, filesBySeries.getOrDefault(row.series(), List.of()))))
+                .toList();
+    }
+
+    private static @Nullable VerifiedProof verifiedProofOf(final SeriesRow row, final List<VerifiedFile> files) {
+        if (row.verifiedFolderId() == null || row.verifiedFolderPath() == null || row.verifiedAt() == null) {
+            return null;
+        }
+        return new VerifiedProof(
+                row.verifiedFolderId(), row.verifiedFolderPath(), row.verifiedAt(), List.copyOf(files));
     }
 
     /** Returns the refresh token of a connected account, which a disconnect revokes. */
@@ -134,7 +200,7 @@ public final class Destinations {
 
     /**
      * Makes {@code accountId} the destination of {@code series}, or no account for {@code null}.
-     * The first choice of an account creates its repository with a random password.
+     * The first choice of an account creates its repository with a generated age keypair.
      *
      * @return false when the account is unknown or disconnected
      */
@@ -149,10 +215,18 @@ public final class Destinations {
         if (!connected) {
             return false;
         }
-        final UUID repository = UUID.randomUUID();
-        final String subpath = series + "-" + HexFormat.of().formatHex(bytes(6));
-        final String password = HexFormat.of().formatHex(bytes(32));
-        dao.addRepository(repository, accountId, series, subpath, sealPassword(repository, password));
+        final Optional<RepositoryKeyState> existing = dao.repositoryKeyState(accountId, series);
+        if (existing.isEmpty()) {
+            final UUID repository = UUID.randomUUID();
+            final AgeKeygen.KeyPair keyPair = keygen.generate();
+            dao.addRepository(
+                    repository,
+                    accountId,
+                    series,
+                    keyPair.recipient(),
+                    sealAgeIdentity(repository, keyPair.identity()));
+        }
+        ensureAgeKeypair(accountId, series);
         dao.choose(series, accountId);
         return true;
     }
@@ -161,30 +235,39 @@ public final class Destinations {
     public Optional<BackupDestinationWire.Credentials> credentials(
             final String series, final String clientId, final String clientSecret) {
         requireSeries(series);
-        return dao.active(series)
-                .map(row -> new BackupDestinationWire.Credentials(
-                        row.accountId().toString(),
-                        row.email(),
-                        row.folderId(),
-                        row.folderName(),
-                        row.subpath(),
-                        clientId,
-                        clientSecret,
-                        openToken(row.accountId(), Objects.requireNonNull(row.refreshToken(), "refresh_token")),
-                        openPassword(row.repositoryId(), row.password())));
+        Optional<Sealed> active = dao.active(series);
+        if (active.isEmpty()) {
+            return Optional.empty();
+        }
+        if (active.get().ageRecipient() == null) {
+            ensureAgeKeypair(active.get().accountId(), series);
+            active = dao.active(series);
+        }
+        return active.map(row -> new BackupDestinationWire.Credentials(
+                row.accountId().toString(),
+                row.email(),
+                row.folderId(),
+                row.folderName(),
+                clientId,
+                clientSecret,
+                openToken(row.accountId(), Objects.requireNonNull(row.refreshToken(), "refresh_token")),
+                Objects.requireNonNull(row.ageRecipient(), "age_recipient"),
+                legacySubpathOf(row, series)));
     }
 
     /** Hands out the recovery file of a repository once. A second call returns nothing. */
     public Optional<Recovery> takeRecovery(final UUID accountId, final String series) {
         requireSeries(series);
+        ensureAgeKeypair(accountId, series);
         return dao.takeRecovery(accountId, series)
                 .map(row -> new Recovery(
                         series,
                         row.email(),
                         row.folderId(),
                         row.folderName(),
-                        row.subpath(),
-                        openPassword(row.repositoryId(), row.password())));
+                        Objects.requireNonNull(row.ageRecipient(), "age_recipient"),
+                        openAgeIdentity(
+                                row.repositoryId(), Objects.requireNonNull(row.ageIdentity(), "age_identity"))));
     }
 
     /**
@@ -195,13 +278,49 @@ public final class Destinations {
     public boolean report(
             final String series, final UUID accountId, final BackupDestinationWire.Report report, final Instant now) {
         requireSeries(series);
-        if (report.ok()) {
-            final Instant copiedAt = Objects.requireNonNullElse(report.copiedAt(), now);
-            return dao.copied(series, accountId, copiedAt, report.snapshotId(), report.bytes()) == 1;
+        final @Nullable Instant copiedAt = report.ok() ? Objects.requireNonNullElse(report.copiedAt(), now) : null;
+        final @Nullable String error =
+                report.ok() ? null : truncateError(Objects.requireNonNullElse(report.error(), "no reason given"));
+        return dao.recordReport(
+                series,
+                accountId,
+                report.ok(),
+                copiedAt,
+                report.runFolder(),
+                report.bytes(),
+                error,
+                report.verifiedFolderId(),
+                report.verifiedFolderPath(),
+                report.verifiedAt(),
+                report.verifiedFiles(),
+                report.legacyCleaned());
+    }
+
+    private void ensureAgeKeypair(final UUID accountId, final String series) {
+        final Optional<RepositoryKeyState> state = dao.repositoryKeyState(accountId, series);
+        if (state.isPresent() && state.get().ageRecipient() == null) {
+            final UUID repositoryId = state.get().id();
+            final AgeKeygen.KeyPair keyPair = keygen.generate();
+            dao.upgradeRepositoryToAge(
+                    repositoryId, keyPair.recipient(), sealAgeIdentity(repositoryId, keyPair.identity()));
         }
-        final String error = Objects.requireNonNullElse(report.error(), "no reason given");
-        return dao.failed(series, accountId, error.length() > ERROR_CHARS ? error.substring(0, ERROR_CHARS) : error)
-                == 1;
+    }
+
+    private static @Nullable String legacySubpathOf(final Sealed row, final String series) {
+        final String clean = row.subpath().strip().replaceAll("^/+|/+$", "");
+        if (row.legacyResticCleanedAt() != null
+                || clean.isEmpty()
+                || clean.equals(series)
+                || clean.contains("/")
+                || clean.equals(".")
+                || clean.equals("..")) {
+            return null;
+        }
+        return clean;
+    }
+
+    private static String truncateError(final String error) {
+        return error.length() > ERROR_CHARS ? error.substring(0, ERROR_CHARS) : error;
     }
 
     private static void requireSeries(final String series) {
@@ -218,22 +337,16 @@ public final class Destinations {
         return new String(box.open(closed, context("backup_google_accounts", accountId)), StandardCharsets.UTF_8);
     }
 
-    private byte[] sealPassword(final UUID repositoryId, final String password) {
-        return box.seal(password.getBytes(StandardCharsets.UTF_8), context("backup_repositories", repositoryId));
+    private byte[] sealAgeIdentity(final UUID repositoryId, final String identity) {
+        return box.seal(identity.getBytes(StandardCharsets.UTF_8), context("backup_repositories:age", repositoryId));
     }
 
-    private String openPassword(final UUID repositoryId, final byte[] closed) {
-        return new String(box.open(closed, context("backup_repositories", repositoryId)), StandardCharsets.UTF_8);
+    private String openAgeIdentity(final UUID repositoryId, final byte[] closed) {
+        return new String(box.open(closed, context("backup_repositories:age", repositoryId)), StandardCharsets.UTF_8);
     }
 
     /** A sealed value copied to another row fails to open. */
     private static byte[] context(final String table, final UUID id) {
         return (table + ":" + id).getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static byte[] bytes(final int count) {
-        final byte[] bytes = new byte[count];
-        RANDOM.nextBytes(bytes);
-        return bytes;
     }
 }

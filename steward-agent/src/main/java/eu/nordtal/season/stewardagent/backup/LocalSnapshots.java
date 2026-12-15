@@ -45,7 +45,7 @@ public final class LocalSnapshots implements Snapshots {
             final Runnable afterDatabaseRestore,
             final OffsiteCopy.Destination offsite) {
         this.tars = new TarSnapshots(sourcesRoot, backups, clock);
-        this.offsite = new OffsiteCopy(backups, offsite, project, clock);
+        this.offsite = new OffsiteCopy(backups, offsite, clock);
         this.dump = new DatabaseDump(docker, project, backups.toString(), clock);
         this.config = config;
         this.afterDatabaseRestore = afterDatabaseRestore;

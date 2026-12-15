@@ -384,15 +384,19 @@ refused before anything stops, and the failed run raises an alert. The `runs` se
 `backup.budget-percent` and `backup.keep-free-percent` hold both shares. An update run that changed
 something finally removes the images that no container uses and the unused build cache.
 
-**Offsite:** when everything runs again, the run copies the newest archive of every series with
-restic and rclone into a Google Drive folder. An admin connects a Google account on the Backups page
-of Steward and chooses it for the stack series. Steward keeps the account's refresh token and the
-restic password of each repository, sealed with `STEWARD_BACKUP_KEY`. Before each copy the agent asks
-Steward for them over the `agent` network with its own token. The agent writes them into an rclone
-config of mode 600 in a directory of mode 700 and deletes the directory after the copy. Without a
-chosen account the run copies nothing. A failed copy fails the run. A copied archive gets a marker
-under `steward-backups/offsite/`. The backup alert turns red when the newest copied archive is older
-than the backup age. Caddy answers 404 for every `/api/internal/` route, so only the agent network
+**Offsite:** when everything runs again, the run encrypts the newest archive of every series with
+age and copies the `.age` files with rclone into a UTC timestamped folder `stack/<YYYY-MM-DDTHHMMSSZ>/`
+inside the Google Drive folder. An admin connects a Google account on the Backups page of Steward
+and chooses it for the stack series. Steward keeps the account's refresh token and the age private
+identity of each series, sealed with `STEWARD_BACKUP_KEY`. Before each copy the agent asks Steward
+for the refresh token and public age recipient over the `agent` network with its own token. The
+agent writes an rclone config of mode 600 in a directory of mode 700, encrypts and uploads one
+archive at a time, reads the run folder back from Google Drive to verify every file's presence,
+Drive file ID and exact encrypted byte size, prunes expired timestamped run folders, and deletes the
+temporary directory afterwards. Without a chosen account the run copies nothing. A failed copy fails
+the run and purges any partial run folder. A verified archive gets a marker under
+`steward-backups/offsite/`. The backup alert turns red when the newest copied archive is older than
+the backup age. Caddy answers 404 for every `/api/internal/` route, so only the agent network
 reaches them.
 
 The Plane backup on the host uses the same routes as the series `plane`, with
@@ -401,14 +405,11 @@ The Plane backup on the host uses the same routes as the series `plane`, with
 redirect URI `https://<steward host>/api/backup-destinations/google/callback`. Without them the page
 offers no copy.
 
-Steward hands out the recovery file of each repository once. It holds the restic password and the
-steps that restore the copy without Steward, on a new host:
+Steward hands out the recovery file of each series once. It holds the age private key and the steps
+that decrypt any `.age` archive downloaded from Google Drive without Steward:
 
 ```bash
-rclone config create gdrive drive scope=drive.readonly root_folder_id=<folder ID>
-export RESTIC_REPOSITORY='rclone:gdrive:<repository folder>' RESTIC_PASSWORD=...
-restic snapshots --no-lock
-restic restore latest --no-lock --target ./restored
+age -d -i recovery.key <archive>.age > <archive>
 ```
 
 **Restoring:** a restore is a run. An admin asks for it on the Backups page of Steward by choosing

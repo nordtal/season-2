@@ -2,21 +2,27 @@ package eu.nordtal.season.stewardagent.backup;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import eu.nordtal.season.common.json.Json;
+import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.Retention;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
 import eu.nordtal.season.internalapi.backup.BackupDestinationWire;
 import eu.nordtal.season.stewardagent.run.Snapshots;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,32 +30,35 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** What the copy off the host picks, and that nothing is marked as copied that was not. */
+/** Verifies age encryption, Drive read-back proof, partial cleanup, retention pruning and legacy restic cleanup. */
 class OffsiteCopyTest {
 
     private static final Retention POLICY = new Retention(14, 8, 6, 3);
+    private static final Instant FIXED_NOW = Instant.parse("2026-12-15T02:30:00Z");
+    private static final String FIXED_RUN_FOLDER = "2026-12-15T023000Z";
+    private static final String RECIPIENT = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
 
     @TempDir
     Path backups;
 
     private OffsiteCopy copy(final OffsiteCopy.Destination destination) {
-        return new OffsiteCopy(backups, destination, "nordtal-s2", Clock.systemUTC());
+        return new OffsiteCopy(backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
     }
 
-    private static BackupDestinationWire.Credentials credentials(final String folderId) {
+    private static BackupDestinationWire.Credentials credentials(
+            final String folderId, final @Nullable String legacySubpath) {
         return new BackupDestinationWire.Credentials(
                 "account-1",
                 "admin@example.com",
                 folderId,
                 "Nordtal Backups",
-                "stack-0123456789ab",
                 "client-1",
                 "secret-1",
                 "refresh \"1\"",
-                "not the real one");
+                RECIPIENT,
+                legacySubpath);
     }
 
-    /** Names the given credentials, or none, or fails like an unreachable steward, and keeps each report. */
     private static final class Recording implements OffsiteCopy.Destination {
 
         private final boolean reachable;
@@ -129,54 +138,50 @@ class OffsiteCopyTest {
     @Test
     void aCopyThatCouldNotRunFailsMarksNothingAndTellsStewardForWhichAccount() throws IOException {
         touch("nordtal-20261005T024500Z.dump");
-        // A folder id that would add a line to the rclone config stops the copy before any tool runs.
-        final Recording destination = new Recording(true, credentials("folder\nscope = drive"));
+        final Recording destination = new Recording(true, credentials("folder\nscope = drive", null));
 
         final SnapshotResult result = copy(destination).copy(POLICY).orElseThrow();
 
         assertFalse(result.ok(), String.valueOf(result));
         assertEquals(Snapshots.OFFSITE, result.name());
         assertFalse(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
-        assertFalse(String.valueOf(result.message()).contains("not the real one"), "the password left its env");
         final BackupDestinationWire.Report report = destination.reports.getFirst();
         assertEquals("account-1", report.accountId());
         assertFalse(report.ok());
         assertEquals(result.message(), report.error());
-        assertEquals(null, report.copiedAt());
+        assertNull(report.copiedAt());
+        assertNull(report.verifiedFolderId());
     }
 
     @Test
     void theRcloneConfigRootsTheRemoteAtTheFolderAndHoldsTheTokenAsJson() {
-        final String text = RcloneConfig.text(credentials("folder-1"));
+        final String text = RcloneConfig.text(credentials("folder-1", null));
 
         assertTrue(text.startsWith("[gdrive]\ntype = drive\nscope = drive.file\n"), text);
         assertTrue(text.contains("\nroot_folder_id = folder-1\n"), text);
         assertTrue(text.contains("\nclient_id = client-1\n"), text);
         assertTrue(text.contains("\"refresh_token\":\"refresh \\\"1\\\"\""), text);
-        assertFalse(text.contains("not the real one"), "the restic password is no rclone setting");
         assertTrue(text.contains("\nuse_trash = false\n"), text);
     }
 
     @Test
     void theRcloneTokenHasExpiredSoRcloneRefreshesItBeforeItsFirstCall() {
-        final String line = RcloneConfig.text(credentials("folder-1"))
+        final String line = RcloneConfig.text(credentials("folder-1", null))
                 .lines()
                 .filter(each -> each.startsWith("token = "))
                 .findFirst()
                 .orElseThrow();
         final JsonObject token = Json.decode(line.substring("token = ".length()), JsonObject.class);
 
-        // rclone 1.60 drops the refresh token of a token without an access token.
         assertFalse(token.get("access_token").getAsString().isEmpty(), line);
         assertEquals("refresh \"1\"", token.get("refresh_token").getAsString());
-        // A zero expiry never expires, so rclone would send the placeholder to Google as it is.
         final Instant expiry = Instant.parse(token.get("expiry").getAsString());
         assertTrue(expiry.isAfter(Instant.EPOCH) && expiry.isBefore(Instant.now()), line);
     }
 
     @Test
     void theRcloneConfigIsReadableByThisProcessAloneAndGoneAfterwards() throws IOException {
-        final Path file = RcloneConfig.write(credentials("folder-1"));
+        final Path file = RcloneConfig.write(credentials("folder-1", null));
         final Path directory = file.getParent();
         try {
             assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(directory)));
@@ -191,176 +196,233 @@ class OffsiteCopyTest {
 
     @Test
     void theCredentialsNeverPrintTheirSecrets() {
-        final String printed = credentials("folder-1").toString();
+        final String printed = credentials("folder-1", "stack-old").toString();
 
         assertTrue(printed.contains("admin@example.com"), printed);
-        assertFalse(printed.contains("not the real one"), printed);
         assertFalse(printed.contains("refresh"), printed);
         assertFalse(printed.contains("secret-1"), printed);
     }
 
     @Test
-    void theSummaryNamesTheSnapshotAndWhatTheRepositoryGrewBy() {
-        final List<String> said = List.of(
-                "{\"message_type\":\"status\",\"percent_done\":1}",
-                "{\"message_type\":\"summary\",\"data_added\":900,\"data_added_packed\":400,"
-                        + "\"snapshot_id\":\"4f1c2d\"}");
+    void encryptsUploadsVerifiesCleansLegacyAndReportsVerifiedProof() throws IOException {
+        touch("nordtal-20261215T020000Z.dump", "nordtal-s2_mc-smp-20261215T020100Z.tar.zst");
+        final FakeDrive drive = new FakeDrive();
+        drive.rootDirs.add("stack-legacy123");
+        drive.stackDirs.add("notes");
+        drive.stackDirs.add("2026-12-15T010000Z");
 
-        assertEquals(Optional.of(new OffsiteCopy.Summary("4f1c2d", 400)), OffsiteCopy.summary(said));
-        assertEquals(
-                Optional.of(new OffsiteCopy.Summary("4f1c2d", 900)),
-                OffsiteCopy.summary(
-                        List.of("{\"message_type\":\"summary\",\"data_added\":900,\"snapshot_id\":\"4f1c2d\"}")));
-        assertEquals(Optional.empty(), OffsiteCopy.summary(List.of("{\"message_type\":\"summary\",\"data_added\":0}")));
-    }
-
-    @Test
-    void marksArchivesOnlyAfterVerifiedDestinationReceipt() throws IOException {
-        touch("nordtal-20261005T024500Z.dump", "nordtal-s2_mc-smp-20261005T024600Z.tar.zst");
-        final long dumpSize = Files.size(backups.resolve("nordtal-20261005T024500Z.dump"));
-        final long smpSize = Files.size(backups.resolve("nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
-        final Recording destination = new Recording(true, credentials("folder-1"));
-        final OffsiteCopy offsite = new OffsiteCopy(
-                backups,
-                destination,
-                "nordtal-s2",
-                Clock.systemUTC(),
-                fakeRestic(
-                        0,
-                        "{\"message_type\":\"summary\",\"data_added_packed\":512,\"snapshot_id\":\"snap123\"}\n",
-                        0,
-                        "{\"message_type\":\"snapshot\",\"short_id\":\"snap123\"}\n"
-                                + "{\"message_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-20261005T024500Z.dump\",\"size\":"
-                                + dumpSize + "}\n"
-                                + "{\"message_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-s2_mc-smp-20261005T024600Z.tar.zst\",\"size\":"
-                                + smpSize + "}\n"));
+        final Recording destination = new Recording(true, credentials("folder-1", "stack-legacy123"));
+        final OffsiteCopy offsite =
+                new OffsiteCopy(backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), drive);
 
         final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
 
         assertTrue(result.ok(), String.valueOf(result));
-        assertEquals("snap123", result.file());
-        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
-        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+        assertEquals(FIXED_RUN_FOLDER, result.file());
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261215T020000Z.dump"));
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261215T020100Z.tar.zst"));
         assertEquals(
-                eu.nordtal.season.internalapi.agent.AgentWire.OffsiteStatus.ALL,
+                AgentWire.OffsiteStatus.ALL,
                 ArchiveFiles.summary(backups, volume -> true).offsite());
+
+        final BackupDestinationWire.Report report = destination.reports.getFirst();
+        assertTrue(report.ok());
+        assertTrue(report.legacyCleaned());
+        assertEquals("dir-" + FIXED_RUN_FOLDER, report.verifiedFolderId());
+        assertEquals("stack/" + FIXED_RUN_FOLDER, report.verifiedFolderPath());
+        assertEquals(FIXED_NOW, report.verifiedAt());
+        assertNotNull(report.verifiedFiles());
+        assertEquals(2, report.verifiedFiles().size());
+        assertTrue(drive.purgedTargets.contains("gdrive:stack-legacy123"));
+        assertTrue(drive.purgedTargets.contains("gdrive:stack/2026-12-15T010000Z"));
+        assertFalse(drive.purgedTargets.contains("gdrive:stack/notes"));
     }
 
     @Test
-    void partialDestinationReceiptMarksOnlyVerifiedArchiveAndReportsPartialCopyHonestly() throws IOException {
-        touch("nordtal-20261005T024500Z.dump", "nordtal-s2_mc-smp-20261005T024600Z.tar.zst");
-        final long dumpSize = Files.size(backups.resolve("nordtal-20261005T024500Z.dump"));
-        final Recording destination = new Recording(true, credentials("folder-1"));
-        final OffsiteCopy offsite = new OffsiteCopy(
-                backups,
-                destination,
-                "nordtal-s2",
-                Clock.systemUTC(),
-                fakeRestic(
-                        3,
-                        "{\"message_type\":\"summary\",\"data_added_packed\":200,\"snapshot_id\":\"snap-part\"}\n",
-                        0,
-                        "{\"message_type\":\"snapshot\",\"short_id\":\"snap-part\"}\n"
-                                + "{\"message_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-20261005T024500Z.dump\",\"size\":"
-                                + dumpSize + "}\n"));
+    void failedVerificationPurgesPartialRunFolderAndMarksNothing() throws IOException {
+        touch("nordtal-20261215T020000Z.dump");
+        final FakeDrive drive = new FakeDrive();
+        drive.tamperSize = true;
 
-        final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
-
-        assertFalse(result.ok(), "partial copy must not report success");
-        assertTrue(String.valueOf(result.message()).contains("partial offsite copy"), result.message());
-        assertTrue(String.valueOf(result.message()).contains("nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
-        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
-        assertFalse(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
-        assertEquals(
-                eu.nordtal.season.internalapi.agent.AgentWire.OffsiteStatus.PARTIAL,
-                ArchiveFiles.summary(backups, volume -> true).offsite());
-        assertFalse(destination.reports.getFirst().ok());
-    }
-
-    @Test
-    void missingDestinationReceiptLeavesAllArchivesUnmarked() throws IOException {
-        touch("nordtal-20261005T024500Z.dump");
-        final Recording destination = new Recording(true, credentials("folder-1"));
-        final OffsiteCopy offsite = new OffsiteCopy(
-                backups,
-                destination,
-                "nordtal-s2",
-                Clock.systemUTC(),
-                fakeRestic(
-                        0,
-                        "{\"message_type\":\"summary\",\"data_added_packed\":200,\"snapshot_id\":\"snap-unverified\"}\n",
-                        1,
-                        ""));
+        final Recording destination = new Recording(true, credentials("folder-1", null));
+        final OffsiteCopy offsite =
+                new OffsiteCopy(backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), drive);
 
         final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
 
         assertFalse(result.ok());
-        assertFalse(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
-        assertEquals(
-                Map.of(),
-                OffsiteCopy.parseReceipt(List.of("{\"message_type\":\"snapshot\",\"short_id\":\"empty\"}"))
-                        .orElseThrow());
+        assertFalse(OffsiteCopy.isCopied(backups, "nordtal-20261215T020000Z.dump"));
+        assertTrue(drive.purgedTargets.contains("gdrive:stack/" + FIXED_RUN_FOLDER));
+        final BackupDestinationWire.Report report = destination.reports.getFirst();
+        assertFalse(report.ok());
+        assertNull(report.verifiedFolderId());
     }
 
     @Test
-    void parsesResticZeroSixteenStructTypeDestinationReceipt() throws IOException {
-        touch("nordtal-20261005T024500Z.dump", "nordtal-s2_mc-smp-20261005T024600Z.tar.zst");
-        final long dumpSize = Files.size(backups.resolve("nordtal-20261005T024500Z.dump"));
-        final long smpSize = Files.size(backups.resolve("nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
-        final List<String> lsLines = List.of(
-                "{\"struct_type\":\"snapshot\",\"short_id\":\"snap016\"}",
-                "{\"struct_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-20261005T024500Z.dump\",\"size\":"
-                        + dumpSize + "}",
-                "{\"struct_type\":\"node\",\"type\":\"file\",\"name\":\"nordtal-s2_mc-smp-20261005T024600Z.tar.zst\",\"size\":"
-                        + smpSize + "}");
+    void pruningFailureFailsRunWhilePreservingVerifiedDriveProof() throws IOException {
+        touch("nordtal-20261215T020000Z.dump");
+        final FakeDrive drive = new FakeDrive();
+        drive.stackDirs.add("2026-12-15T010000Z");
+        drive.failPurgeTarget = "gdrive:stack/2026-12-15T010000Z";
 
-        assertEquals(
-                Optional.of(Map.of(
-                        "nordtal-20261005T024500Z.dump",
-                        dumpSize,
-                        "nordtal-s2_mc-smp-20261005T024600Z.tar.zst",
-                        smpSize)),
-                OffsiteCopy.parseReceipt(lsLines));
+        final Recording destination = new Recording(true, credentials("folder-1", null));
+        final OffsiteCopy offsite =
+                new OffsiteCopy(backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), drive);
 
-        final Recording destination = new Recording(true, credentials("folder-1"));
-        final OffsiteCopy offsite = new OffsiteCopy(
-                backups,
-                destination,
-                "nordtal-s2",
-                Clock.systemUTC(),
-                fakeRestic(
-                        0,
-                        "{\"message_type\":\"summary\",\"data_added_packed\":512,\"snapshot_id\":\"snap016\"}\n",
-                        0,
-                        String.join("\n", lsLines) + "\n"));
+        final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
+
+        assertFalse(result.ok());
+        assertTrue(String.valueOf(result.message()).contains("retention failed"), result.message());
+        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261215T020000Z.dump"));
+        final BackupDestinationWire.Report report = destination.reports.getFirst();
+        assertFalse(report.ok());
+        assertEquals("dir-" + FIXED_RUN_FOLDER, report.verifiedFolderId());
+        assertEquals("stack/" + FIXED_RUN_FOLDER, report.verifiedFolderPath());
+        assertEquals(1, report.verifiedFiles().size());
+    }
+
+    @Test
+    void legacyCleanupFailureDoesNotFailVerifiedBackup() throws IOException {
+        touch("nordtal-20261215T020000Z.dump");
+        final FakeDrive drive = new FakeDrive();
+        drive.rootDirs.add("stack-legacy123");
+        drive.failPurgeTarget = "gdrive:stack-legacy123";
+
+        final Recording destination = new Recording(true, credentials("folder-1", "stack-legacy123"));
+        final OffsiteCopy offsite =
+                new OffsiteCopy(backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), drive);
 
         final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
 
         assertTrue(result.ok(), String.valueOf(result));
-        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261005T024500Z.dump"));
-        assertTrue(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261005T024600Z.tar.zst"));
+        final BackupDestinationWire.Report report = destination.reports.getFirst();
+        assertTrue(report.ok());
+        assertFalse(report.legacyCleaned());
     }
 
-    private static OffsiteCopy.ResticRunner fakeRestic(
-            final int backupExit, final String backupJson, final int lsExit, final String lsJson) {
-        return (credentials, config, stdout, arguments) -> {
-            final String command = arguments.length == 0 ? "" : arguments[0];
-            if ("cat".equals(command) || "forget".equals(command)) {
+    @Test
+    void retentionKeepsDailyNewestPerUtcDayWeeklySundaysMonthlyFirstsAndIgnoresOtherNames() {
+        final List<String> folders = List.of(
+                "not-a-timestamp",
+                "2026-12-15T023000Z",
+                "2026-12-15T010000Z",
+                "2026-12-14T020000Z",
+                "2026-12-13T020000Z", // Sunday
+                "2026-12-06T020000Z", // Sunday
+                "2026-12-01T020000Z", // 1st
+                "2026-11-29T020000Z", // Sunday
+                "2026-11-15T020000Z", // Sunday
+                "2026-11-01T020000Z", // 1st and Sunday
+                "2026-10-15T020000Z"); // neither
+
+        final List<String> expired =
+                DriveRetention.expiredFolders(folders, new Retention(2, 2, 2, 3), "2026-12-15T023000Z");
+
+        assertFalse(expired.contains("not-a-timestamp"));
+        assertFalse(expired.contains("2026-12-15T023000Z"));
+        assertFalse(expired.contains("2026-12-14T020000Z"));
+        assertFalse(expired.contains("2026-12-13T020000Z"));
+        assertFalse(expired.contains("2026-12-06T020000Z"));
+        assertFalse(expired.contains("2026-12-01T020000Z"));
+        assertFalse(expired.contains("2026-11-01T020000Z"));
+        assertTrue(expired.contains("2026-12-15T010000Z"));
+        assertTrue(expired.contains("2026-11-29T020000Z"));
+        assertTrue(expired.contains("2026-11-15T020000Z"));
+        assertTrue(expired.contains("2026-10-15T020000Z"));
+    }
+
+    private static final class FakeDrive implements OffsiteCopy.ToolRunner {
+
+        final Map<String, Map<String, Long>> uploaded = new LinkedHashMap<>();
+        final List<String> stackDirs = new ArrayList<>();
+        final List<String> rootDirs = new ArrayList<>();
+        final List<String> purgedTargets = new ArrayList<>();
+        boolean tamperSize;
+
+        @Nullable
+        String failPurgeTarget;
+
+        @Override
+        public Pipeline.Result run(
+                final Map<String, String> environment, final @Nullable Path stdout, final List<String> command)
+                throws IOException {
+            final String tool = command.getFirst();
+            if ("age".equals(tool)) {
+                final Path out = Path.of(command.get(4));
+                final Path in = Path.of(command.get(5));
+                Files.writeString(out, "AGE:" + Files.readString(in), StandardCharsets.UTF_8);
                 return new Pipeline.Result(List.of(0), "");
             }
-            if ("backup".equals(command)) {
-                if (stdout != null) {
-                    Files.writeString(stdout, backupJson);
-                }
-                return new Pipeline.Result(List.of(backupExit), "");
+            if (!"rclone".equals(tool)) {
+                return new Pipeline.Result(List.of(1), "unexpected tool " + tool);
             }
-            if ("ls".equals(command)) {
-                if (stdout != null) {
-                    Files.writeString(stdout, lsJson);
+            return switch (command.get(1)) {
+                case "copyto" -> handleCopyTo(Path.of(command.get(3)), command.get(4));
+                case "lsjson" -> handleLsJson(stdout, command.get(2), command.get(3));
+                case "purge" -> handlePurge(command.get(3));
+                default -> new Pipeline.Result(List.of(1), "unexpected rclone subcommand " + command.get(1));
+            };
+        }
+
+        private Pipeline.Result handleCopyTo(final Path src, final String dst) throws IOException {
+            final int slash = dst.lastIndexOf('/');
+            final String folder = dst.substring(0, slash);
+            final String name = dst.substring(slash + 1);
+            uploaded.computeIfAbsent(folder, ignored -> new LinkedHashMap<>()).put(name, Files.size(src));
+            if (folder.startsWith("gdrive:stack/")) {
+                final String runFolder = folder.substring("gdrive:stack/".length());
+                if (!stackDirs.contains(runFolder)) {
+                    stackDirs.add(runFolder);
                 }
-                return new Pipeline.Result(List.of(lsExit), "");
             }
-            return new Pipeline.Result(List.of(1), "unexpected command: " + command);
-        };
+            return new Pipeline.Result(List.of(0), "");
+        }
+
+        private Pipeline.Result handleLsJson(final @Nullable Path stdout, final String flag, final String target)
+                throws IOException {
+            final StringBuilder json = new StringBuilder("[");
+            if ("--files-only".equals(flag)) {
+                final Map<String, Long> files = uploaded.getOrDefault(target, Map.of());
+                int i = 0;
+                for (final Map.Entry<String, Long> entry : files.entrySet()) {
+                    if (i++ > 0) {
+                        json.append(',');
+                    }
+                    final long reportedSize = tamperSize ? entry.getValue() + 1 : entry.getValue();
+                    json.append("{\"Name\":\"")
+                            .append(entry.getKey())
+                            .append("\",\"Size\":")
+                            .append(reportedSize)
+                            .append(",\"ID\":\"file-")
+                            .append(i)
+                            .append("\",\"IsDir\":false}");
+                }
+            } else if ("--dirs-only".equals(flag)) {
+                final List<String> dirs = "gdrive:stack".equals(target) ? stackDirs : rootDirs;
+                for (int i = 0; i < dirs.size(); i++) {
+                    if (i > 0) {
+                        json.append(',');
+                    }
+                    json.append("{\"Name\":\"")
+                            .append(dirs.get(i))
+                            .append("\",\"Size\":-1,\"ID\":\"dir-")
+                            .append(dirs.get(i))
+                            .append("\",\"IsDir\":true}");
+                }
+            }
+            json.append(']');
+            if (stdout != null) {
+                Files.writeString(stdout, json.toString(), StandardCharsets.UTF_8);
+            }
+            return new Pipeline.Result(List.of(0), "");
+        }
+
+        private Pipeline.Result handlePurge(final String target) {
+            purgedTargets.add(target);
+            if (target.equals(failPurgeTarget)) {
+                return new Pipeline.Result(List.of(1), "simulated purge failure");
+            }
+            return new Pipeline.Result(List.of(0), "");
+        }
     }
 }

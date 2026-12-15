@@ -3,6 +3,8 @@ package eu.nordtal.season.steward;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,13 +18,14 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Chooses a Google account for a backup series, hands its secrets to the series alone and keeps how it copied. */
+/** Chooses a Google account for a backup series, hands its secrets to the series alone and keeps verified proof. */
 class BackupDestinationsApiTest extends WebTestSupport {
 
     private static Destinations store() {
@@ -62,8 +65,10 @@ class BackupDestinationsApiTest extends WebTestSupport {
 
     @BeforeEach
     void noAccountIsConnected() throws Exception {
+        sql("DELETE FROM backup_series_verified_files");
         sql("UPDATE backup_series_state SET account_id = NULL, last_copied_at = NULL, last_snapshot_id = NULL,"
-                + " last_bytes = NULL, last_error = NULL, last_failed_at = NULL");
+                + " last_bytes = NULL, last_error = NULL, last_failed_at = NULL,"
+                + " verified_folder_id = NULL, verified_folder_path = NULL, verified_at = NULL");
         sql("DELETE FROM backup_repositories");
         sql("DELETE FROM backup_google_accounts");
     }
@@ -86,7 +91,7 @@ class BackupDestinationsApiTest extends WebTestSupport {
     }
 
     @Test
-    void aChosenAccountHandsItsSecretsToItsSeriesAndTheRecoveryFileOnce() throws Exception {
+    void aChosenAccountHandsItsAgeRecipientToItsSeriesAndTheRecoveryFileOnce() throws Exception {
         final UUID account = connected("subject-1");
 
         final HttpResponse<String> chosen = put(
@@ -107,20 +112,23 @@ class BackupDestinationsApiTest extends WebTestSupport {
         assertEquals("folder-subject-1", secrets.get("folderId").getAsString());
         assertEquals("refresh-subject-1", secrets.get("refreshToken").getAsString());
         assertEquals(config.googleDrive().clientId(), secrets.get("clientId").getAsString());
-        assertTrue(secrets.get("subpath").getAsString().startsWith("plane-"), plane.body());
-        assertEquals(64, secrets.get("resticPassword").getAsString().length());
+        assertTrue(secrets.get("ageRecipient").getAsString().startsWith("age1"), plane.body());
+        assertFalse(secrets.has("legacyResticSubpath")
+                && !secrets.get("legacyResticSubpath").isJsonNull());
         assertEquals(
                 204,
                 credentials(BackupDestinationWire.STACK, WebFixture.AGENT_TOKEN).statusCode());
 
         final String overview = get("/api/backup-destinations").body();
         assertFalse(overview.contains("refresh-subject-1"), overview);
-        assertFalse(overview.contains(secrets.get("resticPassword").getAsString()), overview);
+        assertFalse(overview.contains("AGE-SECRET-KEY-1"), overview);
 
         final String recovery = "/api/backup-destinations/accounts/" + account + "/repositories/plane/recovery";
         final HttpResponse<String> file = post(recovery, "");
         assertEquals(200, file.statusCode(), file.body());
-        assertTrue(file.body().contains(secrets.get("resticPassword").getAsString()), file.body());
+        assertTrue(file.body().contains("AGE-SECRET-KEY-1"), file.body());
+        assertTrue(file.body().contains(secrets.get("ageRecipient").getAsString()), file.body());
+        assertTrue(file.body().contains("age -d -i recovery.key"), file.body());
         final var recoveryEntry = eu.nordtal.season.database.audit.AuditDirectory.using(
                         WebFixture.postgres.dataSource())
                 .recent(1)
@@ -130,25 +138,40 @@ class BackupDestinationsApiTest extends WebTestSupport {
     }
 
     @Test
-    void aReportIsKeptForTheActiveAccountAndDroppedForAnother() throws Exception {
-        final UUID first = connected("subject-1");
-        final UUID second = connected("subject-2");
-        assertTrue(store().choose(BackupDestinationWire.STACK, first));
+    void aLegacyResticRepositoryUpgradesLazilyToAgeResetsRecoveryAndClearsLegacyAfterReport() throws Exception {
+        final UUID account = connected("legacy-1");
+        final UUID repoId = UUID.randomUUID();
+        sql(
+                "INSERT INTO backup_repositories (id, account_id, series, subpath, password, created_at, recovery_downloaded_at)"
+                        + " VALUES ('"
+                        + repoId
+                        + "', '"
+                        + account
+                        + "', 'stack', 'stack-legacy1234', E'\\\\x0102', now(), now())");
+        sql("UPDATE backup_series_state SET account_id = '" + account + "' WHERE series = 'stack'");
 
-        final Instant copiedAt = Instant.parse("2026-11-23T03:00:00Z");
-        final String ok =
-                Json.encode(new BackupDestinationWire.Report(first.toString(), true, copiedAt, "4f1c2d", 400L, null));
-        final HttpResponse<String> kept =
-                internal("POST", BackupDestinationWire.STACK, BackupDestinationWire.REPORT, WebFixture.AGENT_TOKEN, ok);
-        assertEquals(204, kept.statusCode(), kept.body());
-        final Destinations.BackupSeries stack = stack();
-        assertEquals(copiedAt, stack.lastCopiedAt());
-        assertEquals("4f1c2d", stack.lastSnapshotId());
+        final HttpResponse<String> creds = credentials(BackupDestinationWire.STACK, WebFixture.AGENT_TOKEN);
+        assertEquals(200, creds.statusCode(), creds.body());
+        final JsonObject json = GSON.fromJson(creds.body(), JsonObject.class);
+        assertTrue(json.get("ageRecipient").getAsString().startsWith("age1"), creds.body());
+        assertEquals("stack-legacy1234", json.get("legacyResticSubpath").getAsString());
 
-        assertTrue(store().choose(BackupDestinationWire.STACK, second));
-        assertEquals(null, stack().lastCopiedAt(), "a copy to the first account is not the second one's");
-        final String late = Json.encode(
-                new BackupDestinationWire.Report(first.toString(), false, null, null, null, "the copy failed"));
+        final Destinations.BackupRepository upgraded = store().repositories().getFirst();
+        assertNull(upgraded.recoveryDownloadedAt(), "upgrading from restic to age must reset recovery_downloaded_at");
+
+        final Instant verifiedAt = Instant.parse("2026-12-15T02:30:00Z");
+        final String report = Json.encode(new BackupDestinationWire.Report(
+                account.toString(),
+                true,
+                verifiedAt,
+                "2026-12-15T023000Z",
+                1234L,
+                null,
+                "drive-folder-1",
+                "stack/2026-12-15T023000Z",
+                verifiedAt,
+                List.of(new BackupDestinationWire.VerifiedFile("nordtal.dump.age", 1234L, "drive-file-1")),
+                true));
         assertEquals(
                 204,
                 internal(
@@ -156,13 +179,63 @@ class BackupDestinationsApiTest extends WebTestSupport {
                                 BackupDestinationWire.STACK,
                                 BackupDestinationWire.REPORT,
                                 WebFixture.AGENT_TOKEN,
-                                late)
+                                report)
                         .statusCode());
-        assertEquals(null, stack().lastError(), "a report of the account before the switch was kept");
-        assertEquals(
-                401,
-                internal("POST", BackupDestinationWire.STACK, BackupDestinationWire.REPORT, null, ok)
-                        .statusCode());
+
+        final HttpResponse<String> afterClean = credentials(BackupDestinationWire.STACK, WebFixture.AGENT_TOKEN);
+        final JsonObject afterJson = GSON.fromJson(afterClean.body(), JsonObject.class);
+        assertFalse(afterJson.has("legacyResticSubpath")
+                && !afterJson.get("legacyResticSubpath").isJsonNull());
+    }
+
+    @Test
+    void aReportStoresVerifiedProofKeepsItOnLaterFailureAndDropsForAnotherAccount() throws Exception {
+        final UUID first = connected("subject-1");
+        final UUID second = connected("subject-2");
+        assertTrue(store().choose(BackupDestinationWire.STACK, first));
+
+        final Instant verifiedAt = Instant.parse("2026-12-15T03:00:00Z");
+        final String ok = Json.encode(new BackupDestinationWire.Report(
+                first.toString(),
+                true,
+                verifiedAt,
+                "2026-12-15T030000Z",
+                400L,
+                null,
+                "folder-abc",
+                "stack/2026-12-15T030000Z",
+                verifiedAt,
+                List.of(new BackupDestinationWire.VerifiedFile("nordtal-20261215T030000Z.dump.age", 400L, "file-1")),
+                false));
+        assertEquals(204, reportStack(WebFixture.AGENT_TOKEN, ok).statusCode());
+        final Destinations.BackupSeries stack = stack();
+        assertEquals(verifiedAt, stack.lastCopiedAt());
+        assertEquals("2026-12-15T030000Z", stack.lastSnapshotId());
+        assertNotNull(stack.verified());
+        assertEquals("folder-abc", stack.verified().folderId());
+        assertEquals("stack/2026-12-15T030000Z", stack.verified().folderPath());
+        assertEquals(1, stack.verified().files().size());
+
+        final String failed = Json.encode(new BackupDestinationWire.Report(
+                first.toString(), false, null, null, null, "network down", null, null, null, null, false));
+        assertEquals(204, reportStack(WebFixture.AGENT_TOKEN, failed).statusCode());
+        final Destinations.BackupSeries afterFail = stack();
+        assertEquals("network down", afterFail.lastError());
+        assertNotNull(afterFail.verified(), "last verified proof must remain visible after a later failure");
+        assertEquals("folder-abc", afterFail.verified().folderId());
+
+        assertTrue(store().choose(BackupDestinationWire.STACK, second));
+        assertNull(stack().lastCopiedAt(), "a copy to the first account is not the second one's");
+        assertNull(stack().verified(), "verified proof must clear when switching accounts");
+        final String late = Json.encode(new BackupDestinationWire.Report(
+                first.toString(), false, null, null, null, "the copy failed", null, null, null, null, false));
+        assertEquals(204, reportStack(WebFixture.AGENT_TOKEN, late).statusCode());
+        assertNull(stack().lastError(), "a report of the account before the switch was kept");
+        assertEquals(401, reportStack(null, ok).statusCode());
+    }
+
+    private static HttpResponse<String> reportStack(final @Nullable String token, final String body) throws Exception {
+        return internal("POST", BackupDestinationWire.STACK, BackupDestinationWire.REPORT, token, body);
     }
 
     @Test
@@ -174,7 +247,7 @@ class BackupDestinationsApiTest extends WebTestSupport {
         assertTrue(store().disconnect(account));
 
         assertEquals(Optional.empty(), store().credentials(BackupDestinationWire.STACK, "id", "secret"));
-        assertEquals(null, stack().accountId());
+        assertNull(stack().accountId());
         assertEquals(2, store().repositories().size());
         assertFalse(store().choose(BackupDestinationWire.STACK, account), "a disconnected account is chosen");
         final UUID again = connected("subject-1");
@@ -188,7 +261,11 @@ class BackupDestinationsApiTest extends WebTestSupport {
         final UUID first = connected("subject-1");
         final UUID second = connected("subject-2");
         sql("UPDATE backup_google_accounts SET refresh_token = (SELECT refresh_token FROM backup_google_accounts"
-                + " WHERE id = '" + first + "') WHERE id = '" + second + "'");
+                + " WHERE id = '"
+                + first
+                + "') WHERE id = '"
+                + second
+                + "'");
         assertNotEquals(first, second);
 
         final RuntimeException refused = assertThrows(RuntimeException.class, () -> store().refreshToken(second));

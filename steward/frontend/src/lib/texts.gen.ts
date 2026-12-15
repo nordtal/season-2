@@ -1214,6 +1214,8 @@ export type TextArgs = {
   "steward.backups.download-file": {
     file: Arg["text"]
   }
+  "steward.backups.drive-unverified": Record<string, never>
+  "steward.backups.drive-verified": Record<string, never>
   "steward.backups.empty-directory": Record<string, never>
   "steward.backups.google-result": {
     result: Arg["choice"]
@@ -1240,12 +1242,12 @@ export type TextArgs = {
   "steward.backups.none": Record<string, never>
   "steward.backups.none-finished": Record<string, never>
   "steward.backups.not-catalogued": Record<string, never>
-  "steward.backups.not-copied": Record<string, never>
   "steward.backups.nothing-to-restore": Record<string, never>
   "steward.backups.offsite": Record<string, never>
   "steward.backups.offsite-state": {
     offsite: Arg["choice"]
   }
+  "steward.backups.open-drive-folder": Record<string, never>
   "steward.backups.pruned": {
     rule: Arg["choice"]
   }

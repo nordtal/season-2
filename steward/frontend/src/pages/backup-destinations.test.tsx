@@ -40,10 +40,16 @@ function destinations(over: Record<string, unknown> = {}) {
         accountId: ACCOUNT,
         email: "backups@example.com",
         lastCopiedAt: "2026-11-23T03:00:00Z",
-        lastSnapshotId: "4f1c2d",
+        lastSnapshotId: "2026-11-23T030000Z",
         lastBytes: 2048,
         lastError: "rclone could not reach Drive",
-        lastFailedAt: "2026-11-22T03:00:00Z",
+        lastFailedAt: "2026-11-24T03:00:00Z",
+        verified: {
+          folderId: "drive-folder-1",
+          folderPath: "stack/2026-11-23T030000Z",
+          verifiedAt: "2026-11-23T03:00:00Z",
+          files: [{ name: "nordtal-20261123T030000Z.dump.age", bytes: 2048, driveFileId: "file-1" }],
+        },
       },
       { series: "plane" },
     ],
@@ -74,7 +80,7 @@ function backend(answer: unknown, sent: Sent[]) {
     }
     if (url.startsWith("/api/backup-destinations/series/")) return new Response(null, { status: 204 })
     if (url.endsWith("/recovery")) {
-      return json(200, { name: "nordtal-stack-backup-recovery.txt", text: "Restic password: not the real one" })
+      return json(200, { name: "nordtal-stack-backup-recovery.txt", text: "Age private key: AGE-SECRET-KEY-1TEST" })
     }
     if (url.endsWith("/disconnect")) return new Response(null, { status: 204 })
     throw new Error(`the panel asked for ${method} ${url}, which this test did not expect`)
@@ -145,19 +151,39 @@ describe("BackupDestinationsPanel", () => {
     expect(screen.getByText(/Token expired/)).toBeTruthy()
   })
 
-  it("shows where each series copies, how it copied last and which recovery files are left", async () => {
+  it("shows where each series copies, verified Drive proof alongside failures and which recovery files are left", async () => {
     vi.stubGlobal("fetch", backend(destinations(), []))
     draw()
 
     const stack = await screen.findByRole("combobox", { name: "Stack backups copy to" })
     expect(stack.textContent).toContain("backups@example.com")
     expect(screen.getByRole("combobox", { name: "Plane backups copy to" }).textContent).toContain("No account, no copy")
-    expect(screen.getByText(/, 2\.0 KiB$/)).toBeTruthy()
+    expect(screen.getByText("Verified in Google Drive")).toBeTruthy()
+    expect(screen.getByText("nordtal-20261123T030000Z.dump.age")).toBeTruthy()
+    expect(screen.getByText("2.0 KiB")).toBeTruthy()
+    const driveLink = screen.getByRole("link", { name: "Open in Google Drive" })
+    expect(driveLink.getAttribute("href")).toBe("https://drive.google.com/drive/folders/drive-folder-1")
     expect(screen.getByText(/rclone could not reach Drive/)).toBeTruthy()
     expect(screen.getByText("Folder Nordtal backups")).toBeTruthy()
     expect(screen.getByRole("button", { name: "Download the recovery file of the stack backups" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Download the recovery file of the Plane backups" })).toBeNull()
     expect(screen.getByText(/Recovery file of the Plane backups downloaded/)).toBeTruthy()
+  })
+
+  it("shows unverified state before the first verified age upload", async () => {
+    vi.stubGlobal(
+      "fetch",
+      backend(
+        destinations({
+          series: [{ series: "stack", accountId: ACCOUNT, email: "backups@example.com" }, { series: "plane" }],
+        }),
+        [],
+      ),
+    )
+    draw()
+
+    expect(await screen.findByText("Not verified in Google Drive yet")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Open in Google Drive" })).toBeNull()
   })
 
   it("saves a series' account with the account's id and none with null", async () => {
@@ -202,7 +228,7 @@ describe("BackupDestinationsPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Download the recovery file of the stack backups" }))
 
     await waitFor(() => expect(clicked).toHaveBeenCalled())
-    expect(await created.mock.calls[0]?.[0].text()).toBe("Restic password: not the real one")
+    expect(await created.mock.calls[0]?.[0].text()).toBe("Age private key: AGE-SECRET-KEY-1TEST")
     expect(sent).toContainEqual({
       url: `/api/backup-destinations/accounts/${ACCOUNT}/repositories/stack/recovery`,
       method: "POST",

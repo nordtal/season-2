@@ -80,7 +80,7 @@ final class RcloneConfig {
                 "client_id = " + value(credentials.clientId()),
                 "client_secret = " + value(credentials.clientSecret()),
                 "root_folder_id = " + value(credentials.folderId()),
-                // Pruned packs would otherwise count against the account's quota for 30 days in the Drive trash.
+                // Pruned folders would otherwise count against the account's quota for 30 days in the Drive trash.
                 "use_trash = false",
                 "token = " + value(token.toString()));
         return String.join("\n", lines) + "\n";

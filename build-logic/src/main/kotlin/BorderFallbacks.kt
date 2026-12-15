@@ -132,7 +132,7 @@ object BorderFallbacks {
                 markerRgb = 0x7662DD,
                 particleTint = 0xE8E2FF,
                 particleSheet = "end_motes",
-                tiers = intArrayOf(146, 138, 130, 120, 106, 88, 64, 38),
+                tiers = intArrayOf(146, 138, 130, 120, 108, 92, 74, 54),
                 topBlocks = 12,
                 jaggedTop = false,
                 hasBottomFade = true,
@@ -234,17 +234,24 @@ object BorderFallbacks {
         near: Int,
         far: Int,
     ) {
-        val columns = columnAlphas(bodyWidth(look), near, far)
+        val linearOuter = look.hasBottomFade
+        val columns = columnAlphas(bodyWidth(look), near, far, linearOuter)
         val nether = look.name == "nether"
         val body = drawBody(look, columns, groundFeather = nether)
         writeVeilPng(body, File(texDir, "${look.name}_body_$suffix.png"))
-        writeVeilPng(drawTopFade(look, columnAlphas(CREST_WIDTH, near, far), body), File(texDir, "${look.name}_top_$suffix.png"))
-        val skyColumns = if (nether) columnAlphas(32, near, far) else columnAlphas(64, near, far)
+        writeVeilPng(
+            drawTopFade(look, columnAlphas(CREST_WIDTH, near, far, linearOuter), body),
+            File(texDir, "${look.name}_top_$suffix.png"),
+        )
+        val skyColumns = if (nether) columnAlphas(32, near, far) else columnAlphas(64, near, far, linearOuter)
         val sky = if (nether) drawBody(look, skyColumns, groundFeather = false) else body
         if (nether) writeVeilPng(sky, File(texDir, "nether_sky_$suffix.png"))
         writeVeilPng(drawSkyFade(look, skyColumns, sky), File(texDir, "${look.name}_fade_$suffix.png"))
         if (look.hasBottomFade) {
-            writeVeilPng(drawBottomFade(look, columnAlphas(64, near, far), body), File(texDir, "${look.name}_bottom_$suffix.png"))
+            writeVeilPng(
+                drawBottomFade(look, columnAlphas(64, near, far, linearOuter), body),
+                File(texDir, "${look.name}_bottom_$suffix.png"),
+            )
         }
     }
 
@@ -252,11 +259,12 @@ object BorderFallbacks {
         w: Int,
         near: Int,
         far: Int,
+        linearOuter: Boolean = false,
     ): DoubleArray =
         DoubleArray(w) { x ->
             val t = joinedColumn(x, w / 8).toDouble() / (w - 1)
             if (far == 0) {
-                near * quintic(1.0 - t).pow(1.25)
+                if (linearOuter) near * (1.0 - t) else near * quintic(1.0 - t).pow(1.25)
             } else {
                 near + (far - near) * t
             }
@@ -299,7 +307,7 @@ object BorderFallbacks {
         val w = columns.size
         val h = if (w == 32) 64 else bodyTileHeight()
         val step = w / 8
-        val outerFade = columns.last() < 1.0
+        val outerFade = columns.last() < 1.0 && !look.hasBottomFade
         val tile = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
             val envelope = if (groundFeather) quintic(((h - 1 - y).toDouble() / (h * 0.22)).coerceIn(0.0, 1.0)) else 1.0
@@ -309,7 +317,7 @@ object BorderFallbacks {
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * envelope
                 val a = smoothAlpha(opacity, envelope)
                 val base = bodyShade(look, u, y, w, h)
-                val rgb = applyFadeMist(base, look.mist, opacity, envelope)
+                val rgb = applyFadeMist(base, look.mist, opacity, envelope, alphaStart = if (look.hasBottomFade) 52.0 else 76.0)
                 tile.setRGB(x, y, if (a == 0) 0 else argb(a, rgb))
             }
         }
@@ -319,7 +327,7 @@ object BorderFallbacks {
             return tile
         }
 
-        bakeStars(tile, look, 0, h, 5, 5)
+        bakeStars(tile, look, columns, 0, h, 5, 5)
         val img = BufferedImage(w, h * 2, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until img.height) {
             val row = if (y % h == h - 1) 0 else y % h
@@ -345,10 +353,11 @@ object BorderFallbacks {
         }
     }
 
-    /** Bakes crisp symmetric stars (1px points and 5px pluses) into safe non-marker texels of rows [y0]..[y1]. */
+    /** Bakes distance-faded symmetric stars into safe non-marker texels of rows [y0]..[y1], dropping them on far tiers. */
     private fun bakeStars(
         img: BufferedImage,
         look: LookSpec,
+        columns: DoubleArray,
         y0: Int,
         y1: Int,
         cols: Int,
@@ -366,17 +375,17 @@ object BorderFallbacks {
                 if (isNearMarker(sx, step)) sx = (sx / step) * step + 3
                 if (isNearMarker(sy, step)) sy = (sy / step) * step + 3
                 if (sx !in 2 until img.width - 2 || sy !in (y0 + 2) until (y1 - 2)) continue
-                val under = img.getRGB(sx, sy)
-                if ((under ushr 24) < 48) continue
-                plotStarPixel(img, sx, sy, star, fullAlpha = true)
+                val strength = smoothstep(94.0, 134.0, columns[sx])
+                if (strength <= 0.02) continue
+                plotStarPixel(img, sx, sy, star, fullAlpha = true, strength = strength)
                 if (hash2D(i, 3, look.seed + 211) < 0.30 && !isNearMarker(sx - 1, step) && !isNearMarker(sx + 1, step) &&
                     !isNearMarker(sy - 1, step) &&
                     !isNearMarker(sy + 1, step)
                 ) {
-                    plotStarPixel(img, sx - 1, sy, star, fullAlpha = false)
-                    plotStarPixel(img, sx + 1, sy, star, fullAlpha = false)
-                    plotStarPixel(img, sx, sy - 1, star, fullAlpha = false)
-                    plotStarPixel(img, sx, sy + 1, star, fullAlpha = false)
+                    plotStarPixel(img, sx - 1, sy, star, fullAlpha = false, strength = strength)
+                    plotStarPixel(img, sx + 1, sy, star, fullAlpha = false, strength = strength)
+                    plotStarPixel(img, sx, sy - 1, star, fullAlpha = false, strength = strength)
+                    plotStarPixel(img, sx, sy + 1, star, fullAlpha = false, strength = strength)
                 }
             }
         }
@@ -396,14 +405,18 @@ object BorderFallbacks {
         y: Int,
         star: Int,
         fullAlpha: Boolean,
+        strength: Double,
     ) {
         val under = img.getRGB(x, y)
         val a = (under ushr 24) and 255
         if (a < 32) return
         if (fullAlpha) {
-            img.setRGB(x, y, argb(255, star))
+            val alpha = (a + (255 - a) * strength).roundToInt().coerceIn(a, 255)
+            img.setRGB(x, y, argb(alpha, blendRgb(under and 0xFFFFFF, star, strength)))
         } else {
-            img.setRGB(x, y, argb(min(255, max(a, 195)), blendRgb(under and 0xFFFFFF, star, 0.78)))
+            val targetAlpha = min(255, max(a, 195))
+            val alpha = (a + (targetAlpha - a) * strength).roundToInt().coerceIn(a, 255)
+            img.setRGB(x, y, argb(alpha, blendRgb(under and 0xFFFFFF, star, 0.78 * strength)))
         }
     }
 
@@ -416,7 +429,7 @@ object BorderFallbacks {
         val bodyH = bodyTileHeight()
         val step = w / 8
         val h = look.topBlocks * step
-        val outerFade = columns.last() < 1.0
+        val outerFade = columns.last() < 1.0 && !look.hasBottomFade
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         val rays = rayReach(look, w)
         val rayGlow = if (look.jaggedTop) rayShimmer(look, w) else DoubleArray(w)
@@ -471,7 +484,8 @@ object BorderFallbacks {
                             }
                         }
                     val mistCap = if (look.jaggedTop) 0.85 else 0.92
-                    img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased, mistCap)))
+                    val alphaStart = if (look.hasBottomFade) 52.0 else 76.0
+                    img.setRGB(x, y, argb(a, applyFadeMist(lit, mist, opacity, eased, mistCap, alphaStart)))
                 }
             }
         }
@@ -492,7 +506,6 @@ object BorderFallbacks {
         val bodyH = bodyTileHeight()
         val step = w / 8
         val h = BOTTOM_FADE_BLOCKS * step
-        val outerFade = columns.last() < 1.0
         val img = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
         val endReach = endNebulaReach(look, w, look.seed + 53)
         for (y in 1 until h) {
@@ -501,14 +514,13 @@ object BorderFallbacks {
                 val u = tileColumn(x, w, step)
                 val progress = (fromTop / endReach[u]).coerceIn(0.0, 1.0)
                 val eased = quintic(1.0 - progress).pow(1.50)
-                val wisp = if (outerFade) outerWispFactor(look, x, y, w, h, step) else 1.0
-                val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * eased
+                val opacity = columns[x].coerceAtLeast(0.0) * eased
                 val a = smoothAlpha(opacity, eased)
                 if (a == 0) {
                     img.setRGB(x, y, 0)
                 } else {
                     val base = bodyShade(look, u, 0, w, bodyH)
-                    img.setRGB(x, y, argb(a, applyFadeMist(base, END_BOTTOM_MIST, opacity, eased, 0.92)))
+                    img.setRGB(x, y, argb(a, applyFadeMist(base, END_BOTTOM_MIST, opacity, eased, 0.92, alphaStart = 52.0)))
                 }
             }
         }
@@ -577,7 +589,7 @@ object BorderFallbacks {
         val w = columns.size
         val h = 64
         val step = w / 8
-        val outerFade = columns.last() < 1.0
+        val outerFade = columns.last() < 1.0 && !look.hasBottomFade
         val img = BufferedImage(w, h * 2, BufferedImage.TYPE_INT_ARGB)
         for (y in 0 until h) {
             val progress = (1.0 - y / (h * 0.92)).coerceIn(0.0, 1.0)
@@ -589,11 +601,12 @@ object BorderFallbacks {
                 val opacity = (columns[x] * wisp).coerceAtLeast(0.0) * envelope
                 val a = smoothAlpha(opacity, envelope)
                 val base = bodyShade(look, u, y, w, h)
+                val alphaStart = if (look.hasBottomFade) 52.0 else 76.0
                 val topPixel =
                     when {
                         y == h - 1 -> body.getRGB(bx, 0)
                         a == 0 -> 0
-                        else -> argb(a, applyFadeMist(base, look.mist, opacity, envelope, 0.90))
+                        else -> argb(a, applyFadeMist(base, look.mist, opacity, envelope, 0.90, alphaStart))
                     }
                 img.setRGB(x, y, topPixel)
                 val bodyRow = y * (body.height / 2 - 1) / (h - 1)
@@ -624,8 +637,9 @@ object BorderFallbacks {
         opacity: Double,
         envelope: Double,
         maxMix: Double = 0.92,
+        alphaStart: Double = 76.0,
     ): Int {
-        val alphaMix = smoothstep(76.0, 22.0, opacity) * 0.92
+        val alphaMix = smoothstep(alphaStart, 22.0, opacity) * 0.92
         val envMix = smoothstep(0.45, 0.04, envelope) * 0.85
         val mix = max(alphaMix, envMix).coerceIn(0.0, maxMix)
         return if (mix <= 0.0) rgb else blendRgb(rgb, mist, mix)

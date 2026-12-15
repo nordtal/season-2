@@ -444,6 +444,75 @@ class BorderFallbackMarkersTest {
         }
     }
 
+    @Test
+    fun endFarOuterRampTapersMonotonicallyWithoutOvershoot() {
+        val textures = generateTextures()
+        for (layer in listOf("body", "top", "bottom", "fade")) {
+            val t7 = texture(textures, "end_${layer}_t7")
+            val r78 = texture(textures, "end_${layer}_r7_8")
+            val flatY = layer == "body" || layer == "fade"
+            for (y in 0 until r78.height) {
+                var prev = t7.getRGB(t7.width - 1, y) ushr 24
+                for (x in 0 until r78.width) {
+                    val alpha = r78.getRGB(x, y) ushr 24
+                    val t7Alpha = t7.getRGB(x, y) ushr 24
+                    if (flatY) {
+                        assertTrue(alpha <= prev, "end_${layer}_r7_8 must taper monotonically at ($x,$y): $prev to $alpha")
+                    }
+                    assertTrue(alpha <= t7Alpha, "end_${layer}_r7_8 must never overshoot t7 at ($x,$y): $t7Alpha vs $alpha")
+                    prev = alpha
+                }
+            }
+        }
+        val topCutoffs =
+            (5..7).map { tier ->
+                val img = texture(textures, "end_top_t$tier")
+                (0 until img.height).first { y -> (img.getRGB(img.width / 2, y) ushr 24) >= 26 }
+            }
+        assertTrue(topCutoffs[0] <= topCutoffs[1] && topCutoffs[1] <= topCutoffs[2], "end_top cutoffs must recede: $topCutoffs")
+        assertTrue(topCutoffs[1] - topCutoffs[0] <= 12 && topCutoffs[2] - topCutoffs[1] <= 14, "end_top cutoff jump too steep: $topCutoffs")
+        val bottomCutoffs =
+            (5..7).map { tier ->
+                val img = texture(textures, "end_bottom_t$tier")
+                (img.height - 1 downTo 0).first { y -> (img.getRGB(img.width / 2, y) ushr 24) >= 26 }
+            }
+        assertTrue(
+            bottomCutoffs[0] >= bottomCutoffs[1] && bottomCutoffs[1] >= bottomCutoffs[2],
+            "end_bottom cutoffs must recede: $bottomCutoffs",
+        )
+        assertTrue(
+            bottomCutoffs[0] - bottomCutoffs[1] <= 8 && bottomCutoffs[1] - bottomCutoffs[2] <= 10,
+            "end_bottom cutoff jump too steep: $bottomCutoffs",
+        )
+    }
+
+    @Test
+    fun endFarTiersDropStarsWhileNearTiersKeepThem() {
+        val textures = generateTextures()
+        val nearBody = texture(textures, "end_body_t0")
+        var nearBrightStars = 0
+        for (y in 0 until nearBody.height) {
+            for (x in 0 until nearBody.width) {
+                if ((nearBody.getRGB(x, y) ushr 24) >= 240) nearBrightStars++
+            }
+        }
+        assertTrue(nearBrightStars > 0, "near End body must keep stars")
+
+        for (suffix in listOf("t5", "t6", "t7", "r5_6", "r6_7", "r7_8")) {
+            val body = texture(textures, "end_body_$suffix")
+            val maxEdgeAlpha = (0 until body.height).maxOf { y -> max(body.getRGB(0, y) ushr 24, body.getRGB(body.width - 1, y) ushr 24) }
+            for (y in 0 until body.height) {
+                for (x in 0 until body.width) {
+                    val alpha = body.getRGB(x, y) ushr 24
+                    assertTrue(
+                        alpha <= maxEdgeAlpha,
+                        "end_body_$suffix must not stamp stars above body alpha $maxEdgeAlpha at ($x,$y): got $alpha",
+                    )
+                }
+            }
+        }
+    }
+
     /** Frame size as Minecraft's AnimationMetadataSection reads it: width defaults to the image, height to width. */
     private fun frameSize(
         mcmeta: File,

@@ -122,7 +122,6 @@ final class ExpansionSync {
     static void prewarmStaticSettle(
             final WallDisplay display,
             final WallSink packets,
-            final Grounds grounds,
             final UUID id,
             final Viewer viewer,
             final Walls.Drawn drawn,
@@ -133,13 +132,7 @@ final class ExpansionSync {
         final World world = at.getWorld();
         final Look look = drawn.look();
         final int feetAnchor = viewer.anchorFeet(at.getY());
-        final int eye = (int) Math.floor(at.getY() + player.getEyeHeight());
-        final Map<Panel, Band.Ground> panelGrounds = new HashMap<>();
-        for (final Panel panel : drawn.wall().near(at.getX(), at.getZ(), Band.reach(look))) {
-            panelGrounds.put(panel, grounds.at(world, drawn.wall(), panel, eye, now));
-        }
-        Grounds.fillUnknown(panelGrounds, look == Look.END ? Grounds.END_VOID_GROUND : null);
-        Grounds.enforceContinuousSeams(panelGrounds);
+        final Map<Panel, Band.Ground> panelGrounds = display.sampleStaticGrounds(drawn, player, at, now);
         final double anchorY = Band.anchor(world.getMaxHeight());
         final float viewRange = Band.viewRange(world.getMinHeight(), world.getMaxHeight());
         final boolean underground = Grounds.isUnderground(look, world, at);
@@ -147,29 +140,13 @@ final class ExpansionSync {
         final double stretched = viewer.stretched(commitAtMs);
 
         final List<ExpansionPlan.TargetField> fieldTargets =
-                Strips.fieldStrips(look, panelGrounds, feetAnchor, underground, world.getMinHeight()).values().stream()
-                        .map(ExpansionPlan::stationaryField)
-                        .toList();
+                WallDisplay.staticFieldTargets(look, panelGrounds, feetAnchor, underground, world.getMinHeight());
         FieldSync.stage(packets, id, viewer, anchorY, viewRange, stretched, 0, true, fieldTargets);
 
         final int reveal =
                 WallDisplay.skyReveal(viewer, feetAnchor, stretched, world.getMinHeight(), world.getMaxHeight(), false);
-        final List<ExpansionPlan.TargetFallback> fbTargets = Strips.fallbackStrips(
-                        look,
-                        panelGrounds,
-                        at.getX(),
-                        feetAnchor,
-                        at.getZ(),
-                        stretched,
-                        underground,
-                        world.getMinHeight(),
-                        world.getMaxHeight(),
-                        reveal,
-                        viewer.fallbackTiers())
-                .values()
-                .stream()
-                .map(ExpansionPlan::stationaryFallback)
-                .toList();
+        final List<ExpansionPlan.TargetFallback> fbTargets = WallDisplay.staticFallbackTargets(
+                viewer, look, panelGrounds, at, feetAnchor, stretched, underground, world, reveal);
         display.syncLighting(id, look, world.getTime());
         FallbackSync.stage(
                 packets,
@@ -189,7 +166,6 @@ final class ExpansionSync {
     static void stageFallbackLayer(
             final WallDisplay display,
             final WallSink packets,
-            final Grounds grounds,
             final UUID id,
             final Viewer viewer,
             final Walls.Drawn drawn,
@@ -200,32 +176,12 @@ final class ExpansionSync {
         final World world = at.getWorld();
         final Look look = drawn.look();
         final int feetAnchor = viewer.anchorFeet(at.getY());
-        final int eye = (int) Math.floor(at.getY() + player.getEyeHeight());
-        final Map<Panel, Band.Ground> panelGrounds = new HashMap<>();
-        for (final Panel panel : drawn.wall().near(at.getX(), at.getZ(), Band.reach(look))) {
-            panelGrounds.put(panel, grounds.at(world, drawn.wall(), panel, eye, now));
-        }
-        Grounds.fillUnknown(panelGrounds, look == Look.END ? Grounds.END_VOID_GROUND : null);
-        Grounds.enforceContinuousSeams(panelGrounds);
+        final Map<Panel, Band.Ground> panelGrounds = display.sampleStaticGrounds(drawn, player, at, now);
         final double stretched = viewer.stretched(now + Viewer.WARMUP_TICKS * 50L);
         final int reveal =
                 WallDisplay.skyReveal(viewer, feetAnchor, stretched, world.getMinHeight(), world.getMaxHeight(), false);
-        final List<ExpansionPlan.TargetFallback> fbTargets = Strips.fallbackStrips(
-                        look,
-                        panelGrounds,
-                        at.getX(),
-                        feetAnchor,
-                        at.getZ(),
-                        stretched,
-                        viewer.underground(),
-                        world.getMinHeight(),
-                        world.getMaxHeight(),
-                        reveal,
-                        viewer.fallbackTiers())
-                .values()
-                .stream()
-                .map(ExpansionPlan::stationaryFallback)
-                .toList();
+        final List<ExpansionPlan.TargetFallback> fbTargets = WallDisplay.staticFallbackTargets(
+                viewer, look, panelGrounds, at, feetAnchor, stretched, viewer.underground(), world, reveal);
         display.syncLighting(id, look, world.getTime());
         FallbackSync.stage(
                 packets,

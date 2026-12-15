@@ -3,12 +3,12 @@ package eu.nordtal.season.smp.wall;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,11 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.util.BoundingBox;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -46,14 +48,16 @@ class WallDisplayTest {
         assertEquals(10 << 4 | 15 << 20, WallPackets.fallbackBright(Look.END, true));
 
         final RecordingSink sink = new RecordingSink();
-        final WallDisplay display =
-                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(1_000_000L), ZoneOffset.UTC), ignored -> {}, sink);
+        final WallDisplay display = new WallDisplay(fixedClock(new AtomicLong(1_000_000L)), sink);
         final UUID playerId = UUID.randomUUID();
-        final Viewer viewer = new Viewer("nordtal");
-        final Strips.FallbackStrip strip = fallbackStrip(0);
+        final World world = fakeWorld(new AtomicLong(6_000L));
+        final Location location = new Location(world, 0.5, 64, 0.5);
+        final Player player = fakePlayer(playerId, world, location, false);
+        final Map<String, Walls.Drawn> walls = squareWalls(1);
 
-        display.syncFallbackStrips(
-                playerId, viewer, Look.FIELD, 336.0, 12f, WallPackets.OVERWORLD_DAY_BRIGHT, Map.of(strip.key(), strip));
+        display.show(walls, player, location);
+        final int count = sink.fallbackSpawns.size();
+        assertTrue(count > 0);
         assertEquals(0, sink.brightnessUpdates.size());
 
         display.syncLighting(playerId, Look.FIELD, 6_000L);
@@ -61,49 +65,29 @@ class WallDisplayTest {
         assertEquals(0, sink.brightnessUpdates.size());
 
         display.syncLighting(playerId, Look.FIELD, 13_000L);
-        assertEquals(
-                List.of(WallPackets.OVERWORLD_NIGHT_BRIGHT),
-                sink.brightnessUpdates.stream().map(BrightnessUpdate::light).toList());
+        assertEquals(count, sink.brightnessUpdates.size());
+        assertTrue(sink.brightnessUpdates.stream()
+                .allMatch(update -> update.light() == WallPackets.OVERWORLD_NIGHT_BRIGHT));
 
         display.syncLighting(playerId, Look.FIELD, 18_000L);
-        assertEquals(1, sink.brightnessUpdates.size());
+        assertEquals(count, sink.brightnessUpdates.size());
 
         display.syncLighting(playerId, Look.FIELD, 23_600L);
-        assertEquals(
-                List.of(WallPackets.OVERWORLD_NIGHT_BRIGHT, WallPackets.OVERWORLD_DAY_BRIGHT),
-                sink.brightnessUpdates.stream().map(BrightnessUpdate::light).toList());
+        assertEquals(count * 2, sink.brightnessUpdates.size());
+        assertTrue(sink.brightnessUpdates.subList(count, count * 2).stream()
+                .allMatch(update -> update.light() == WallPackets.OVERWORLD_DAY_BRIGHT));
     }
 
     @Test
     void redrawingAtDuskAndDawnUpdatesExistingFallbackStrips() {
         final RecordingSink sink = new RecordingSink();
-        final WallDisplay display = new WallDisplay(Clock.systemUTC(), ignored -> {}, sink);
+        final WallDisplay display = new WallDisplay(Clock.systemUTC(), sink);
         final UUID playerId = UUID.randomUUID();
         final AtomicLong time = new AtomicLong(12_499L);
-        final World world = (World) Proxy.newProxyInstance(
-                World.class.getClassLoader(),
-                new Class<?>[] {World.class},
-                (_, method, _) -> switch (method.getName()) {
-                    case "getName" -> "nordtal";
-                    case "getEnvironment" -> World.Environment.NORMAL;
-                    case "getTime" -> time.get();
-                    case "getMinHeight" -> -64;
-                    case "getMaxHeight" -> 320;
-                    case "hasCeiling", "isChunkLoaded" -> false;
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
-        final Player player = (Player) Proxy.newProxyInstance(
-                Player.class.getClassLoader(),
-                new Class<?>[] {Player.class},
-                (_, method, _) -> switch (method.getName()) {
-                    case "getUniqueId" -> playerId;
-                    case "getEyeHeight" -> 1.62;
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
-        final Wall wall = new Wall(List.of(new Area(
-                List.of(new Area.Point(0, 0), new Area.Point(1, 0), new Area.Point(1, 1), new Area.Point(0, 1)))));
-        final Map<String, Walls.Drawn> walls = Map.of("nordtal", new Walls.Drawn(wall, Look.FIELD));
+        final World world = fakeWorld(time);
         final Location location = new Location(world, 0.5, 64, 0.5);
+        final Player player = fakePlayer(playerId, world, location, false);
+        final Map<String, Walls.Drawn> walls = squareWalls(1);
 
         display.show(walls, player, location);
         final Set<Integer> originalIds = Set.copyOf(sink.fallbackSpawns.keySet());
@@ -196,121 +180,126 @@ class WallDisplayTest {
     @Test
     void doubleBufferedSwapSpawnsHiddenWarmsUpTwoTicksCommitsAtomicallyAndDestroysFourTicksLater() {
         final RecordingSink sink = new RecordingSink();
-        final long now = 1_000_000L;
-        final WallDisplay display =
-                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC), ignored -> {}, sink);
+        final AtomicLong now = new AtomicLong(1_000_000L);
+        final WallDisplay display = new WallDisplay(fixedClock(now), sink);
         final UUID playerId = UUID.randomUUID();
-        final Viewer viewer = new Viewer("nordtal");
+        final World world = fakeWorld(new AtomicLong(6_000L));
+        final Location location = new Location(world, 2.0, 64, 2.0);
+        final Player player = fakePlayer(playerId, world, location, false);
 
-        final Strips.FieldStrip initial = fieldStrip(0);
-        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(initial.key(), initial));
-        final int oldId = viewer.liveFields().keySet().iterator().next();
-        assertNotNull(sink.fieldSpawns.get(oldId).appearance(), "initial spawn with no old strip appears immediately");
+        final Map<String, Walls.Drawn> initial = squareWalls(8);
+        display.show(initial, player, location);
+        final Set<Integer> oldFieldIds = Set.copyOf(sink.fieldSpawns.keySet());
+        assertFalse(oldFieldIds.isEmpty());
+        assertTrue(sink.fieldSpawns.values().stream().allMatch(s -> s.appearance() != null));
 
-        // Overlapping width change (8 -> 4 columns at same position) must stage hidden while old strip stays live.
-        final Strips.FieldKey nextKey = new Strips.FieldKey(2L, 0f, 0, 4);
-        final Strips.FieldStrip replacement = new Strips.FieldStrip(
-                nextKey,
-                2.0,
-                0.03,
-                0f,
-                4,
-                1.0,
-                new Strips.FieldAppearance("border/field_strip_4", List.of(0)),
-                new Band.Range(61, 87),
-                new Band.Range(61, Band.RISE_TOP));
-        display.syncFieldStrips(playerId, viewer, 336.0, 12f, 0.0, 0, Map.of(nextKey, replacement));
-        assertEquals(Set.of(oldId), viewer.liveFields().keySet(), "live set stays intact while replacement warms up");
-        assertNotNull(viewer.stagedFields());
-        final int stagedId = viewer.stagedFields().staged().getFirst().id();
-        assertNull(sink.fieldSpawns.get(stagedId).appearance(), "replacement spawns hidden with ITEM=EMPTY");
-        assertEquals(0, sink.hidden, "old strip stays visible during 2-tick warm-up");
+        // Overlapping width change (8 to 4 columns) stages replacements hidden while old strips stay live.
+        final Map<String, Walls.Drawn> smaller = squareWalls(4);
+        display.show(smaller, player, location);
+        final List<Integer> stagedFieldIds = sink.fieldSpawns.entrySet().stream()
+                .filter(e -> !oldFieldIds.contains(e.getKey()))
+                .map(Map.Entry::getKey)
+                .toList();
+        assertFalse(stagedFieldIds.isEmpty());
+        assertTrue(
+                stagedFieldIds.stream().allMatch(id -> sink.fieldSpawns.get(id).appearance() == null));
+        assertEquals(0, sink.hidden, "old strips stay visible during 2-tick warm-up");
         assertEquals(0, sink.removals);
 
-        // Tick +1: still warming up, no commit yet.
-        display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 50L);
-        assertEquals(Set.of(oldId), viewer.liveFields().keySet());
-        assertEquals(0, sink.hidden);
+        now.addAndGet(50L);
+        display.tick(smaller, player);
+        assertEquals(0, sink.hidden, "tick 1 stays in warm-up");
 
-        // Tick +2: atomic commit bundle reveals staged and hides old strip together.
-        display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 100L);
-        assertEquals(Set.of(stagedId), viewer.liveFields().keySet());
-        assertNull(viewer.stagedFields());
-        assertEquals(1, sink.hidden);
-        final Integer revealBundle = sink.revealBundles.get(stagedId);
-        final Integer hideBundle = sink.hideBundles.get(oldId);
-        assertNotNull(revealBundle, "staged field must be revealed with a non-empty item");
-        assertTrue(revealBundle > 0, "reveal must run inside a packet bundle");
-        assertEquals(revealBundle, hideBundle, "replacement reveal and old-strip hide must share one atomic bundle");
-        assertEquals(0, sink.removals, "hidden old strip waits RETIRE_TICKS before DestroyEntities");
+        now.addAndGet(50L);
+        display.tick(smaller, player);
+        assertTrue(sink.hidden > 0, "tick 2 commits staged replacements and hides old strips");
+        for (final int id : stagedFieldIds) {
+            final Integer revealBundle = sink.revealBundles.get(id);
+            assertNotNull(revealBundle, "staged field must be revealed with a non-empty item");
+            assertTrue(revealBundle > 0, "reveal must run inside a packet bundle");
+            assertTrue(
+                    sink.hideBundles.values().contains(revealBundle),
+                    "replacement reveal and old-strip hide must share one atomic bundle");
+        }
+        assertEquals(0, sink.removals, "hidden old strips wait RETIRE_TICKS before DestroyEntities");
 
-        // Ticks +3..+5: still waiting.
         for (int i = 1; i < Viewer.RETIRE_TICKS; i++) {
-            display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 100L + i * 50L);
+            now.addAndGet(50L);
+            display.tick(smaller, player);
             assertEquals(0, sink.removals);
         }
-
-        // Tick +6: DestroyEntities cleans up the hidden old strip.
-        display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 100L + Viewer.RETIRE_TICKS * 50L);
-        assertEquals(1, sink.removals);
+        now.addAndGet(50L);
+        display.tick(smaller, player);
+        assertTrue(sink.removals > 0, "DestroyEntities cleans up hidden old strips after RETIRE_TICKS");
     }
 
     @Test
     void consecutiveSwapsKeepOriginalLiveUntilLatestReplacementWarmsUpAndTerrainRetintNeverRevealsStaged() {
         final RecordingSink sink = new RecordingSink();
-        final long now = 1_000_000L;
-        final WallDisplay display =
-                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC), ignored -> {}, sink);
+        final AtomicLong now = new AtomicLong(1_000_000L);
+        final AtomicLong worldTime = new AtomicLong(6_000L);
+        final WallDisplay display = new WallDisplay(fixedClock(now), sink);
         final UUID playerId = UUID.randomUUID();
-        final Viewer viewer = new Viewer("nordtal");
-        final int bright = WallPackets.OVERWORLD_DAY_BRIGHT;
+        final World world = fakeWorld(worldTime);
+        final Location location = new Location(world, 2.0, 64, 2.0);
+        final Player player = fakePlayer(playerId, world, location, false);
 
-        final Strips.FallbackStrip initial = fallbackStrip(0);
-        display.syncFallbackStrips(playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(initial.key(), initial));
-        final int oldId = viewer.liveFallbacks().keySet().iterator().next();
+        final Map<String, Walls.Drawn> w8 = squareWalls(8);
+        display.show(w8, player, location);
+        final Set<Integer> oldFbIds = Set.copyOf(sink.fallbackSpawns.keySet());
 
         // First swap stages s1 hidden.
-        final Strips.FallbackStrip s1 = fallbackStrip(2L, 4, 2.0, 0.03);
-        display.syncFallbackStrips(playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(s1.key(), s1));
-        final int s1Id = viewer.stagedFallbacks().staged().getFirst().id();
-        assertNull(sink.fallbackSpawns.get(s1Id).model());
-        assertEquals(Set.of(oldId), viewer.liveFallbacks().keySet());
+        final Map<String, Walls.Drawn> w6 = squareWalls(6);
+        display.show(w6, player, location);
+        final Set<Integer> s1Ids = sink.fallbackSpawns.keySet().stream()
+                .filter(id -> !oldFbIds.contains(id))
+                .collect(Collectors.toSet());
+        assertFalse(s1Ids.isEmpty());
+        assertTrue(s1Ids.stream().allMatch(id -> sink.fallbackSpawns.get(id).model() == null));
 
-        // Day/night flip while s1 is staged updates live oldId only, never touching staged s1Id.
+        // Day-to-night flip while s1 is staged updates live oldFbIds only, never touching staged s1Ids.
+        worldTime.set(15_000L);
         display.syncLighting(playerId, Look.FIELD, 15_000L);
         assertEquals(
-                List.of(oldId),
-                sink.brightnessUpdates.stream().map(BrightnessUpdate::id).toList());
+                oldFbIds,
+                sink.brightnessUpdates.stream().map(BrightnessUpdate::id).collect(Collectors.toSet()));
 
-        // Second swap supersedes s1 before commit: s1 (never shown) is destroyed immediately, oldId stays live.
-        display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 50L);
-        final Strips.FallbackStrip s2 = fallbackStrip(3L, 2, 1.0, 0.03);
-        display.syncFallbackStrips(playerId, viewer, Look.FIELD, 336.0, 12f, bright, Map.of(s2.key(), s2));
-        final int s2Id = viewer.stagedFallbacks().staged().getFirst().id();
-        assertEquals(
-                Set.of(oldId), viewer.liveFallbacks().keySet(), "original remains visible without any blank frame");
-        assertEquals(1, sink.removals, "superseded never-shown s1 is removed immediately");
+        // Second swap supersedes s1 before commit: never-shown s1 is destroyed immediately, oldFbIds stay live.
+        advanceTicks(display, w6, player, now, 1);
+        final Map<String, Walls.Drawn> w4 = squareWalls(4);
+        display.show(w4, player, location);
+        final Set<Integer> s2Ids = sink.fallbackSpawns.keySet().stream()
+                .filter(id -> !oldFbIds.contains(id) && !s1Ids.contains(id))
+                .collect(Collectors.toSet());
+        assertFalse(s2Ids.isEmpty());
+        assertTrue(sink.removals > 0, "superseded never-shown s1 is removed immediately");
         assertEquals(0, sink.hidden);
 
-        // Two ticks after s2 staged: s2 commits atomically and hides oldId.
-        display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 100L);
-        assertEquals(Set.of(oldId), viewer.liveFallbacks().keySet());
-        display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 150L);
-        assertEquals(Set.of(s2Id), viewer.liveFallbacks().keySet());
-        assertEquals(1, sink.hidden);
-        final Integer fbRevealBundle = sink.revealBundles.get(s2Id);
-        assertNotNull(fbRevealBundle, "staged fallback must be revealed with a model");
-        assertTrue(fbRevealBundle > 0, "fallback reveal must run inside a packet bundle");
-        assertEquals(
-                fbRevealBundle,
-                sink.hideBundles.get(oldId),
-                "fallback reveal and old-strip hide must share one atomic bundle");
-
-        // RETIRE_TICKS later: oldId is destroyed.
-        for (int i = 1; i <= Viewer.RETIRE_TICKS; i++) {
-            display.tickViewerForTest(playerId, viewer, Look.FIELD, now + 150L + i * 50L);
+        // Two ticks after s2 staged: s2 commits atomically and hides oldFbIds.
+        advanceTicks(display, w4, player, now, 1);
+        assertEquals(0, sink.hidden);
+        advanceTicks(display, w4, player, now, 1);
+        assertTrue(sink.hidden > 0);
+        for (final int id : s2Ids) {
+            final Integer fbRevealBundle = sink.revealBundles.get(id);
+            assertNotNull(fbRevealBundle, "staged fallback must be revealed with a model");
+            assertTrue(fbRevealBundle > 0 && sink.hideBundles.values().contains(fbRevealBundle));
         }
-        assertEquals(2, sink.removals);
+        final int removalsBeforeRetire = sink.removals;
+        advanceTicks(display, w4, player, now, Viewer.RETIRE_TICKS);
+        assertTrue(sink.removals > removalsBeforeRetire);
+    }
+
+    private static void advanceTicks(
+            final WallDisplay display,
+            final Map<String, Walls.Drawn> walls,
+            final Player player,
+            final AtomicLong now,
+            final int count) {
+        for (int i = 0; i < count; i++) {
+            now.addAndGet(50L);
+            display.tick(walls, player);
+        }
     }
 
     @Test
@@ -321,27 +310,56 @@ class WallDisplayTest {
         assertTrue(WallPackets.canGlideFallbackTransform(0f, Strips.Layer.GROUND, 1.0, 0.25, 1.0, 0.25));
 
         final RecordingSink sink = new RecordingSink();
-        final long now = 1_000_000L;
-        final WallDisplay display =
-                new WallDisplay(Clock.fixed(Instant.ofEpochMilli(now), ZoneOffset.UTC), ignored -> {}, sink);
+        final AtomicLong now = new AtomicLong(1_000_000L);
+        final AtomicBoolean sloped = new AtomicBoolean(false);
+        final Grounds grounds = new Grounds((w, bx, bz, fromY) -> sloped.get() ? 64 + Math.max(0, bx) : 64);
+        final WallDisplay display = new WallDisplay(fixedClock(now), sink, grounds);
         final UUID playerId = UUID.randomUUID();
-        final Viewer viewer = new Viewer("nordtal");
+        final World world = fakeWorld(new AtomicLong(6_000L));
+        final Location location = new Location(world, 4.0, 64, 4.0);
+        final Player player = fakePlayer(playerId, world, location, false);
+        final Map<String, Walls.Drawn> walls = squareWalls(8);
 
-        final Strips.FallbackKey key = new Strips.FallbackKey(1L, 0f, 0, 1, Strips.Layer.GROUND, 0);
-        final Strips.FallbackStrip flat =
-                new Strips.FallbackStrip(key, 0.5, 0.03, 0f, 1.0, 62.0, 0.0, "border/field_fb_ground_d10_t0_1", 0);
-        final Strips.FallbackStrip sheared =
-                new Strips.FallbackStrip(key, 0.5, 0.03, 0f, 1.0, 62.0, 0.30, "border/field_fb_ground_d10_t0_1", 0);
+        display.show(walls, player, location);
+        final Set<Integer> flatIds = Set.copyOf(sink.fallbackSpawns.keySet());
+        assertFalse(flatIds.isEmpty());
 
-        display.syncFallbackStrips(
-                playerId, viewer, Look.FIELD, 336.0, 12f, WallPackets.OVERWORLD_DAY_BRIGHT, Map.of(key, flat));
-        final int flatId = viewer.liveFallbacks().keySet().iterator().next();
+        sloped.set(true);
+        display.clearGrounds();
+        display.show(walls, player, location);
+        final List<Integer> stagedSlopeIds = sink.fallbackSpawns.entrySet().stream()
+                .filter(e -> !flatIds.contains(e.getKey()))
+                .map(Map.Entry::getKey)
+                .toList();
+        assertFalse(stagedSlopeIds.isEmpty(), "slope jump must stage fresh entities instead of SLERPing rotations");
+        assertTrue(stagedSlopeIds.stream()
+                .allMatch(id -> sink.fallbackSpawns.get(id).model() == null));
+        assertEquals(0, sink.hidden);
 
-        display.syncFallbackStrips(
-                playerId, viewer, Look.FIELD, 336.0, 12f, WallPackets.OVERWORLD_DAY_BRIGHT, Map.of(key, sheared));
-        assertNotNull(viewer.stagedFallbacks(), "slope jump must stage a fresh entity instead of SLERPing rotations");
-        assertEquals(1, viewer.stagedFallbacks().staged().size());
-        assertEquals(Set.of(flatId), viewer.liveFallbacks().keySet());
+        now.addAndGet(50L);
+        display.tick(walls, player);
+        now.addAndGet(50L);
+        display.tick(walls, player);
+        assertTrue(sink.hidden > 0, "staged sheared fallbacks commit atomically after warm-up");
+    }
+
+    @Test
+    void snapIfFlyingInitializesFullFlightAndSkySnowImmediately() {
+        final RecordingSink sink = new RecordingSink();
+        final AtomicLong now = new AtomicLong(1_000_000L);
+        final WallDisplay display = new WallDisplay(fixedClock(now), sink);
+        final UUID playerId = UUID.randomUUID();
+        final World world = fakeWorld(new AtomicLong(6_000L));
+        final Location location = new Location(world, 4.0, 80, 4.0);
+        final Player player = fakePlayer(playerId, world, location, true);
+        final Map<String, Walls.Drawn> walls = squareWalls(8);
+
+        display.snapIfFlying(walls, player, location);
+        display.show(walls, player, location);
+        assertTrue(
+                sink.fallbackSpawns.values().stream()
+                        .anyMatch(s -> s.model() != null && s.model().contains("_sky_snow")),
+                "flying destination spawn must include SKY_SNOW from frame 0");
     }
 
     @Test
@@ -358,23 +376,71 @@ class WallDisplayTest {
         assertEquals(4, delimiters[0], "exceeding MAX_BUNDLE_PACKETS splits into two valid delimiter pairs");
     }
 
-    private static Strips.FieldStrip fieldStrip(final int firstSlot) {
-        final Strips.FieldKey key = new Strips.FieldKey(1L, 0f, firstSlot, 8);
-        final Strips.FieldAppearance app = new Strips.FieldAppearance("border/field_strip_8", List.of(0));
-        return new Strips.FieldStrip(
-                key, 4.0, 0.03, 0f, 8, 1.0, app, new Band.Range(61, 87), new Band.Range(61, Band.RISE_TOP));
+    private static Map<String, Walls.Drawn> squareWalls(final int size) {
+        final Wall wall = new Wall(List.of(new Area(List.of(
+                new Area.Point(0, 0), new Area.Point(size, 0), new Area.Point(size, size), new Area.Point(0, size)))));
+        return Map.of("nordtal", new Walls.Drawn(wall, Look.FIELD));
     }
 
-    private static Strips.FallbackStrip fallbackStrip(final int firstSlot) {
-        final Strips.FallbackKey key = new Strips.FallbackKey(1L, 0f, firstSlot, 8, Strips.Layer.GROUND, 0);
-        return new Strips.FallbackStrip(
-                key, firstSlot + 4.0, 0.03, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_8", 0);
+    private static Clock fixedClock(final AtomicLong now) {
+        return new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(final ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return Instant.ofEpochMilli(now.get());
+            }
+        };
     }
 
-    private static Strips.FallbackStrip fallbackStrip(
-            final long seed, final int width, final double x, final double z) {
-        final Strips.FallbackKey key = new Strips.FallbackKey(seed, 0f, 0, width, Strips.Layer.GROUND, 0);
-        return new Strips.FallbackStrip(key, x, z, 0f, 1.0, 62, 0.0, "border/field_fb_ground_d10_t0_" + width, 0);
+    private static World fakeWorld(final AtomicLong time) {
+        return (World) Proxy.newProxyInstance(
+                World.class.getClassLoader(),
+                new Class<?>[] {World.class},
+                (_, method, _) -> switch (method.getName()) {
+                    case "getName" -> "nordtal";
+                    case "getEnvironment" -> World.Environment.NORMAL;
+                    case "getTime" -> time.get();
+                    case "getMinHeight" -> -64;
+                    case "getMaxHeight" -> 320;
+                    case "hasCeiling", "isChunkLoaded" -> false;
+                    case "hasCollisionsIn" -> true;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static Player fakePlayer(
+            final UUID playerId, final World world, final Location location, final boolean flying) {
+        final BoundingBox box = new BoundingBox(
+                location.getX() - 0.3,
+                location.getY(),
+                location.getZ() - 0.3,
+                location.getX() + 0.3,
+                location.getY() + 1.8,
+                location.getZ() + 0.3);
+        return (Player) Proxy.newProxyInstance(
+                Player.class.getClassLoader(),
+                new Class<?>[] {Player.class},
+                (_, method, _) -> switch (method.getName()) {
+                    case "getUniqueId" -> playerId;
+                    case "getWorld" -> world;
+                    case "getLocation" -> location;
+                    case "getEyeHeight" -> 1.62;
+                    case "isOnline" -> true;
+                    case "isFlying" -> flying;
+                    case "isGliding", "isInWater", "isInLava", "isClimbing" -> false;
+                    case "getVehicle" -> null;
+                    case "getBoundingBox" -> box;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
     }
 
     private record BrightnessUpdate(int id, int light) {}

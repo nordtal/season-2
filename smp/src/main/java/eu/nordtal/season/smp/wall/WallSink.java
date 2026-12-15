@@ -89,7 +89,7 @@ interface WallSink {
 
     void remove(UUID viewer, int... ids);
 
-    /** Sends a ping barrier after staged or committed packets; returns a non-zero token when acks are tracked. */
+    /** Sends a ping barrier after staged or committed packets, returning a non-zero token when acks are tracked. */
     default int ping(final UUID viewer) {
         return 0;
     }

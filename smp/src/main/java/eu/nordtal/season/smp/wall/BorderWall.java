@@ -72,14 +72,15 @@ public final class BorderWall implements Listener {
     private final Map<UUID, Location> lastInside = new HashMap<>();
     private final Map<UUID, Location> mounts = new HashMap<>();
     private final Map<UUID, Long> outside = new HashMap<>();
-
     private final Map<UUID, Long> drifting = new HashMap<>();
     private final Map<UUID, Long> bounced = new HashMap<>();
     private final Map<UUID, Long> walkPushed = new HashMap<>();
     private final Set<EnderPearl> pearls = new HashSet<>();
     private final WallDisplay display;
     private final Clock clock;
+    /** Runs a task one tick later, after the client has cleared its entities on a respawn or a world change. */
     private final Consumer<Runnable> nextTick;
+
     private final Consumer<Player> pushSound;
     private Map<String, Walls.Drawn> walls = Map.of();
     private final Map<UUID, Long> pushed = new HashMap<>();
@@ -117,7 +118,7 @@ public final class BorderWall implements Listener {
         this.pushSound = pushSound;
         this.overworld = overworld;
         this.speed = speed;
-        this.display = new WallDisplay(clock, nextTick, packets, grounds);
+        this.display = new WallDisplay(clock, packets, grounds);
     }
 
     /**
@@ -165,7 +166,7 @@ public final class BorderWall implements Listener {
         final List<Front.Stage> more = new ArrayList<>(stages);
         more.add(new Front.Stage(fresh, clock.millis()));
         stages = List.copyOf(more);
-        readOverworld();
+        read(true);
         spreadSchedule.scheduleNext(readAt);
         showOverworld(online);
     }
@@ -185,23 +186,17 @@ public final class BorderWall implements Listener {
      * The regions of a stage the front fully reached open in full once every stage before it has too, so a later
      * stage never changes where an earlier one spreads from.
      */
-    private void read() {
+    private void read(final boolean overworldOnly) {
         readAt = clock.millis();
         if (spec == null) {
             walls = Map.of();
             return;
         }
-        applyRead(Walls.read(spec, overworld, BorderWall::environment, open, stages, readAt, speed.getAsDouble()));
-    }
-
-    private void readOverworld() {
-        readAt = clock.millis();
-        if (spec == null) {
-            walls = Map.of();
-            return;
-        }
-        applyRead(Walls.readOverworld(
-                spec, overworld, BorderWall::environment, walls, open, stages, readAt, speed.getAsDouble()));
+        final Walls.Read result = overworldOnly
+                ? Walls.readOverworld(
+                        spec, overworld, BorderWall::environment, walls, open, stages, readAt, speed.getAsDouble())
+                : Walls.read(spec, overworld, BorderWall::environment, open, stages, readAt, speed.getAsDouble());
+        applyRead(result);
     }
 
     /** The environment of the loaded world {@code name}, or the overworld's for a world that is not loaded. */
@@ -243,7 +238,11 @@ public final class BorderWall implements Listener {
                 online,
                 this::evaluateOverworldAt,
                 this::applyRead,
-                () -> readAndShowOverworld(online),
+                () -> {
+                    read(true);
+                    display.clearGroundShapes(overworld);
+                    showOverworld(online);
+                },
                 () -> !stages.isEmpty(),
                 at -> readAt = at);
     }
@@ -253,12 +252,6 @@ public final class BorderWall implements Listener {
                 ? null
                 : Walls.readOverworld(
                         spec, overworld, BorderWall::environment, walls, open, stages, atMs, speed.getAsDouble());
-    }
-
-    private void readAndShowOverworld(final Collection<? extends Player> online) {
-        readOverworld();
-        display.clearGroundShapes(overworld);
-        showOverworld(online);
     }
 
     private void showOverworld(final Collection<? extends Player> online) {
@@ -272,7 +265,7 @@ public final class BorderWall implements Listener {
 
     private void redraw(final Collection<? extends Player> online) {
         spreadSchedule.reset();
-        read();
+        read(false);
         pearls.clear();
         for (final String name : walls.keySet()) {
             final World world = Bukkit.getServer() == null ? null : Bukkit.getWorld(name);
@@ -400,17 +393,23 @@ public final class BorderWall implements Listener {
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void breakingHanging(final HangingBreakByEntityEvent event) {
-        if (event.getRemover() instanceof final Player player) refuseEntity(event, player, event.getEntity());
+        if (event.getRemover() instanceof final Player player) {
+            refuseEntity(event, player, event.getEntity());
+        }
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void damagingVehicle(final VehicleDamageEvent event) {
-        if (event.getAttacker() instanceof final Player player) refuseEntity(event, player, event.getVehicle());
+        if (event.getAttacker() instanceof final Player player) {
+            refuseEntity(event, player, event.getVehicle());
+        }
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void damagingEntity(final EntityDamageByEntityEvent event) {
-        if (event.getDamager() instanceof final Player player) refuseEntity(event, player, event.getEntity());
+        if (event.getDamager() instanceof final Player player) {
+            refuseEntity(event, player, event.getEntity());
+        }
     }
 
     private void refuseEntity(final Cancellable event, final @Nullable Player player, final Entity entity) {
@@ -433,6 +432,7 @@ public final class BorderWall implements Listener {
     public void blockBroken(final BlockBreakEvent event) {
         final Block block = event.getBlock();
         if (display.changed(walls, block)) {
+            // The broken block is still in the world while its event runs.
             final Location at = block.getLocation();
             nextTick.accept(() ->
                     display.redrawNear(walls, at, expansionActive(at.getWorld().getName())));
@@ -673,7 +673,9 @@ public final class BorderWall implements Listener {
                 onRail);
         if (response != null && response.restore()) {
             final Location target = previous != null ? previous : inside(at, wall.returnPoint(at.getX(), at.getZ()));
-            if (vehicle.teleport(target)) mounts.put(id, target);
+            if (vehicle.teleport(target)) {
+                mounts.put(id, target);
+            }
         } else {
             mounts.put(id, at);
         }

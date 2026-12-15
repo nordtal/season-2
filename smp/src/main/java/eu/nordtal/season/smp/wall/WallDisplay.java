@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -33,19 +32,15 @@ final class WallDisplay {
     private final Set<UUID> pendingChunkRedraws = new HashSet<>();
     private final Clock clock;
 
-    WallDisplay(final Clock clock, final Consumer<Runnable> ignoredNextTick) {
-        this(clock, ignoredNextTick, new WallPackets(), new Grounds());
+    WallDisplay(final Clock clock) {
+        this(clock, new WallPackets(), new Grounds());
     }
 
-    WallDisplay(final Clock clock, final Consumer<Runnable> ignoredNextTick, final WallSink packets) {
-        this(clock, ignoredNextTick, packets, new Grounds());
+    WallDisplay(final Clock clock, final WallSink packets) {
+        this(clock, packets, new Grounds());
     }
 
-    WallDisplay(
-            final Clock clock,
-            final Consumer<Runnable> ignoredNextTick,
-            final WallSink packets,
-            final Grounds grounds) {
+    WallDisplay(final Clock clock, final WallSink packets, final Grounds grounds) {
         this.clock = clock;
         this.packets = packets;
         this.grounds = grounds;
@@ -235,8 +230,7 @@ final class WallDisplay {
             }
             viewer.markShowPosition(at.getX(), at.getZ());
             if (staticSettle) {
-                ExpansionSync.prewarmStaticSettle(
-                        this, packets, grounds, id, viewer, toDrawn, player, at, now, commitAtMs);
+                ExpansionSync.prewarmStaticSettle(this, packets, id, viewer, toDrawn, player, at, now, commitAtMs);
             } else {
                 ExpansionSync.prewarmExpansion(
                         this,
@@ -318,6 +312,9 @@ final class WallDisplay {
                 continue;
             }
             if (viewer.stagedFields() == null && viewer.stagedFallbacks() == null) {
+                if (staticSettle) {
+                    viewer.consumePendingRedraw();
+                }
                 showStaticStrips(id, viewer, drawn, player, at);
                 continue;
             }
@@ -346,7 +343,7 @@ final class WallDisplay {
             }
             if (phaseMismatch) {
                 ExpansionSync.stageFallbackLayer(
-                        this, packets, grounds, id, viewer, drawn, player, at, now, SKY_RISE_INTERP_TICKS);
+                        this, packets, id, viewer, drawn, player, at, now, SKY_RISE_INTERP_TICKS);
             }
         }
     }
@@ -375,26 +372,6 @@ final class WallDisplay {
         final Walls.Drawn drawn = walls.get(player.getWorld().getName());
         if (drawn != null && drawn.look() == Look.FIELD) {
             syncLighting(id, drawn.look(), player.getWorld().getTime());
-        }
-    }
-
-    /** Advances one viewer tick directly for unit tests without needing a Bukkit {@link Player}. */
-    void tickViewerForTest(final UUID id, final Viewer viewer, final Look look, final long now) {
-        viewer.advanceTick();
-        final int[] due = viewer.drainDueRetirements();
-        if (due.length > 0) {
-            packets.remove(id, due);
-        }
-        final Viewer.StagedFields sf = viewer.stagedFields();
-        if (sf != null && !sf.expansionStep() && sf.ready(packets, id, viewer.tick())) {
-            final int left = viewer.left(now);
-            final double targetStretched = left > 0 ? (viewer.skyward() ? 1.0 : 0.0) : viewer.stretched(now);
-            FieldSync.commit(packets, id, viewer, targetStretched, left > 0 ? left : sf.glideTicks(), left > 0);
-        }
-        final Viewer.StagedFallbacks sfb = viewer.stagedFallbacks();
-        if (sfb != null && !sfb.expansionStep() && sfb.ready(packets, id, viewer.tick())) {
-            final int bright = WallPackets.fallbackBright(look, viewer.fallbackNight());
-            FallbackSync.commit(packets, id, viewer, bright, sfb.glideTicks());
         }
     }
 
@@ -503,7 +480,7 @@ final class WallDisplay {
                 if (viewer.stagedFallbacks() == null
                         || !viewer.stagedFallbacks().expansionStep()) {
                     ExpansionSync.stageFallbackLayer(
-                            this, packets, grounds, id, viewer, drawn, player, at, now, SKY_RISE_INTERP_TICKS);
+                            this, packets, id, viewer, drawn, player, at, now, SKY_RISE_INTERP_TICKS);
                 }
             }
             return;
@@ -554,9 +531,7 @@ final class WallDisplay {
         viewer.markUnderground(underground);
 
         final List<ExpansionPlan.TargetField> fieldTargets =
-                Strips.fieldStrips(look, panelGrounds, feetAnchor, underground, world.getMinHeight()).values().stream()
-                        .map(ExpansionPlan::stationaryField)
-                        .toList();
+                staticFieldTargets(look, panelGrounds, feetAnchor, underground, world.getMinHeight());
         final double targetStretched = left > 0 ? (viewer.skyward() ? 1.0 : 0.0) : stretched;
         FieldSync.syncImmediateOrStage(
                 packets,
@@ -570,22 +545,8 @@ final class WallDisplay {
                 fieldTargets);
 
         final int reveal = skyReveal(viewer, feetAnchor, stretched, world.getMinHeight(), world.getMaxHeight(), false);
-        final List<ExpansionPlan.TargetFallback> fbTargets = Strips.fallbackStrips(
-                        look,
-                        panelGrounds,
-                        at.getX(),
-                        feetAnchor,
-                        at.getZ(),
-                        stretched,
-                        underground,
-                        world.getMinHeight(),
-                        world.getMaxHeight(),
-                        reveal,
-                        viewer.fallbackTiers())
-                .values()
-                .stream()
-                .map(ExpansionPlan::stationaryFallback)
-                .toList();
+        final List<ExpansionPlan.TargetFallback> fbTargets = staticFallbackTargets(
+                viewer, look, panelGrounds, at, feetAnchor, stretched, underground, world, reveal);
         viewer.markSkyReveal(reveal);
         syncLighting(id, look, world.getTime());
         final int fbTicks = stretched > 1e-9 && stretched < 1.0 - 1e-9 ? SKY_RISE_INTERP_TICKS : Band.GROUND_TICKS;
@@ -601,7 +562,7 @@ final class WallDisplay {
                 fbTargets);
     }
 
-    private Map<Panel, Band.Ground> sampleStaticGrounds(
+    Map<Panel, Band.Ground> sampleStaticGrounds(
             final Walls.Drawn drawn, final Player player, final Location at, final long now) {
         final World world = at.getWorld();
         final Look look = drawn.look();
@@ -615,47 +576,43 @@ final class WallDisplay {
         return panelGrounds;
     }
 
-    /** Direct entry point for unit tests testing field strip sync without a Bukkit world. */
-    void syncFieldStrips(
-            final UUID id,
-            final Viewer viewer,
-            final double y,
-            final float viewRange,
-            final double stretched,
-            final int left,
-            final Map<Strips.FieldKey, Strips.FieldStrip> targetStrips) {
-        viewers.putIfAbsent(id, viewer);
-        final List<ExpansionPlan.TargetField> targets = targetStrips.values().stream()
+    static List<ExpansionPlan.TargetField> staticFieldTargets(
+            final Look look,
+            final Map<Panel, Band.Ground> panelGrounds,
+            final int feetAnchor,
+            final boolean underground,
+            final int minHeight) {
+        return Strips.fieldStrips(look, panelGrounds, feetAnchor, underground, minHeight).values().stream()
                 .map(ExpansionPlan::stationaryField)
                 .toList();
-        final double targetStretched = left > 0 ? (viewer.skyward() ? 1.0 : 0.0) : stretched;
-        FieldSync.syncImmediateOrStage(
-                packets,
-                id,
-                viewer,
-                y,
-                viewRange,
-                stretched,
-                targetStretched,
-                left > 0 ? left : Band.GROUND_TICKS,
-                targets);
     }
 
-    /** Direct entry point for unit tests testing fallback strip sync without a Bukkit world. */
-    void syncFallbackStrips(
-            final UUID id,
+    static List<ExpansionPlan.TargetFallback> staticFallbackTargets(
             final Viewer viewer,
             final Look look,
-            final double y,
-            final float viewRange,
-            final int brightness,
-            final Map<Strips.FallbackKey, Strips.FallbackStrip> targetStrips) {
-        viewers.putIfAbsent(id, viewer);
-        final List<ExpansionPlan.TargetFallback> targets = targetStrips.values().stream()
+            final Map<Panel, Band.Ground> panelGrounds,
+            final Location at,
+            final int feetAnchor,
+            final double stretched,
+            final boolean underground,
+            final World world,
+            final int reveal) {
+        return Strips.fallbackStrips(
+                        look,
+                        panelGrounds,
+                        at.getX(),
+                        feetAnchor,
+                        at.getZ(),
+                        stretched,
+                        underground,
+                        world.getMinHeight(),
+                        world.getMaxHeight(),
+                        reveal,
+                        viewer.fallbackTiers())
+                .values()
+                .stream()
                 .map(ExpansionPlan::stationaryFallback)
                 .toList();
-        FallbackSync.syncImmediateOrStage(
-                packets, id, viewer, y, viewRange, brightness, Band.GROUND_TICKS, Viewer.FallbackPhase.GROUND, targets);
     }
 
     /** Moves the pixel look's panels to the player's height, and spawns the new ones. */

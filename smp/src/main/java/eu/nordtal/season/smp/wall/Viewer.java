@@ -392,18 +392,44 @@ final class Viewer {
             boolean vanishes,
             boolean moving) {}
 
+    /** A hidden strip entity staged before commit. */
+    interface StagedEntity {
+        int id();
+    }
+
+    private static boolean stageReady(
+            final List<? extends StagedEntity> staged,
+            final int pingToken,
+            final long spawnTick,
+            final WallSink packets,
+            final UUID id,
+            final long currentTick) {
+        if (staged.isEmpty()) {
+            return true;
+        }
+        if (pingToken == 0) {
+            return currentTick - spawnTick >= WARMUP_TICKS;
+        }
+        return packets.clientTicksAfterPing(id, pingToken) >= 1 || currentTick - spawnTick >= MAX_WARMUP_FALLBACK_TICKS;
+    }
+
+    private static int[] stagedIdsOf(final List<? extends StagedEntity> staged) {
+        final int[] ids = new int[staged.size()];
+        for (int i = 0; i < staged.size(); i++) {
+            ids[i] = staged.get(i).id();
+        }
+        return ids;
+    }
+
     /** One hidden field strip warming up on the client at its exact start pose before commit. */
     record StagedField(
-            int id, double anchorX, double anchorY, double anchorZ, ExpansionPlan.TargetField target, int brightness) {}
+            int id, double anchorX, double anchorY, double anchorZ, ExpansionPlan.TargetField target, int brightness)
+            implements StagedEntity {}
 
     /** One hidden fallback strip warming up on the client at its exact start pose before commit. */
     record StagedFallback(
-            int id,
-            double anchorX,
-            double anchorY,
-            double anchorZ,
-            ExpansionPlan.TargetFallback target,
-            int brightness) {}
+            int id, double anchorX, double anchorY, double anchorZ, ExpansionPlan.TargetFallback target, int brightness)
+            implements StagedEntity {}
 
     /** A pending field swap batch warming up hidden before one atomic commit bundle. */
     record StagedFields(
@@ -421,22 +447,11 @@ final class Viewer {
         }
 
         boolean ready(final WallSink packets, final UUID id, final long currentTick) {
-            if (staged.isEmpty()) {
-                return true;
-            }
-            if (pingToken == 0) {
-                return currentTick - spawnTick >= WARMUP_TICKS;
-            }
-            return packets.clientTicksAfterPing(id, pingToken) >= 1
-                    || currentTick - spawnTick >= MAX_WARMUP_FALLBACK_TICKS;
+            return stageReady(staged, pingToken, spawnTick, packets, id, currentTick);
         }
 
         int[] stagedIds() {
-            final int[] ids = new int[staged.size()];
-            for (int i = 0; i < staged.size(); i++) {
-                ids[i] = staged.get(i).id();
-            }
-            return ids;
+            return stagedIdsOf(staged);
         }
     }
 
@@ -475,22 +490,11 @@ final class Viewer {
         }
 
         boolean ready(final WallSink packets, final UUID id, final long currentTick) {
-            if (staged.isEmpty()) {
-                return true;
-            }
-            if (pingToken == 0) {
-                return currentTick - spawnTick >= WARMUP_TICKS;
-            }
-            return packets.clientTicksAfterPing(id, pingToken) >= 1
-                    || currentTick - spawnTick >= MAX_WARMUP_FALLBACK_TICKS;
+            return stageReady(staged, pingToken, spawnTick, packets, id, currentTick);
         }
 
         int[] stagedIds() {
-            final int[] ids = new int[staged.size()];
-            for (int i = 0; i < staged.size(); i++) {
-                ids[i] = staged.get(i).id();
-            }
-            return ids;
+            return stagedIdsOf(staged);
         }
     }
 

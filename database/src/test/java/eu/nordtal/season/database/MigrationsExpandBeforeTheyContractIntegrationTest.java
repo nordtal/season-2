@@ -208,7 +208,8 @@ class MigrationsExpandBeforeTheyContractIntegrationTest {
             Map.entry("0.158.0", "177"),
             Map.entry("0.159.0", "178"),
             Map.entry("0.159.1", "178"),
-            Map.entry("0.160.0", "178"));
+            Map.entry("0.160.0", "178"),
+            Map.entry("0.161.0", "179"));
 
     /** The privileges a release no longer uses, with that release. A grant may go in the release after it. */
     private static final Map<String, String> NO_LONGER_USED = noLongerUsed();

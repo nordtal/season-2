@@ -359,7 +359,8 @@ class OffsiteCopyTest {
             return switch (command.get(1)) {
                 case "copyto" -> handleCopyTo(Path.of(command.get(3)), command.get(4));
                 case "lsjson" -> handleLsJson(stdout, command.get(2), command.get(3));
-                case "purge" -> handlePurge(command.get(3));
+                case "delete" -> handleDelete(command.get(3));
+                case "rmdirs" -> handleRmdirs(command.get(3));
                 default -> new Pipeline.Result(List.of(1), "unexpected rclone subcommand " + command.get(1));
             };
         }
@@ -417,10 +418,17 @@ class OffsiteCopyTest {
             return new Pipeline.Result(List.of(0), "");
         }
 
-        private Pipeline.Result handlePurge(final String target) {
+        private Pipeline.Result handleDelete(final String target) {
+            if (target.equals(failPurgeTarget)) {
+                return new Pipeline.Result(List.of(1), "simulated delete failure");
+            }
+            return new Pipeline.Result(List.of(0), "");
+        }
+
+        private Pipeline.Result handleRmdirs(final String target) {
             purgedTargets.add(target);
             if (target.equals(failPurgeTarget)) {
-                return new Pipeline.Result(List.of(1), "simulated purge failure");
+                return new Pipeline.Result(List.of(1), "simulated rmdirs failure");
             }
             return new Pipeline.Result(List.of(0), "");
         }

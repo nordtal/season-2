@@ -385,8 +385,7 @@ public final class OffsiteCopy {
         if (!present) {
             return true;
         }
-        final Pipeline.Result purged =
-                runner.run(env, null, List.of("rclone", "purge", "--drive-use-trash=false", REMOTE + ":" + clean));
+        final Pipeline.Result purged = deleteDriveFolder(env, REMOTE + ":" + clean);
         if (purged.failed()) {
             log.warn(
                     "legacy restic folder purge failed, will retry next run: subpath={} cause={}",
@@ -408,8 +407,7 @@ public final class OffsiteCopy {
         final List<String> expired = DriveRetention.expiredFolders(names, policy, currentRunFolder);
         for (final String folder : expired) {
             final String target = REMOTE + ":" + BackupDestinationWire.STACK + "/" + folder;
-            final Pipeline.Result purged =
-                    runner.run(env, null, List.of("rclone", "purge", "--drive-use-trash=false", target));
+            final Pipeline.Result purged = deleteDriveFolder(env, target);
             if (purged.failed()) {
                 return Optional.of("purging " + folder + " failed: " + purged.describe());
             }
@@ -419,8 +417,7 @@ public final class OffsiteCopy {
 
     private void purgeBestEffort(final Map<String, String> env, final String runPath) {
         try {
-            final Pipeline.Result purged = runner.run(
-                    env, null, List.of("rclone", "purge", "--drive-use-trash=false", REMOTE + ":" + runPath));
+            final Pipeline.Result purged = deleteDriveFolder(env, REMOTE + ":" + runPath);
             if (purged.failed()) {
                 log.warn("partial offsite folder purge failed: path={} cause={}", runPath, purged.describe());
             }
@@ -429,6 +426,17 @@ public final class OffsiteCopy {
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** Deletes a Drive folder under the {@code drive.file} scope by removing files first, then empty folders. */
+    private Pipeline.Result deleteDriveFolder(final Map<String, String> env, final String target)
+            throws IOException, InterruptedException {
+        final Pipeline.Result deleted =
+                runner.run(env, null, List.of("rclone", "delete", "--drive-use-trash=false", target));
+        if (deleted.failed()) {
+            return deleted;
+        }
+        return runner.run(env, null, List.of("rclone", "rmdirs", "--drive-use-trash=false", target));
     }
 
     private static @Nullable String text(final JsonObject message, final String field) {

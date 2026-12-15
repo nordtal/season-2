@@ -381,6 +381,7 @@ export function AreaEditorPanel({
           world: targetWorld,
           revision: openAnswer.revision,
           shapes: openAnswer.shapes,
+          player: openAnswer.player,
         })
       }
 
@@ -438,6 +439,7 @@ export function AreaEditorPanel({
           world: addAnswer.world,
           revision: addAnswer.revision,
           shapes: addAnswer.shapes,
+          player: addAnswer.player,
         })
         setNewName("")
         setNameDialogOpen(false)

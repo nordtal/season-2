@@ -235,7 +235,7 @@ export function PendingCloseBanner({
   )
 }
 
-/** Compact live shape list inside AreaEditorPanel showing names, corner counts, heights, errors and edge warnings. */
+/** Compact live shape list inside AreaEditorPanel showing names, corner counts, heights and validation errors. */
 export function LiveDraftShapeList({
   shapes,
   heights,

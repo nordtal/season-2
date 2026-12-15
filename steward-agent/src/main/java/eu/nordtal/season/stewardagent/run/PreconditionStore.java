@@ -389,10 +389,13 @@ public final class PreconditionStore {
         if (bound.seasonTag() != null && !bound.seasonTag().equals(fullPlan.seasonTag())) {
             return "The update plan changed since confirmation. Review the refreshed plan before running again.";
         }
-        final boolean hasNewHold = holds.stream()
+        final Set<String> currentScopedHolds = holds.stream()
                 .filter(service -> scope.isEmpty() || scope.contains(service))
-                .anyMatch(service -> !bound.holds().contains(service));
-        if (hasNewHold) {
+                .collect(java.util.stream.Collectors.toSet());
+        final Set<String> boundScopedHolds = bound.holds().stream()
+                .filter(service -> scope.isEmpty() || scope.contains(service))
+                .collect(java.util.stream.Collectors.toSet());
+        if (!currentScopedHolds.equals(boundScopedHolds)) {
             return "The update plan changed since confirmation. Review the refreshed plan before running again.";
         }
         final boolean hasNewMissingSecret = missingSecretKeys(missingSecrets).stream()

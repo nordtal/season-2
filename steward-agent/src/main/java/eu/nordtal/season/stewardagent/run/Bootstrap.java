@@ -124,7 +124,7 @@ public final class Bootstrap {
                     .hasServerJar(artifact);
         } catch (final IOException unreadable) {
             log.warn(
-                    "startup server jar cache unreadable, skipping install: service={} artifact={} cause={}",
+                    "startup server jar cache unreadable, install skipped: service={} artifact={} cause={}",
                     change.service(),
                     artifact,
                     unreadable.getMessage());

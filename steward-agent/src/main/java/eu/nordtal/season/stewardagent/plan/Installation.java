@@ -66,6 +66,11 @@ public record Installation(String service, Path directory, boolean mounted, List
         return null;
     }
 
+    /** Returns whether {@code fileName} has the versioned {@code <kind>-<version>-<build>.jar} shape. */
+    public static boolean isVersionedServerJar(final String fileName) {
+        return SERVER_JAR.matcher(fileName).matches();
+    }
+
     /** Returns whether {@code candidate} is another server jar of the same kind as {@code wanted}. */
     public static boolean looksSupersededServerJar(final String candidate, final String wanted) {
         if (candidate.equals(wanted)) {
@@ -117,7 +122,7 @@ public record Installation(String service, Path directory, boolean mounted, List
         }
         final @Nullable String kind = serverKindOf(fileName);
         if (kind != null) {
-            return matchingServerJar(kind, fileName);
+            return matchingServerJar(kind);
         }
         if (prefix != null) {
             for (final Jar jar : serverJars) {
@@ -129,14 +134,11 @@ public record Installation(String service, Path directory, boolean mounted, List
         return null;
     }
 
-    private @Nullable Jar matchingServerJar(final String kind, final String wantedFileName) {
+    private @Nullable Jar matchingServerJar(final String kind) {
         Jar best = null;
         for (final Jar jar : serverJars) {
             if (!kind.equals(serverKindOf(jar.fileName()))) {
                 continue;
-            }
-            if (jar.fileName().equals(wantedFileName)) {
-                return jar;
             }
             if (best == null || compareServerJars(jar.fileName(), best.fileName()) > 0) {
                 best = jar;

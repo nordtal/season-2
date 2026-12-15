@@ -406,6 +406,9 @@ public final class Standbys {
                 throws IOException {
             final Map<String, String> oldest = new LinkedHashMap<>();
             for (final String name : names) {
+                if (!Installation.isVersionedServerJar(name)) {
+                    continue;
+                }
                 final @Nullable String kind = Installation.serverKindOf(name);
                 if (kind == null) {
                     continue;
@@ -421,7 +424,7 @@ public final class Standbys {
 
         private static boolean isNewerStagedServerJar(
                 final String name, final PosixFileAttributes attributes, final Map<String, String> oldestServerJars) {
-            if (oldestServerJars.isEmpty() || !attributes.isRegularFile()) {
+            if (oldestServerJars.isEmpty() || !attributes.isRegularFile() || !Installation.isVersionedServerJar(name)) {
                 return false;
             }
             final @Nullable String kind = Installation.serverKindOf(name);

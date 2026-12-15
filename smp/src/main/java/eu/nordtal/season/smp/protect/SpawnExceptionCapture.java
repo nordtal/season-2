@@ -590,8 +590,8 @@ public final class SpawnExceptionCapture implements Listener {
         final Session removed = sessions.remove(admin.getUniqueId());
         if (removed != null) {
             removed.highlights.values().forEach(BlockDisplay::remove);
+            channel.send(admin, new RegionsClear());
         }
-        channel.send(admin, new RegionsClear());
         captureSessions.end(admin.getUniqueId(), CaptureMode.SPAWN_EXCEPTIONS);
     }
 

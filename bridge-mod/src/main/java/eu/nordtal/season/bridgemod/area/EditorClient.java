@@ -175,6 +175,12 @@ public final class EditorClient {
 
     private static void tickSpawnExceptions(final Minecraft client, final LocalPlayer player) {
         while (client.options.keyUse.consumeClick()) {
+            final int hovered = LINK.hoveredBox();
+            if (hovered >= 0 && hovered < LINK.boxes().size()) {
+                final var box = LINK.boxes().get(hovered);
+                LINK.toggleBlock(box.minX(), box.minY(), box.minZ());
+                continue;
+            }
             final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
             final HitResult hit = player.pick(5.0, partial, false);
             if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block) {
@@ -220,6 +226,9 @@ public final class EditorClient {
             return LINK.editor().hints();
         }
         if (LINK.mode() == SessionMode.SPAWN_EXCEPTIONS) {
+            if (LINK.hoveredBox() >= 0 && LINK.hoveredBox() < LINK.boxes().size()) {
+                return List.of(new Hint(Button.RIGHT, Action.TOGGLE_EXCEPTION));
+            }
             final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
             final HitResult hit = player.pick(5.0, partial, false);
             return hit.getType() == HitResult.Type.BLOCK

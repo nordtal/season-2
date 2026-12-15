@@ -319,8 +319,8 @@ public final class AreaEditor implements Listener {
         final Session session = sessions.remove(admin.getUniqueId());
         if (session != null) {
             session.handles.values().forEach(AreaFallbackView.Handle::remove);
+            channel.send(admin, new AreaProtocol.RegionsClear());
         }
-        channel.send(admin, new AreaProtocol.RegionsClear());
         captureSessions.end(admin.getUniqueId(), CaptureMode.AREA_EDITOR);
         removeTools(admin);
     }

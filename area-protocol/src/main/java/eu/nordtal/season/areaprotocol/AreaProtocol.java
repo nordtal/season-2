@@ -230,17 +230,7 @@ public final class AreaProtocol {
                 out.writeInt(ack.protocolVersion());
                 out.writeBoolean(ack.overlayAllowed());
             }
-            case RegionBatch batch -> {
-                out.writeByte(TYPE_REGION_BATCH);
-                out.writeByte(batch.mode().ordinal());
-                out.writeUTF(batch.world());
-                out.writeBoolean(batch.canUndo());
-                out.writeBoolean(batch.canRedo());
-                out.writeInt(batch.regions().size());
-                for (final Region region : batch.regions()) {
-                    writeRegion(out, region);
-                }
-            }
+            case RegionBatch batch -> writeRegionBatch(out, batch);
             case RegionAdd add -> {
                 out.writeByte(TYPE_REGION_ADD);
                 writeRegion(out, add.region());
@@ -254,20 +244,10 @@ public final class AreaProtocol {
                 out.writeBoolean(remove.canRedo());
             }
             case RegionsClear ignored -> out.writeByte(TYPE_REGIONS_CLEAR);
-            case MoveCorner move -> {
-                out.writeByte(TYPE_MOVE_CORNER);
-                out.writeUTF(move.regionId());
-                out.writeInt(move.corner());
-                out.writeInt(move.x());
-                out.writeInt(move.z());
-            }
-            case InsertCorner insert -> {
-                out.writeByte(TYPE_INSERT_CORNER);
-                out.writeUTF(insert.regionId());
-                out.writeInt(insert.edge());
-                out.writeInt(insert.x());
-                out.writeInt(insert.z());
-            }
+            case MoveCorner move ->
+                writeCornerMove(out, TYPE_MOVE_CORNER, move.regionId(), move.corner(), move.x(), move.z());
+            case InsertCorner insert ->
+                writeCornerMove(out, TYPE_INSERT_CORNER, insert.regionId(), insert.edge(), insert.x(), insert.z());
             case RemoveCorner remove -> {
                 out.writeByte(TYPE_REMOVE_CORNER);
                 out.writeUTF(remove.regionId());
@@ -289,6 +269,33 @@ public final class AreaProtocol {
             case Redo ignored -> out.writeByte(TYPE_REDO);
             case Cancel ignored -> out.writeByte(TYPE_CANCEL);
         }
+    }
+
+    private static void writeRegionBatch(final DataOutputStream out, final RegionBatch batch) throws IOException {
+        out.writeByte(TYPE_REGION_BATCH);
+        out.writeByte(batch.mode().ordinal());
+        out.writeUTF(batch.world());
+        out.writeBoolean(batch.canUndo());
+        out.writeBoolean(batch.canRedo());
+        out.writeInt(batch.regions().size());
+        for (final Region region : batch.regions()) {
+            writeRegion(out, region);
+        }
+    }
+
+    private static void writeCornerMove(
+            final DataOutputStream out,
+            final int type,
+            final String regionId,
+            final int index,
+            final int x,
+            final int z)
+            throws IOException {
+        out.writeByte(type);
+        out.writeUTF(regionId);
+        out.writeInt(index);
+        out.writeInt(x);
+        out.writeInt(z);
     }
 
     private static void writeRegion(final DataOutputStream out, final Region region) throws IOException {

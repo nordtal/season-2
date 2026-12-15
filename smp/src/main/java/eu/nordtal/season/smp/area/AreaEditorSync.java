@@ -53,6 +53,9 @@ final class AreaEditorSync {
             onCancel.run();
             return;
         }
+        if (!admin.getWorld().getName().equals(draft.world())) {
+            return;
+        }
         if (message instanceof Undo) {
             if (draft.undo()) {
                 sendBatch(channel, admin, draft);
@@ -63,9 +66,6 @@ final class AreaEditorSync {
             if (draft.redo()) {
                 sendBatch(channel, admin, draft);
             }
-            return;
-        }
-        if (!admin.getWorld().getName().equals(draft.world())) {
             return;
         }
         switch (message) {
@@ -108,7 +108,7 @@ final class AreaEditorSync {
         final AreaShape current = draft.shape(shape);
         final int clamped = Math.clamp(height.y(), world.getMinHeight(), world.getMaxHeight() - 1);
         final int bounded = height.top() ? Math.max(clamped, current.bottom()) : Math.min(clamped, current.top());
-        if (draft.height(shape, height.top(), bounded)) {
+        if (draft.height(shape, height.top(), bounded) || height.y() != bounded) {
             sendShape(channel, admin, draft, shape);
         }
     }

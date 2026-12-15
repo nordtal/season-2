@@ -109,8 +109,9 @@ public final class AreaEditor {
         this.polygons = List.copyOf(next);
         this.canUndo = canUndo;
         this.canRedo = canRedo;
-        if (grab != null && found < 0) {
+        if (grab != null) {
             grab = null;
+            hover = null;
         }
     }
 

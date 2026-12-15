@@ -133,6 +133,11 @@ function minecraft.bar(view, tr)
   table.insert(list, { kind="button", text=tr(jar and "minecraft.update_bridge" or "minecraft.install_bridge"),
                        short=tr("minecraft.bridge_short"), field={ minecraft="bridge" } })
   table.insert(list, live)
+  if jar and view.instance.fabricApiRequired and not view.instance.fabricApi then
+    table.insert(list, { kind="text", text=tr("minecraft.state_problem"), color="bad",
+                         tip=tr("minecraft.missing_fabric_api", view.instance.fabricApiRequired) })
+    return list
+  end
   if view.instance.problem then
     table.insert(list, { kind="text", text=tr("minecraft.state_problem"), color="bad", tip=view.instance.problem })
     return list

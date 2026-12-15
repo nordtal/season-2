@@ -34,6 +34,45 @@ import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
 /**
+ * Validates area corner paths in `group` by syncing `group.unread` for each path-to-error entry and always clearing
+ * the exact paths previously set.
+ */
+export function useAreaCornerValidation<G extends GroupId>(
+  group: SettingGroupState<G>,
+  errorsByPath: Readonly<Record<string, string>>,
+) {
+  const { unread } = group
+  const entries = Object.entries(errorsByPath).toSorted(([a], [b]) => a.localeCompare(b))
+  const key = entries.map(([path, msg]) => `${path}\u0001${msg}`).join("\0")
+  const missingError = entries.some(([path, msg]) => group.errorAt(path) !== msg)
+  const activeRef = useRef<Map<string, string>>(new Map())
+  useEffect(() => {
+    const next = new Map<string, string>(
+      key === ""
+        ? []
+        : key.split("\0").map((entry) => {
+            const sep = entry.indexOf("\u0001")
+            return [entry.slice(0, sep), entry.slice(sep + 1)]
+          }),
+    )
+    for (const prev of activeRef.current.keys()) {
+      if (!next.has(prev)) unread(prev, null)
+    }
+    for (const [path, msg] of next) {
+      if (activeRef.current.get(path) !== msg || missingError) unread(path, msg)
+    }
+    activeRef.current = next
+  }, [unread, key, missingError])
+  useEffect(
+    () => () => {
+      for (const path of activeRef.current.keys()) unread(path, null)
+      activeRef.current = new Map()
+    },
+    [unread],
+  )
+}
+
+/**
  * Validates that every area in `group` holds at least 3 corners by syncing `group.unread` for each path in
  * `invalidPaths` and always clearing the exact paths previously set.
  */
@@ -41,28 +80,10 @@ export function useMinimumCornersValidation<G extends GroupId>(
   group: SettingGroupState<G>,
   invalidPaths: readonly string[],
 ) {
-  const { unread } = group
-  const key = invalidPaths.join("\0")
-  const missingError = invalidPaths.some((path) => group.errorAt(path) === undefined)
-  const activeRef = useRef<Set<string>>(new Set())
-  useEffect(() => {
-    const next = new Set(key === "" ? [] : key.split("\0"))
-    const message = t("steward.settings-kit.corners-minimum")
-    for (const prev of activeRef.current) {
-      if (!next.has(prev)) unread(prev, null)
-    }
-    for (const path of next) {
-      if (!activeRef.current.has(path) || missingError) unread(path, message)
-    }
-    activeRef.current = next
-  }, [unread, key, missingError])
-  useEffect(
-    () => () => {
-      for (const path of activeRef.current) unread(path, null)
-      activeRef.current = new Set()
-    },
-    [unread],
-  )
+  const message = t("steward.settings-kit.corners-minimum")
+  const errors: Record<string, string> = {}
+  for (const path of invalidPaths) errors[path] = message
+  useAreaCornerValidation(group, errors)
 }
 
 export type AreaCornersConfig = {

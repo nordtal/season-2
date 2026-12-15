@@ -250,4 +250,30 @@ class AreaDraftSessionsTest {
                 sessions.read(ADMIN, second.draftId(), Optional::empty, "nordtal")
                         .status());
     }
+
+    @Test
+    void inGameCancelMarksDraftClosedAndInvokesCleanup() {
+        final AreaDraftSessions sessions = new AreaDraftSessions();
+        final AtomicInteger closedCallbacks = new AtomicInteger();
+        final SmpRequest.AreaDraft.Answer opened = openDraft(
+                sessions,
+                "req-cancel",
+                "smp/spawn/protected-areas",
+                "edit",
+                true,
+                initialShapes(),
+                true,
+                Optional.empty(),
+                new AtomicInteger());
+
+        assertEquals(true, sessions.cancel(ADMIN, closedCallbacks::incrementAndGet));
+        assertEquals(1, closedCallbacks.get());
+        assertEquals(false, sessions.cancel(ADMIN, closedCallbacks::incrementAndGet));
+        assertEquals(
+                "closed",
+                sessions.read(ADMIN, opened.draftId(), Optional::empty, "nordtal")
+                        .status());
+        assertEquals(
+                "none", sessions.read(ADMIN, null, Optional::empty, "nordtal").status());
+    }
 }

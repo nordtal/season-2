@@ -35,6 +35,7 @@ import eu.nordtal.season.settings.SettingRefused;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.settings.network.NpcDialogueSpec;
 import eu.nordtal.season.settings.network.SoundsSpec;
+import eu.nordtal.season.smp.area.AreaChannel;
 import eu.nordtal.season.smp.area.AreaEditor;
 import eu.nordtal.season.smp.aura.AuraDao;
 import eu.nordtal.season.smp.board.Boards;
@@ -180,6 +181,9 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Nullable
     CustomItems customItems;
+
+    @Nullable
+    AreaChannel areaChannel;
 
     @Nullable
     AreaEditor areaEditor;
@@ -536,6 +540,7 @@ public final class SmpPlugin extends NordtalPlugin {
         }
         stopQuietly("areaEditor.stop", areaEditor, AreaEditor::stop);
         stopQuietly("spawnExceptionCapture.stop", spawnExceptionCapture, SpawnExceptionCapture::stop);
+        stopQuietly("areaChannel.stop", areaChannel, AreaChannel::stop);
         stopQuietly("spawnExceptions.stop", spawnExceptions, SpawnExceptions::stop);
         stopQuietly("borderWall.stop", borderWall, wall -> wall.stop(getServer().getOnlinePlayers()));
         stopQuietly(

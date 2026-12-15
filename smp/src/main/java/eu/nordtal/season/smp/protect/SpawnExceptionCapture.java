@@ -1,5 +1,19 @@
 package eu.nordtal.season.smp.protect;
 
+import eu.nordtal.season.areaprotocol.AreaProtocol.BoxRegion;
+import eu.nordtal.season.areaprotocol.AreaProtocol.Cancel;
+import eu.nordtal.season.areaprotocol.AreaProtocol.Message;
+import eu.nordtal.season.areaprotocol.AreaProtocol.PolygonRegion;
+import eu.nordtal.season.areaprotocol.AreaProtocol.Redo;
+import eu.nordtal.season.areaprotocol.AreaProtocol.Region;
+import eu.nordtal.season.areaprotocol.AreaProtocol.RegionAdd;
+import eu.nordtal.season.areaprotocol.AreaProtocol.RegionBatch;
+import eu.nordtal.season.areaprotocol.AreaProtocol.RegionRemove;
+import eu.nordtal.season.areaprotocol.AreaProtocol.RegionsClear;
+import eu.nordtal.season.areaprotocol.AreaProtocol.SessionMode;
+import eu.nordtal.season.areaprotocol.AreaProtocol.ToggleBlock;
+import eu.nordtal.season.areaprotocol.AreaProtocol.Undo;
+import eu.nordtal.season.areaprotocol.Corner;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Outcome;
 import eu.nordtal.season.database.inbox.ServerRefusal;
@@ -11,11 +25,15 @@ import eu.nordtal.season.messages.feedback.Feedback;
 import eu.nordtal.season.papercommon.command.Answer;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.settings.ProtectedAreasFingerprint;
+import eu.nordtal.season.smp.area.AreaChannel;
 import eu.nordtal.season.smp.capture.CaptureFeedback;
 import eu.nordtal.season.smp.capture.CaptureMode;
 import eu.nordtal.season.smp.capture.CaptureSessions;
 import eu.nordtal.season.smp.region.PolygonArea;
 import eu.nordtal.season.smp.region.PolygonAreas;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,12 +99,14 @@ public final class SpawnExceptionCapture implements Listener {
     private static final long WAIT_SECONDS = 5;
 
     private static final int MAX_REMEMBERED = 64;
+    private static final int MAX_HISTORY = 128;
 
     private final Plugin plugin;
     private final Inbox<SmpRequest> inbox;
     private final Supplier<PolygonAreas> regions;
     private final CaptureSessions captureSessions;
     private final CaptureFeedback feedback;
+    private final AreaChannel channel;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private final Map<String, SmpRequest.SpawnExceptionDraft.Answer> openOutcomes = boundedMap();
     private final Map<String, SmpRequest.SpawnExceptionDraft.Answer> opOutcomes = boundedMap();
@@ -98,10 +118,50 @@ public final class SpawnExceptionCapture implements Listener {
         private long revision = 1L;
         private final Map<SpawnExceptions.BlockPos, SpawnExceptionBlock> draft = new LinkedHashMap<>();
         private final Map<SpawnExceptions.BlockPos, BlockDisplay> highlights = new HashMap<>();
+        private final Deque<Map<SpawnExceptions.BlockPos, SpawnExceptionBlock>> undo = new ArrayDeque<>();
+        private final Deque<Map<SpawnExceptions.BlockPos, SpawnExceptionBlock>> redo = new ArrayDeque<>();
 
         private Session(final String draftId, final String startFingerprint) {
             this.draftId = draftId;
             this.startFingerprint = startFingerprint;
+        }
+
+        private void recordUndo() {
+            undo.push(new LinkedHashMap<>(draft));
+            while (undo.size() > MAX_HISTORY) {
+                undo.removeLast();
+            }
+            redo.clear();
+        }
+
+        private boolean canUndo() {
+            return !undo.isEmpty();
+        }
+
+        private boolean canRedo() {
+            return !redo.isEmpty();
+        }
+
+        private boolean undo() {
+            if (undo.isEmpty()) {
+                return false;
+            }
+            redo.push(new LinkedHashMap<>(draft));
+            draft.clear();
+            draft.putAll(undo.pop());
+            revision++;
+            return true;
+        }
+
+        private boolean redo() {
+            if (redo.isEmpty()) {
+                return false;
+            }
+            undo.push(new LinkedHashMap<>(draft));
+            draft.clear();
+            draft.putAll(redo.pop());
+            revision++;
+            return true;
         }
     }
 
@@ -129,12 +189,16 @@ public final class SpawnExceptionCapture implements Listener {
             final Inbox<SmpRequest> inbox,
             final Supplier<PolygonAreas> regions,
             final CaptureSessions captureSessions,
-            final CaptureFeedback feedback) {
+            final CaptureFeedback feedback,
+            final AreaChannel channel) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.inbox = Objects.requireNonNull(inbox, "inbox");
         this.regions = Objects.requireNonNull(regions, "regions");
         this.captureSessions = Objects.requireNonNull(captureSessions, "captureSessions");
         this.feedback = Objects.requireNonNull(feedback, "feedback");
+        this.channel = Objects.requireNonNull(channel, "channel");
+        this.channel.onSync(this::syncConnected);
+        this.channel.onMessage(this::handleProtocolMessage);
     }
 
     /** Starts a spawn exception capture session for {@code edit}'s player. Refused if offline or busy. */
@@ -148,13 +212,19 @@ public final class SpawnExceptionCapture implements Listener {
                 return Answer.refused(ServerRefusal.CAPTURE_ACTIVE.with());
             }
             final Session session = new Session(UUID.randomUUID().toString(), fingerprintOf(regions.get()));
+            final boolean hasMod = channel.hasMod(admin.getUniqueId());
             for (final SpawnExceptionBlock entry : edit.entries()) {
                 final SpawnExceptions.BlockPos pos =
                         new SpawnExceptions.BlockPos(entry.world(), entry.x(), entry.y(), entry.z());
                 session.draft.put(pos, entry);
-                spawnHighlight(admin, session, pos);
+                if (!hasMod) {
+                    spawnHighlight(admin, session, pos);
+                }
             }
             sessions.put(admin.getUniqueId(), session);
+            if (hasMod) {
+                sendBatch(admin, session);
+            }
             feedback.tell(admin, HOW, Feedback.SMALL_SUCCESS);
             return Answer.done(Sent.of(HOW));
         });
@@ -210,14 +280,20 @@ public final class SpawnExceptionCapture implements Listener {
                     captureSessions.activeMode(id).map(Enum::name).orElse(null));
         }
         final Session session = new Session(UUID.randomUUID().toString(), applied);
+        final boolean hasMod = channel.hasMod(id);
         final List<SpawnExceptionBlock> initial = step.entries() == null ? List.of() : step.entries();
         for (final SpawnExceptionBlock entry : initial) {
             final SpawnExceptions.BlockPos pos =
                     new SpawnExceptions.BlockPos(entry.world(), entry.x(), entry.y(), entry.z());
             session.draft.put(pos, entry);
-            spawnHighlight(admin, session, pos);
+            if (!hasMod) {
+                spawnHighlight(admin, session, pos);
+            }
         }
         sessions.put(id, session);
+        if (hasMod) {
+            sendBatch(admin, session);
+        }
         feedback.tell(admin, HOW, Feedback.SMALL_SUCCESS);
         final SmpRequest.SpawnExceptionDraft.Answer answer = ok(session);
         if (reqKey != null) {
@@ -335,10 +411,54 @@ public final class SpawnExceptionCapture implements Listener {
             return;
         }
         event.setCancelled(true);
-        if (event.getHand() != EquipmentSlot.HAND) {
+        if (event.getHand() != EquipmentSlot.HAND || channel.hasMod(admin.getUniqueId())) {
             return;
         }
-        final Block anchor = SpawnExceptions.normalize(event.getClickedBlock());
+        toggleBlock(admin, session, event.getClickedBlock());
+    }
+
+    private void syncConnected(final Player admin) {
+        final Session session = sessions.get(admin.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        session.highlights.values().forEach(BlockDisplay::remove);
+        session.highlights.clear();
+        sendBatch(admin, session);
+    }
+
+    private void handleProtocolMessage(final Player admin, final Message message) {
+        final Session session = sessions.get(admin.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        switch (message) {
+            case ToggleBlock toggle -> {
+                final World world = admin.getWorld();
+                if (world.isChunkLoaded(toggle.x() >> 4, toggle.z() >> 4)) {
+                    toggleBlock(admin, session, world.getBlockAt(toggle.x(), toggle.y(), toggle.z()));
+                }
+            }
+            case Undo ignored -> {
+                if (session.undo()) {
+                    sendBatch(admin, session);
+                }
+            }
+            case Redo ignored -> {
+                if (session.redo()) {
+                    sendBatch(admin, session);
+                }
+            }
+            case Cancel ignored -> {
+                closedIds.put(session.draftId, Boolean.TRUE);
+                close(admin);
+            }
+            default -> {}
+        }
+    }
+
+    private void toggleBlock(final Player admin, final Session session, final Block clicked) {
+        final Block anchor = SpawnExceptions.normalize(clicked);
         if (!regions.get().containsBlock(anchor.getWorld().getName(), anchor.getX(), anchor.getY(), anchor.getZ())) {
             feedback.tell(admin, OUTSIDE, Feedback.REFUSED);
             return;
@@ -348,11 +468,17 @@ public final class SpawnExceptionCapture implements Listener {
             return;
         }
         final SpawnExceptions.BlockPos pos = SpawnExceptions.positionOf(anchor);
+        final boolean hasMod = channel.hasMod(admin.getUniqueId());
+        session.recordUndo();
         if (session.draft.remove(pos) != null) {
             session.revision++;
-            final BlockDisplay removed = session.highlights.remove(pos);
-            if (removed != null) {
-                removed.remove();
+            if (hasMod) {
+                channel.send(admin, new RegionRemove(boxId(pos), session.canUndo(), session.canRedo()));
+            } else {
+                final BlockDisplay removed = session.highlights.remove(pos);
+                if (removed != null) {
+                    removed.remove();
+                }
             }
             feedback.tell(admin, REMOVED, Feedback.SMALL_SUCCESS);
             return;
@@ -360,8 +486,63 @@ public final class SpawnExceptionCapture implements Listener {
         final SpawnExceptionBlock captured = capture(anchor);
         session.draft.put(pos, captured);
         session.revision++;
-        spawnHighlight(admin, session, pos);
+        if (hasMod) {
+            channel.send(admin, new RegionAdd(boxRegion(captured), session.canUndo(), session.canRedo()));
+        } else {
+            spawnHighlight(admin, session, pos);
+        }
         feedback.tell(admin, ADDED, Feedback.SMALL_SUCCESS);
+    }
+
+    private void sendBatch(final Player admin, final Session session) {
+        final String world = admin.getWorld().getName();
+        final List<Region> wire = new ArrayList<>();
+        final List<PolygonArea> all = regions.get().all();
+        for (int i = 0; i < all.size(); i++) {
+            final PolygonArea area = all.get(i);
+            if (area.world().equals(world)) {
+                final List<Corner> corners = area.corners().stream()
+                        .map(c -> new Corner(c.x(), c.z()))
+                        .toList();
+                wire.add(new PolygonRegion(
+                        "spawn:" + i,
+                        area.name(),
+                        AreaChannel.COLOR_3D,
+                        false,
+                        true,
+                        area.minY(),
+                        area.maxY(),
+                        corners));
+            }
+        }
+        for (final SpawnExceptionBlock entry : session.draft.values()) {
+            if (entry.world().equals(world)) {
+                wire.add(boxRegion(entry));
+            }
+        }
+        channel.send(
+                admin,
+                new RegionBatch(SessionMode.SPAWN_EXCEPTIONS, world, session.canUndo(), session.canRedo(), wire));
+    }
+
+    private static String boxId(final SpawnExceptions.BlockPos pos) {
+        return pos.world() + ":" + pos.x() + ":" + pos.y() + ":" + pos.z();
+    }
+
+    private static BoxRegion boxRegion(final SpawnExceptionBlock entry) {
+        final String id = entry.world() + ":" + entry.x() + ":" + entry.y() + ":" + entry.z();
+        final int maxY = entry.kind() == SpawnExceptionBlock.Kind.DOOR ? entry.y() + 1 : entry.y();
+        return new BoxRegion(
+                id,
+                entry.kind().name(),
+                AreaChannel.COLOR_EXCEPTION,
+                true,
+                entry.x(),
+                entry.y(),
+                entry.z(),
+                entry.x(),
+                maxY,
+                entry.z());
     }
 
     private static SpawnExceptionBlock capture(final Block anchor) {
@@ -409,6 +590,7 @@ public final class SpawnExceptionCapture implements Listener {
         final Session removed = sessions.remove(admin.getUniqueId());
         if (removed != null) {
             removed.highlights.values().forEach(BlockDisplay::remove);
+            channel.send(admin, new RegionsClear());
         }
         captureSessions.end(admin.getUniqueId(), CaptureMode.SPAWN_EXCEPTIONS);
     }

@@ -2,7 +2,7 @@ package eu.nordtal.season.bridgemod.area;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
+import eu.nordtal.season.areaprotocol.Corner;
 import org.junit.jupiter.api.Test;
 
 class SnappingTest {

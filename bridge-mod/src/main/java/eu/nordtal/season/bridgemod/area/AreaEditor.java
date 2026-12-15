@@ -1,19 +1,21 @@
 package eu.nordtal.season.bridgemod.area;
 
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
+import eu.nordtal.season.areaprotocol.AreaProtocol;
+import eu.nordtal.season.areaprotocol.Corner;
+import eu.nordtal.season.areaprotocol.Crossing;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.CornerTarget;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.EdgeTarget;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.FaceTarget;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.Target;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The click-first editing of a set of polygons, free of the client.
- * It decides what the player looks at, what a click does and what an undo restores. Right-click grabs and
- * places, left-click removes or puts back.
+ * It keeps a 0 ms local preview while dragging and emits authoritative mutations on placement or removal.
  */
 public final class AreaEditor {
 
@@ -31,7 +33,8 @@ public final class AreaEditor {
         PLACE_CORNER,
         PUT_BACK,
         SET_HEIGHT,
-        WHEEL_HEIGHT
+        WHEEL_HEIGHT,
+        TOGGLE_EXCEPTION
     }
 
     /** One mouse button and what it does. */
@@ -55,25 +58,82 @@ public final class AreaEditor {
         List<AreaPolygon> before();
     }
 
-    private record CornerGrab(int polygon, int corner, List<AreaPolygon> before, double planeY) implements Grab {}
+    private record CornerGrab(
+            int polygon, int corner, List<AreaPolygon> before, double planeY, boolean inserted, int edge)
+            implements Grab {}
 
     private record HeightGrab(int polygon, boolean top, List<AreaPolygon> before, double x, double z, boolean wheel)
             implements Grab {}
 
-    private final List<AreaPolygon> start;
+    private final Consumer<AreaProtocol.Message> onMutation;
     private List<AreaPolygon> polygons;
-    private final History history = new History();
+    private boolean canUndo;
+    private boolean canRedo;
     private Snapping snapping = Snapping.OFF;
     private @Nullable Target hover;
     private @Nullable Grab grab;
 
-    public AreaEditor(final List<AreaPolygon> polygons) {
-        this.start = List.copyOf(polygons);
-        this.polygons = this.start;
+    public AreaEditor(final List<AreaPolygon> polygons, final Consumer<AreaProtocol.Message> onMutation) {
+        this.polygons = List.copyOf(polygons);
+        this.onMutation = onMutation;
     }
 
     public List<AreaPolygon> polygons() {
         return polygons;
+    }
+
+    /** Replaces the polygons and server-authoritative history flags while preserving snapping mode. */
+    public void sync(final List<AreaPolygon> updated, final boolean canUndo, final boolean canRedo) {
+        this.polygons = List.copyOf(updated);
+        this.canUndo = canUndo;
+        this.canRedo = canRedo;
+        this.grab = null;
+        this.hover = null;
+    }
+
+    /** Replaces one polygon by id, or appends it, and updates the server-authoritative history flags. */
+    public void upsert(final AreaPolygon updated, final boolean canUndo, final boolean canRedo) {
+        final List<AreaPolygon> next = new ArrayList<>(polygons);
+        int found = -1;
+        for (int i = 0; i < next.size(); i++) {
+            if (next.get(i).id().equals(updated.id())) {
+                found = i;
+                break;
+            }
+        }
+        if (found >= 0) {
+            next.set(found, updated);
+        } else {
+            next.add(updated);
+        }
+        this.polygons = List.copyOf(next);
+        this.canUndo = canUndo;
+        this.canRedo = canRedo;
+        if (grab != null) {
+            grab = null;
+            hover = null;
+        }
+    }
+
+    /** Removes one polygon by id and updates the server-authoritative history flags. */
+    public void removeById(final String id, final boolean canUndo, final boolean canRedo) {
+        final List<AreaPolygon> next = new ArrayList<>(polygons);
+        if (next.removeIf(polygon -> polygon.id().equals(id))) {
+            this.polygons = List.copyOf(next);
+            this.grab = null;
+            this.hover = null;
+        }
+        this.canUndo = canUndo;
+        this.canRedo = canRedo;
+    }
+
+    /** Clears active grab and hover state, restoring any unplaced drag preview. */
+    public void clearInteraction() {
+        if (grab != null) {
+            polygons = grab.before();
+            grab = null;
+        }
+        hover = null;
     }
 
     /** Returns the part the player looks at while nothing is grabbed, or null. */
@@ -83,10 +143,8 @@ public final class AreaEditor {
 
     /** Returns the polygon and corner that is grabbed, or -1 for both when no corner is. */
     public int[] grabbedCorner() {
-        return grab
-                        instanceof
-                        CornerGrab(final int polygon, final int corner, final List<AreaPolygon> b, final double y)
-                ? new int[] {polygon, corner}
+        return grab instanceof CornerGrab cornerGrab
+                ? new int[] {cornerGrab.polygon(), cornerGrab.corner()}
                 : new int[] {-1, -1};
     }
 
@@ -106,11 +164,11 @@ public final class AreaEditor {
     }
 
     public boolean canUndo() {
-        return grab == null && history.canUndo();
+        return grab == null && canUndo;
     }
 
     public boolean canRedo() {
-        return grab == null && history.canRedo();
+        return grab == null && canRedo;
     }
 
     /** Whether the edges of polygon {@code index} cross or touch, which blocks saving. */
@@ -139,21 +197,24 @@ public final class AreaEditor {
     /** Acts on a right-click: places what is grabbed, grabs the hovered part, or asks for the menu. */
     public Outcome rightClick() {
         if (grab != null) {
-            if (!grab.before().equals(polygons)) {
-                history.record(grab.before());
-            }
+            final Grab placed = grab;
             grab = null;
+            if (!placed.before().equals(polygons)) {
+                emitPlacement(placed);
+            }
             return Outcome.NONE;
         }
         switch (hover) {
             case CornerTarget corner -> {
                 final AreaPolygon polygon = polygons.get(corner.polygon());
-                grab = new CornerGrab(corner.polygon(), corner.corner(), polygons, AreaTargeting.wallBottom(polygon));
+                grab = new CornerGrab(
+                        corner.polygon(), corner.corner(), polygons, AreaTargeting.wallBottom(polygon), false, -1);
             }
             case EdgeTarget edge -> {
                 final List<AreaPolygon> before = polygons;
                 replace(edge.polygon(), polygons.get(edge.polygon()).withInserted(edge.edge() + 1, edge.ghost()));
-                grab = new CornerGrab(edge.polygon(), edge.edge() + 1, before, Math.floor(edge.point().y));
+                grab = new CornerGrab(
+                        edge.polygon(), edge.edge() + 1, before, Math.floor(edge.point().y), true, edge.edge());
             }
             case FaceTarget face ->
                 grab = new HeightGrab(face.polygon(), face.top(), polygons, face.point().x, face.point().z, false);
@@ -162,6 +223,27 @@ public final class AreaEditor {
             }
         }
         return Outcome.NONE;
+    }
+
+    private void emitPlacement(final Grab placed) {
+        switch (placed) {
+            case CornerGrab cornerGrab -> {
+                final AreaPolygon target = polygons.get(cornerGrab.polygon());
+                final Corner corner = target.corners().get(cornerGrab.corner());
+                if (cornerGrab.inserted()) {
+                    onMutation.accept(
+                            new AreaProtocol.InsertCorner(target.id(), cornerGrab.edge(), corner.x(), corner.z()));
+                } else {
+                    onMutation.accept(
+                            new AreaProtocol.MoveCorner(target.id(), cornerGrab.corner(), corner.x(), corner.z()));
+                }
+            }
+            case HeightGrab heightGrab -> {
+                final AreaPolygon target = polygons.get(heightGrab.polygon());
+                final int y = heightGrab.top() ? target.top() : target.bottom();
+                onMutation.accept(new AreaProtocol.SetHeight(target.id(), heightGrab.top(), y));
+            }
+        }
     }
 
     /** Acts on a left-click: puts back what is grabbed, or removes the hovered corner. */
@@ -176,9 +258,9 @@ public final class AreaEditor {
             if (polygon.corners().size() <= MIN_CORNERS) {
                 return Outcome.TOO_FEW_CORNERS;
             }
-            history.record(polygons);
             replace(corner.polygon(), polygon.withoutCorner(corner.corner()));
             hover = null;
+            onMutation.accept(new AreaProtocol.RemoveCorner(polygon.id(), corner.corner()));
         }
         return Outcome.NONE;
     }
@@ -196,32 +278,6 @@ public final class AreaEditor {
         grab = locked;
         setHeight(locked, current + step);
         return true;
-    }
-
-    public void undo() {
-        if (grab == null) {
-            final List<AreaPolygon> previous = history.undo(polygons);
-            if (previous != null) {
-                polygons = previous;
-            }
-        }
-    }
-
-    public void redo() {
-        if (grab == null) {
-            final List<AreaPolygon> next = history.redo(polygons);
-            if (next != null) {
-                polygons = next;
-            }
-        }
-    }
-
-    /** Drops every change and returns to the polygons the editor started with. */
-    public void cancel() {
-        grab = null;
-        hover = null;
-        history.clear();
-        polygons = start;
     }
 
     /** Returns the one or two mouse actions the crosshair names now. */

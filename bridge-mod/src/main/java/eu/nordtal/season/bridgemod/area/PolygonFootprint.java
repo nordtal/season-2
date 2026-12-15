@@ -1,7 +1,7 @@
 // Adapted from PolygonFootprint of OneLiteFeatherNET/Ducula under the Apache License 2.0, see NOTICE.
 package eu.nordtal.season.bridgemod.area;
 
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
+import eu.nordtal.season.areaprotocol.Corner;
 import java.util.ArrayList;
 import java.util.List;
 

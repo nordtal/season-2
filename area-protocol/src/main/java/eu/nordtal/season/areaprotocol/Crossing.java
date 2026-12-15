@@ -1,18 +1,17 @@
-package eu.nordtal.season.bridgemod.area;
+package eu.nordtal.season.areaprotocol;
 
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
 import java.util.List;
 
-/**
- * Whether a polygon's edges cross or touch, which the server refuses to save.
- * shortcut: copies the rule of the smp plugin's Polygons, until the client protocol shares one geometry module.
- */
-final class Crossing {
+/** Whether a polygon's edges cross or touch, shared by the server and the client editor. */
+public final class Crossing {
 
     private Crossing() {}
 
-    /** Whether any two edges of the closed polygon cross or touch, other than neighbours at their shared corner. */
-    static boolean selfIntersects(final List<Corner> corners) {
+    /**
+     * Whether any two edges of the closed polygon cross or touch, other than neighbours at their shared corner.
+     * Two corners at the same place count, since the edge between them has no length.
+     */
+    public static boolean selfIntersects(final List<Corner> corners) {
         final int n = corners.size();
         for (int i = 0; i < n; i++) {
             final Corner a = corners.get(i);

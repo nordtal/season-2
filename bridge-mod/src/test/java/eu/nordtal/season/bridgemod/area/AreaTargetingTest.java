@@ -5,7 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
+import eu.nordtal.season.areaprotocol.AreaProtocol.BoxRegion;
+import eu.nordtal.season.areaprotocol.Corner;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.CornerTarget;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.EdgeTarget;
 import eu.nordtal.season.bridgemod.area.AreaTargeting.FaceTarget;
@@ -18,6 +19,8 @@ class AreaTargetingTest {
     /** An L of six corners with heights 64 to 69. */
     private static final AreaPolygon L_SHAPE = new AreaPolygon(
             "l",
+            "l",
+            0x4CB4FF,
             List.of(
                     new Corner(0, 0),
                     new Corner(12, 0),
@@ -29,8 +32,8 @@ class AreaTargetingTest {
             64,
             69);
 
-    private static final AreaPolygon FLAT =
-            new AreaPolygon("flat", List.of(new Corner(0, 0), new Corner(8, 0), new Corner(8, 8)), false, 60, 90);
+    private static final AreaPolygon FLAT = new AreaPolygon(
+            "flat", "flat", 0xCFE6FF, List.of(new Corner(0, 0), new Corner(8, 0), new Corner(8, 8)), false, 60, 90);
 
     @Test
     void aCornerWinsOverTheFaceItStandsIn() {
@@ -84,5 +87,16 @@ class AreaTargetingTest {
         final Vec3 far = new Vec3(3.5, 70 + AreaTargeting.REACH + 1, 3.5);
         assertTrue(
                 AreaTargeting.target(List.of(L_SHAPE), far, new Vec3(0, -1, 0)).isEmpty());
+    }
+
+    @Test
+    void boxTargetingPicksTheNearestMarkedBox() {
+        final List<BoxRegion> boxes = List.of(
+                new BoxRegion("far", "Door", 0x30D158, true, 10, 64, 0, 10, 65, 0),
+                new BoxRegion("near", "Trapdoor", 0x30D158, true, 4, 64, 0, 4, 64, 0));
+        assertEquals(
+                1,
+                AreaTargeting.boxTarget(boxes, new Vec3(0.5, 64.5, 0.5), new Vec3(1, 0, 0))
+                        .orElseThrow());
     }
 }

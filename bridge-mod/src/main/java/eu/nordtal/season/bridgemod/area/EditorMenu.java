@@ -1,10 +1,12 @@
 package eu.nordtal.season.bridgemod.area;
 
+import eu.nordtal.season.areaprotocol.AreaProtocol.SessionMode;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.jspecify.annotations.Nullable;
 
 /** The editor's small click menu: undo, redo, snapping and cancelling, which asks once more before it drops changes. */
 final class EditorMenu extends Screen {
@@ -15,24 +17,34 @@ final class EditorMenu extends Screen {
     private static final int PANEL = 0xC0101418;
     private static final int TEXT = 0xFFFFFFFF;
 
-    private final AreaEditor editor;
+    private final ServerLink link;
     private final Runnable onCancel;
     private boolean confirming;
+    private @Nullable Button undoButton;
+    private @Nullable Button redoButton;
 
-    EditorMenu(final AreaEditor editor, final Runnable onCancel) {
+    EditorMenu(final ServerLink link, final Runnable onCancel) {
         super(Component.translatable("nordtal-bridge.editor.menu.title"));
-        this.editor = editor;
+        this.link = link;
         this.onCancel = onCancel;
+    }
+
+    private int rows() {
+        if (confirming) {
+            return 2;
+        }
+        return link.editor() != null ? 4 : 3;
     }
 
     @Override
     protected void init() {
+        undoButton = null;
+        redoButton = null;
         final int x = (width - WIDTH) / 2;
-        final int rows = confirming ? 2 : 4;
-        int y = (height - rows * ROW) / 2 + PADDING;
+        int y = (height - rows() * ROW) / 2 + PADDING;
         if (confirming) {
             addRenderableWidget(Button.builder(Component.translatable("nordtal-bridge.editor.menu.discard"), b -> {
-                        editor.cancel();
+                        link.cancel();
                         onClose();
                         onCancel.run();
                     })
@@ -46,40 +58,61 @@ final class EditorMenu extends Screen {
                     .build());
             return;
         }
-        final Button undo =
+        undoButton =
                 addRenderableWidget(Button.builder(Component.translatable("nordtal-bridge.editor.menu.undo"), b -> {
-                            editor.undo();
-                            rebuildWidgets();
+                            link.undo();
+                            refreshHistoryButtons();
                         })
                         .bounds(x, y, WIDTH, 20)
                         .build());
-        undo.active = editor.canUndo();
         y += ROW;
-        final Button redo =
+        redoButton =
                 addRenderableWidget(Button.builder(Component.translatable("nordtal-bridge.editor.menu.redo"), b -> {
-                            editor.redo();
-                            rebuildWidgets();
+                            link.redo();
+                            refreshHistoryButtons();
                         })
                         .bounds(x, y, WIDTH, 20)
                         .build());
-        redo.active = editor.canRedo();
         y += ROW;
-        addRenderableWidget(Button.builder(snappingLabel(), b -> {
-                    editor.cycleSnapping();
-                    rebuildWidgets();
-                })
-                .bounds(x, y, WIDTH, 20)
-                .build());
-        y += ROW;
+        final AreaEditor editor = link.editor();
+        if (editor != null) {
+            addRenderableWidget(Button.builder(snappingLabel(editor), b -> {
+                        editor.cycleSnapping();
+                        rebuildWidgets();
+                    })
+                    .bounds(x, y, WIDTH, 20)
+                    .build());
+            y += ROW;
+        }
         addRenderableWidget(Button.builder(Component.translatable("nordtal-bridge.editor.menu.cancel"), b -> {
                     confirming = true;
                     rebuildWidgets();
                 })
                 .bounds(x, y, WIDTH, 20)
                 .build());
+        refreshHistoryButtons();
     }
 
-    private Component snappingLabel() {
+    @Override
+    public void tick() {
+        super.tick();
+        if (link.mode() == SessionMode.NONE) {
+            onClose();
+            return;
+        }
+        refreshHistoryButtons();
+    }
+
+    private void refreshHistoryButtons() {
+        if (undoButton != null) {
+            undoButton.active = link.canUndo();
+        }
+        if (redoButton != null) {
+            redoButton.active = link.canRedo();
+        }
+    }
+
+    private static Component snappingLabel(final AreaEditor editor) {
         final String mode =
                 "nordtal-bridge.editor.snapping." + editor.snapping().name().toLowerCase(Locale.ROOT);
         return Component.translatable("nordtal-bridge.editor.menu.snapping", Component.translatable(mode));
@@ -100,11 +133,11 @@ final class EditorMenu extends Screen {
     public void extractBackground(
             final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick) {
         // The world stays sharp behind the menu, so the player sees what an undo changes.
-        final int rows = confirming ? 2 : 4;
+        final int count = rows();
         final int panelWidth = panelWidth();
         final int x = (width - panelWidth) / 2;
-        final int top = (height - rows * ROW) / 2 - font.lineHeight - PADDING;
-        final int bottom = (height + rows * ROW) / 2 + PADDING;
+        final int top = (height - count * ROW) / 2 - font.lineHeight - PADDING;
+        final int bottom = (height + count * ROW) / 2 + PADDING;
         graphics.fill(x, top - (confirming ? font.lineHeight + 2 : 0), x + panelWidth, bottom, PANEL);
     }
 
@@ -112,8 +145,8 @@ final class EditorMenu extends Screen {
     public void extractRenderState(
             final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick) {
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        final int rows = confirming ? 2 : 4;
-        final int y = (height - rows * ROW) / 2 - font.lineHeight + 2;
+        final int count = rows();
+        final int y = (height - count * ROW) / 2 - font.lineHeight + 2;
         if (confirming) {
             graphics.centeredText(
                     font,

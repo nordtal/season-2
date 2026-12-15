@@ -1,6 +1,6 @@
 package eu.nordtal.season.bridgemod.area;
 
-import eu.nordtal.season.bridgemod.area.AreaPolygon.Corner;
+import eu.nordtal.season.areaprotocol.Corner;
 
 /** How a moved corner lands: on any block, on the outer blocks of its chunk, or in line with the corner before it. */
 public enum Snapping {

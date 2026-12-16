@@ -2,7 +2,7 @@
 # The image holds no jar. The volume holds the server jars and the plugin jars, and steward owns both.
 #
 #   docker build -t ghcr.io/nordtal/minecraft:<tag> deploy/minecraft
-FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 
 # tmux provides the console. curl and jq resolve the server jar through the Fill API.
 # The server uses its own entrypoint and does not use Ubuntu's Pebble supervisor.

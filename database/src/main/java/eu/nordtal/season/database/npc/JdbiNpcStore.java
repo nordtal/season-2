@@ -143,11 +143,34 @@ final class JdbiNpcStore implements NpcStore {
 
     @Override
     public Packed packed() {
-        return jdbi.withHandle(handle -> handle.createQuery(
-                        "SELECT npcs::text AS npcs, artworks::text AS artworks FROM pack_build WHERE state = 'ACTIVE'")
-                .map((rows, context) -> new Packed(ids(rows.getString("npcs")), ids(rows.getString("artworks"))))
-                .findOne()
-                .orElse(Packed.NONE));
+        return jdbi.withHandle(handle -> {
+            final Optional<Map.Entry<Map<UUID, UUID>, Map<UUID, UUID>>> active = handle.createQuery(
+                            "SELECT npcs::text AS npcs, artworks::text AS artworks FROM pack_build WHERE state = 'ACTIVE'")
+                    .map((rows, context) -> Map.entry(ids(rows.getString("npcs")), ids(rows.getString("artworks"))))
+                    .findOne();
+            if (active.isEmpty()) {
+                return Packed.NONE;
+            }
+            return new Packed(
+                    packedSkins(handle, active.get().getKey()), active.get().getValue());
+        });
+    }
+
+    private static Map<UUID, PackedSkin> packedSkins(final Handle handle, final Map<UUID, UUID> skinIds) {
+        if (skinIds.isEmpty()) {
+            return Map.of();
+        }
+        final UUID[] ids = skinIds.values().stream().distinct().toArray(UUID[]::new);
+        final Map<UUID, NpcSkin.SkinModel> models = handle.createQuery(
+                        "SELECT id, model FROM npc_skin WHERE id = ANY(:ids)")
+                .bind("ids", ids)
+                .map((rows, context) ->
+                        Map.entry(rows.getObject("id", UUID.class), NpcSkin.SkinModel.valueOf(rows.getString("model"))))
+                .collectToMap(Map.Entry::getKey, Map.Entry::getValue);
+        final Map<UUID, PackedSkin> skins = new HashMap<>();
+        skinIds.forEach((npcId, skinId) ->
+                skins.put(npcId, new PackedSkin(skinId, models.getOrDefault(skinId, NpcSkin.SkinModel.CLASSIC))));
+        return Map.copyOf(skins);
     }
 
     private static Map<UUID, UUID> ids(final String npcs) {

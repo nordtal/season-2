@@ -80,6 +80,31 @@ function parseLocalImports(sourceFile: ts.SourceFile, relativeFile: string): Map
   return imports
 }
 
+function findDynamicImport(node: ts.Node): string | null {
+  if (
+    ts.isCallExpression(node) &&
+    node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+    node.arguments[0] &&
+    ts.isStringLiteral(node.arguments[0])
+  ) {
+    return node.arguments[0].text
+  }
+  let found: string | null = null
+  ts.forEachChild(node, (child) => {
+    if (found === null) found = findDynamicImport(child)
+  })
+  return found
+}
+
+function lazyImportTarget(call: ts.CallExpression): ImportedComponent | null {
+  if (!ts.isIdentifier(call.expression) || call.expression.text !== "lazyRouteComponent") return null
+  const [loader, exportName] = call.arguments
+  if (!loader || !exportName || !ts.isStringLiteral(exportName)) return null
+  const specifier = findDynamicImport(loader)
+  if (specifier === null || !specifier.startsWith("@/")) return null
+  return { file: `${specifier.slice(2)}.tsx`, exportedName: exportName.text }
+}
+
 /** Reads every route component (name and file) registered in `src/router.tsx`. */
 function routeComponents(): { name: string; file: string }[] {
   const routerFile = parseSourceFile("router.tsx")
@@ -88,18 +113,25 @@ function routeComponents(): { name: string; file: string }[] {
   const seen = new Set<string>()
   const entries: { name: string; file: string }[] = []
 
+  function add(file: string, name: string): void {
+    if (file === "app/shell.tsx") return
+    const key = `${file}:${name}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      entries.push({ name, file })
+    }
+  }
+
   function visit(node: ts.Node): void {
-    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && ts.isIdentifier(node.initializer)) {
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name)) {
       const prop = node.name.text
       if (prop === "component" || prop === "notFoundComponent") {
-        const localName = node.initializer.text
-        const imported = importMap.get(localName)
-        if (imported && imported.file !== "app/shell.tsx") {
-          const key = `${imported.file}:${imported.exportedName}`
-          if (!seen.has(key)) {
-            seen.add(key)
-            entries.push({ name: imported.exportedName, file: imported.file })
-          }
+        if (ts.isIdentifier(node.initializer)) {
+          const imported = importMap.get(node.initializer.text)
+          if (imported) add(imported.file, imported.exportedName)
+        } else if (ts.isCallExpression(node.initializer)) {
+          const lazy = lazyImportTarget(node.initializer)
+          if (lazy) add(lazy.file, lazy.exportedName)
         }
       }
     }

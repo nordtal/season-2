@@ -101,10 +101,4 @@ export function openSettingHome(navigate: UseNavigateResult<string>, target: Set
   }
 }
 
-/** Reads the `?tab=` and `?field=` of a page that is the home of a settings topic on its `tab`. */
-export function homeSearch<T extends string>(search: Record<string, unknown>, tab: T): { tab?: T; field?: string } {
-  const answer: { tab?: T; field?: string } = {}
-  if (search.tab === tab) answer.tab = tab
-  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
-  return answer
-}
+export { homeSearch } from "@/lib/route-search"

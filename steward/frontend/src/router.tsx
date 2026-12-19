@@ -1,20 +1,25 @@
-import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router"
 
 import { NotFoundPage } from "@/app/not-found"
+import { RouteChunkError, RoutePending } from "@/app/route-boundary"
 import { Shell } from "@/app/shell"
-import { AccessPage, accessSearch } from "@/pages/access"
-import { AccountPage } from "@/pages/account"
-import { AnnouncementsPage, announcementsSearch } from "@/pages/announcements"
-import { backupsSearch } from "@/pages/backups"
-import { JournalPage, journalSearch } from "@/pages/journal"
-import { NpcDetailPage, NpcsPage, npcsSearch } from "@/pages/npcs"
-import { OperationsHub, RunDetailPage, leaveLegacyTab, operationsSearch } from "@/pages/operations-hub"
-import { OverviewPage, overviewSearch } from "@/pages/overview"
-import { PaymentsPage, paymentsSearch } from "@/pages/payments"
-import { PersonPage, personSearch } from "@/pages/person"
-import { NetworkPage, ServicePage, networkSearch, serviceSearch } from "@/pages/service"
-import { SystemPage, systemSearch } from "@/pages/system"
-import { TranslationsPage, translationsSearch } from "@/pages/translations"
+import {
+  accessSearch,
+  announcementsSearch,
+  backupsSearch,
+  journalSearch,
+  leaveLegacyTab,
+  networkSearch,
+  npcsSearch,
+  operationsSearch,
+  overviewSearch,
+  paymentsSearch,
+  personSearch,
+  serviceSearch,
+  systemSearch,
+  translationsSearch,
+} from "@/lib/route-search"
+import { OverviewPage } from "@/pages/overview"
 
 /**
  * The route tree, written out, because a generated `routeTree.gen.ts` would keep `viteBuild` out of date.
@@ -30,62 +35,75 @@ const routes = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/journal",
-    component: JournalPage,
+    component: lazyRouteComponent(() => import("@/pages/journal"), "JournalPage"),
     validateSearch: journalSearch,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/network",
-    component: NetworkPage,
+    component: lazyRouteComponent(() => import("@/pages/service"), "NetworkPage"),
     validateSearch: networkSearch,
   }),
   /** The open tab and file live in the URL, so a reload stays on them. */
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/services/$name",
-    component: ServicePage,
+    component: lazyRouteComponent(() => import("@/pages/service"), "ServicePage"),
     validateSearch: serviceSearch,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/npcs",
-    component: NpcsPage,
+    component: lazyRouteComponent(() => import("@/pages/npcs"), "NpcsPage"),
     validateSearch: npcsSearch,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/npcs/$id", component: NpcDetailPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/npcs/$id",
+    component: lazyRouteComponent(() => import("@/pages/npc-detail"), "NpcDetailPage"),
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/translations",
-    component: TranslationsPage,
+    component: lazyRouteComponent(() => import("@/pages/translations"), "TranslationsPage"),
     validateSearch: translationsSearch,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/announcements",
-    component: AnnouncementsPage,
+    component: lazyRouteComponent(() => import("@/pages/announcements"), "AnnouncementsPage"),
     validateSearch: announcementsSearch,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/users", component: AccessPage, validateSearch: accessSearch }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/users",
+    component: lazyRouteComponent(() => import("@/pages/access"), "AccessPage"),
+    validateSearch: accessSearch,
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/users/$id",
-    component: PersonPage,
+    component: lazyRouteComponent(() => import("@/pages/person"), "PersonPage"),
     validateSearch: personSearch,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/payments",
-    component: PaymentsPage,
+    component: lazyRouteComponent(() => import("@/pages/payments"), "PaymentsPage"),
     validateSearch: paymentsSearch,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/operations",
-    component: OperationsHub,
+    component: lazyRouteComponent(() => import("@/pages/operations-hub"), "OperationsHub"),
     validateSearch: operationsSearch,
     beforeLoad: leaveLegacyTab,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/runs/$id", component: RunDetailPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/runs/$id",
+    component: lazyRouteComponent(() => import("@/pages/operations-hub"), "RunDetailPage"),
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/updates",
@@ -132,10 +150,14 @@ const routes = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/system",
-    component: SystemPage,
+    component: lazyRouteComponent(() => import("@/pages/system"), "SystemPage"),
     validateSearch: systemSearch,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/account", component: AccountPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/account",
+    component: lazyRouteComponent(() => import("@/pages/account"), "AccountPage"),
+  }),
 ]
 
 const routeTree = rootRoute.addChildren(routes)
@@ -143,6 +165,9 @@ const routeTree = rootRoute.addChildren(routes)
 export const router = createRouter({
   routeTree,
   defaultPreload: "intent",
+  defaultPendingMs: 150,
+  defaultPendingComponent: RoutePending,
+  defaultErrorComponent: RouteChunkError,
   // Served from a jar behind Caddy at the root of its own host, so there is no basepath.
   scrollRestoration: true,
 })

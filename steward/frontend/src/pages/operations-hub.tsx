@@ -1,17 +1,21 @@
-import { useEffect, useRef, useState } from "react"
-import { redirect, useLocation, useParams, useSearch } from "@tanstack/react-router"
+import { Suspense, useEffect, useRef, useState } from "react"
+import { useLocation, useParams, useSearch } from "@tanstack/react-router"
 
 import { PAGE_GAP, PAGE_WIDTH, SECTION_GAP } from "@/app/frames"
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
-import { RUN_FILTERS, RUN_STATUSES, RunsTable } from "@/components/steward/runs-table"
-import { UpdateScheduleSettings } from "@/components/steward/settings-topics/update-schedule"
+import { RunsTable } from "@/components/steward/runs-table"
+import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
 import { TabsContent } from "@/components/ui/tabs"
-import type { UpdateKind } from "@/lib/api.gen"
-import { listSearch, type ListSearch } from "@/lib/list-state"
-import { t } from "@/lib/texts"
 import {
   ARCHIVE_FILTERS,
+  leaveLegacyTab,
+  OPERATION_KINDS as KINDS,
+  OPERATION_TABS as TABS,
+  operationsSearch,
+} from "@/lib/route-search"
+import { t } from "@/lib/texts"
+import {
   BackupArchives,
   BackupArchivesActions,
   BackupStorage,
@@ -21,53 +25,9 @@ import {
 import { RunPage } from "@/pages/operations"
 import { AvailableOperations, AvailableOperationsActions, AvailableOperationsState } from "@/pages/updates"
 
-const TABS = ["updates", "backups", "runs", "storage"] as const
-const KINDS = [
-  "UPDATE",
-  "RESTART",
-  "BACKUP",
-  "DOWN",
-  "START",
-  "RESTORE",
-  "RECREATE",
-  "DEPLOY",
-  "REMOVE_PLUGIN",
-  "SWITCH_MODE",
-  "LIVE_SWAP",
-  "ROLLBACK",
-  "INSTALL",
-] as const satisfies readonly UpdateKind[]
+export { leaveLegacyTab, operationsSearch }
 
-type OperationsSearch = {
-  /** `available` only until {@link leaveLegacyTab} sends it on. */
-  tab?: (typeof TABS)[number] | "available"
-  kind?: (typeof KINDS)[number]
-  status?: (typeof RUN_STATUSES)[number]
-  service?: string
-  google?: string
-  field?: string
-} & ListSearch<(typeof ARCHIVE_FILTERS)[number]>
-
-/**
- * Sends an older `?tab=available` link to the plain hub path, which opens Updates. It drops every other key and the
- * hash, so a storage field, OAuth result or storage anchor beside it cannot pull the page to Schedule & Storage.
- */
-export function leaveLegacyTab({ search }: { search: OperationsSearch }) {
-  if (search.tab === "available") throw redirect({ to: "/operations", search: {}, replace: true })
-}
-
-export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
-  const base = listSearch(search, [...ARCHIVE_FILTERS, ...RUN_FILTERS])
-  return {
-    ...base,
-    tab: search.tab === "available" ? "available" : TABS.find((tab) => tab === search.tab),
-    kind: KINDS.find((kind) => kind === base.kind),
-    status: RUN_STATUSES.find((status) => status === base.status),
-    service: base.service,
-    google: typeof search.google === "string" ? search.google : undefined,
-    field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
-  }
-}
+const UpdateScheduleSettings = TOPIC_VIEWS.updates
 
 const STORAGE_ANCHORS = new Set(["update-schedule", "backup-settings"])
 
@@ -203,7 +163,9 @@ export function OperationsHub() {
       </TabsContent>
       <TabsContent value="storage" ref={storageRef} className={`flex flex-col ${SECTION_GAP} ${PAGE_WIDTH.reading}`}>
         <div id="update-schedule" className="scroll-mt-4">
-          <UpdateScheduleSettings title={t("steward.settings-kit.steward-updates")} focus={field} embedded />
+          <Suspense fallback={<TopicSkeleton />}>
+            <UpdateScheduleSettings title={t("steward.settings-kit.steward-updates")} focus={field} embedded />
+          </Suspense>
         </div>
         <BackupStorage focus={field} />
       </TabsContent>

@@ -1,6 +1,7 @@
 import { PAGE_GAP } from "@/app/frames"
 import { useState, type ReactNode } from "react"
-import { listSearch, useListState } from "@/lib/list-state"
+import { useListState } from "@/lib/list-state"
+import { overviewSearch, SERVICE_FILTERS } from "@/lib/route-search"
 import { Link } from "@tanstack/react-router"
 
 import {
@@ -27,7 +28,8 @@ import { isInfrastructureService, isOverviewService, servicePlace } from "@/lib/
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { MinecraftHead } from "@/components/steward/identity"
-import { MetricChart, type MetricReading } from "@/components/steward/metric-chart"
+import { MetricChart } from "@/components/steward/lazy-metric-chart"
+import type { MetricReading } from "@/components/steward/metric-range"
 import { TransferPlayersPopover, useOnline, type Online } from "@/components/steward/online"
 import { PageHead } from "@/components/steward/page-head"
 import { Panel } from "@/components/steward/panel"
@@ -477,11 +479,7 @@ function MetricStatCard({
   )
 }
 
-const SERVICE_FILTERS = [] as const
-
-export function overviewSearch(raw: Record<string, unknown>) {
-  return listSearch(raw, SERVICE_FILTERS)
-}
+export { overviewSearch }
 
 function ServicesPanel({ alerts }: { alerts?: readonly Alert[] }) {
   const services = useServices()

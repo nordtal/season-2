@@ -53,6 +53,34 @@ export default defineConfig({
     outDir: process.env.VITE_OUT_DIR ?? path.resolve(here, "../build/frontend-dist"),
     emptyOutDir: true,
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /[\\/]node_modules[\\/](?:react|react-dom|@tanstack[\\/]react-router|@tanstack[\\/]react-query)[\\/]/,
+            },
+            {
+              name: "vendor-ui",
+              test: /[\\/]node_modules[\\/](?:radix-ui|cmdk|vaul|sonner|class-variance-authority)[\\/]/,
+            },
+            {
+              name: "vendor-xyflow",
+              test: /[\\/]node_modules[\\/]@xyflow[\\/]/,
+            },
+            {
+              name: "vendor-codemirror",
+              test: /[\\/]node_modules[\\/](?:@codemirror|@lezer)[\\/]/,
+            },
+            {
+              name: "vendor-recharts",
+              test: /[\\/]node_modules[\\/](?:recharts|d3-|victory-vendor)/,
+            },
+          ],
+        },
+      },
+    },
   },
   server: {
     port: 5173,

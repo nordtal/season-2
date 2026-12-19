@@ -1,31 +1,8 @@
-import type { ComponentType } from "react"
+import { lazy, type ComponentType, type LazyExoticComponent } from "react"
 
-import { AlertsSettings } from "@/components/steward/settings-topics/alerts"
-import { AppearanceSettings } from "@/components/steward/settings-topics/appearance"
-import { AwardsSettings } from "@/components/steward/settings-topics/awards"
-import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
-import { BorderSettings } from "@/components/steward/settings-topics/border"
-import { DiscordAccessSettings } from "@/components/steward/settings-topics/discord-access"
-import { DiscordOnboardingSettings } from "@/components/steward/settings-topics/discord-onboarding"
-import { DuelsSettings } from "@/components/steward/settings-topics/duels"
-import { GameplaySettings } from "@/components/steward/settings-topics/gameplay"
-import { HungerGamesSettings } from "@/components/steward/settings-topics/hunger-games"
-import { LanguagesSettings } from "@/components/steward/settings-topics/languages"
-import { LimboSettings } from "@/components/steward/settings-topics/limbo"
-import { MilestonesSettings } from "@/components/steward/settings-topics/milestones"
-import { NametagsSettings } from "@/components/steward/settings-topics/nametags"
-import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
-import { PrestigeSettings } from "@/components/steward/settings-topics/prestige"
-import { PaymentSettings } from "@/components/steward/settings-topics/payments"
-import { ProxyGateSettings } from "@/components/steward/settings-topics/proxy-gate"
-import { SeasonSettings } from "@/components/steward/settings-topics/season"
-import { SpawnSettings } from "@/components/steward/settings-topics/spawn"
-import { StewardAgentSettings } from "@/components/steward/settings-topics/steward-agent"
-import { StewardWebSettings } from "@/components/steward/settings-topics/steward-web"
-import { UpdateScheduleSettings } from "@/components/steward/settings-topics/update-schedule"
-import { WheelSettings } from "@/components/steward/settings-topics/wheel"
-import { WorldsSettings } from "@/components/steward/settings-topics/worlds"
+import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import type { TopicId } from "@/lib/settings-registry"
+import { t } from "@/lib/texts"
 
 export type TopicViewProps = {
   title: string
@@ -37,31 +14,62 @@ export type TopicViewProps = {
   hideHeader?: boolean
 }
 
-/** The dedicated UI of every topic of the registry. A topic without one does not compile. */
+function lazyTopic<K extends string, M extends Record<K, ComponentType<TopicViewProps>>>(
+  load: () => Promise<M>,
+  key: K,
+): LazyExoticComponent<ComponentType<TopicViewProps>> {
+  return lazy(() => load().then((mod) => ({ default: mod[key] })))
+}
+
+/** Placeholder rendered while a lazy settings topic chunk is loading. */
+export function TopicSkeleton() {
+  return (
+    <div className="flex flex-col gap-4 p-4" role="status" aria-busy="true">
+      <span className="sr-only">{t("steward.failure.loading")}</span>
+      <SkeletonText className="text-heading" width="medium" />
+      <Skeleton className="h-24 w-full rounded-lg" />
+      <Skeleton className="h-24 w-full rounded-lg" />
+    </div>
+  )
+}
+
+/** The dedicated UI of every topic of the registry, loaded on demand. A topic without one does not compile. */
 export const TOPIC_VIEWS: Record<TopicId, ComponentType<TopicViewProps>> = {
-  gameplay: GameplaySettings,
-  awards: AwardsSettings,
-  border: BorderSettings,
-  spawn: SpawnSettings,
-  duels: DuelsSettings,
-  milestones: MilestonesSettings,
-  wheel: WheelSettings,
-  worlds: WorldsSettings,
-  nametags: NametagsSettings,
-  limbo: LimboSettings,
-  "hunger-games": HungerGamesSettings,
-  season: SeasonSettings,
-  languages: LanguagesSettings,
-  payments: PaymentSettings,
-  prestige: PrestigeSettings,
-  appearance: AppearanceSettings,
-  "proxy-gate": ProxyGateSettings,
-  "npc-dialogue": NpcDialogueSettings,
-  "discord-access": DiscordAccessSettings,
-  "discord-onboarding": DiscordOnboardingSettings,
-  alerts: AlertsSettings,
-  "backup-policy": BackupPolicySettings,
-  "steward-web": StewardWebSettings,
-  "steward-agent": StewardAgentSettings,
-  updates: UpdateScheduleSettings,
+  gameplay: lazyTopic(() => import("@/components/steward/settings-topics/gameplay"), "GameplaySettings"),
+  awards: lazyTopic(() => import("@/components/steward/settings-topics/awards"), "AwardsSettings"),
+  border: lazyTopic(() => import("@/components/steward/settings-topics/border"), "BorderSettings"),
+  spawn: lazyTopic(() => import("@/components/steward/settings-topics/spawn"), "SpawnSettings"),
+  duels: lazyTopic(() => import("@/components/steward/settings-topics/duels"), "DuelsSettings"),
+  milestones: lazyTopic(() => import("@/components/steward/settings-topics/milestones"), "MilestonesSettings"),
+  wheel: lazyTopic(() => import("@/components/steward/settings-topics/wheel"), "WheelSettings"),
+  worlds: lazyTopic(() => import("@/components/steward/settings-topics/worlds"), "WorldsSettings"),
+  nametags: lazyTopic(() => import("@/components/steward/settings-topics/nametags"), "NametagsSettings"),
+  limbo: lazyTopic(() => import("@/components/steward/settings-topics/limbo"), "LimboSettings"),
+  "hunger-games": lazyTopic(() => import("@/components/steward/settings-topics/hunger-games"), "HungerGamesSettings"),
+  season: lazyTopic(() => import("@/components/steward/settings-topics/season"), "SeasonSettings"),
+  languages: lazyTopic(() => import("@/components/steward/settings-topics/languages"), "LanguagesSettings"),
+  payments: lazyTopic(() => import("@/components/steward/settings-topics/payments"), "PaymentSettings"),
+  prestige: lazyTopic(() => import("@/components/steward/settings-topics/prestige"), "PrestigeSettings"),
+  appearance: lazyTopic(() => import("@/components/steward/settings-topics/appearance"), "AppearanceSettings"),
+  "proxy-gate": lazyTopic(() => import("@/components/steward/settings-topics/proxy-gate"), "ProxyGateSettings"),
+  "npc-dialogue": lazyTopic(() => import("@/components/steward/settings-topics/npc-dialogue"), "NpcDialogueSettings"),
+  "discord-access": lazyTopic(
+    () => import("@/components/steward/settings-topics/discord-access"),
+    "DiscordAccessSettings",
+  ),
+  "discord-onboarding": lazyTopic(
+    () => import("@/components/steward/settings-topics/discord-onboarding"),
+    "DiscordOnboardingSettings",
+  ),
+  alerts: lazyTopic(() => import("@/components/steward/settings-topics/alerts"), "AlertsSettings"),
+  "backup-policy": lazyTopic(
+    () => import("@/components/steward/settings-topics/backup-policy"),
+    "BackupPolicySettings",
+  ),
+  "steward-web": lazyTopic(() => import("@/components/steward/settings-topics/steward-web"), "StewardWebSettings"),
+  "steward-agent": lazyTopic(
+    () => import("@/components/steward/settings-topics/steward-agent"),
+    "StewardAgentSettings",
+  ),
+  updates: lazyTopic(() => import("@/components/steward/settings-topics/update-schedule"), "UpdateScheduleSettings"),
 }

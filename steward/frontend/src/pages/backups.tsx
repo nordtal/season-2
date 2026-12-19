@@ -1,5 +1,5 @@
 import { SECTION_GAP } from "@/app/frames"
-import { useMemo, useRef, useState } from "react"
+import { Suspense, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useRouter } from "@tanstack/react-router"
 import { DownloadIcon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -34,11 +34,14 @@ import { Button } from "@/components/ui/button"
 import { AskButton } from "@/pages/operations"
 import { DataTable, type Column } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
-import { BackupPolicySettings } from "@/components/steward/settings-topics/backup-policy"
+import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
 
 import { FilterBar, FilterChip, FilterChoice, FilterMenu } from "@/components/steward/filter-bar"
 import { useListReturn } from "@/lib/list-return"
-import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
+import { useListState } from "@/lib/list-state"
+import { ARCHIVE_FILTERS, backupsSearch } from "@/lib/route-search"
+
+const BackupPolicySettings = TOPIC_VIEWS["backup-policy"]
 const INITIAL_ARCHIVE_GROUPS = 3
 
 declare module "@tanstack/react-router" {
@@ -47,20 +50,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-/** The archive list's filters in the URL: what an archive holds and where its copy is. */
-export const ARCHIVE_FILTERS = ["subject", "copy"] as const
-
-type BackupsSearch = { tab?: "runs" | "storage"; google?: string; field?: string } & ListSearch<"subject" | "copy">
-
-export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
-  const tab = search.tab === "runs" || search.tab === "storage" ? search.tab : undefined
-  return {
-    ...listSearch(search, ARCHIVE_FILTERS),
-    tab,
-    google: typeof search.google === "string" ? search.google : undefined,
-    field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
-  }
-}
+export { ARCHIVE_FILTERS, backupsSearch }
 
 /** Alerts unavailable badge for non-Available tabs of OperationsHub, hoisted into PageHead. */
 export function OperationsAlertsState() {
@@ -107,7 +97,9 @@ export function BackupArchives({ onRestore }: { onRestore: (archive: string) => 
 export function BackupStorage({ focus }: { focus?: string }) {
   return (
     <div id="backup-settings" className={`flex scroll-mt-4 flex-col ${SECTION_GAP}`}>
-      <BackupPolicySettings title={t("steward.settings-kit.topic-backup-policy")} focus={focus} embedded />
+      <Suspense fallback={<TopicSkeleton />}>
+        <BackupPolicySettings title={t("steward.settings-kit.topic-backup-policy")} focus={focus} embedded />
+      </Suspense>
       <BackupDestinationsPanel />
     </div>
   )

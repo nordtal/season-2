@@ -14,6 +14,7 @@ import {
   arranged,
   deleteStep,
   inReadingOrder,
+  npcTitle,
   ordered,
   overlapping,
   placeStep,
@@ -87,10 +88,7 @@ const NPC_TAB_ALIASES = { settings: "character" } as const
 /** How long typing rests before texts are measured again. */
 const MEASURE_AFTER_MS = 250
 
-/** The NPC's name as the page calls it: the English one, as Steward is English. */
-export function npcTitle(npc: Npc): string {
-  return npc.name.en.trim() || npc.name.de.trim() || t("steward.npcs.unnamed")
-}
+export { npcTitle }
 
 export function NpcEditor({ id }: { id: string }) {
   const search = useLocation({ select: (location) => location.searchStr })

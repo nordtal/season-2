@@ -14,17 +14,9 @@ import type { Target } from "@/components/steward/settings-view"
 import { TEXTS_FILE } from "@/components/steward/texts"
 import { TranslationsView, type StateOptions, type TranslationsState } from "@/components/steward/translations-view"
 
-export type TranslationsSearch = { service?: string } & TranslationsState
+import { translationsSearch, type TranslationsSearch } from "@/lib/route-search"
 
-/** Keeps the service filter, the area listed and the open document or text, each only when it is a word. */
-export function translationsSearch(search: Record<string, unknown>): TranslationsSearch {
-  return Object.fromEntries(
-    (["service", "area", "document", "text"] as const).flatMap((name) => {
-      const value = search[name]
-      return typeof value === "string" && value !== "" ? [[name, value]] : []
-    }),
-  )
-}
+export { translationsSearch, type TranslationsSearch }
 
 /** A counter and not state, because the number only has to differ from the last one. */
 let jumps = 0

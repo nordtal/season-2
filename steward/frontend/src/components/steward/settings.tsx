@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, CaretRightIcon, FolderIcon, GearSixIcon, ListIcon, LockIcon } from "@/components/ui/icons"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
@@ -45,7 +45,7 @@ import { NodeList, type Target } from "@/components/steward/settings-view"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { ListRow } from "@/components/steward/list-row"
 import { atMost, useTier } from "@/lib/viewport"
-import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
+import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
 import { SettingsService, SettingsVersion } from "@/components/steward/reference-picker"
 import { Thumbnail } from "@/components/steward/plugins"
@@ -143,7 +143,9 @@ export function ServiceSettings({
           <SettingsVersion value={expectedVersion}>
             <SettingsService value={service}>
               <div className="flex min-w-0 flex-1 flex-col xl:min-h-0">
-                <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                <Suspense fallback={<TopicSkeleton />}>
+                  <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                </Suspense>
               </div>
             </SettingsService>
           </SettingsVersion>
@@ -283,7 +285,9 @@ export function ServiceSettings({
                 {topic && TopicView ? (
                   <>
                     {showInlineBack ? <BackRow label={t(topic.title)} onFile={onFile} /> : null}
-                    <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                    <Suspense fallback={<TopicSkeleton />}>
+                      <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                    </Suspense>
                   </>
                 ) : selectedPlugin ? (
                   <>

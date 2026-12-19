@@ -1,12 +1,12 @@
 import { CopyIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@/components/ui/icons"
 import { useQueryClient } from "@tanstack/react-query"
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
-import { useMemo, useRef, useState } from "react"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { Suspense, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { api, type CommandAsked, type Npc, type NpcView } from "@/lib/api"
 import { notify } from "@/lib/notify"
-import { blankNpc, duplicateNpcDraft } from "@/lib/npc"
+import { blankNpc, duplicateNpcDraft, npcTitle } from "@/lib/npc"
 import { npcPath } from "@/lib/npc-paths"
 import { readNpcDraft, setNpcDraft, startNpcDraft, useNpcDraft, useNpcDraftIds } from "@/lib/npc-drafts"
 import { finalRun } from "@/lib/queries-commands"
@@ -16,8 +16,8 @@ import { cutOff } from "@/lib/utils"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { DataTable, type Column, type Sort } from "@/components/steward/data-table"
 import { FilterBar, FilterChoice, FilterMenu, SearchField } from "@/components/steward/filter-bar"
-import { listSearch, useListState, type ListSearch } from "@/lib/list-state"
-import { NpcEditor, npcTitle } from "@/components/steward/npc/editor"
+import { useListState } from "@/lib/list-state"
+import { NPC_FILTERS, npcsSearch } from "@/lib/route-search"
 import { NpcHead } from "@/components/steward/npc/preview"
 import { PageHead } from "@/components/steward/page-head"
 import { QueryState, SkeletonText } from "@/components/steward/query-state"
@@ -25,7 +25,7 @@ import { RowActions as SharedRowActions, type RowAction } from "@/components/ste
 import { focusField } from "@/components/steward/settings-kit/workspace"
 import { SettingsService } from "@/components/steward/reference-picker"
 import { NETWORK } from "@/components/steward/settings"
-import { NpcDialogueSettings } from "@/components/steward/settings-topics/npc-dialogue"
+import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
@@ -41,21 +41,9 @@ import {
 /** A row of the list: a published NPC, or the draft of one that was never published. */
 type Row = { id: string; npc: Npc; view?: NpcView; changed: boolean }
 
-type PageTab = "list" | "defaults"
-
-/** What `/npcs` keeps in its URL. The list is the default and is never written. */
-/** The list's one filter in the URL: the world an NPC stands in. */
-const NPC_FILTERS = ["world"] as const
+export { npcsSearch }
 
 const BY_NAME: Sort = { key: "name", descending: false }
-
-export function npcsSearch(raw: Record<string, unknown>): { tab?: PageTab; field?: string } & ListSearch<"world"> {
-  const list = listSearch(raw, NPC_FILTERS)
-  if (raw.tab !== "defaults") return list
-  return typeof raw.field === "string" && raw.field !== ""
-    ? { ...list, tab: "defaults", field: raw.field }
-    : { ...list, tab: "defaults" }
-}
 
 function Coordinate({ axis, value }: { axis: string; value: number }) {
   return (
@@ -244,12 +232,6 @@ export function NpcsPage() {
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   )
-}
-
-/** One NPC's editor route (`/npcs/$id`). */
-export function NpcDetailPage() {
-  const { id } = useParams({ from: "/npcs/$id" })
-  return <NpcEditor key={id} id={id} />
 }
 
 /** Every NPC of the game, and drafts of unpublished ones, with search, world filter, sorting and keyboard navigation. */
@@ -467,11 +449,15 @@ function NpcList() {
   )
 }
 
+const NpcDialogueSettings = TOPIC_VIEWS["npc-dialogue"]
+
 /** How a dialogue types, zooms and ends, for every NPC on every server. A palette hit on one of them lands here. */
 function DialogueSettings({ focus }: { focus?: string }) {
   return (
     <SettingsService value={NETWORK}>
-      <NpcDialogueSettings title={t("steward.npcs.dialogue-defaults")} focus={focus} embedded />
+      <Suspense fallback={<TopicSkeleton />}>
+        <NpcDialogueSettings title={t("steward.npcs.dialogue-defaults")} focus={focus} embedded />
+      </Suspense>
     </SettingsService>
   )
 }

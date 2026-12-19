@@ -6,10 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -61,5 +69,67 @@ class TarTest {
                 IOException.class,
                 () -> Tar.firstFile(
                         new ByteArrayInputStream(entry((byte) '5', new byte[0], 0)), directory.resolve("copy.jar")));
+    }
+
+    @Test
+    void concurrentExtractionsToTheSameTargetDoNotRaceOnSharedPartFile() throws Exception {
+        final byte[] body = new byte[128 * 1024];
+        Arrays.fill(body, (byte) 42);
+        final byte[] tarBytes = entry((byte) '0', body, body.length);
+        final Path target = directory.resolve("copy.jar");
+        final int threads = 4;
+        final CountDownLatch entered = new CountDownLatch(threads);
+        final CountDownLatch release = new CountDownLatch(1);
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            final List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    final InputStream slow = new InputStream() {
+                        private int pos;
+                        private boolean paused;
+
+                        @Override
+                        public int read() {
+                            return pos < tarBytes.length ? tarBytes[pos++] & 0xff : -1;
+                        }
+
+                        @Override
+                        public int read(final byte[] buf, final int off, final int len) throws IOException {
+                            if (pos >= tarBytes.length) {
+                                return -1;
+                            }
+                            if (pos >= 512 && !paused) {
+                                paused = true;
+                                entered.countDown();
+                                try {
+                                    release.await(5, TimeUnit.SECONDS);
+                                } catch (final InterruptedException interrupted) {
+                                    Thread.currentThread().interrupt();
+                                    throw new IOException(interrupted);
+                                }
+                            }
+                            final int chunk = Math.min(len, Math.min(4096, tarBytes.length - pos));
+                            System.arraycopy(tarBytes, pos, buf, off, chunk);
+                            pos += chunk;
+                            return chunk;
+                        }
+                    };
+                    Tar.firstFile(slow, target);
+                    return null;
+                }));
+            }
+            entered.await(5, TimeUnit.SECONDS);
+            release.countDown();
+            for (final Future<?> future : futures) {
+                future.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertArrayEquals(body, Files.readAllBytes(target));
+        try (var files = Files.list(directory)) {
+            assertArrayEquals(new Path[] {target}, files.toArray(Path[]::new));
+        }
     }
 }

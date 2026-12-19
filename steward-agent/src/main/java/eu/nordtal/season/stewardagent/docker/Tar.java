@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -37,14 +38,21 @@ final class Tar {
                         .replace("\0", "")
                         .trim(),
                 8);
-        final Path partial = target.resolveSibling(target.getFileName() + ".part");
+        final Path parent = target.toAbsolutePath().getParent();
+        if (parent == null) {
+            throw new IOException("target has no parent directory: " + target);
+        }
+        final Path partial = Files.createTempFile(parent, target.getFileName() + ".", ".part");
         try {
             copy(tar, partial, size);
-        } catch (final IOException failed) {
+            try {
+                Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (final AtomicMoveNotSupportedException fallback) {
+                Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
             Files.deleteIfExists(partial);
-            throw failed;
         }
-        Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     private static void copy(final InputStream tar, final Path partial, final long size) throws IOException {

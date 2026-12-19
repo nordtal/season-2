@@ -15,7 +15,6 @@ import eu.nordtal.season.database.game.GameDataStore;
 import eu.nordtal.season.database.guild.GuildChannels;
 import eu.nordtal.season.database.guild.GuildRoles;
 import eu.nordtal.season.database.message.MessageOverrideStore;
-import eu.nordtal.season.database.metric.Metric;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.SignalHub;
 import eu.nordtal.season.database.npc.NpcMenuStore;
@@ -474,14 +473,7 @@ public final class Web {
         });
         live.watch(Topic.GATE, season::readGate);
         live.watch(Topic.GAMES, () -> List.of(games.readTrack(), games.readRound()));
-        live.watch(
-                Topic.METRICS,
-                () -> data.metrics()
-                        .range(
-                                "host",
-                                Metric.LOAD1.key(),
-                                clock.instant().minus(Duration.ofMinutes(5)),
-                                clock.instant()));
+        live.watch(Topic.METRICS, versions::metrics);
         live.watch(Topic.ALERTS, alerts::read);
         live.watch(Topic.GAME_DATA, gameData::changes);
         live.watch(Topic.COMMANDS, consoleCommands::published);

@@ -100,10 +100,10 @@ Every route reads and answers records declared in its feature package.
 ### Texts
 
 Every word the page shows is a key of the English-only `steward` bundle, declared by `texts.StewardTexts`.
-Admins can override it like any other text.
+Static interface chrome stays in `texts.gen.json` and is not overridden at runtime.
 
-- `GET /api/texts` serves the variants of every key as parsed trees with the overrides applied. It needs
-  no sign-in.
+- `GET /api/texts` serves the live `admin`, `terms`, `values` and `snippets` trees with overrides applied.
+  It needs no sign-in.
 - `lib/texts.ts` fills a tree into text nodes, never markup.
 - `generateApiTypes` writes `texts.gen.ts` and `texts.gen.json`. `TextTypesTest` fails when either
   differs.
@@ -135,7 +135,8 @@ forwards the asker.
 
 ### The Translations page
 
-`/translations` edits every text of every bundle, Steward's own included, from `GET /api/messages`.
+`/translations` edits every runtime text bundle (Discord, in-game, admin notifications and building blocks)
+from `GET /api/messages`. Static Steward interface chrome stays in `texts.gen.json` and is not edited there.
 
 - The page lists its areas (Discord, in game, Steward and admin, building blocks), then an area's sections, then
   their texts and documents (`lib/translation-items.ts`). From 1024 pixels wide the list stays left of the

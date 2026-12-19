@@ -48,7 +48,7 @@ import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus, Status, statusWord } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
 import { DraftDot } from "@/components/steward/draft-dot"
-import { draftPlaces } from "@/lib/draft-scope"
+import { draftPlaces, type DraftTarget } from "@/lib/draft-scope"
 import { useAllDrafts } from "@/lib/drafts"
 import { t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
@@ -59,6 +59,28 @@ const MAX_SETTINGS_HITS = 30
 
 const NO_CONFIGS: ConfigLocation[] = []
 const NO_SERVICES: Service[] = []
+
+function openDraftPlace(navigate: ReturnType<typeof useNavigate>, target: DraftTarget): void {
+  if ("label" in target) {
+    openSettingHome(navigate, target)
+    return
+  }
+  switch (target.to) {
+    case "/translations":
+    case "/announcements":
+      void navigate({ to: target.to })
+      return
+    case "/npcs/$id":
+      void navigate({ to: target.to, params: target.params })
+      return
+    case "/network":
+    case "/system":
+      void navigate({ to: target.to, search: target.search })
+      return
+    case "/services/$name":
+      void navigate({ to: target.to, params: target.params, search: target.search })
+  }
+}
 
 /** A plugin file is found by its plugin's name and its path, and by its service after them. */
 function pluginFileValue(file: PluginFile): string {
@@ -230,12 +252,12 @@ export function CommandPalette() {
             <CommandGroup heading={t("steward.shell.unsaved-group", { count: unsaved.length })}>
               {unsaved.map((place) => (
                 <CommandItem
-                  key={`unsaved-${place.file}-${place.href}`}
-                  value={`unsaved-${place.file}-${place.href}`}
+                  key={`unsaved-${place.file}-${place.href}-${place.label}`}
+                  value={`unsaved-${place.file}-${place.href}-${place.label}`}
                   keywords={[searchValue(place.label, "unsaved draft changes")]}
                   onSelect={() => {
                     setOpen(false)
-                    void navigate({ to: place.href })
+                    openDraftPlace(navigate, place.target)
                   }}
                   className="min-h-control gap-2.5"
                 >
@@ -527,7 +549,10 @@ export function CommandPalette() {
                   <HitDetail where={serviceTitle(file.service)} text={file.path} />
                 </CommandItem>
               ))}
-              {settingsHits.slice(0, MAX_SETTINGS_HITS).map((hit) => {
+              {(settingsQuery.changedOnly || settingsQuery.envOnly
+                ? settingsHits
+                : settingsHits.slice(0, MAX_SETTINGS_HITS)
+              ).map((hit) => {
                 const service = hit.location.service || "steward"
                 const topic = topicOfField(hit.location.path, hit.entry.path)
                 const group = topic ? t(topic.title) : fileTitle(hit.location.name)

@@ -509,6 +509,7 @@ function DuelsPlan({
           const label = duels.node(kind).label
           return {
             id: kind,
+            anchorId: fieldId(duels.id, kind),
             title: label,
             disabled: disabledFor(kind),
             areas: worldListFor(kind).map(({ area, index }) => ({

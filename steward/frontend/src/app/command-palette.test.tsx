@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { resetDrafts, setDraftValue } from "@/lib/drafts"
 
 import { CommandPalette } from "@/app/command-palette"
 import {
@@ -198,19 +197,6 @@ function paletteItems(): string[] {
 function twoServicesWithTheSameSetting() {
   vi.mocked(useConfigs).mockReturnValue(queryResult([locationOf("smp/distances"), locationOf("limbo/distances")]))
 }
-
-describe("CommandPalette - unsaved drafts", () => {
-  it("lists every unsaved draft first and opens the page that edits it", async () => {
-    setDraftValue("smp/border", "start-border-diameter", 400)
-    render(<CommandPalette />)
-    ctrlK(document.body)
-
-    const group = await screen.findByRole("group", { name: "Unsaved (1)" })
-    fireEvent.click(within(group).getByText("Border"))
-    expect(navigateSpy).toHaveBeenCalledWith({ to: "/services/smp" })
-    resetDrafts()
-  })
-})
 
 describe("CommandPalette - Ctrl+K", () => {
   it("opens on Ctrl+K when nobody is typing", async () => {

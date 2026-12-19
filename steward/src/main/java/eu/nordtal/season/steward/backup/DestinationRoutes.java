@@ -48,7 +48,7 @@ public final class DestinationRoutes {
     static final String CALLBACK = "/api/backup-destinations/google/callback";
 
     /** Where the callback sends the browser back to. */
-    static final String PAGE = "/backups";
+    static final String PAGE = "/operations?tab=storage";
 
     /** How long a consent may take before its state expires. */
     static final Duration CONSENT = Duration.ofMinutes(10);
@@ -173,7 +173,7 @@ public final class DestinationRoutes {
                 new GoogleStart(drive.authorizeUrl(redirectUri, state, verifier).toString()));
     }
 
-    /** Finishes a consent. Every outcome redirects to the backups page, which names a failure by its code. */
+    /** Finishes a consent. Every outcome redirects to the storage tab, which names a failure by its code. */
     void callback(final Context ctx) {
         final @Nullable String state = ctx.queryParam("state");
         final @Nullable Pending consent = state == null ? null : pending.remove(state);
@@ -181,16 +181,16 @@ public final class DestinationRoutes {
         if (consent == null
                 || consent.expires().isBefore(clock.instant())
                 || !consent.discordId().equals(admin.id())) {
-            ctx.redirect(PAGE + "?google=expired");
+            ctx.redirect(PAGE + "&google=expired");
             return;
         }
         final @Nullable String code = ctx.queryParam("code");
         if (code == null || code.isBlank()) {
-            ctx.redirect(PAGE + "?google=declined");
+            ctx.redirect(PAGE + "&google=declined");
             return;
         }
         if (!offered()) {
-            ctx.redirect(PAGE + "?google=unconfigured");
+            ctx.redirect(PAGE + "&google=unconfigured");
             return;
         }
         final GoogleDrive.Identity identity;
@@ -203,7 +203,7 @@ public final class DestinationRoutes {
             log.info("backup account connected: actor={} email=\"{}\"", admin.id(), identity.email());
         } catch (final IOException failed) {
             log.warn("backup account not connected: actor={} reason=\"{}\"", admin.id(), failed.getMessage());
-            ctx.redirect(PAGE + "?google=failed");
+            ctx.redirect(PAGE + "&google=failed");
             return;
         }
         journal(
@@ -211,7 +211,7 @@ public final class DestinationRoutes {
                 admin,
                 new JournalDetail.BackupAccountConnected(identity.email(), folder.name()));
         changed();
-        ctx.redirect(PAGE + "?google=connected");
+        ctx.redirect(PAGE + "&google=connected");
     }
 
     /** A GET answers 302 on success and failure alike, so the callback writes its line itself. */

@@ -273,6 +273,15 @@ class BackupDestinationsApiTest extends WebTestSupport {
         assertFalse(String.valueOf(refused.getMessage()).contains("refresh-subject-1"), refused.getMessage());
     }
 
+    @Test
+    void googleCallbackRedirectsToOperationsStorageTab() throws Exception {
+        final HttpResponse<String> response = get("/api/backup-destinations/google/callback?state=unknown");
+        assertEquals(302, response.statusCode(), response.body());
+        assertEquals(
+                Optional.of("/operations?tab=storage&google=expired"),
+                response.headers().firstValue("Location"));
+    }
+
     private static Destinations.BackupSeries stack() {
         return store().series().stream()
                 .filter(series -> series.series().equals(BackupDestinationWire.STACK))

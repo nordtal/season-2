@@ -4,9 +4,12 @@ import io.javalin.http.Context;
 import io.javalin.http.ForbiddenResponse;
 import io.javalin.http.InternalServerErrorResponse;
 import io.javalin.http.UnauthorizedResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -77,11 +80,16 @@ public final class Gatekeeper {
 
     /** Refuses a write whose CSRF header differs from the CSRF token of the session. */
     private void requireCsrfToken(final Context ctx) {
-        final String sent = ctx.header("X-Steward-CSRF");
-        final String expected = session.apply(ctx).map(Sessions.Session::csrf).orElse(null);
-        if (expected == null || !expected.equals(sent)) {
+        final @Nullable String sent = ctx.header("X-Steward-CSRF");
+        final @Nullable String expected =
+                session.apply(ctx).map(Sessions.Session::csrf).orElse(null);
+        if (expected == null || sent == null || !matches(sent, expected)) {
             throw new ForbiddenResponse("missing or wrong CSRF token");
         }
+    }
+
+    static boolean matches(final String sent, final String expected) {
+        return MessageDigest.isEqual(sent.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8));
     }
 
     private static boolean isWrite(final Context ctx) {

@@ -39,6 +39,16 @@ public final class MessageCheck {
     /** Maps each word of {@link TermMessages#SYNONYMS} to the key of its term. */
     private static final Map<Pattern, String> SYNONYMS = synonyms();
 
+    private static final Pattern CONTRACTION = Pattern.compile(
+            "(?<![\\p{L}\\p{N}])(?:"
+                    + "(?:can|won|don|doesn|didn|isn|aren|wasn|weren|haven|hasn|hadn|wouldn|couldn|shouldn|mustn)['\u2019]t"
+                    + "|(?:it|that|there|here|what|who|let)['\u2019]s"
+                    + "|(?:you|we|they)['\u2019](?:re|ve|ll)"
+                    + "|i['\u2019](?:m|ve|ll)"
+                    + "|it['\u2019]ll"
+                    + ")(?![\\p{L}\\p{N}])",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     private static final Words MEASURE = (key, values) -> "........";
 
     /** Tells whose text is checked. That decides what the text may use. */
@@ -135,7 +145,7 @@ public final class MessageCheck {
         final Deque<String> open = new ArrayDeque<>();
         for (final Node node : nodes) {
             switch (node) {
-                case Node.Literal literal -> synonyms(literal.text());
+                case Node.Literal literal -> checkLiteral(literal.text());
                 case Node.Pound ignored -> {}
                 case Node.Value value -> {
                     if (links.contains(value.name())) {
@@ -327,7 +337,7 @@ public final class MessageCheck {
                         value(value);
                     }
                 } else if (part instanceof final Node.Literal literal && takesValues && "hover".equals(name)) {
-                    synonyms(literal.text());
+                    checkLiteral(literal.text());
                 }
             }
         }
@@ -374,7 +384,12 @@ public final class MessageCheck {
         }
     }
 
-    /** A text writes a game term by its one name. */
+    /** A text writes a game term by its one name and avoids English contractions. */
+    private void checkLiteral(final String literal) {
+        synonyms(literal);
+        contractions(literal);
+    }
+
     private void synonyms(final String literal) {
         SYNONYMS.forEach((word, term) -> {
             final Matcher found = word.matcher(literal);
@@ -382,6 +397,13 @@ public final class MessageCheck {
                 problems.add(new Problem(mode == Mode.PACKAGED, SAYS.synonym(found.group(), term)));
             }
         });
+    }
+
+    private void contractions(final String literal) {
+        final Matcher found = CONTRACTION.matcher(literal);
+        while (found.find()) {
+            problems.add(new Problem(mode == Mode.PACKAGED, SAYS.contraction(found.group())));
+        }
     }
 
     private static Map<Pattern, String> synonyms() {

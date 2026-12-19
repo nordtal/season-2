@@ -238,6 +238,9 @@ public interface CheckMessages {
         MessageRef synonym(
                 @Arg("word") @Example("membership") String word, @Arg("term") @Example("access") String term);
 
+        @Name("An English contraction")
+        MessageRef contraction(@Arg("word") @Example("can't") String word);
+
         @Name("Too long")
         MessageRef tooLong(@Arg("length") @Example("64") int length, @Arg("limit") @Example("48") int limit);
     }

@@ -202,6 +202,9 @@ class MessageCheckTest {
         assertEquals(
                 List.of("Lobby is a synonym of the game term waiting-room: write {@terms.waiting-room}"),
                 packaged("{winner.name} waits in the Lobby {n}"));
+        assertEquals(
+                List.of("#link is a synonym of the game term join-channel: write {@terms.join-channel}"),
+                packaged("{winner.name} {n} enters #link"));
         refused(packaged("{winner.name} {n} <hover:show_text:'Staffel 2'>here</hover>"), "season");
         assertEquals(
                 List.of(false),
@@ -209,6 +212,20 @@ class MessageCheckTest {
                         .map(MessageCheck.Problem::error)
                         .toList());
         assertEquals(List.of(), packaged("{winner.name} {n} Lobbyist, Saison 2, {reason}"));
+    }
+
+    @Test
+    void anEnglishContractionIsRefusedInABundleAndAWarningInAnOverride() {
+        assertEquals(
+                List.of("can't is a contraction: write the full words instead"),
+                packaged("{winner.name} can't move {n}"));
+        refused(packaged("{winner.name} {n} <hover:show_text:'Won\u2019t work'>here</hover>"), "Won\u2019t");
+        assertEquals(
+                List.of(false),
+                MessageCheck.check("{winner.name} {n} Don't move", CHAT, Mode.OVERRIDE).stream()
+                        .map(MessageCheck.Problem::error)
+                        .toList());
+        assertEquals(List.of(), packaged("{winner.name}'s item cannot move {n}"));
     }
 
     @Test

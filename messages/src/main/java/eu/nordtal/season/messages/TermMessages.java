@@ -44,13 +44,20 @@ public interface TermMessages {
 
     /** The words that a text never writes, by the key of the term it writes instead. */
     Map<String, List<String>> SYNONYMS = Map.of(
-            "access", List.of("membership", "Mitgliedschaft", "Abo"),
-            "join-channel", List.of("payment channel", "Zahlungskanal", "contribution channel", "Beitragskanal"),
-            "milestone", List.of("Etappe"),
-            "period", List.of("Laufzeit"),
-            "season", List.of("Staffel"),
-            "smp", List.of("survival server", "Survival-Server"),
-            "waiting-room", List.of("lobby", "Wartebereich"));
+            "access",
+            List.of("membership", "Mitgliedschaft", "Abo"),
+            "join-channel",
+            List.of("#link", "payment channel", "Zahlungskanal", "contribution channel", "Beitragskanal"),
+            "milestone",
+            List.of("Etappe"),
+            "period",
+            List.of("Laufzeit"),
+            "season",
+            List.of("Staffel"),
+            "smp",
+            List.of("survival server", "Survival-Server"),
+            "waiting-room",
+            List.of("lobby", "Wartebereich"));
 
     Terms terms();
 

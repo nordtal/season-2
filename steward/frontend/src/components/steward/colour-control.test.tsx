@@ -40,7 +40,7 @@ describe("ColourControl", () => {
     expect(preview.style.backgroundColor).toBe(MINECRAFT_CHAT_BACKGROUND)
 
     const sample = screen.getByText(SAMPLE_TEXT)
-    expect(sample.className).toMatch(/\bfont-mono\b/)
+    expect(sample.className).toMatch(/\bfont-game\b/)
     expect(sample.style.color).toBe("rgb(139, 168, 136)")
   })
 

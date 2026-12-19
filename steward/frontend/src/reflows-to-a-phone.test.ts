@@ -45,7 +45,7 @@ function everyTextField(directory: string): Array<{ file: string; tag: string; c
     if (!entry.name.endsWith(".tsx") || entry.name.includes(".test.")) continue
     const text = fs.readFileSync(full, "utf8")
     const tags =
-      /<(input|textarea|Input|Textarea|CommandInput|CommandPrimitive\.Input)\b((?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g
+      /<(input|textarea|Input|Textarea|InputGroupInput|CommandInput|CommandPrimitive\.Input)\b((?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g
     for (const match of text.matchAll(tags)) {
       const [, tag, attributes] = match
       if (/\btype="(checkbox|radio|range|color|file|hidden)"/.test(attributes)) continue

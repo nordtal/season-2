@@ -63,7 +63,7 @@ export function ColourControl({
             placeholder="#rrggbb"
             aria-invalid={invalid || undefined}
             aria-describedby={ariaDescribedBy}
-            className="font-mono text-body"
+            className="font-mono text-body max-md:text-base"
             onChange={(event) => onChange(event.target.value)}
           />
           <InputGroupAddon align="inline-end">
@@ -102,7 +102,7 @@ export function ColourControl({
         >
           <span
             style={valid ? { color: valid } : undefined}
-            className={`block truncate font-mono text-body ${valid ? "" : "text-muted-foreground"}`}
+            className={`block truncate font-game text-body ${valid ? "" : "text-muted-foreground"}`}
           >
             {SAMPLE_TEXT}
           </span>

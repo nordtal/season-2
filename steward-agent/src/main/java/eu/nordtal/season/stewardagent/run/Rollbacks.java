@@ -71,10 +71,10 @@ final class Rollbacks {
         }
         final Installation installed = Installation.scan(
                 service, Path.of(runner.environment.volumesRoot()).resolve(service));
-        final GitHubReleases releases = new GitHubReleases(SourceHttp.over(SourceHttp.client(
+        final GitHubReleases releases = new GitHubReleases(SourceHttp.github(
                 Duration.ofSeconds(runner.config.httpTimeoutSeconds()),
                 runner.environment.githubToken(),
-                runner.waiting)));
+                runner.waiting));
         final String repo = AgentSettings.seasonRepository(AgentSettings.ENVIRONMENT);
         final List<Change> reverting = new ArrayList<>();
         for (final RunStep.Change change : changes) {

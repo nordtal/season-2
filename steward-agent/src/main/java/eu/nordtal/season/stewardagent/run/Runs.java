@@ -37,16 +37,16 @@ public final class Runs {
             final AgentEnvironmentSpec environment,
             final AgentWire.Topology topology,
             final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins) {
-        final Http http = SourceHttp.over(SourceHttp.client(
-                Duration.ofSeconds(config.httpTimeoutSeconds()),
-                environment.githubToken(),
-                Waiting.on(NetworkTime.clock())));
+        final Duration timeout = Duration.ofSeconds(config.httpTimeoutSeconds());
+        final Waiting waiting = Waiting.on(NetworkTime.clock());
+        final Http github = SourceHttp.github(timeout, environment.githubToken(), waiting);
+        final Http thirdParty = SourceHttp.over(SourceHttp.client(timeout, waiting));
         return new Resolver(
                         environment,
                         AgentSettings.seasonRepository(AgentSettings.ENVIRONMENT),
-                        new GitHubReleases(http),
-                        new Modrinth(http),
-                        new PaperFill(http),
+                        new GitHubReleases(github),
+                        new Modrinth(thirdParty),
+                        new PaperFill(thirdParty),
                         NetworkTime.clock(),
                         topology.servers(),
                         plugins)
@@ -80,9 +80,7 @@ public final class Runs {
         final ApplyResult result = new Applier(
                         environment,
                         new Downloads(SourceHttp.client(
-                                Duration.ofSeconds(config.downloadTimeoutSeconds()),
-                                "",
-                                Waiting.on(NetworkTime.clock()))),
+                                Duration.ofSeconds(config.downloadTimeoutSeconds()), Waiting.on(NetworkTime.clock()))),
                         topology)
                 .apply(plan, pinnedLocalJars);
         record(result, Release.ownVersion(), plugins);

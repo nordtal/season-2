@@ -71,6 +71,7 @@ final class ArenaCopy {
     private final @Nullable NamespacedKey legacyOriginKey;
     private final Executor asyncExecutor;
     private @Nullable CompletableFuture<Void> pendingWrite;
+    private volatile @Nullable List<CapturedArea> inMemoryFallback;
 
     ArenaCopy(final Plugin plugin) {
         this(
@@ -171,11 +172,11 @@ final class ArenaCopy {
             final StructureCapturer capturer,
             final Runnable restoreExisting) {
         awaitPendingWrite();
-        if (file.exists() || legacyFile.exists()) {
+        if (inMemoryFallback != null || file.exists() || legacyFile.exists()) {
             // An earlier copy that was never placed back holds the arena as it was before that duel.
             restoreExisting.run();
         }
-        if (file.exists() || legacyFile.exists()) {
+        if (inMemoryFallback != null || file.exists() || legacyFile.exists()) {
             logger.warning("duel arena restore failed, duel refused: file=" + file);
             return false;
         }
@@ -245,11 +246,13 @@ final class ArenaCopy {
             } catch (final AtomicMoveNotSupportedException e) {
                 Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
+            inMemoryFallback = null;
         } catch (final IOException e) {
+            inMemoryFallback = List.copyOf(captured);
             if (tmp.exists() && !tmp.delete()) {
                 logger.warning("duel arena temporary snapshot not deleted: file=" + tmp);
             }
-            logger.log(Level.WARNING, "duel arena not saved: file=" + file, e);
+            logger.log(Level.WARNING, "duel arena not saved to disk, keeping in-memory fallback: file=" + file, e);
         }
     }
 
@@ -291,9 +294,14 @@ final class ArenaCopy {
         if (legacyFile.exists()) {
             legacyRestorer.run();
         }
+        final @Nullable List<CapturedArea> fallback = inMemoryFallback;
         if (!file.exists()) {
+            if (fallback != null) {
+                restoreFromMemory(fallback, worldLoaded, loader, currentData, placer, entityCleaner);
+            }
             return;
         }
+        inMemoryFallback = null;
         final Snapshot snapshot;
         try (BufferedReader in = new BufferedReader(
                 new InputStreamReader(new GZIPInputStream(new FileInputStream(file)), StandardCharsets.UTF_8))) {
@@ -335,6 +343,39 @@ final class ArenaCopy {
         if (!file.delete()) {
             logger.warning("duel arena restored, snapshot not deleted: file=" + file);
         }
+    }
+
+    private void restoreFromMemory(
+            final List<CapturedArea> captured,
+            final Predicate<String> worldLoaded,
+            final StructureLoader loader,
+            final BlockDataLookup currentData,
+            final BlockPlacer placer,
+            final Consumer<PolygonAreas> entityCleaner) {
+        final List<PolygonArea> restoredAreas = new ArrayList<>(captured.size());
+        final List<List<BlockState>> loadedPalettes = new ArrayList<>(captured.size());
+        for (final CapturedArea entry : captured) {
+            final PolygonArea area = entry.area();
+            if (!worldLoaded.test(area.world())) {
+                logger.warning("duel arena fallback names no loaded world, copy kept");
+                return;
+            }
+            final List<BlockState> states;
+            try {
+                states = loader.load(entry.bytes());
+            } catch (final IOException | RuntimeException e) {
+                logger.log(Level.WARNING, "duel arena fallback structure unreadable, copy kept", e);
+                return;
+            }
+            restoredAreas.add(area);
+            loadedPalettes.add(states);
+        }
+        final Set<BlockKey> seen = new HashSet<>();
+        for (int i = 0; i < restoredAreas.size(); i++) {
+            restoreArea(restoredAreas.get(i), loadedPalettes.get(i), seen, currentData, placer);
+        }
+        entityCleaner.accept(new PolygonAreas(restoredAreas));
+        inMemoryFallback = null;
     }
 
     /** Places only the palette states whose world coordinates lie inside {@code area}'s 3D polygon. */

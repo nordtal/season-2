@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -255,7 +256,41 @@ class ArenaCopyTest {
         }
     }
 
-    private static java.util.concurrent.Executor gatedExecutor(
+    @Test
+    void restoreFallsBackToInMemoryCopyWhenAsyncDiskWriteFails() throws IOException {
+        final PolygonArea area = new PolygonArea(
+                "Arena",
+                "nordtal",
+                List.of(new Corner(0, 0), new Corner(1, 0), new Corner(1, 1), new Corner(0, 1)),
+                64,
+                64);
+        final File file = tempDir.resolve(ArenaCopy.FILE).toFile();
+        final File blockingTempDir = tempDir.resolve(ArenaCopy.FILE + ".tmp").toFile();
+        assertTrue(blockingTempDir.mkdir());
+
+        final ArenaCopy copy = new ArenaCopy(Logger.getLogger("test"), file, Runnable::run);
+        assertTrue(copy.save(
+                new PolygonAreas(List.of(area)),
+                "nordtal"::equals,
+                capturedArea -> "fallback-payload".getBytes(StandardCharsets.UTF_8),
+                () -> {}));
+        assertFalse(file.exists(), "disk write failed because temp path is a directory");
+
+        final AtomicInteger loadedCount = new AtomicInteger();
+        copy.restore(
+                "nordtal"::equals,
+                bytes -> {
+                    assertEquals("fallback-payload", new String(bytes, StandardCharsets.UTF_8));
+                    loadedCount.incrementAndGet();
+                    return List.of();
+                },
+                (w, x, y, z, state) -> {},
+                areas -> {});
+
+        assertEquals(1, loadedCount.get(), "restore recovers arena from in-memory fallback");
+    }
+
+    private static Executor gatedExecutor(
             final ExecutorService executor,
             final CountDownLatch started,
             final CountDownLatch allow,

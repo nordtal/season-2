@@ -355,14 +355,14 @@ public final class Boards {
 
     static String resolveName(final Map<UUID, String> cache, final AuraRow row, final @Nullable String onlineName) {
         final UUID uuid = row.mcUuid();
+        if (onlineName != null && !onlineName.isBlank()) {
+            cache.put(uuid, onlineName);
+            return onlineName;
+        }
         final @Nullable String dbName = row.name();
         if (dbName != null && !dbName.isBlank()) {
             cache.put(uuid, dbName);
             return dbName;
-        }
-        if (onlineName != null && !onlineName.isBlank()) {
-            cache.put(uuid, onlineName);
-            return onlineName;
         }
         final @Nullable String cached = cache.get(uuid);
         if (cached != null) {

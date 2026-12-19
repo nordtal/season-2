@@ -84,6 +84,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
@@ -94,6 +95,7 @@ import net.dv8tion.jda.api.utils.ChunkingFilter;
 import net.dv8tion.jda.api.utils.MemberCachePolicy;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
 import okhttp3.OkHttpClient;
+import org.jspecify.annotations.Nullable;
 
 @Slf4j
 public class AccessBot implements AutoCloseable {
@@ -119,6 +121,7 @@ public class AccessBot implements AutoCloseable {
 
     private final Executor statusLane = scheduler.serial();
     private final Executor announceLane = scheduler.serial();
+    private final Executor managedLane = scheduler.serial();
     private final UUID holder = UUID.randomUUID();
 
     /** Non-null volatile holder for live-reloaded derived settings. */
@@ -175,6 +178,8 @@ public class AccessBot implements AutoCloseable {
         this.database = Database.open(databaseConfig, "access-bot");
 
         boolean started = false;
+        @Nullable JDA connectedJda = null;
+        @Nullable SignalHub openedSignals = null;
         try {
             SchemaCheck.validate(database.dataSource());
             final DatabaseSettings settings = BotSettings.stored(database.dataSource());
@@ -195,29 +200,31 @@ public class AccessBot implements AutoCloseable {
 
             final CoreServices core =
                     loadCoreServices(accessSetting, network, season, languageAndTime, pricesSetting, onboarding);
-            this.jda = connectJda(botEnv.token(), season.get());
+            connectedJda = connectJda(botEnv.token(), season.get());
+            this.jda = connectedJda;
 
             final DiscordWiring wiring = wireDiscord(jda, guildId, accessSetting, core, botConfig.stewardUrl());
             publishAndReconcile(
                     jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents(), wiring);
 
-            this.signals = finishStartup(
+            openedSignals = finishStartup(
                     databaseConfig,
                     settings,
                     guildId,
-                    accessSetting.get(),
+                    accessSetting,
                     season,
                     core,
                     wiring,
                     seasons,
                     updates,
                     botConfig.stewardUrl());
+            this.signals = openedSignals;
 
             started = true;
             log.info("access-bot started");
         } finally {
             if (!started) {
-                database.close();
+                BotLifecycle.closeResources(openedSignals, scheduler, connectedJda, database);
             }
         }
     }
@@ -226,7 +233,7 @@ public class AccessBot implements AutoCloseable {
             final DatabaseSpec databaseConfig,
             final DatabaseSettings settings,
             final String guildId,
-            final AccessSpec accessConfig,
+            final Setting<AccessSpec> accessSetting,
             final Setting<SeasonSpec> season,
             final CoreServices core,
             final DiscordWiring wiring,
@@ -251,7 +258,7 @@ public class AccessBot implements AutoCloseable {
                 scheduler);
         updateFeed.start();
 
-        schedule(accessConfig, wiring.roles(), wiring.onboarding());
+        schedule(accessSetting, wiring.roles(), wiring.onboarding());
 
         final AnnouncementPosts announcementPosts = takeOverAnnouncementPosts();
         final AnnouncementEdits announcementEdits = takeOverAnnouncementEdits();
@@ -281,7 +288,7 @@ public class AccessBot implements AutoCloseable {
                 core.messages(),
                 core.documents(),
                 // An admin's save edits the managed messages at once.
-                () -> scheduler.execute(() -> publishManaged(
+                () -> managedLane.execute(() -> publishManaged(
                         jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents())));
 
         // Last, so the marker file exists only after the constructor has finished.
@@ -448,7 +455,6 @@ public class AccessBot implements AutoCloseable {
             final Setting<AccessSpec> accessSetting,
             final CoreServices core,
             final String stewardUrl) {
-        final AccessSpec accessConfig = accessSetting.get();
         final AdminLog admin = new AdminLog(
                 jda,
                 accessSetting::get,
@@ -493,7 +499,6 @@ public class AccessBot implements AutoCloseable {
         return finishWiring(
                 jda,
                 guildId,
-                accessConfig,
                 core,
                 admin,
                 roles,
@@ -542,7 +547,6 @@ public class AccessBot implements AutoCloseable {
     private DiscordWiring finishWiring(
             final JDA jda,
             final String guildId,
-            final AccessSpec accessConfig,
             final CoreServices core,
             final AdminLog admin,
             final AccessRoles roles,
@@ -576,7 +580,7 @@ public class AccessBot implements AutoCloseable {
                         roles,
                         core.renderer(),
                         admin,
-                        new RedemptionLimit(accessConfig.linkCodeAttemptsPerHour(), clock),
+                        new RedemptionLimit(() -> core.access().get().linkCodeAttemptsPerHour(), clock),
                         replies,
                         scheduler),
                 new RegisterFlow(jda, teams, access, core.renderer(), replies, scheduler));
@@ -619,10 +623,12 @@ public class AccessBot implements AutoCloseable {
         wiring.onboarding().start();
     }
 
-    private void schedule(final AccessSpec config, final AccessRoles roles, final Onboarding onboarding) {
-        final Duration reconcile = Duration.ofMinutes(config.roleReconcileIntervalMinutes());
-        final var _ = scheduler.every(reconcile, reconcile, roles::reconcile);
-        final var _ = scheduler.every(reconcile, reconcile, onboarding::reconcile);
+    private void schedule(
+            final Setting<AccessSpec> accessSetting, final AccessRoles roles, final Onboarding onboarding) {
+        final Supplier<Duration> reconcileInterval =
+                () -> Duration.ofMinutes(Math.max(1, accessSetting.get().roleReconcileIntervalMinutes()));
+        final var _ = scheduler.every(reconcileInterval, roles::reconcile);
+        final var _ = scheduler.every(reconcileInterval, onboarding::reconcile);
 
         final var _ = scheduler.every(Duration.ofHours(1), Duration.ofHours(1), () -> {
             roles.sweepExpiryNotices();
@@ -704,7 +710,7 @@ public class AccessBot implements AutoCloseable {
             log.warn("season setting refused, running value kept: cause={}", refused.getMessage());
         }
         if (changed) {
-            scheduler.execute(() -> {
+            managedLane.execute(() -> {
                 publishManaged(jda, core.languages().get(), core.tiers().get(), core.messages(), core.documents());
             });
             statusLane.execute(status::tick);
@@ -753,13 +759,7 @@ public class AccessBot implements AutoCloseable {
     @Override
     public void close() {
         log.info("access-bot stopping");
-        signals.close();
-        scheduler.close();
-        try {
-            jda.shutdown();
-        } finally {
-            database.close();
-        }
+        BotLifecycle.closeResources(signals, scheduler, jda, database);
     }
 
     private static final java.time.Duration FATAL_BACKOFF = java.time.Duration.ofSeconds(60);

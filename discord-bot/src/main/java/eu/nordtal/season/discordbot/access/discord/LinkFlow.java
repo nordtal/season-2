@@ -10,6 +10,7 @@ import eu.nordtal.season.database.audit.AuditLine;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.discordbot.AdminLog;
 import eu.nordtal.season.discordbot.Ids;
+import eu.nordtal.season.discordbot.InteractionLocales;
 import eu.nordtal.season.discordbot.PrivateReplies;
 import eu.nordtal.season.discordbot.Replies;
 import eu.nordtal.season.discordbot.StoredDocuments;
@@ -25,6 +26,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.components.textinput.TextInput;
 import net.dv8tion.jda.api.components.textinput.TextInputStyle;
@@ -100,7 +104,7 @@ public final class LinkFlow extends ListenerAdapter {
         if (!Ids.LINK_MODAL.equals(event.getModalId())) {
             return;
         }
-        final Locale locale = roles.localeOf(DiscordId.of(event.getUser().getId()));
+        final DiscordId discordId = DiscordId.of(event.getUser().getId());
         final String typed = event.getValue(Ids.LINK_CODE_INPUT) == null
                 ? ""
                 : event.getValue(Ids.LINK_CODE_INPUT).getAsString();
@@ -108,6 +112,7 @@ public final class LinkFlow extends ListenerAdapter {
 
         replies.defer(event);
         executor.execute(() -> {
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(discordId), event.getUserLocale());
             try {
                 redeem(event, locale, code);
             } catch (final RuntimeException exception) {
@@ -115,8 +120,7 @@ public final class LinkFlow extends ListenerAdapter {
                 admin.alert(new Alert(
                         JournalAction.LINK_FAILED,
                         Alert.Level.DOWN,
-                        new JournalDetail.MemberFailed(
-                                DiscordId.of(event.getUser().getId()), String.valueOf(exception))));
+                        new JournalDetail.MemberFailed(discordId, String.valueOf(exception))));
                 event.getHook().editOriginal(reply(locale, Replies.LINK_FAILED)).queue();
             }
         });
@@ -176,24 +180,54 @@ public final class LinkFlow extends ListenerAdapter {
             return;
         }
         final DiscordId discordId = DiscordId.of(event.getUser().getId());
-        final Locale locale = roles.localeOf(discordId);
 
         replies.defer(event);
-        executor.execute(() -> {
-            final Optional<UUID> mcUuid = access.linkedMinecraftAccount(discordId);
-            if (!access.unlink(discordId)) {
-                event.getHook().editOriginal(reply(locale, Replies.UNLINK_NONE)).queue();
+        executor.execute(() -> runUnlink(
+                discordId,
+                () -> roles.localeOf(discordId),
+                event.getUserLocale(),
+                () -> access.linkedMinecraftAccount(discordId),
+                () -> access.unlink(discordId),
+                admin::record,
+                admin::alert,
+                documents,
+                data -> event.getHook().editOriginal(data).queue()));
+    }
+
+    /** Runs the unlink flow off the gateway thread and turns any runtime failure into an alert and error reply. */
+    static void runUnlink(
+            final DiscordId discordId,
+            final Supplier<Locale> localeLookup,
+            final DiscordLocale fallbackLocale,
+            final Supplier<Optional<UUID>> linkedLookup,
+            final BooleanSupplier unlinkAction,
+            final Consumer<AuditLine> record,
+            final Consumer<Alert> alert,
+            final DocumentRenderer documents,
+            final Consumer<MessageEditData> edit) {
+        final Locale locale = InteractionLocales.safeLocale(localeLookup, fallbackLocale);
+        try {
+            final Optional<UUID> mcUuid = linkedLookup.get();
+            if (!unlinkAction.getAsBoolean()) {
+                edit.accept(documents.reply(locale, Replies.UNLINK_NONE).edit());
                 return;
             }
 
-            admin.record(new AuditLine(
+            record.accept(new AuditLine(
                     JournalAction.UNLINK,
                     Actor.person(discordId),
                     discordId,
                     mcUuid.orElse(null),
                     new JournalDetail.Unlinked(true)));
-            event.getHook().editOriginal(reply(locale, Replies.UNLINK_SUCCESS)).queue();
-        });
+            edit.accept(documents.reply(locale, Replies.UNLINK_SUCCESS).edit());
+        } catch (final RuntimeException exception) {
+            log.error("account not unlinked: member={}", discordId.value(), exception);
+            alert.accept(new Alert(
+                    JournalAction.LINK_FAILED,
+                    Alert.Level.DOWN,
+                    new JournalDetail.MemberFailed(discordId, String.valueOf(exception))));
+            edit.accept(documents.reply(locale, Replies.LINK_FAILED).edit());
+        }
     }
 
     private MessageEditData reply(final Locale locale, final DocumentSpec<DocumentSpec.None> text) {

@@ -708,4 +708,43 @@ class RidesTest {
 
         assertEquals(List.of("velocity 0.0,0.0,0.0", "max speed 0.4", "gravity true"), calls);
     }
+
+    @Test
+    void arrivingAndStrandingEachReleaseARideOnlyOnce() {
+        track.eastWest(0, 40, 64, 0);
+        stations(at(0, 64, 0), at(40, 64, 0));
+        final List<UUID> watchEnded = new ArrayList<>();
+        final List<Integer> cartEnded = new ArrayList<>();
+        rides.watch(new RideWatch() {
+            @Override
+            public void ended(final Player rider) {
+                watchEnded.add(rider.getUniqueId());
+            }
+        });
+        rides.tell(new DrivenCarts() {
+            @Override
+            public void started(final int cart, final UUID rider) {}
+
+            @Override
+            public void ended(final int cart) {
+                cartEnded.add(cart);
+            }
+        });
+
+        final Rider arrived = drive(at(0, 64, 0), 2);
+        tickUntil(() -> ended(arrived));
+        assertEquals(List.of(arrived.playerId), watchEnded, "arrival ends the watch once");
+        assertEquals(List.of(arrived.entityId), cartEnded, "arrival ends the cart once");
+
+        watchEnded.clear();
+        cartEnded.clear();
+        final Rider strandedRider = drive(at(0, 64, 0), 2);
+        tick(40);
+        track.remove(30, 64, 0);
+        changed(at(30, 64, 0));
+        tickUntil(() -> ended(strandedRider));
+        tick();
+        assertEquals(List.of(strandedRider.playerId), watchEnded, "stranding ends the watch once");
+        assertEquals(List.of(strandedRider.entityId), cartEnded, "stranding ends the cart once");
+    }
 }

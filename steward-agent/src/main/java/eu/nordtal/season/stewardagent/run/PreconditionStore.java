@@ -77,14 +77,14 @@ public final class PreconditionStore {
             Instant reservedAt,
             @Nullable String ownVersion,
             @Nullable String seasonTag,
-            List<String> holds,
-            List<String> missingSecrets) {
+            @Nullable List<String> holds,
+            @Nullable List<String> missingSecrets) {
 
         public Bound {
             scope = scope == null ? List.of() : List.copyOf(scope);
             localReplacements = localReplacements == null ? List.of() : List.copyOf(localReplacements);
-            holds = holds == null ? List.of() : List.copyOf(holds);
-            missingSecrets = missingSecrets == null ? List.of() : List.copyOf(missingSecrets);
+            holds = holds == null ? null : List.copyOf(holds);
+            missingSecrets = missingSecrets == null ? null : List.copyOf(missingSecrets);
         }
 
         public Bound(
@@ -106,8 +106,8 @@ public final class PreconditionStore {
                     reservedAt,
                     ownVersion,
                     null,
-                    List.of(),
-                    List.of());
+                    null,
+                    null);
         }
 
         public Bound(
@@ -389,19 +389,25 @@ public final class PreconditionStore {
         if (bound.seasonTag() != null && !bound.seasonTag().equals(fullPlan.seasonTag())) {
             return "The update plan changed since confirmation. Review the refreshed plan before running again.";
         }
-        final Set<String> currentScopedHolds = holds.stream()
-                .filter(service -> scope.isEmpty() || scope.contains(service))
-                .collect(java.util.stream.Collectors.toSet());
-        final Set<String> boundScopedHolds = bound.holds().stream()
-                .filter(service -> scope.isEmpty() || scope.contains(service))
-                .collect(java.util.stream.Collectors.toSet());
-        if (!currentScopedHolds.equals(boundScopedHolds)) {
-            return "The update plan changed since confirmation. Review the refreshed plan before running again.";
+        final @Nullable List<String> boundHolds = bound.holds();
+        if (boundHolds != null) {
+            final Set<String> currentScopedHolds = holds.stream()
+                    .filter(service -> scope.isEmpty() || scope.contains(service))
+                    .collect(java.util.stream.Collectors.toSet());
+            final Set<String> boundScopedHolds = boundHolds.stream()
+                    .filter(service -> scope.isEmpty() || scope.contains(service))
+                    .collect(java.util.stream.Collectors.toSet());
+            if (!currentScopedHolds.equals(boundScopedHolds)) {
+                return "The update plan changed since confirmation. Review the refreshed plan before running again.";
+            }
         }
-        final boolean hasNewMissingSecret = missingSecretKeys(missingSecrets).stream()
-                .anyMatch(key -> !bound.missingSecrets().contains(key));
-        if (hasNewMissingSecret) {
-            return "The update plan changed since confirmation. Review the refreshed plan before running again.";
+        final @Nullable List<String> boundMissingSecrets = bound.missingSecrets();
+        if (boundMissingSecrets != null) {
+            final boolean hasNewMissingSecret =
+                    missingSecretKeys(missingSecrets).stream().anyMatch(key -> !boundMissingSecrets.contains(key));
+            if (hasNewMissingSecret) {
+                return "The update plan changed since confirmation. Review the refreshed plan before running again.";
+            }
         }
         final Map<String, Map<String, String>> freshDigests = freshLocalJarDigests(volumesRoot, images, bound);
         if (!boundLocalTargetsUnchanged(images, freshDigests, bound)

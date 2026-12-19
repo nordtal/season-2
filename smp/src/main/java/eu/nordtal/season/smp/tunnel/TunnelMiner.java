@@ -26,6 +26,11 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
@@ -34,6 +39,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.RayTraceResult;
 import org.jspecify.annotations.Nullable;
 
@@ -41,6 +48,97 @@ import org.jspecify.annotations.Nullable;
 public final class TunnelMiner implements Listener {
 
     private static final double DEFAULT_REACH = 4.5;
+    static final long CACHE_TTL_TICKS = 20L;
+
+    /** Captures player pose and state that determine the ray trace and 5x5 evaluation. */
+    record PoseKey(
+            String world,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float pitch,
+            double reach,
+            boolean onGround,
+            boolean inWater,
+            GameMode gameMode,
+            int heldSlot,
+            Object heldItemKey,
+            int hasteAmplifier,
+            int miningFatigueAmplifier,
+            double timeFactor,
+            @Nullable TunnelFrame active,
+            long worldBlockVersion) {
+
+        PoseKey withHeldItem(final Object key) {
+            return new PoseKey(
+                    world,
+                    x,
+                    y,
+                    z,
+                    yaw,
+                    pitch,
+                    reach,
+                    onGround,
+                    inWater,
+                    gameMode,
+                    heldSlot,
+                    key,
+                    hasteAmplifier,
+                    miningFatigueAmplifier,
+                    timeFactor,
+                    active,
+                    worldBlockVersion);
+        }
+    }
+
+    /** Captures the ray-traced target block, face and state that determine the 5x5 evaluation. */
+    record TargetKey(
+            String world,
+            @Nullable BlockPos targetPos,
+            @Nullable BlockFace targetFace,
+            int startFloorY,
+            boolean onGround,
+            boolean inWater,
+            GameMode gameMode,
+            int heldSlot,
+            Object heldItemKey,
+            int hasteAmplifier,
+            int miningFatigueAmplifier,
+            double timeFactor,
+            @Nullable TunnelFrame active,
+            long worldBlockVersion) {
+
+        TargetKey withHeldItem(final Object key) {
+            return new TargetKey(
+                    world,
+                    targetPos,
+                    targetFace,
+                    startFloorY,
+                    onGround,
+                    inWater,
+                    gameMode,
+                    heldSlot,
+                    key,
+                    hasteAmplifier,
+                    miningFatigueAmplifier,
+                    timeFactor,
+                    active,
+                    worldBlockVersion);
+        }
+    }
+
+    /** Cached evaluation state for one player across ticks until target, state, world or TTL changes. */
+    record CachedTick(PoseKey pose, TargetKey target, long evaluatedTick) {
+
+        boolean poseMatches(final PoseKey current, final long tick, final long ttlTicks) {
+            return tick - evaluatedTick < ttlTicks && pose.equals(current);
+        }
+
+        boolean targetMatches(final TargetKey current, final long tick, final long ttlTicks) {
+            return tick - evaluatedTick < ttlTicks && target.equals(current);
+        }
+    }
 
     private final NamespacedKey speedModifierKey;
     private final DoubleSupplier timeFactor;
@@ -52,6 +150,9 @@ public final class TunnelMiner implements Listener {
     private final Map<UUID, TunnelFrame> lastStartCandidates = new HashMap<>();
     private final Map<UUID, TunnelOverlayPackets.Shown> shownOverlays = new HashMap<>();
     private final Map<UUID, Double> appliedMultipliers = new HashMap<>();
+    private final Map<UUID, CachedTick> cachedTicks = new HashMap<>();
+    private final Map<String, Long> worldBlockVersions = new HashMap<>();
+    private long tickCounter;
 
     public TunnelMiner(
             final Plugin plugin,
@@ -71,6 +172,7 @@ public final class TunnelMiner implements Listener {
 
     /** Updates overlays and mining speed for every online player once per tick. */
     public void tick(final Collection<? extends Player> online) {
+        tickCounter++;
         for (final Player player : online) {
             tickPlayer(player);
         }
@@ -85,24 +187,43 @@ public final class TunnelMiner implements Listener {
         lastStartCandidates.clear();
         shownOverlays.clear();
         appliedMultipliers.clear();
+        cachedTicks.clear();
+        worldBlockVersions.clear();
     }
 
     private void tickPlayer(final Player player) {
         final UUID id = player.getUniqueId();
-        final TunnelFrame active = activeTunnels.get(id);
+        final @Nullable TunnelFrame active = activeTunnels.get(id);
         if (active != null && shouldCancel(player, active)) {
             cancelTunnel(player);
             return;
         }
-        if (!canUseMode(player.getGameMode())
-                || player.isSneaking()
-                || !TunnelMinerItems.hasTunnelMiner(player.getInventory().getItemInMainHand())) {
+        final ItemStack mainHand = player.getInventory().getItemInMainHand();
+        if (!canUseMode(player.getGameMode()) || player.isSneaking() || !TunnelMinerItems.hasTunnelMiner(mainHand)) {
             hideOverlay(player);
             clearSpeedModifier(player);
+            cachedTicks.remove(id);
             return;
         }
-        final @Nullable RayTraceResult hit = rayTrace(player);
+        final Location loc = Objects.requireNonNull(player.getLocation());
+        final String worldName = Objects.requireNonNull(loc.getWorld()).getName();
+        final double reach = interactionReach(player);
+        final long blockVersion = worldBlockVersion(worldName);
+        final PoseKey pose = buildPoseKey(player, loc, worldName, reach, mainHand, active, blockVersion);
+        final @Nullable CachedTick cached = cachedTicks.get(id);
+        if (cached != null && cached.poseMatches(pose, tickCounter, CACHE_TTL_TICKS)) {
+            return;
+        }
+        final @Nullable RayTraceResult hit = player.rayTraceBlocks(reach, FluidCollisionMode.NEVER);
         final @Nullable Block target = hit == null ? null : hit.getHitBlock();
+        final TargetKey targetKey = buildTargetKey(pose, hit, target);
+        if (cached != null && cached.targetMatches(targetKey, tickCounter, CACHE_TTL_TICKS)) {
+            cachedTicks.put(
+                    id,
+                    new CachedTick(
+                            pose.withHeldItem(cached.pose().heldItemKey()), cached.target(), cached.evaluatedTick()));
+            return;
+        }
         if (active != null
                 && target != null
                 && active.world().equals(target.getWorld().getName())
@@ -112,6 +233,70 @@ public final class TunnelMiner implements Listener {
         } else {
             tickStartPreview(player, hit);
         }
+        final ItemStack snapshot = mainHand.clone();
+        cachedTicks.put(id, new CachedTick(pose.withHeldItem(snapshot), targetKey.withHeldItem(snapshot), tickCounter));
+    }
+
+    private PoseKey buildPoseKey(
+            final Player player,
+            final Location loc,
+            final String worldName,
+            final double reach,
+            final ItemStack mainHand,
+            final @Nullable TunnelFrame active,
+            final long blockVersion) {
+        return new PoseKey(
+                worldName,
+                loc.getX(),
+                loc.getY(),
+                loc.getZ(),
+                loc.getYaw(),
+                loc.getPitch(),
+                reach,
+                player.isOnGround(),
+                player.isInWater(),
+                player.getGameMode(),
+                player.getInventory().getHeldItemSlot(),
+                mainHand,
+                effectAmplifier(player, PotionEffectType.HASTE),
+                effectAmplifier(player, PotionEffectType.MINING_FATIGUE),
+                timeFactor.getAsDouble(),
+                active,
+                blockVersion);
+    }
+
+    private static TargetKey buildTargetKey(
+            final PoseKey pose, final @Nullable RayTraceResult hit, final @Nullable Block target) {
+        final @Nullable BlockPos targetPos = target == null ? null : posOf(target);
+        final @Nullable BlockFace targetFace = hit == null ? null : hit.getHitBlockFace();
+        return new TargetKey(
+                pose.world(),
+                targetPos,
+                targetFace,
+                (int) Math.floor(pose.y()),
+                pose.onGround(),
+                pose.inWater(),
+                pose.gameMode(),
+                pose.heldSlot(),
+                pose.heldItemKey(),
+                pose.hasteAmplifier(),
+                pose.miningFatigueAmplifier(),
+                pose.timeFactor(),
+                pose.active(),
+                pose.worldBlockVersion());
+    }
+
+    private static int effectAmplifier(final Player player, final PotionEffectType type) {
+        final @Nullable PotionEffect effect = player.getPotionEffect(type);
+        return effect == null ? -1 : effect.getAmplifier();
+    }
+
+    void markWorldChanged(final String worldName) {
+        worldBlockVersions.merge(worldName, 1L, Long::sum);
+    }
+
+    long worldBlockVersion(final String worldName) {
+        return worldBlockVersions.getOrDefault(worldName, 0L);
     }
 
     private void tickActive(final Player player, final TunnelFrame active, final Block target) {
@@ -223,6 +408,8 @@ public final class TunnelMiner implements Listener {
             case EXECUTE -> {
                 event.setCancelled(true);
                 executor.execute(player, world, tool, plan, previousFrame, zone);
+                markWorldChanged(world.getName());
+                cachedTicks.remove(player.getUniqueId());
                 if (player.getGameMode() == GameMode.SURVIVAL) {
                     player.damageItemStack(EquipmentSlot.HAND, 1);
                 }
@@ -257,6 +444,36 @@ public final class TunnelMiner implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldBlockBreak(final BlockBreakEvent event) {
+        markWorldChanged(event.getBlock().getWorld().getName());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldBlockPlace(final BlockPlaceEvent event) {
+        markWorldChanged(event.getBlock().getWorld().getName());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldBlockExplode(final BlockExplodeEvent event) {
+        markWorldChanged(event.getBlock().getWorld().getName());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldEntityExplode(final EntityExplodeEvent event) {
+        markWorldChanged(event.getEntity().getWorld().getName());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldPistonExtend(final BlockPistonExtendEvent event) {
+        markWorldChanged(event.getBlock().getWorld().getName());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldPistonRetract(final BlockPistonRetractEvent event) {
+        markWorldChanged(event.getBlock().getWorld().getName());
+    }
+
     @EventHandler
     public void onQuit(final PlayerQuitEvent event) {
         final Player player = event.getPlayer();
@@ -264,6 +481,7 @@ public final class TunnelMiner implements Listener {
         activeTunnels.remove(player.getUniqueId());
         lastStartCandidates.remove(player.getUniqueId());
         shownOverlays.remove(player.getUniqueId());
+        cachedTicks.remove(player.getUniqueId());
     }
 
     @EventHandler
@@ -286,6 +504,7 @@ public final class TunnelMiner implements Listener {
     private void cancelTunnel(final Player player) {
         activeTunnels.remove(player.getUniqueId());
         lastStartCandidates.remove(player.getUniqueId());
+        cachedTicks.remove(player.getUniqueId());
         hideOverlay(player);
         clearSpeedModifier(player);
     }
@@ -451,10 +670,13 @@ public final class TunnelMiner implements Listener {
         }
     }
 
-    private static @Nullable RayTraceResult rayTrace(final Player player) {
+    private static double interactionReach(final Player player) {
         final @Nullable AttributeInstance reachAttr = player.getAttribute(Attribute.BLOCK_INTERACTION_RANGE);
-        final double reach = reachAttr != null ? reachAttr.getValue() : DEFAULT_REACH;
-        return player.rayTraceBlocks(reach, FluidCollisionMode.NEVER);
+        return reachAttr != null ? reachAttr.getValue() : DEFAULT_REACH;
+    }
+
+    private static @Nullable RayTraceResult rayTrace(final Player player) {
+        return player.rayTraceBlocks(interactionReach(player), FluidCollisionMode.NEVER);
     }
 
     private static boolean canUseMode(final GameMode mode) {

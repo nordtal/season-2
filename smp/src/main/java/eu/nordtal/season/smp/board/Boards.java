@@ -41,10 +41,11 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Stands the two boards at spawn and the first three of the aura board beside it.
- * Readers share the board models and figures. Each sees their own localized text and matching bars.
+ * Readers share the board models, figures and one localized text set per language.
  */
 public final class Boards {
 
@@ -62,8 +63,8 @@ public final class Boards {
     /** The lights and the figures stand up to this far before and behind the board. */
     private static final double[] DEPTH = {-1.5, 0, 1.5};
 
-    /** The texts one reader sees on a board, and the cells they show. */
-    private record Written(List<BoardSheet.Cell> cells, List<TextDisplay> displays) {}
+    /** The texts one locale pool shows on a board, and the cells they display. */
+    record Written(List<BoardSheet.Cell> cells, List<TextDisplay> displays) {}
 
     record Milestone(MilestoneContext milestone) {}
 
@@ -100,7 +101,7 @@ public final class Boards {
     private final TopThree figures;
 
     private final Map<BoardKind, BoardScenery> scenery = new EnumMap<>(BoardKind.class);
-    private final Map<UUID, Map<BoardKind, Written>> texts = new HashMap<>();
+    private final Map<BoardKind, Map<Locale, Written>> texts = new EnumMap<>(BoardKind.class);
     private final Set<Chunk> tickets = new HashSet<>();
 
     private volatile List<AuraRow> leaderboard = List.of();
@@ -126,7 +127,7 @@ public final class Boards {
         figures.stop();
         scenery.values().forEach(BoardScenery::remove);
         scenery.clear();
-        texts.values().forEach(byKind -> byKind.values().forEach(written -> remove(written.displays())));
+        texts.values().forEach(byLocale -> byLocale.values().forEach(written -> remove(written.displays())));
         texts.clear();
         tickets.forEach(chunk -> chunk.removePluginChunkTicket(plugin));
         tickets.clear();
@@ -143,13 +144,6 @@ public final class Boards {
 
     /** Draws both boards for each player in their world. Main thread only. */
     public void renderAll() {
-        texts.entrySet().removeIf(entry -> {
-            if (Bukkit.getPlayer(entry.getKey()) != null) {
-                return false;
-            }
-            entry.getValue().values().forEach(written -> remove(written.displays()));
-            return true;
-        });
         final Map<BoardKind, BoardPlace> places = new EnumMap<>(BoardKind.class);
         for (final BoardSpec spec : config.boards()) {
             final Optional<BoardKind> kind = BoardKind.parse(spec.kind());
@@ -166,14 +160,29 @@ public final class Boards {
         }
         places.forEach((kind, place) -> {
             stand(kind, place);
-            for (final Player player : place.world().getPlayers()) {
-                final BoardSheet.Sheet sheet = sheet(kind, identities.languageOf(player.getUniqueId()));
-                final List<BoardSheet.Cell> cells = new ArrayList<>(sheet.texts());
-                // The bars follow the geometry of the reader's localized rows.
-                cells.addAll(sheet.bars());
-                write(player, kind, place, cells);
-            }
+            renderBoard(kind, place);
         });
+    }
+
+    private void renderBoard(final BoardKind kind, final BoardPlace place) {
+        final List<Player> players = place.world().getPlayers();
+        if (players.isEmpty()) {
+            return;
+        }
+        final Map<Locale, List<Player>> viewersByLocale = new HashMap<>();
+        for (final Player player : players) {
+            final Locale locale = boardLocale(identities.languageOf(player.getUniqueId()));
+            viewersByLocale.computeIfAbsent(locale, key -> new ArrayList<>()).add(player);
+        }
+        final Map<Locale, Written> byLocale = texts.computeIfAbsent(kind, key -> new HashMap<>());
+        for (final Locale locale : viewersByLocale.keySet()) {
+            final BoardSheet.Sheet sheet = sheet(kind, locale);
+            final List<BoardSheet.Cell> cells = new ArrayList<>(sheet.texts());
+            // The bars follow the geometry of the reader's localized rows.
+            cells.addAll(sheet.bars());
+            byLocale.put(locale, writeLocale(byLocale.get(locale), place, cells));
+        }
+        syncVisibility(plugin, byLocale, viewersByLocale);
     }
 
     private void stand(final BoardKind kind, final BoardPlace place) {
@@ -196,27 +205,19 @@ public final class Boards {
         }
     }
 
-    private void write(
-            final Player reader, final BoardKind kind, final BoardPlace place, final List<BoardSheet.Cell> cells) {
-        final Map<BoardKind, Written> byKind =
-                texts.computeIfAbsent(reader.getUniqueId(), key -> new EnumMap<>(BoardKind.class));
-        final Written shown = byKind.get(kind);
-        // A reader who joined again is a new player to the server and sees none of the old texts.
+    private static Written writeLocale(
+            final @Nullable Written shown, final BoardPlace place, final List<BoardSheet.Cell> cells) {
         if (shown == null
                 || shown.displays().size() != cells.size()
-                || !shown.displays().stream().allMatch(text -> text.isValid() && reader.canSee(text))) {
+                || !shown.displays().stream().allMatch(Entity::isValid)) {
             if (shown != null) {
                 remove(shown.displays());
             }
-            final List<TextDisplay> displays = new ArrayList<>();
+            final List<TextDisplay> displays = new ArrayList<>(cells.size());
             for (final BoardSheet.Cell cell : cells) {
-                // A text is hidden from everybody but its reader, so nobody sees it in another language.
-                final TextDisplay display = spawn(place, cell);
-                reader.showEntity(plugin, display);
-                displays.add(display);
+                displays.add(spawn(place, cell));
             }
-            byKind.put(kind, new Written(cells, displays));
-            return;
+            return new Written(cells, displays);
         }
         for (int index = 0; index < cells.size(); index++) {
             final BoardSheet.Cell cell = cells.get(index);
@@ -226,7 +227,34 @@ public final class Boards {
                 frame(display, cell);
             }
         }
-        byKind.put(kind, new Written(cells, shown.displays()));
+        return new Written(cells, shown.displays());
+    }
+
+    /** Shows each player only the pooled displays matching their locale and hides other locales. */
+    static void syncVisibility(
+            final Plugin plugin, final Map<Locale, Written> byLocale, final Map<Locale, List<Player>> viewersByLocale) {
+        for (final Map.Entry<Locale, List<Player>> entry : viewersByLocale.entrySet()) {
+            final Locale wanted = entry.getKey();
+            for (final Player player : entry.getValue()) {
+                for (final Map.Entry<Locale, Written> pool : byLocale.entrySet()) {
+                    final boolean shouldSee = pool.getKey().equals(wanted);
+                    for (final TextDisplay display : pool.getValue().displays()) {
+                        if (shouldSee) {
+                            if (!player.canSee(display)) {
+                                player.showEntity(plugin, display);
+                            }
+                        } else if (player.canSee(display)) {
+                            player.hideEntity(plugin, display);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Normalizes a player's language to one of the two pooled board locales. */
+    static Locale boardLocale(final Locale locale) {
+        return "de".equals(locale.getLanguage()) ? Locale.GERMAN : Locale.ENGLISH;
     }
 
     private static TextDisplay spawn(final BoardPlace place, final BoardSheet.Cell cell) {
@@ -304,7 +332,9 @@ public final class Boards {
     private BoardSheet.Sheet auraSheet(final Locale locale) {
         final List<BoardSheet.AuraLine> lines = new ArrayList<>();
         for (final AuraRow row : leaderboard) {
-            lines.add(new BoardSheet.AuraLine(row.mcUuid(), nameOf(row.mcUuid()), row.aura()));
+            final @Nullable Player online = Bukkit.getPlayer(row.mcUuid());
+            lines.add(new BoardSheet.AuraLine(
+                    row.mcUuid(), resolveName(row, online == null ? null : online.getName()), row.aura()));
         }
         return BoardSheet.aura(
                 plain(renderer.format(locale, Sent.of(AURA_TITLE))),
@@ -318,10 +348,26 @@ public final class Boards {
         return PlainTextComponentSerializer.plainText().serialize(line);
     }
 
-    private String nameOf(final UUID uuid) {
-        return namesByUuid.computeIfAbsent(uuid, key -> {
-            final String name = Bukkit.getOfflinePlayer(key).getName();
-            return name == null ? key.toString().substring(0, 8) : name;
-        });
+    /** Resolves a leaderboard name without blocking offline lookups and without caching UUID fallbacks. */
+    String resolveName(final AuraRow row, final @Nullable String onlineName) {
+        return resolveName(namesByUuid, row, onlineName);
+    }
+
+    static String resolveName(final Map<UUID, String> cache, final AuraRow row, final @Nullable String onlineName) {
+        final UUID uuid = row.mcUuid();
+        if (onlineName != null && !onlineName.isBlank()) {
+            cache.put(uuid, onlineName);
+            return onlineName;
+        }
+        final @Nullable String dbName = row.name();
+        if (dbName != null && !dbName.isBlank()) {
+            cache.put(uuid, dbName);
+            return dbName;
+        }
+        final @Nullable String cached = cache.get(uuid);
+        if (cached != null) {
+            return cached;
+        }
+        return uuid.toString().substring(0, 8);
     }
 }

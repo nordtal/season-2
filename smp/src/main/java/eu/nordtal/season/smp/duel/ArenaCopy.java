@@ -2,6 +2,7 @@ package eu.nordtal.season.smp.duel;
 
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.inbox.AreaShape.Corner;
+import eu.nordtal.season.papercommon.time.PaperScheduler;
 import eu.nordtal.season.smp.area.Polygons;
 import eu.nordtal.season.smp.region.PolygonArea;
 import eu.nordtal.season.smp.region.PolygonAreas;
@@ -16,6 +17,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
@@ -23,6 +27,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
@@ -34,6 +41,8 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.TileState;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.block.structure.Mirror;
 import org.bukkit.block.structure.StructureRotation;
 import org.bukkit.entity.AbstractArrow;
@@ -60,6 +69,9 @@ final class ArenaCopy {
     private final File legacyFile;
     private final @Nullable NamespacedKey legacyWorldKey;
     private final @Nullable NamespacedKey legacyOriginKey;
+    private final Executor asyncExecutor;
+    private @Nullable CompletableFuture<Void> pendingWrite;
+    private volatile @Nullable List<CapturedArea> inMemoryFallback;
 
     ArenaCopy(final Plugin plugin) {
         this(
@@ -67,11 +79,22 @@ final class ArenaCopy {
                 new File(plugin.getDataFolder(), FILE),
                 new File(plugin.getDataFolder(), LEGACY_FILE),
                 new NamespacedKey(plugin, "arena-world"),
-                new NamespacedKey(plugin, "arena-origin"));
+                new NamespacedKey(plugin, "arena-origin"),
+                PaperScheduler.of(plugin));
     }
 
     ArenaCopy(final Logger logger, final File file) {
-        this(logger, file, new File(Objects.requireNonNull(file.getParentFile(), "parent"), LEGACY_FILE), null, null);
+        this(logger, file, Runnable::run);
+    }
+
+    ArenaCopy(final Logger logger, final File file, final Executor asyncExecutor) {
+        this(
+                logger,
+                file,
+                new File(Objects.requireNonNull(file.getParentFile(), "parent"), LEGACY_FILE),
+                null,
+                null,
+                asyncExecutor);
     }
 
     private ArenaCopy(
@@ -79,12 +102,14 @@ final class ArenaCopy {
             final File file,
             final File legacyFile,
             final @Nullable NamespacedKey legacyWorldKey,
-            final @Nullable NamespacedKey legacyOriginKey) {
+            final @Nullable NamespacedKey legacyOriginKey,
+            final Executor asyncExecutor) {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.file = Objects.requireNonNull(file, "file");
         this.legacyFile = Objects.requireNonNull(legacyFile, "legacyFile");
         this.legacyWorldKey = legacyWorldKey;
         this.legacyOriginKey = legacyOriginKey;
+        this.asyncExecutor = Objects.requireNonNull(asyncExecutor, "asyncExecutor");
     }
 
     @FunctionalInterface
@@ -105,6 +130,31 @@ final class ArenaCopy {
         void place(String world, int x, int y, int z, BlockState state);
     }
 
+    @FunctionalInterface
+    interface BlockDataLookup {
+        /** Returns the current block data at {@code x}, {@code y}, {@code z}, or null to force placement. */
+        @Nullable
+        BlockData at(String world, int x, int y, int z);
+    }
+
+    private static final class CapturedArea {
+        private final PolygonArea area;
+        private final byte[] bytes;
+
+        private CapturedArea(final PolygonArea area, final byte[] bytes) {
+            this.area = area;
+            this.bytes = bytes;
+        }
+
+        private PolygonArea area() {
+            return area;
+        }
+
+        private byte[] bytes() {
+            return bytes;
+        }
+    }
+
     record SavedArea(String name, String world, List<Corner> corners, int minY, int maxY, String structureBase64) {}
 
     record Snapshot(List<SavedArea> areas) {}
@@ -121,11 +171,12 @@ final class ArenaCopy {
             final Predicate<String> worldLoaded,
             final StructureCapturer capturer,
             final Runnable restoreExisting) {
-        if (file.exists() || legacyFile.exists()) {
+        awaitPendingWrite();
+        if (inMemoryFallback != null || file.exists() || legacyFile.exists()) {
             // An earlier copy that was never placed back holds the arena as it was before that duel.
             restoreExisting.run();
         }
-        if (file.exists() || legacyFile.exists()) {
+        if (inMemoryFallback != null || file.exists() || legacyFile.exists()) {
             logger.warning("duel arena restore failed, duel refused: file=" + file);
             return false;
         }
@@ -138,30 +189,78 @@ final class ArenaCopy {
                 return false;
             }
         }
-        final List<SavedArea> savedAreas = new ArrayList<>();
+        final List<CapturedArea> captured = new ArrayList<>();
         try {
             for (final PolygonArea area : arena.all()) {
-                final byte[] bytes = capturer.capture(area);
-                savedAreas.add(new SavedArea(
-                        area.name(),
-                        area.world(),
-                        area.corners(),
-                        area.minY(),
-                        area.maxY(),
-                        Base64.getEncoder().encodeToString(bytes)));
+                captured.add(new CapturedArea(area, capturer.capture(area)));
             }
-            final File parent = file.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
-            try (BufferedWriter out = new BufferedWriter(
-                    new OutputStreamWriter(new GZIPOutputStream(new FileOutputStream(file)), StandardCharsets.UTF_8))) {
-                Json.gson().toJson(new Snapshot(savedAreas), out);
-            }
-            return true;
         } catch (final IOException e) {
             logger.log(Level.WARNING, "duel arena not saved: file=" + file, e);
             return false;
+        }
+        final CompletableFuture<Void> write = new CompletableFuture<>();
+        pendingWrite = write;
+        final Runnable task = () -> {
+            try {
+                writeSnapshot(captured);
+            } finally {
+                write.complete(null);
+            }
+        };
+        try {
+            asyncExecutor.execute(task);
+        } catch (final RejectedExecutionException e) {
+            task.run();
+        }
+        return true;
+    }
+
+    private void writeSnapshot(final List<CapturedArea> captured) {
+        final List<SavedArea> savedAreas = new ArrayList<>(captured.size());
+        for (final CapturedArea entry : captured) {
+            final PolygonArea area = entry.area();
+            savedAreas.add(new SavedArea(
+                    area.name(),
+                    area.world(),
+                    area.corners(),
+                    area.minY(),
+                    area.maxY(),
+                    Base64.getEncoder().encodeToString(entry.bytes())));
+        }
+        final File parent = file.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
+        final File tmp = new File(parent, file.getName() + ".tmp");
+        try {
+            try (BufferedWriter out = new BufferedWriter(
+                    new OutputStreamWriter(new GZIPOutputStream(new FileOutputStream(tmp)), StandardCharsets.UTF_8))) {
+                Json.gson().toJson(new Snapshot(savedAreas), out);
+            }
+            try {
+                Files.move(
+                        tmp.toPath(),
+                        file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (final AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            inMemoryFallback = null;
+        } catch (final IOException e) {
+            inMemoryFallback = List.copyOf(captured);
+            if (tmp.exists() && !tmp.delete()) {
+                logger.warning("duel arena temporary snapshot not deleted: file=" + tmp);
+            }
+            logger.log(Level.WARNING, "duel arena not saved to disk, keeping in-memory fallback: file=" + file, e);
+        }
+    }
+
+    private void awaitPendingWrite() {
+        final @Nullable CompletableFuture<Void> write = pendingWrite;
+        if (write != null) {
+            write.join();
+            pendingWrite = null;
         }
     }
 
@@ -170,6 +269,7 @@ final class ArenaCopy {
         restore(
                 world -> Bukkit.getWorld(world) != null,
                 ArenaCopy::loadStructure,
+                ArenaCopy::currentBlockData,
                 ArenaCopy::placeBlockState,
                 ArenaCopy::removeEntities,
                 this::restoreLegacy);
@@ -180,21 +280,28 @@ final class ArenaCopy {
             final StructureLoader loader,
             final BlockPlacer placer,
             final Consumer<PolygonAreas> entityCleaner) {
-        restore(worldLoaded, loader, placer, entityCleaner, this::discardLegacy);
+        restore(worldLoaded, loader, (w, x, y, z) -> null, placer, entityCleaner, this::discardLegacy);
     }
 
     void restore(
             final Predicate<String> worldLoaded,
             final StructureLoader loader,
+            final BlockDataLookup currentData,
             final BlockPlacer placer,
             final Consumer<PolygonAreas> entityCleaner,
             final Runnable legacyRestorer) {
+        awaitPendingWrite();
         if (legacyFile.exists()) {
             legacyRestorer.run();
         }
+        final @Nullable List<CapturedArea> fallback = inMemoryFallback;
         if (!file.exists()) {
+            if (fallback != null) {
+                restoreFromMemory(fallback, worldLoaded, loader, currentData, placer, entityCleaner);
+            }
             return;
         }
+        inMemoryFallback = null;
         final Snapshot snapshot;
         try (BufferedReader in = new BufferedReader(
                 new InputStreamReader(new GZIPInputStream(new FileInputStream(file)), StandardCharsets.UTF_8))) {
@@ -230,12 +337,45 @@ final class ArenaCopy {
         }
         final Set<BlockKey> seen = new HashSet<>();
         for (int i = 0; i < restoredAreas.size(); i++) {
-            restoreArea(restoredAreas.get(i), loadedPalettes.get(i), seen, placer);
+            restoreArea(restoredAreas.get(i), loadedPalettes.get(i), seen, currentData, placer);
         }
         entityCleaner.accept(new PolygonAreas(restoredAreas));
         if (!file.delete()) {
             logger.warning("duel arena restored, snapshot not deleted: file=" + file);
         }
+    }
+
+    private void restoreFromMemory(
+            final List<CapturedArea> captured,
+            final Predicate<String> worldLoaded,
+            final StructureLoader loader,
+            final BlockDataLookup currentData,
+            final BlockPlacer placer,
+            final Consumer<PolygonAreas> entityCleaner) {
+        final List<PolygonArea> restoredAreas = new ArrayList<>(captured.size());
+        final List<List<BlockState>> loadedPalettes = new ArrayList<>(captured.size());
+        for (final CapturedArea entry : captured) {
+            final PolygonArea area = entry.area();
+            if (!worldLoaded.test(area.world())) {
+                logger.warning("duel arena fallback names no loaded world, copy kept");
+                return;
+            }
+            final List<BlockState> states;
+            try {
+                states = loader.load(entry.bytes());
+            } catch (final IOException | RuntimeException e) {
+                logger.log(Level.WARNING, "duel arena fallback structure unreadable, copy kept", e);
+                return;
+            }
+            restoredAreas.add(area);
+            loadedPalettes.add(states);
+        }
+        final Set<BlockKey> seen = new HashSet<>();
+        for (int i = 0; i < restoredAreas.size(); i++) {
+            restoreArea(restoredAreas.get(i), loadedPalettes.get(i), seen, currentData, placer);
+        }
+        entityCleaner.accept(new PolygonAreas(restoredAreas));
+        inMemoryFallback = null;
     }
 
     /** Places only the palette states whose world coordinates lie inside {@code area}'s 3D polygon. */
@@ -244,6 +384,16 @@ final class ArenaCopy {
             final List<BlockState> paletteBlocks,
             final Set<BlockKey> seen,
             final BlockPlacer placer) {
+        restoreArea(area, paletteBlocks, seen, (w, x, y, z) -> null, placer);
+    }
+
+    /** Places palette states inside {@code area}'s 3D polygon, skipping unchanged non-tile blocks. */
+    static void restoreArea(
+            final PolygonArea area,
+            final List<BlockState> paletteBlocks,
+            final Set<BlockKey> seen,
+            final BlockDataLookup currentData,
+            final BlockPlacer placer) {
         for (final BlockState state : paletteBlocks) {
             final int x = area.minX() + state.getX();
             final int y = area.minY() + state.getY();
@@ -251,10 +401,26 @@ final class ArenaCopy {
             if (y < area.minY() || y > area.maxY() || !Polygons.containsBlock(area.corners(), x, z)) {
                 continue;
             }
-            if (seen.add(new BlockKey(area.world(), x, y, z))) {
-                placer.place(area.world(), x, y, z, state);
+            if (!seen.add(new BlockKey(area.world(), x, y, z))) {
+                continue;
             }
+            final @Nullable BlockData current = currentData.at(area.world(), x, y, z);
+            if (current != null && isUnchangedBlock(state, current)) {
+                continue;
+            }
+            placer.place(area.world(), x, y, z, state);
         }
+    }
+
+    /** Returns whether {@code saved} is a non-tile block matching {@code current} and needs no update. */
+    static boolean isUnchangedBlock(final BlockState saved, final BlockData current) {
+        return !(saved instanceof TileState) && current.equals(saved.getBlockData());
+    }
+
+    private static BlockData currentBlockData(final String worldName, final int x, final int y, final int z) {
+        return Objects.requireNonNull(Bukkit.getWorld(worldName))
+                .getBlockAt(x, y, z)
+                .getBlockData();
     }
 
     private static byte[] captureStructure(final PolygonArea area) throws IOException {

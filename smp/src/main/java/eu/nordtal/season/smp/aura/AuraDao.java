@@ -91,10 +91,13 @@ public interface AuraDao {
      * It lists only players with an {@code account_link}.
      */
     @SqlQuery("""
-            SELECT link.mc_uuid AS mcUuid,
-                   player.aura  AS aura
+            SELECT link.mc_uuid                                       AS mcUuid,
+                   COALESCE(online.mc_name, pname.mc_name, link.mc_name) AS name,
+                   player.aura                                        AS aura
             FROM smp_player player
                      JOIN account_link link ON link.discord_id = player.discord_id
+                     LEFT JOIN online_player online ON online.mc_uuid = link.mc_uuid
+                     LEFT JOIN player_name pname ON pname.mc_uuid = link.mc_uuid
             ORDER BY player.aura DESC, link.mc_uuid
             LIMIT :limit
             """)

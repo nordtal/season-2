@@ -60,7 +60,7 @@ public final class StationMenus implements Listener {
             new RideList.Stop(new UUID(0, 6), "Birch Hill", 2400, false),
             new RideList.Stop(new UUID(0, 7), "Quarry", 5120, false));
 
-    private static final RideDialog.Context EXAMPLE_RIDE_CONTEXT = exampleRideContext();
+    static final RideDialog.Context EXAMPLE_RIDE_CONTEXT = exampleRideContext();
 
     private static RideDialog.Context exampleRideContext() {
         final RailPos origin = new RailPos(4800, 64, 4800);
@@ -87,12 +87,15 @@ public final class StationMenus implements Listener {
                 List.of(
                         RailEdge.of(origin, junction, List.of(new RailPos(4960, 64, 4800))),
                         RailEdge.of(junction, market, List.of(new RailPos(5240, 64, 4800))),
-                        RailEdge.of(market, harbour, List.of(new RailPos(5520, 64, 4880))),
-                        RailEdge.of(harbour, lighthouse, List.of(new RailPos(5800, 64, 5040))),
+                        RailEdge.of(market, harbour, List.of(new RailPos(5520, 64, 4800), new RailPos(5520, 64, 4960))),
+                        RailEdge.of(
+                                harbour, lighthouse, List.of(new RailPos(5800, 64, 4960), new RailPos(5800, 64, 5120))),
                         RailEdge.of(junction, northGate, List.of(new RailPos(5120, 64, 4680))),
-                        RailEdge.of(origin, oldMill, List.of(new RailPos(4840, 64, 4720))),
-                        RailEdge.of(origin, birchHill, List.of(new RailPos(4680, 64, 4880))),
-                        RailEdge.of(birchHill, quarry, List.of(new RailPos(4480, 64, 5040)))));
+                        RailEdge.of(origin, oldMill, List.of(new RailPos(4800, 64, 4640))),
+                        RailEdge.of(
+                                origin, birchHill, List.of(new RailPos(4680, 64, 4800), new RailPos(4680, 64, 4960))),
+                        RailEdge.of(
+                                birchHill, quarry, List.of(new RailPos(4480, 64, 4960), new RailPos(4480, 64, 5120)))));
         return new RideDialog.Context(graph, origin, stations, Set.of(), EXAMPLE_STOPS, "Spawn");
     }
 

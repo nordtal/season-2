@@ -20,10 +20,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.TileState;
+import org.bukkit.block.data.BlockData;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -161,6 +168,110 @@ class ArenaCopyTest {
         assertFalse(legacy.exists(), "leftover duel-arena.nbt is deleted on restore so it is not orphaned");
     }
 
+    @Test
+    void restoreAreaSkipsUnchangedNonTileBlocksButAlwaysRestoresTileStates() {
+        final PolygonArea area = new PolygonArea(
+                "Arena",
+                "nordtal",
+                List.of(new Corner(0, 0), new Corner(2, 0), new Corner(2, 2), new Corner(0, 2)),
+                64,
+                64);
+        final BlockData stone = fakeBlockData("minecraft:stone");
+        final BlockData air = fakeBlockData("minecraft:air");
+        final BlockData chest = fakeBlockData("minecraft:chest");
+
+        final BlockState unchangedStone = fakeBlockState(0, 0, 0, stone, false);
+        final BlockState changedStone = fakeBlockState(1, 0, 0, stone, false);
+        final BlockState unchangedChest = fakeBlockState(2, 0, 0, chest, true);
+
+        final Map<ArenaCopy.BlockKey, BlockData> currentWorld = Map.of(
+                new ArenaCopy.BlockKey("nordtal", 0, 64, 0), stone,
+                new ArenaCopy.BlockKey("nordtal", 1, 64, 0), air,
+                new ArenaCopy.BlockKey("nordtal", 2, 64, 0), chest);
+
+        final List<ArenaCopy.BlockKey> placed = new ArrayList<>();
+        ArenaCopy.restoreArea(
+                area,
+                List.of(unchangedStone, changedStone, unchangedChest),
+                new HashSet<>(),
+                (w, x, y, z) -> currentWorld.get(new ArenaCopy.BlockKey(w, x, y, z)),
+                (w, x, y, z, state) -> placed.add(new ArenaCopy.BlockKey(w, x, y, z)));
+
+        assertEquals(
+                List.of(new ArenaCopy.BlockKey("nordtal", 1, 64, 0), new ArenaCopy.BlockKey("nordtal", 2, 64, 0)),
+                placed);
+    }
+
+    @Test
+    void saveOffloadsGzipWriteAndRestoreWaitsForInFlightWrite() throws InterruptedException {
+        final PolygonArea area = new PolygonArea(
+                "Arena",
+                "nordtal",
+                List.of(new Corner(0, 0), new Corner(1, 0), new Corner(1, 1), new Corner(0, 1)),
+                64,
+                64);
+        final File file = tempDir.resolve(ArenaCopy.FILE).toFile();
+        final CountDownLatch writeStarted = new CountDownLatch(1);
+        final CountDownLatch allowWrite = new CountDownLatch(1);
+        final AtomicReference<Thread> captureThread = new AtomicReference<>();
+        final AtomicReference<Thread> writeThread = new AtomicReference<>();
+
+        final ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            final ArenaCopy copy = new ArenaCopy(
+                    Logger.getLogger("test"), file, gatedExecutor(executor, writeStarted, allowWrite, writeThread));
+
+            final Thread caller = Thread.currentThread();
+            assertTrue(copy.save(
+                    new PolygonAreas(List.of(area)),
+                    "nordtal"::equals,
+                    capturedArea -> {
+                        captureThread.set(Thread.currentThread());
+                        return "payload".getBytes(StandardCharsets.UTF_8);
+                    },
+                    () -> {}));
+
+            assertEquals(caller, captureThread.get(), "capture runs on caller thread");
+            assertTrue(writeStarted.await(5, TimeUnit.SECONDS));
+            assertFalse(file.exists(), "gzip write is still offloaded and not finished while blocked");
+
+            allowWrite.countDown();
+            final AtomicInteger loadedCount = new AtomicInteger();
+            copy.restore(
+                    "nordtal"::equals,
+                    bytes -> {
+                        assertEquals("payload", new String(bytes, StandardCharsets.UTF_8));
+                        loadedCount.incrementAndGet();
+                        return List.of();
+                    },
+                    (w, x, y, z, state) -> {},
+                    areas -> {});
+
+            assertFalse(caller.equals(writeThread.get()), "gzip write runs off the caller thread");
+            assertEquals(1, loadedCount.get(), "restore waits for the offloaded write before reading");
+            assertFalse(file.exists(), "snapshot file is deleted after restore");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static java.util.concurrent.Executor gatedExecutor(
+            final ExecutorService executor,
+            final CountDownLatch started,
+            final CountDownLatch allow,
+            final AtomicReference<Thread> workerThread) {
+        return task -> executor.execute(() -> {
+            workerThread.set(Thread.currentThread());
+            started.countDown();
+            try {
+                assertTrue(allow.await(5, TimeUnit.SECONDS));
+            } catch (final InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            task.run();
+        });
+    }
+
     private static List<BlockState> gridStates(final int sizeX, final int sizeY, final int sizeZ) {
         final List<BlockState> states = new ArrayList<>();
         for (int x = 0; x < sizeX; x++) {
@@ -175,16 +286,35 @@ class ArenaCopyTest {
 
     @SuppressWarnings("ReferenceEquality")
     private static BlockState fakeBlockState(final int x, final int y, final int z) {
+        return fakeBlockState(x, y, z, null, false);
+    }
+
+    @SuppressWarnings("ReferenceEquality")
+    private static BlockState fakeBlockState(
+            final int x, final int y, final int z, final @Nullable BlockData data, final boolean tileState) {
+        final Class<?>[] interfaces = tileState ? new Class<?>[] {TileState.class} : new Class<?>[] {BlockState.class};
         return (BlockState) Proxy.newProxyInstance(
-                BlockState.class.getClassLoader(),
-                new Class<?>[] {BlockState.class},
-                (proxy, method, args) -> switch (method.getName()) {
+                BlockState.class.getClassLoader(), interfaces, (proxy, method, args) -> switch (method.getName()) {
                     case "getX" -> x;
                     case "getY" -> y;
                     case "getZ" -> z;
+                    case "getBlockData" -> data;
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     case "toString" -> "FakeBlockState(" + x + "," + y + "," + z + ")";
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static BlockData fakeBlockData(final String value) {
+        return (BlockData) Proxy.newProxyInstance(
+                BlockData.class.getClassLoader(),
+                new Class<?>[] {BlockData.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getAsString" -> value;
+                    case "hashCode" -> value.hashCode();
+                    case "equals" -> args[0] instanceof BlockData other && value.equals(other.getAsString());
+                    case "toString" -> value;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

@@ -182,6 +182,9 @@ export type TextArgs = {
   "check.block.unknown": {
     block: Arg["text"]
   }
+  "check.contraction": {
+    word: Arg["text"]
+  }
   "check.synonym": {
     word: Arg["text"]
     term: Arg["text"]

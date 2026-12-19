@@ -19,7 +19,6 @@ const OWN_COLOUR = [
 /** Files whose colours are content, each with what it draws. */
 const EXEMPT = new Map<string, string>([
   ["lib/rich-text.ts", "Minecraft's chat colours"],
-  ["components/steward/message-preview.tsx", "Minecraft's white, the colour of unstyled game text"],
   ["components/steward/message-editor/preview.tsx", "the game's and Discord's own surfaces in the previews"],
   ["components/steward/message-editor/document-preview.tsx", "Discord's own surfaces in a document's preview"],
   ["components/steward/message-editor/colour-menu.tsx", "a colour a person picks for a text"],

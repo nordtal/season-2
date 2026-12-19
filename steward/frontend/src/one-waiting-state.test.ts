@@ -74,10 +74,6 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "The glyphs only draw the glyph pills and fill the glyph menu; until they arrive a glyph shows as its name.",
   ],
   [
-    "components/steward/message-preview.tsx",
-    "The tones and glyphs only colour a line of text drawn from the start; until they arrive it is drawn plain.",
-  ],
-  [
     "app/step-up.tsx",
     "useMe is read for one number in a sentence, behind a default of five minutes. There is no" +
       " surface to reserve.",

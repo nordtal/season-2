@@ -19,12 +19,6 @@ type RouteTabOptions<T extends string> = {
   available?: readonly T[]
   /** The search keys that survive a switch to a tab, such as the open settings `file`. */
   keep?: Partial<Record<T, readonly string[]>>
-  /**
-   * Old `#hash` anchors that still open a tab, rewritten to `?tab=` on arrival. An anchor that led to one setting is
-   * rewritten to `?field=` as well, so the page still scrolls to that control. Set `keepHash` to preserve the section
-   * `#hash` for in-page scrolling.
-   */
-  legacyHashes?: Readonly<Record<string, T | { tab: T; field?: string; keepHash?: boolean }>>
   /** Other `?tab=` names that open a tab, rewritten to its own name on arrival with the other search keys kept. */
   aliases?: Readonly<Record<string, T>>
 }
@@ -35,31 +29,23 @@ type RouteTabOptions<T extends string> = {
  */
 export function useRouteTab<T extends string>(
   tabs: readonly T[],
-  { fallback, available, keep, legacyHashes, aliases }: RouteTabOptions<T>,
+  { fallback, available, keep, aliases }: RouteTabOptions<T>,
 ): [T, (next: string) => void] {
   const search: Record<string, unknown> = useSearch({ strict: false })
-  const hash = useLocation({ select: (location) => location.hash })
   const pathname = useLocation({ select: (location) => location.pathname })
   const router = useRouter()
   /** Every page's own search type differs, so this writes the URL through the router's own serializer. */
   const replace = useCallback(
-    (next: Record<string, unknown>, preserveHash?: string) => {
+    (next: Record<string, unknown>) => {
       const { listOrigin } = router.history.location.state
-      router.history.replace(
-        pathname + router.options.stringifySearch(next) + (preserveHash ? `#${preserveHash}` : ""),
-        { listOrigin },
-      )
+      router.history.replace(pathname + router.options.stringifySearch(next), { listOrigin })
     },
     [router, pathname],
   )
   const raw = typeof search.tab === "string" ? search.tab : undefined
   const named = tabs.find((each) => each === raw)
-  const anchor = legacyHashes?.[hash]
-  const legacy = typeof anchor === "object" ? anchor.tab : anchor
-  const legacyField = typeof anchor === "object" ? anchor.field : undefined
-  const keepLegacyHash = typeof anchor === "object" && anchor.keepHash === true
   const aliased = named === undefined && raw !== undefined ? aliases?.[raw] : undefined
-  const tab = named ?? aliased ?? legacy ?? fallback
+  const tab = named ?? aliased ?? fallback
 
   const latest = useRef({ tabs, search, keep, fallback, replace })
   useEffect(() => {
@@ -74,13 +60,6 @@ export function useRouteTab<T extends string>(
     for (const key of kept?.[next] ?? []) if (now[key] !== undefined) carried[key] = now[key]
     write(next === home ? carried : { ...carried, tab: next })
   }, [])
-
-  useEffect(() => {
-    if (legacy === undefined) return
-    if (keepLegacyHash && named === legacy) return
-    const opened = legacy === fallback ? {} : { tab: legacy }
-    replace(legacyField === undefined ? opened : { ...opened, field: legacyField }, keepLegacyHash ? hash : undefined)
-  }, [legacy, legacyField, keepLegacyHash, named, hash, fallback, replace])
 
   useEffect(() => {
     if (aliased === undefined) return

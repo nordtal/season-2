@@ -122,7 +122,6 @@ export function useSaveConfig(file: string) {
       }
       if (file === "smp/milestones" || file === "smp/custom-border") {
         void client.invalidateQueries({ queryKey: keys.milestonesEditor })
-        void client.invalidateQueries({ queryKey: keys.smpTrack })
       }
     },
     onError: (failure) => {
@@ -163,7 +162,6 @@ export function useSaveConfigBatch() {
         )
       ) {
         void client.invalidateQueries({ queryKey: keys.milestonesEditor })
-        void client.invalidateQueries({ queryKey: keys.smpTrack })
       }
     },
     onError: (failure, groups) => {

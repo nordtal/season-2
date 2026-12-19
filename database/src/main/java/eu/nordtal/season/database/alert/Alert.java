@@ -178,13 +178,13 @@ public record Alert(
                         ? ((JournalDetail.RunFailed) Objects.requireNonNull(detail))
                                 .kind()
                                 .page(((JournalDetail.RunFailed) detail).run())
-                        : "/backups";
+                        : "/operations?tab=backups";
             case UPDATES ->
                 action == JournalAction.RUN_FAILED
                         ? ((JournalDetail.RunFailed) Objects.requireNonNull(detail))
                                 .kind()
                                 .page(((JournalDetail.RunFailed) detail).run())
-                        : "/updates";
+                        : "/operations";
             case NETWORK -> "/network";
             case PAYMENTS -> "/payments";
             case USERS -> "/users";

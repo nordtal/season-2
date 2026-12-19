@@ -7,8 +7,8 @@ import {
   alertsForBackups,
   alertsForHostMetric,
   alertsForNavEntry,
-  alertsForPath,
   alertsForService,
+  alertsForUpdates,
   currentAlerts,
   deduplicateAlerts,
   formatAlertMessage,
@@ -91,7 +91,7 @@ describe("formatAlertMessage and alertParts", () => {
       subject: "offsite copy",
       title: { key: "alert.no-offsite", args: {} },
       detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
-      path: "/backups",
+      path: "/operations?tab=backups",
     })
     expect(alertParts(noOffsite)).toEqual({ title: "No offsite copy yet" })
 
@@ -101,7 +101,7 @@ describe("formatAlertMessage and alertParts", () => {
       subject: "database dump",
       title: { key: "alert.no-dump", args: {} },
       detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "database dump" } } }],
-      path: "/backups",
+      path: "/operations?tab=backups",
     })
     expect(alertParts(noDump)).toEqual({ title: "There is no database dump" })
 
@@ -121,7 +121,7 @@ describe("alertAccessibleSummary", () => {
       subject: "database dump",
       title: { key: "alert.no-dump", args: {} },
       detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "database dump" } } }],
-      path: "/backups",
+      path: "/operations?tab=backups",
     })
     const noOffsite = makeAlert({
       type: "backup",
@@ -129,7 +129,7 @@ describe("alertAccessibleSummary", () => {
       subject: "offsite copy",
       title: { key: "alert.no-offsite", args: {} },
       detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
-      path: "/backups",
+      path: "/operations?tab=backups",
     })
     expect(alertAccessibleSummary([noOffsite])).toBe("No offsite copy yet")
     expect(alertAccessibleSummary([noDump, noOffsite])).toBe("There is no database dump. No offsite copy yet")
@@ -143,7 +143,7 @@ describe("alertAccessibleSummary", () => {
       subject: "offsite copy",
       title: { key: "alert.no-offsite", args: {} },
       detail: [],
-      path: "/backups",
+      path: "/operations?tab=backups",
     })
     expect(alertAccessibleSummary([serviceDown, noOffsite])).toBe(
       "Hunger Games is not running. Hunger Games: Docker reports the state exited. No offsite copy yet",
@@ -159,9 +159,9 @@ describe("navigation and entity filters", () => {
       { service: "postgres", group: "infrastructure" as const },
       { service: "hunger-games", group: "game" as const },
     ]
-    expect(navEntryIdForAlert(makeAlert({ path: "/backups", target: { kind: "backups" } }), groups, services)).toBe(
-      "operations",
-    )
+    expect(
+      navEntryIdForAlert(makeAlert({ path: "/operations?tab=backups", target: { kind: "backups" } }), groups, services),
+    ).toBe("operations")
     expect(navEntryIdForAlert(makeAlert({ path: "/", target: { kind: "overview" } }), groups, services)).toBe(
       "overview",
     )
@@ -214,7 +214,7 @@ describe("navigation and entity filters", () => {
       subject: "database dump",
       title: { key: "alert.no-dump", args: {} },
       detail: [],
-      path: "/backups",
+      path: "/operations?tab=backups",
     })
     const offsite = makeAlert({
       type: "backup",
@@ -222,14 +222,28 @@ describe("navigation and entity filters", () => {
       subject: "offsite copy",
       title: { key: "alert.no-offsite", args: {} },
       detail: [],
-      path: "/backups",
+      path: "/operations?tab=backups",
     })
     const disk = makeAlert({ type: "disk", level: "warn", subject: "disk", path: "/" })
     expect(alertsForBackups([local, offsite, disk], "all")).toEqual([local, offsite])
     expect(alertsForBackups([local, offsite, disk], "local")).toEqual([local])
     expect(alertsForBackups([local, offsite, disk], "offsite")).toEqual([offsite])
     expect(alertsForHostMetric([local, offsite, disk], "disk")).toEqual([disk])
-    expect(alertsForPath("/backups", [local, disk])).toEqual([local])
+    const drift = makeAlert({
+      type: "drift",
+      level: "warn",
+      subject: "smp",
+      path: "/operations",
+      target: { kind: "updates" },
+    })
+    const failedRun = makeAlert({
+      type: "run",
+      level: "down",
+      subject: "9",
+      path: "/runs/9",
+      target: { kind: "updates" },
+    })
+    expect(alertsForUpdates([local, drift, failedRun, disk])).toEqual([drift])
   })
 
   it("partitions service alerts into state badge alerts only when the service is down", () => {

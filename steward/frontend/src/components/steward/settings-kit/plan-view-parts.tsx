@@ -12,8 +12,6 @@ import { cn } from "@/lib/utils"
 
 export type PlanPoint = { x: number; z: number }
 
-export type PlanCircle = { id: string; label: string; centre: PlanPoint; diameter: number }
-
 export type PlanSquare = { id: string; label: string; centre: PlanPoint; diameter: number; hint?: string }
 
 export type PlanPolygon = {
@@ -95,17 +93,8 @@ export function polygonArea(corners: readonly PlanPoint[]): number {
 }
 
 /** Every point a set of shapes reaches, for fitting the view. */
-export function extentOf(
-  circles: PlanCircle[],
-  polygons: PlanPolygon[],
-  markers: PlanMarker[],
-  squares: PlanSquare[] = [],
-): PlanPoint[] {
+export function extentOf(polygons: PlanPolygon[], markers: PlanMarker[], squares: PlanSquare[] = []): PlanPoint[] {
   return [
-    ...circles.flatMap(({ centre, diameter }) => [
-      { x: centre.x - diameter / 2, z: centre.z - diameter / 2 },
-      { x: centre.x + diameter / 2, z: centre.z + diameter / 2 },
-    ]),
     ...squares.flatMap(({ centre, diameter }) => [
       { x: centre.x - diameter / 2, z: centre.z - diameter / 2 },
       { x: centre.x + diameter / 2, z: centre.z + diameter / 2 },

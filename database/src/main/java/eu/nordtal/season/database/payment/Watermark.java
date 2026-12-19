@@ -13,7 +13,6 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The time before which the payment poll ignores payments. The first start writes it.
- * The {@code payment.watermark} override wins, but the stored value is still written.
  */
 public final class Watermark {
 
@@ -24,21 +23,13 @@ public final class Watermark {
     /**
      * Returns the cut-off and writes the first-start value if none is stored.
      *
-     * @param configured {@code payment.watermark} of the {@code access} group, normally blank
      * @param now this start, the cut-off if none is stored
      */
-    public static Instant resolve(final Jdbi jdbi, final String configured, final Instant now) {
+    public static Instant resolve(final Jdbi jdbi, final Instant now) {
         final WatermarkDao dao = jdbi.onDemand(WatermarkDao.class);
 
-        // Written even with an override, so removing it falls back to the first start.
         if (dao.writeIfAbsent(now.atOffset(ZoneOffset.UTC)) == 1) {
             log.info("payment watermark stored: watermark={}", now);
-        }
-
-        if (configured != null && !configured.isBlank()) {
-            final Instant override = Instant.parse(configured.trim());
-            log.info("payment watermark override used: watermark={}", override);
-            return override;
         }
 
         final Instant watermark = stored(jdbi)

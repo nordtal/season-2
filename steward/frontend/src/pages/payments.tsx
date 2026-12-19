@@ -39,7 +39,6 @@ import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { CurrencyInput } from "@/components/steward/settings-kit/fields"
-import { fieldId } from "@/lib/setting-groups"
 
 const PaymentSettings = lazyTopic(() => import("@/components/steward/settings-topics/payments"), "PaymentSettings")
 
@@ -448,7 +447,7 @@ const BY_DEADLINE: Sort = { key: "deadline", descending: true }
  */
 export function PaymentsPage() {
   const field = useRouteField()
-  const [tab, setTab] = useRouteTab(PAYMENTS_TABS, { fallback: "requests", legacyHashes: LEGACY_SETTINGS_HASHES })
+  const [tab, setTab] = useRouteTab(PAYMENTS_TABS, { fallback: "requests" })
   return (
     <PageTabs value={tab} onValueChange={setTab} className="gap-4">
       <PageHead
@@ -485,16 +484,6 @@ export function PaymentsPage() {
 type PaymentsTab = "requests" | "paid" | "history" | "settings"
 
 const PAYMENTS_TABS: readonly PaymentsTab[] = ["requests", "paid", "history", "settings"]
-
-const BUNQ_POLLING = { tab: "settings", field: fieldId("steward/steward", "bunq.poll-interval-seconds") } as const
-
-const LEGACY_SETTINGS_HASHES: Readonly<Record<string, PaymentsTab | typeof BUNQ_POLLING>> = {
-  "prices-and-bunq": "settings",
-  "payment-settings": "settings",
-  prices: "settings",
-  bunq: BUNQ_POLLING,
-  "bunq-polling": BUNQ_POLLING,
-}
 
 export { paymentsSearch }
 

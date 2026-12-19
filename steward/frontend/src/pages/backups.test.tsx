@@ -51,23 +51,6 @@ describe("BackupsPage - the backup settings panel", () => {
     scrollIntoView.mockRestore()
   })
 
-  it("opens Updates from the older tab=available link even with a storage anchor", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    const { history } = draw("?tab=available#backup-settings")
-
-    await waitFor(() => expect(history.location.search).toBe(""))
-    expect(screen.getByRole("tab", { name: "Updates" }).getAttribute("aria-selected")).toBe("true")
-    expect(screen.queryByRole("region", { name: "Backup schedule" })).toBeNull()
-  })
-
-  it("opens Updates from the older tab=available link beside a storage field or OAuth result", async () => {
-    vi.stubGlobal("fetch", backend({}))
-    const { history } = draw("?tab=available&google=connected&field=keep-days")
-
-    await waitFor(() => expect(history.location.search).toBe(""))
-    expect(screen.getByRole("tab", { name: "Updates" }).getAttribute("aria-selected")).toBe("true")
-  })
-
   it("opens Schedule & Storage for a settings field link that names no tab", async () => {
     vi.stubGlobal("fetch", backend({}))
     draw("?field=keep-days")

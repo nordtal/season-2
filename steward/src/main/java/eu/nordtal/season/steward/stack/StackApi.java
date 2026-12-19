@@ -118,9 +118,6 @@ public final class StackApi implements AutoCloseable {
 
     private static final Duration AVAILABLE_TTL = Duration.ofHours(6);
 
-    /** The resolve, or {@code null} without sources, which makes the endpoint answer 503. */
-    final @Nullable Refreshed<AgentWire.Resolve> available;
-
     /** Shared update preview cache and check attempts, or {@code null} without sources. */
     final @Nullable UpdateChecks updateChecks;
 
@@ -146,7 +143,7 @@ public final class StackApi implements AutoCloseable {
      *
      * @param updates the run inbox
      * @param online the player counts and the player list
-     * @param resolve steward-agent's resolve, or {@code null}, which makes the endpoint answer 503
+     * @param updateChecksEnabled whether update previews and checks are enabled; {@code false} answers 503
      * @param messageOverrides the message overrides
      * @param documentStore the admins' documents and images
      * @param nightly the current schedule
@@ -159,7 +156,7 @@ public final class StackApi implements AutoCloseable {
             final UpdateDirectory updates,
             final Supplier<Nightly> nightly,
             final ServicesApi online,
-            final @Nullable Supplier<AgentWire.Resolve> resolve,
+            final boolean updateChecksEnabled,
             final PluginsForward plugins,
             final MessageOverrideStore messageOverrides,
             final AdminBlockStore adminBlocks,
@@ -175,7 +172,7 @@ public final class StackApi implements AutoCloseable {
                 updates,
                 nightly,
                 online,
-                resolve,
+                updateChecksEnabled,
                 plugins,
                 messageOverrides,
                 adminBlocks,
@@ -196,7 +193,7 @@ public final class StackApi implements AutoCloseable {
             final UpdateDirectory updates,
             final Supplier<Nightly> nightly,
             final ServicesApi online,
-            final @Nullable Supplier<AgentWire.Resolve> resolve,
+            final boolean updateChecksEnabled,
             final PluginsForward plugins,
             final MessageOverrideStore messageOverrides,
             final AdminBlockStore adminBlocks,
@@ -233,17 +230,14 @@ public final class StackApi implements AutoCloseable {
         this.drift = new Refreshed<>(
                 () -> new Drift(agent.images(), clock.instant()), DRIFT_TTL, driftRefresh, clock::instant);
         final Executor availableRefresh = scheduler.serial();
-        this.available =
-                resolve == null ? null : new Refreshed<>(resolve, AVAILABLE_TTL, availableRefresh, clock::instant);
-        this.updateChecks = resolve == null
+        this.updateChecks = !updateChecksEnabled
                 ? null
-                : new UpdateChecks(agent::planPreview, AVAILABLE_TTL, availableRefresh, clock::instant, () -> {
-                    final Refreshed<AgentWire.Resolve> current = this.available;
-                    if (current != null) {
-                        current.invalidate();
-                    }
-                    this.updateCheckListener.run();
-                });
+                : new UpdateChecks(
+                        agent::planPreview,
+                        AVAILABLE_TTL,
+                        availableRefresh,
+                        clock::instant,
+                        () -> this.updateCheckListener.run());
         this.packProbe = PackProbe.web(Waiting.on(clock));
         this.deadPack = new Refreshed<>(() -> deadPack(publishedPacks), PACK_TTL, driftRefresh, clock::instant);
     }

@@ -121,7 +121,7 @@ export function NotificationsDialog({ state }: { state: NotificationActions }) {
           <div className="border-t border-border pt-3">
             <Link
               to="/journal"
-              hash="alert-thresholds"
+              search={{ tab: "alerts" }}
               onClick={() => state.setOpen(false)}
               className="inline-flex items-center gap-1.5 rounded-sm text-body text-primary-text outline-none tap-target hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >

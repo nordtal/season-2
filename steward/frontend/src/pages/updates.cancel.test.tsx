@@ -54,7 +54,7 @@ function backend(runs: Run[], onCancel?: () => Response): Mock<typeof fetch> {
       const [first] = runs
       return onCancel ? onCancel() : json(200, { ...first, status: "CANCELLED" })
     }
-    if (url.startsWith("/api/updates/preview") || url.startsWith("/api/updates/available")) {
+    if (url.startsWith("/api/updates/preview")) {
       const now = new Date().toISOString()
       return json(200, {
         scope: [],

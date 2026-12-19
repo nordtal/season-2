@@ -383,7 +383,7 @@ function DuelsPlan({
         world: activeWorld,
         "min-y": -64,
         "max-y": 320,
-        corners: starterCorners({ x: refSpot.x, z: refSpot.z }, extentOf([], polygons, markers), 16),
+        corners: starterCorners({ x: refSpot.x, z: refSpot.z }, extentOf(polygons, markers), 16),
       },
     ])
     select({ polygon: `${kind}:${existing.length}` })
@@ -599,7 +599,7 @@ function DuelsPlan({
                   onStart: () =>
                     duels.write(
                       cornersPath,
-                      starterCorners({ x: refSpot.x, z: refSpot.z }, extentOf([], polygons, markers), 16),
+                      starterCorners({ x: refSpot.x, z: refSpot.z }, extentOf(polygons, markers), 16),
                     ),
                 },
               }

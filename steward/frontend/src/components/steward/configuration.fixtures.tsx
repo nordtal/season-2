@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import { vi } from "vitest"
 
 import { ServiceSettings } from "@/components/steward/settings"
-import type { ConfigEntry, ConfigLocation, PluginDescriptor, PluginFile, PluginFileView } from "@/lib/api"
+import type { ConfigEntry, ConfigLocation, PluginFile, PluginFileView } from "@/lib/api"
 import { configSaved, words } from "@/lib/query-fixtures"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
@@ -122,7 +122,6 @@ function overridesOf(document: Record<string, unknown>): Record<string, unknown>
 /** One `/api/setting-groups/<path>` answer per fixture file, keyed the way the route is called. */
 export function backend(
   documents: Record<string, Omit<ConfigLocation, "overrides"> & Record<string, unknown>>,
-  descriptors: PluginDescriptor[] = [],
   /** Third-party plugin files, by `<plugin>/<path>`; a service with none has no plugins folder. */
   plugins: Record<string, PluginFileView> = {},
 ) {
@@ -143,7 +142,6 @@ export function backend(
   }))
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string, init?: RequestInit) => {
     if (url === "/api/setting-groups") return json(listing)
-    if (url === "/api/descriptors") return json(descriptors)
     if (url === "/api/discord/channels") return json(GUILD_UNAVAILABLE)
     const service = /^\/api\/services\/([^/?]+)(\/.*)?$/.exec(url)
     if (service) {

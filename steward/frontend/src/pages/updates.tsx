@@ -19,7 +19,7 @@ import { LOCALE, count, dateTime, relative } from "@/lib/format"
 import { message, t } from "@/lib/texts"
 import { shortHexDigest, workKeyOfChange } from "@/lib/update-preview"
 import { versionJump } from "@/lib/version-jump"
-import { alertsForPath, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
+import { alertsForUpdates, alertsUnavailableCause, currentAlerts } from "@/lib/alerts"
 import { useAlerts, useCheckUpdates, useLastUpdateCheckError, useSchedule, useUpdatePreview } from "@/lib/queries"
 import { useRunLock } from "@/lib/run-lock"
 import { Panel } from "@/components/steward/panel"
@@ -96,7 +96,7 @@ export function diagnosePreview(plan: UpdatePreview | undefined): PreviewDiagnos
 export function AvailableOperationsState() {
   const alerts = useAlerts()
   const alertsUnavailable = alertsUnavailableCause(alerts)
-  const updateAlerts = alertsForPath("/updates", currentAlerts(alerts))
+  const updateAlerts = alertsForUpdates(currentAlerts(alerts))
   if (alertsUnavailable) return <AlertsUnavailableBadge cause={alertsUnavailable} />
   if (updateAlerts.length > 0) return <AlertCue alerts={updateAlerts} />
   return null

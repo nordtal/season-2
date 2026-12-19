@@ -324,9 +324,7 @@ describe("alert thresholds link and focus handling", () => {
     await screen.findByText("iPhone, Safari")
 
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
-    expect(screen.getByRole("link", { name: "Alert thresholds" }).getAttribute("href")).toBe(
-      "/journal#alert-thresholds",
-    )
+    expect(screen.getByRole("link", { name: "Alert thresholds" }).getAttribute("href")).toBe("/journal?tab=alerts")
   })
 
   it("does not auto-focus the bottom device test button on open", async () => {

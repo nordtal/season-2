@@ -9,7 +9,7 @@ import {
   useMessageSyntax,
   useMessageTexts,
   usePluginFilesOf,
-  useRuns,
+  useRunsPage,
   useServices,
   useTopology,
   useTranslationBlocks,
@@ -36,7 +36,7 @@ const navigateSpy = vi.fn<(options: Record<string, unknown>) => void>()
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateSpy }))
 
 vi.mock("@/lib/queries", () => ({
-  useRuns: vi.fn<typeof useRuns>(),
+  useRunsPage: vi.fn<typeof useRunsPage>(),
   useConfigs: vi.fn<typeof useConfigs>(),
   useMessageTexts: vi.fn<typeof useMessageTexts>(),
   useTopology: vi.fn<typeof useTopology>(),
@@ -63,7 +63,7 @@ vi.mock("@/lib/queries-announcements", () => ({
 }))
 
 beforeEach(() => {
-  vi.mocked(useRuns).mockReturnValue(queryResult([]))
+  vi.mocked(useRunsPage).mockReturnValue(queryResult({ items: [], next: undefined, offset: 0 }))
   vi.mocked(usePeoplePage).mockReturnValue(
     queryResult({ items: [], total: 0, adminNames: {}, revocableBranchSizes: {}, openPaymentDeadlines: {} }),
   )
@@ -94,7 +94,7 @@ afterEach(() => {
   cleanup()
   window.innerWidth = 1024
   navigateSpy.mockClear()
-  vi.mocked(useRuns).mockReset()
+  vi.mocked(useRunsPage).mockReset()
   vi.mocked(useNpcs).mockReset()
   vi.mocked(useConfigs).mockReset()
   vi.mocked(useMessageTexts).mockReset()
@@ -276,31 +276,35 @@ describe("CommandPalette - finding a run", () => {
   })
 
   it('finds the failed backup run on "report"', async () => {
-    vi.mocked(useRuns).mockReturnValue(queryResult([run()]))
+    vi.mocked(useRunsPage).mockReturnValue(queryResult({ items: [run()], next: undefined, offset: 0 }))
     await search("report")
     expect(screen.queryByText(/Run #91/)).not.toBeNull()
   })
 
   it('finds the failed backup run on "archive"', async () => {
-    vi.mocked(useRuns).mockReturnValue(queryResult([run()]))
+    vi.mocked(useRunsPage).mockReturnValue(queryResult({ items: [run()], next: undefined, offset: 0 }))
     await search("archive")
     expect(screen.queryByText(/Run #91/)).not.toBeNull()
   })
 
   it("makes a run findable by its outcome, not only by its kind", async () => {
-    vi.mocked(useRuns).mockReturnValue(queryResult([run({ id: 12, kind: "UPDATE", status: "FAILED" })]))
+    vi.mocked(useRunsPage).mockReturnValue(
+      queryResult({ items: [run({ id: 12, kind: "UPDATE", status: "FAILED" })], next: undefined, offset: 0 }),
+    )
     await search("failed")
     expect(screen.queryByText(/Run #12/)).not.toBeNull()
   })
 
   it("makes a run findable by its kind, e.g. a restart", async () => {
-    vi.mocked(useRuns).mockReturnValue(queryResult([run({ id: 7, kind: "RESTART", status: "DONE" })]))
+    vi.mocked(useRunsPage).mockReturnValue(
+      queryResult({ items: [run({ id: 7, kind: "RESTART", status: "DONE" })], next: undefined, offset: 0 }),
+    )
     await search("restart")
     expect(screen.queryByText(/Run #7/)).not.toBeNull()
   })
 
   it('selecting a run entry navigates to that run, not to "latest"', async () => {
-    vi.mocked(useRuns).mockReturnValue(queryResult([run({ id: 91 })]))
+    vi.mocked(useRunsPage).mockReturnValue(queryResult({ items: [run({ id: 91 })], next: undefined, offset: 0 }))
     await search("report")
     const item = await screen.findByText(/Run #91/)
     fireEvent.click(item)

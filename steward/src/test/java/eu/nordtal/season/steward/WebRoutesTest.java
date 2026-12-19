@@ -268,24 +268,24 @@ class WebRoutesTest extends WebTestSupport {
             assertEquals("BACKUP", item.getAsJsonObject().get("kind").getAsString());
         }
 
-        final JsonArray combined =
-                GSON.fromJson(get("/api/updates?kind=BACKUP&kind=START&limit=2").body(), JsonArray.class);
-        assertEquals(2, combined.size());
-        assertEquals(secondId, combined.get(0).getAsJsonObject().get("id").getAsLong());
-        assertEquals(firstId, combined.get(1).getAsJsonObject().get("id").getAsLong());
-
-        final HttpResponse<String> pageOne = get("/api/updates?kind=BACKUP,START&limit=1");
+        final HttpResponse<String> pageOne = get("/api/updates?limit=1");
         assertEquals(200, pageOne.statusCode());
-        assertEquals(
-                java.util.Optional.of(String.valueOf(secondId)),
-                pageOne.headers().firstValue("X-Next-Cursor"));
+        final JsonArray firstPageRows = GSON.fromJson(pageOne.body(), JsonArray.class);
+        assertEquals(1, firstPageRows.size());
+        assertEquals(secondId, firstPageRows.get(0).getAsJsonObject().get("id").getAsLong());
+        final String nextCursor = pageOne.headers().firstValue("X-Next-Cursor").orElseThrow();
 
         final JsonArray pageTwo = GSON.fromJson(
-                get("/api/updates?kind=BACKUP,START&limit=1&before=" + secondId).body(), JsonArray.class);
+                get("/api/updates?limit=1&after="
+                                + java.net.URLEncoder.encode(nextCursor, java.nio.charset.StandardCharsets.UTF_8))
+                        .body(),
+                JsonArray.class);
         assertEquals(1, pageTwo.size());
         assertEquals(firstId, pageTwo.get(0).getAsJsonObject().get("id").getAsLong());
 
         assertEquals(400, get("/api/updates?kind=NO_SUCH_KIND").statusCode());
+        assertEquals(400, get("/api/updates?kind=BACKUP,START").statusCode());
+        assertEquals(400, get("/api/updates?before=" + secondId).statusCode());
         assertEquals(400, get("/api/updates?before=not-a-number").statusCode());
     }
 

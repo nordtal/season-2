@@ -16,7 +16,6 @@ import {
 import {
   PlanView,
   TerrainStatusBar,
-  type PlanCircle,
   type PlanExceptionMarker,
   type PlanMarker,
   type PlanPoint,
@@ -122,7 +121,6 @@ export function AreaPlanEditor({
   onWorldChange,
   worldActions,
   planLabel,
-  circles = [],
   squares = [],
   polygons,
   markers = [],
@@ -165,7 +163,6 @@ export function AreaPlanEditor({
   onWorldChange: (world: string) => void
   worldActions?: ReactNode
   planLabel: string
-  circles?: PlanCircle[]
   squares?: PlanSquare[]
   polygons: PlanPolygon[]
   markers?: PlanMarker[]
@@ -346,7 +343,6 @@ export function AreaPlanEditor({
     <PlanView
       key={activeWorld}
       label={planLabel}
-      circles={circles}
       squares={squares}
       polygons={polygons}
       markers={markers}

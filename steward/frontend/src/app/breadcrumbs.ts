@@ -22,8 +22,6 @@ const SECTIONS = new Set([
   "payments",
   "operations",
   "runs",
-  "updates",
-  "backups",
   "journal",
   "system",
   "account",
@@ -49,8 +47,7 @@ function npcId(pathname: string): string | undefined {
 
 /** How the page below a section that lists runs names the run in its path. */
 function runLabel(section: string | undefined, segment: string): string | undefined {
-  if (section === "runs" || section === "updates" || section === "backups")
-    return t("steward.operations.run", { id: segment })
+  if (section === "runs") return t("steward.operations.run", { id: segment })
   return undefined
 }
 

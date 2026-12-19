@@ -523,7 +523,7 @@ function Border({
                 onCornerChange: (index, axis, value) => walls.write(`${cornersPath}.${index}.${axis}`, value),
                 onCornerProblem: (index, axis, problem) => walls.unread(`${cornersPath}.${index}.${axis}`, problem),
                 onChange: (corners) => writeCorners(area, corners),
-                onStart: () => writeCorners(area, starterCorners(borderCentre, extentOf([], polygons, [], squares))),
+                onStart: () => writeCorners(area, starterCorners(borderCentre, extentOf(polygons, [], squares))),
               },
             }
           : null
@@ -610,7 +610,7 @@ function Border({
                 onAdd: () => {
                   writeAreas([
                     ...areas,
-                    { name: "", corners: starterCorners(borderCentre, extentOf([], polygons, [], squares)) },
+                    { name: "", corners: starterCorners(borderCentre, extentOf(polygons, [], squares)) },
                   ])
                   select({ polygon: String(areas.length) })
                 },

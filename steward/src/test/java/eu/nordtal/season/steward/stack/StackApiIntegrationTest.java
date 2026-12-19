@@ -18,7 +18,6 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -177,25 +176,6 @@ class StackApiIntegrationTest {
         assertTrue(one.has("digests"));
         final int capacity = one.get("logCapacity").getAsInt();
         assertTrue(capacity >= 0 && capacity <= StackApi.LOG_CAPACITY_MAX, "capacity " + capacity);
-    }
-
-    @Test
-    void theDescriptorInAPluginsJarIsPassedThroughWithItsEditors() throws Exception {
-        final Path jar = agent.configs.resolve("smp/smp-0.11.0.jar");
-        eu.nordtal.season.stewardagent.PluginJars.write(
-                jar, "{\"id\": \"smp\", \"editors\": {\"milestones\": \"milestones\"}}", java.util.Map.of());
-        try {
-            final JsonArray descriptors = GSON.fromJson(get("/api/descriptors"), JsonArray.class);
-
-            assertEquals(1, descriptors.size(), descriptors.toString());
-            final JsonObject smp = descriptors.get(0).getAsJsonObject();
-            assertEquals(Set.of("service", "id", "editors"), smp.keySet());
-            assertEquals(
-                    "milestones",
-                    smp.getAsJsonObject("editors").get("milestones").getAsString());
-        } finally {
-            java.nio.file.Files.deleteIfExists(jar);
-        }
     }
 
     @Test

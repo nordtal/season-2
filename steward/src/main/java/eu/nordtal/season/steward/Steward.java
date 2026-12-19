@@ -318,7 +318,7 @@ public final class Steward {
                 },
                 new eu.nordtal.season.steward.stack.ServicesApi(
                         OnlineDirectory.using(database.dataSource(), CLOCK), data.roster(), CLOCK),
-                agent::plan,
+                true,
                 new PluginsForward(agent, data.updates()),
                 eu.nordtal.season.database.message.MessageOverrideStore.using(database.dataSource()),
                 eu.nordtal.season.database.message.AdminBlockStore.using(database.dataSource()),

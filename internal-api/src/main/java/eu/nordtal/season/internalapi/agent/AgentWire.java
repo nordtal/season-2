@@ -57,9 +57,6 @@ public final class AgentWire {
      */
     public static final String BUNDLE = BUNDLES + "/{service}";
 
-    /** The descriptor of every jar of ours on the stack: a list of {@link Descriptor}. */
-    public static final String DESCRIPTORS = "/api/descriptors";
-
     /** The sampler's rounds after {@code ?after=} (an ISO instant), oldest first: a list of {@link Round}. */
     public static final String SAMPLES = "/api/samples";
 
@@ -485,14 +482,6 @@ public final class AgentWire {
      * @param module the plugin's name as its jar is named, or the empty string for a standalone jar
      */
     public record BundleRef(String service, String module) {}
-
-    /**
-     * The {@code nordtal-plugin.json} of one jar on one service.
-     *
-     * @param id the service name under which its groups of settings are published, such as {@code smp}
-     * @param editors optional group editor metadata from the plugin descriptor
-     */
-    public record Descriptor(String service, String id, Map<String, String> editors) {}
 
     /**
      * One file in the backup directory. A {@code partial} file is being written or was cut off.

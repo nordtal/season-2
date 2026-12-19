@@ -35,7 +35,6 @@ import {
   type Metrics,
   type PluginSearch,
   type ServicePlugins,
-  type Available,
   type UpdatePreview,
   type UpdateCheckAttempt,
   type UpdatePreconditionConflict,
@@ -291,29 +290,6 @@ export function useBackupSummary(enabled = true) {
   })
 }
 
-/**
- * What a run would do, without a run. There is no refetch interval, because steward caches the answer for six hours.
- */
-export function useAvailable(enabled = true) {
-  return useQuery({
-    queryKey: keys.available,
-    queryFn: () => api<Available>("/api/updates/available"),
-    staleTime: 5 * 60 * SECOND,
-    enabled,
-  })
-}
-
-/**
- * Asks every source again and writes the answer into the cache. It is a mutation so the busy state belongs to this press. It can take up to two minutes.
- */
-export function useRefreshAvailable() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: () => api<Available>("/api/updates/available?refresh"),
-    onSuccess: (fresh) => client.setQueryData(keys.available, fresh),
-  })
-}
-
 /** Shared read-only planner preview for the whole stack or a single service. */
 export function useUpdatePreview(service?: string, enabled = true) {
   const path = service ? `/api/updates/preview?service=${encodeURIComponent(service)}` : "/api/updates/preview"
@@ -375,7 +351,6 @@ export function useCheckUpdates(service?: string) {
       }
       await client.refetchQueries({ queryKey: keys.updatePreview(service) }, { throwOnError: true })
       void client.invalidateQueries({ queryKey: ["update-preview"] })
-      void client.invalidateQueries({ queryKey: keys.available })
       return settled
     },
   })
@@ -439,26 +414,20 @@ export function preconditionConflictOf(error: unknown): UpdatePreconditionConfli
   }
 }
 
-export function useRuns(limit = 20, enabled = true) {
-  return useQuery({
-    queryKey: keys.runs(limit),
-    queryFn: () => api<Run[]>(`/api/updates?limit=${limit}`),
-    ...live("RUNS"),
-    enabled,
-  })
-}
-
 /** Reads one search, filter, order and cursor position of the Operations runs list. */
-export function useRunsPage(params: {
-  kind: string
-  status: string
-  service: string
-  q: string
-  sort: string
-  dir: "asc" | "desc"
-  after?: string
-  limit: number
-}) {
+export function useRunsPage(
+  params: {
+    kind: string
+    status: string
+    service: string
+    q: string
+    sort: string
+    dir: "asc" | "desc"
+    after?: string
+    limit: number
+  },
+  enabled = true,
+) {
   return useQuery({
     queryKey: keys.runsPage(params),
     queryFn: async ({ signal }) => {
@@ -488,6 +457,7 @@ export function useRunsPage(params: {
     },
     placeholderData: keepPreviousData,
     ...live("RUNS"),
+    enabled,
   })
 }
 

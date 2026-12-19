@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import eu.nordtal.season.common.json.Json;
-import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.stewardagent.bundles.ImageJars;
 import eu.nordtal.season.stewardagent.bundles.ServiceJar;
 import java.io.IOException;
@@ -16,11 +15,8 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
@@ -30,7 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@code nordtal-plugin.json} of every jar of ours: whose settings a group is, and which editor draws it.
+ * Discovers jars carrying {@code nordtal-plugin.json} so bundles and local jar checks find our artifacts.
  *
  * Jars beside a service's data first, else its image, asked once per image reference without a descriptor.
  */
@@ -58,20 +54,6 @@ public final class PluginDescriptors {
         this.configs = configs;
         this.images = images;
         this.services = services;
-    }
-
-    /** Every descriptor found, one per id, under the service named like it where two run the same jar. */
-    public List<AgentWire.Descriptor> read() {
-        final Map<String, AgentWire.Descriptor> byId = new TreeMap<>();
-        for (final Service service : services.get()) {
-            for (final Found found : of(service)) {
-                final Raw raw = found.raw();
-                final AgentWire.Descriptor descriptor =
-                        new AgentWire.Descriptor(service.name(), raw.id(), raw.editors());
-                byId.merge(raw.id(), descriptor, (kept, next) -> next.id().equals(next.service()) ? next : kept);
-            }
-        }
-        return List.copyOf(byId.values());
     }
 
     /**
@@ -143,20 +125,12 @@ public final class PluginDescriptors {
                 LOG.warn("descriptor without id, jar left out: file={} entry={}", jar, ENTRY);
                 return null;
             }
-            final Map<String, String> editors = new LinkedHashMap<>();
-            if (json.get("editors") instanceof JsonObject declared) {
-                for (final Map.Entry<String, JsonElement> editor : declared.entrySet()) {
-                    if (editor.getValue().isJsonPrimitive()) {
-                        editors.put(editor.getKey(), editor.getValue().getAsString());
-                    }
-                }
-            }
             final boolean followsMessages = json.get("messages") instanceof JsonPrimitive messages
                     && messages.isBoolean()
                     && messages.getAsBoolean();
             final boolean local =
                     json.get("local") instanceof JsonPrimitive flag && flag.isBoolean() && flag.getAsBoolean();
-            return new Raw(id, Map.copyOf(editors), followsMessages, local);
+            return new Raw(id, followsMessages, local);
         } catch (final IOException | JsonParseException | IllegalStateException e) {
             LOG.warn("descriptor unreadable: file={} cause={}", jar, e.getMessage());
             return null;
@@ -176,7 +150,7 @@ public final class PluginDescriptors {
     public record Service(String name, @Nullable String image) {}
 
     /** One descriptor as the jar has it; {@code local} for a jar built outside a release. */
-    record Raw(String id, Map<String, String> editors, boolean followsMessages, boolean local) {}
+    record Raw(String id, boolean followsMessages, boolean local) {}
 
     private record Found(Path jar, boolean ownImage, Raw raw) {}
 }

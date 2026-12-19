@@ -31,7 +31,6 @@ import {
   polygonArea,
   PolygonHandles,
   TerrainStatusBar,
-  type PlanCircle,
   type PlanExceptionMarker,
   type PlanMarker,
   type PlanPoint,
@@ -58,7 +57,6 @@ export {
   hasNewerFailedTerrainAttempt,
   polygonArea,
   TerrainStatusBar,
-  type PlanCircle,
   type PlanExceptionMarker,
   type PlanMarker,
   type PlanPoint,
@@ -69,7 +67,6 @@ export {
 
 export type PlanViewProps = {
   label: string
-  circles?: PlanCircle[]
   squares?: PlanSquare[]
   polygons?: PlanPolygon[]
   markers?: PlanMarker[]
@@ -247,7 +244,6 @@ export const WorldMapCanvas = PlanView
 
 function MapSurface({
   label,
-  circles = [],
   squares = [],
   polygons = [],
   markers = [],
@@ -324,8 +320,8 @@ function MapSurface({
   }, [isExpanded])
 
   const extent = useMemo(
-    () => fitPoints ?? extentOf(circles, polygons, markers, squares),
-    [fitPoints, circles, polygons, markers, squares],
+    () => fitPoints ?? extentOf(polygons, markers, squares),
+    [fitPoints, polygons, markers, squares],
   )
   const view = chosen ?? fitView(extent, size)
 
@@ -680,7 +676,6 @@ function MapSurface({
             view={view}
             hasBackdrop={backdrop !== null}
             squares={squares}
-            circles={circles}
             contextPolygons={contextPolygons}
             contextMarkers={contextMarkers}
             toScreen={toScreen}

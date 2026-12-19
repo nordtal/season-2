@@ -1,5 +1,3 @@
-import { redirect } from "@tanstack/react-router"
-
 import type { UpdateKind } from "@/lib/api.gen"
 import { listSearch, type ListSearch } from "@/lib/list-state"
 
@@ -186,21 +184,6 @@ export function paymentsSearch(
 /** The archive list's filters in the URL: what an archive holds and where its copy is. */
 export const ARCHIVE_FILTERS = ["subject", "copy"] as const
 
-export type BackupsSearch = { tab?: "runs" | "storage"; google?: string; field?: string } & ListSearch<
-  "subject" | "copy"
->
-
-/** Parses search parameters for `/backups`. */
-export function backupsSearch(search: Record<string, unknown>): BackupsSearch {
-  const tab = search.tab === "runs" || search.tab === "storage" ? search.tab : undefined
-  return {
-    ...listSearch(search, ARCHIVE_FILTERS),
-    tab,
-    google: typeof search.google === "string" ? search.google : undefined,
-    field: typeof search.field === "string" && search.field !== "" ? search.field : undefined,
-  }
-}
-
 export const RUN_FILTERS = ["kind", "status", "service"] as const
 export const RUN_STATUSES = ["PENDING", "RUNNING", "DONE", "FAILED", "CANCELLED"] as const
 export const OPERATION_TABS = ["updates", "backups", "runs", "storage"] as const
@@ -221,8 +204,7 @@ export const OPERATION_KINDS = [
 ] as const satisfies readonly UpdateKind[]
 
 export type OperationsSearch = {
-  /** `available` only until {@link leaveLegacyTab} sends it on. */
-  tab?: (typeof OPERATION_TABS)[number] | "available"
+  tab?: (typeof OPERATION_TABS)[number]
   kind?: (typeof OPERATION_KINDS)[number]
   status?: (typeof RUN_STATUSES)[number]
   service?: string
@@ -230,20 +212,12 @@ export type OperationsSearch = {
   field?: string
 } & ListSearch<(typeof ARCHIVE_FILTERS)[number]>
 
-/**
- * Sends an older `?tab=available` link to the plain hub path, which opens Updates. It drops every other key and the
- * hash, so a storage field, OAuth result or storage anchor beside it cannot pull the page to Schedule & Storage.
- */
-export function leaveLegacyTab({ search }: { search: OperationsSearch }) {
-  if (search.tab === "available") throw redirect({ to: "/operations", search: {}, replace: true })
-}
-
 /** Parses search parameters for `/operations`. */
 export function operationsSearch(search: Record<string, unknown>): OperationsSearch {
   const base = listSearch(search, [...ARCHIVE_FILTERS, ...RUN_FILTERS])
   return {
     ...base,
-    tab: search.tab === "available" ? "available" : OPERATION_TABS.find((tab) => tab === search.tab),
+    tab: OPERATION_TABS.find((tab) => tab === search.tab),
     kind: OPERATION_KINDS.find((kind) => kind === base.kind),
     status: RUN_STATUSES.find((status) => status === base.status),
     service: base.service,

@@ -173,45 +173,6 @@ public final class NpcApi {
         ctx.json(view(id, PackWatch.of(receipt.get())));
     }
 
-    /** {@code POST /api/npcs/{id}/duplicate}: publishes a copy of an existing NPC under a new id. */
-    public void duplicate(final Context ctx) {
-        final Npc source = found(id(ctx));
-        final UUID copyId = UUID.randomUUID();
-        final Npc copy = new Npc(
-                        copyId,
-                        new Dialogue.Words(
-                                copyName(source.name().en(), " (Copy)"),
-                                copyName(source.name().de(), " (Kopie)")),
-                        source.place(),
-                        source.pose(),
-                        source.pitch(),
-                        source.equipment(),
-                        source.dialogue())
-                .withSkin(
-                        source.skin() == null ? null : store.skin(source.skin()).orElse(null))
-                .withLook(source.plate(), source.artwork());
-        final List<MessageRef> refs = new ArrayList<>();
-        final List<Dialogue.Problem> problems = new ArrayList<>();
-        checkEquipment(copy, refs, problems);
-        refuseProblems(refs, problems);
-        final Optional<PackSaveReceipt> receipt =
-                store.publishWithReceipt(copy, accounts.apply(ctx).actor(), 0);
-        if (receipt.isEmpty()) {
-            throw new IllegalStateException("fresh copy id collided: " + copyId);
-        }
-        Journaling.line(ctx, null, null);
-        log.info("npc duplicated: source={} copy={}", source.id(), copyId);
-        ctx.status(201).json(view(copyId, PackWatch.of(receipt.get())));
-    }
-
-    private static String copyName(final String name, final String suffix) {
-        final String trimmed = name.strip();
-        final int maxBase = Math.max(0, NAME - suffix.length());
-        final String base =
-                trimmed.length() > maxBase ? trimmed.substring(0, maxBase).stripTrailing() : trimmed;
-        return base + suffix;
-    }
-
     /** {@code DELETE /api/npcs/{id}}: removes the NPC from the game, keeping its versions. */
     public void remove(final Context ctx) {
         final UUID id = id(ctx);
@@ -369,11 +330,6 @@ public final class NpcApi {
         cfg.routes.get("/api/npcs/{id}", this::read, Gate.KEY_HELD);
         cfg.routes.put(
                 "/api/npcs/{id}", editorial.lock(this::publish), Gate.KEY_HELD, Journaled.as(JournalAction.SAVE_NPC));
-        cfg.routes.post(
-                "/api/npcs/{id}/duplicate",
-                editorial.lock(this::duplicate),
-                Gate.KEY_HELD,
-                Journaled.as(JournalAction.SAVE_NPC));
         cfg.routes.delete(
                 "/api/npcs/{id}", editorial.lock(this::remove), Gate.KEY_HELD, Journaled.as(JournalAction.REMOVE_NPC));
         cfg.routes.get("/api/npcs/{id}/versions", this::versions, Gate.KEY_HELD);

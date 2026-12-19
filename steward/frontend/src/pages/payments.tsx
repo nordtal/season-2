@@ -37,11 +37,11 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
-import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
+import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { CurrencyInput } from "@/components/steward/settings-kit/fields"
 import { fieldId } from "@/lib/setting-groups"
 
-const PaymentSettings = TOPIC_VIEWS.payments
+const PaymentSettings = lazyTopic(() => import("@/components/steward/settings-topics/payments"), "PaymentSettings")
 
 const PAYMENTS_PAGE_SIZE = 50
 

@@ -5,7 +5,7 @@ import { PAGE_GAP, PAGE_WIDTH, SECTION_GAP } from "@/app/frames"
 import { PageHead } from "@/components/steward/page-head"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { RunsTable } from "@/components/steward/runs-table"
-import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
+import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { TabsContent } from "@/components/ui/tabs"
 import {
   ARCHIVE_FILTERS,
@@ -27,7 +27,10 @@ import { AvailableOperations, AvailableOperationsActions, AvailableOperationsSta
 
 export { leaveLegacyTab, operationsSearch }
 
-const UpdateScheduleSettings = TOPIC_VIEWS.updates
+const UpdateScheduleSettings = lazyTopic(
+  () => import("@/components/steward/settings-topics/update-schedule"),
+  "UpdateScheduleSettings",
+)
 
 const STORAGE_ANCHORS = new Set(["update-schedule", "backup-settings"])
 

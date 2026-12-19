@@ -25,7 +25,7 @@ import { RowActions as SharedRowActions, type RowAction } from "@/components/ste
 import { focusField } from "@/components/steward/settings-kit/workspace"
 import { SettingsService } from "@/components/steward/reference-picker"
 import { NETWORK } from "@/components/steward/settings"
-import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
+import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Badge } from "@/components/ui/badge"
@@ -449,7 +449,10 @@ function NpcList() {
   )
 }
 
-const NpcDialogueSettings = TOPIC_VIEWS["npc-dialogue"]
+const NpcDialogueSettings = lazyTopic(
+  () => import("@/components/steward/settings-topics/npc-dialogue"),
+  "NpcDialogueSettings",
+)
 
 /** How a dialogue types, zooms and ends, for every NPC on every server. A palette hit on one of them lands here. */
 function DialogueSettings({ focus }: { focus?: string }) {

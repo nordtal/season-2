@@ -34,14 +34,17 @@ import { Button } from "@/components/ui/button"
 import { AskButton } from "@/pages/operations"
 import { DataTable, type Column } from "@/components/steward/data-table"
 import { BackupDestinationsPanel } from "@/pages/backup-destinations"
-import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
+import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 
 import { FilterBar, FilterChip, FilterChoice, FilterMenu } from "@/components/steward/filter-bar"
 import { useListReturn } from "@/lib/list-return"
 import { useListState } from "@/lib/list-state"
 import { ARCHIVE_FILTERS, backupsSearch } from "@/lib/route-search"
 
-const BackupPolicySettings = TOPIC_VIEWS["backup-policy"]
+const BackupPolicySettings = lazyTopic(
+  () => import("@/components/steward/settings-topics/backup-policy"),
+  "BackupPolicySettings",
+)
 const INITIAL_ARCHIVE_GROUPS = 3
 
 declare module "@tanstack/react-router" {

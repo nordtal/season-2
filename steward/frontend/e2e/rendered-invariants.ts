@@ -219,7 +219,9 @@ async function checkMissingServiceAndSidebar(page: Page) {
 
 async function checkDialogueDefaultsFocus(page: Page) {
   await page.goto(`${base}/npcs?tab=defaults`)
-  await page.getByRole("dialog", { name: "Dialogue defaults" }).waitFor({ state: "visible", timeout: 10_000 })
+  const defaultsDialog = page.getByRole("dialog", { name: "Dialogue defaults" })
+  await defaultsDialog.waitFor({ state: "visible", timeout: 10_000 })
+  await defaultsDialog.locator('[data-slot="settings-workspace"]').waitFor({ state: "visible", timeout: 10_000 })
   await page.waitForTimeout(150)
   const defaultsFocus = await page.evaluate(() => {
     const dialog = document.querySelector('[role="dialog"]')

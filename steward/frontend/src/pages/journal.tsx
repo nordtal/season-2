@@ -28,7 +28,7 @@ import { RunResult } from "@/components/steward/run-result"
 import { ENDINGS } from "@/pages/operations"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
+import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
 import { Status, StatusBadge, runKind, runStatus } from "@/components/steward/status"
 import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
@@ -694,7 +694,7 @@ const WINDOW_OPTIONS = [
   { value: "30d", label: t("steward.journal.window", { window: "month" }) },
 ] as const
 
-const AlertsSettings = TOPIC_VIEWS.alerts
+const AlertsSettings = lazyTopic(() => import("@/components/steward/settings-topics/alerts"), "AlertsSettings")
 
 /** The journal: what is open now, structured filters and search, and the stream of entries, alerts and runs by day. */
 export function JournalPage() {

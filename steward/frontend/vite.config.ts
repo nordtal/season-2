@@ -56,31 +56,38 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
+          // Priorities keep transitive vendor deps out of app chunks to avoid ESM init cycles and isolate shared d3 helpers.
           groups: [
             {
               name: "vendor-react",
-              test: /[\\/]node_modules[\\/](?:react|react-dom|@tanstack[\\/]react-router|@tanstack[\\/]react-query)[\\/]/,
-              includeDependenciesRecursively: false,
+              priority: 40,
+              test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler|@tanstack[\\/]react-router|@tanstack[\\/]react-query)[\\/]/,
             },
             {
               name: "vendor-ui",
-              test: /[\\/]node_modules[\\/](?:radix-ui|cmdk|vaul|sonner|class-variance-authority)[\\/]/,
-              includeDependenciesRecursively: false,
+              priority: 30,
+              test: /[\\/]node_modules[\\/](?:radix-ui|@radix-ui|cmdk|vaul|sonner|class-variance-authority)[\\/]/,
+            },
+            {
+              name: "vendor-d3",
+              priority: 25,
+              test: /[\\/]node_modules[\\/]d3-[^\\/]+[\\/]/,
+              minShareCount: 2,
             },
             {
               name: "vendor-xyflow",
+              priority: 20,
               test: /[\\/]node_modules[\\/]@xyflow[\\/]/,
-              includeDependenciesRecursively: false,
             },
             {
               name: "vendor-codemirror",
+              priority: 20,
               test: /[\\/]node_modules[\\/](?:@codemirror|@lezer)[\\/]/,
-              includeDependenciesRecursively: false,
             },
             {
               name: "vendor-recharts",
+              priority: 20,
               test: /[\\/]node_modules[\\/](?:recharts|victory-vendor)[\\/]/,
-              includeDependenciesRecursively: false,
             },
           ],
         },

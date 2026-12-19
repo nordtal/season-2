@@ -3,11 +3,9 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "rec
 
 import type { MetricPoint } from "@/lib/api"
 import { t } from "@/lib/texts"
-import { RANGES, RangeSelect, type MetricReading, type Range } from "@/components/steward/metric-range"
+import type { MetricReading } from "@/components/steward/metric-range"
 import { Stat } from "@/components/steward/stat"
 import { Skeleton } from "@/components/ui/skeleton"
-
-export { RANGES, RangeSelect, type MetricReading, type Range }
 
 type Reading = MetricReading
 

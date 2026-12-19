@@ -115,6 +115,7 @@ public final class Inbox<P> {
     private final InboxTable<P> table;
     private final KindRows rows;
     private final AtomicBoolean draining = new AtomicBoolean();
+    private final AtomicBoolean pending = new AtomicBoolean();
 
     private Inbox(final DataSource dataSource, final InboxTable<P> table) {
         this.jdbi = Jdbis.over(Objects.requireNonNull(dataSource, "dataSource"));
@@ -290,26 +291,29 @@ public final class Inbox<P> {
      * @param took how long it ran: request and start lie that far before now on the database's clock
      */
     public Request<P> record(final P payload, final Actor actor, final Outcome outcome, final Duration took) {
+        return jdbi.inTransaction(handle -> recordWithin(handle, payload, actor, outcome, took));
+    }
+
+    /** Writes a settled request in the caller's transaction and announces it when that transaction commits. */
+    public Request<P> recordWithin(
+            final Handle handle, final P payload, final Actor actor, final Outcome outcome, final Duration took) {
+        Objects.requireNonNull(handle, "handle");
         Objects.requireNonNull(payload, "payload");
         Objects.requireNonNull(actor, "actor");
         final Settled settled = Settled.of(outcome, table);
-        return jdbi.inTransaction(handle -> {
-            final Request<P> request = withOutcome(
-                            withPayload(handle.createQuery(RECORD), payload),
-                            ", cast(:outcome AS jsonb)",
-                            settled.json())
-                    .define("table", table.name())
-                    .bind("kind", table.kindOf(payload))
-                    .bind("actorKind", actor.kind().name())
-                    .bind("actorId", actor.id())
-                    .bind("status", settled.status().name())
-                    .bind("took", seconds(Objects.requireNonNull(took, "took")))
-                    .bind("channel", table.channel().sqlName())
-                    .map((row, context) -> map(row, handle, payload))
-                    .one();
-            rows.insertRow(handle, request.id(), payload);
-            return written(handle, request, outcome);
-        });
+        final Request<P> request = withOutcome(
+                        withPayload(handle.createQuery(RECORD), payload), ", cast(:outcome AS jsonb)", settled.json())
+                .define("table", table.name())
+                .bind("kind", table.kindOf(payload))
+                .bind("actorKind", actor.kind().name())
+                .bind("actorId", actor.id())
+                .bind("status", settled.status().name())
+                .bind("took", seconds(Objects.requireNonNull(took, "took")))
+                .bind("channel", table.channel().sqlName())
+                .map((row, context) -> map(row, handle, payload))
+                .one();
+        rows.insertRow(handle, request.id(), payload);
+        return written(handle, request, outcome);
     }
 
     /** The status an outcome settles a row in, and what goes into the outcome column. */
@@ -512,47 +516,50 @@ public final class Inbox<P> {
      * @param row what {@link #carry} returned
      */
     public void putBack(final String row) {
+        jdbi.useTransaction(handle -> putBackWithin(handle, row));
+    }
+
+    /** Fails open dump rows and restores a carried row in the caller's transaction. */
+    public void putBackWithin(final Handle handle, final String row) {
+        Objects.requireNonNull(handle, "handle");
         Objects.requireNonNull(row, "row");
-        jdbi.useTransaction(handle -> {
-            handle.createUpdate("""
-                            UPDATE <table> SET status = 'FAILED', finished = now()
-                            WHERE status IN ('PENDING', 'RUNNING')
-                            """).define("table", table.name()).execute();
-            handle.createUpdate("DELETE FROM <table> WHERE id = cast(cast(:row AS jsonb) ->> 'id' AS bigint)")
-                    .define("table", table.name())
-                    .bind("row", row)
-                    .execute();
-            handle.createUpdate(
-                            "INSERT INTO <table> SELECT * FROM jsonb_populate_record(null::<table>, cast(:row AS jsonb))")
-                    .define("table", table.name())
-                    .bind("row", row)
-                    .execute();
-            final Class<? extends P> kind = table.typeOf(handle.createQuery("SELECT cast(:row AS jsonb) ->> 'kind'")
-                            .bind("row", row)
-                            .mapTo(String.class)
-                            .one())
-                    .orElseThrow(
-                            () -> new IllegalArgumentException(table + " carries a kind this build does not know"));
-            if (table.isRow(kind)) {
-                handle.createUpdate("""
-                                INSERT INTO <kindRow>
-                                SELECT * FROM jsonb_populate_record(null::<kindRow>, cast(:row AS jsonb) -> 'kind_row')
-                                """)
-                        .define("kindRow", table.rowTable(kind))
+        handle.createUpdate("""
+                        UPDATE <table> SET status = 'FAILED', finished = now()
+                        WHERE status IN ('PENDING', 'RUNNING')
+                        """).define("table", table.name()).execute();
+        handle.createUpdate("DELETE FROM <table> WHERE id = cast(cast(:row AS jsonb) ->> 'id' AS bigint)")
+                .define("table", table.name())
+                .bind("row", row)
+                .execute();
+        handle.createUpdate(
+                        "INSERT INTO <table> SELECT * FROM jsonb_populate_record(null::<table>, cast(:row AS jsonb))")
+                .define("table", table.name())
+                .bind("row", row)
+                .execute();
+        final Class<? extends P> kind = table.typeOf(handle.createQuery("SELECT cast(:row AS jsonb) ->> 'kind'")
                         .bind("row", row)
-                        .execute();
-            }
-            // The proxy and the agent may hold a countdown that the dump does not know, so they read again.
-            handle.createQuery("SELECT pg_notify(:channel, '') IS NULL")
-                    .bind("channel", table.channel().sqlName())
-                    .mapTo(Boolean.class)
-                    .one();
-            handle.createQuery("SELECT setval(pg_get_serial_sequence(:name, 'id'), (SELECT max(id) FROM <table>))")
-                    .define("table", table.name())
-                    .bind("name", table.name())
-                    .mapTo(Long.class)
-                    .one();
-        });
+                        .mapTo(String.class)
+                        .one())
+                .orElseThrow(() -> new IllegalArgumentException(table + " carries a kind this build does not know"));
+        if (table.isRow(kind)) {
+            handle.createUpdate("""
+                            INSERT INTO <kindRow>
+                            SELECT * FROM jsonb_populate_record(null::<kindRow>, cast(:row AS jsonb) -> 'kind_row')
+                            """)
+                    .define("kindRow", table.rowTable(kind))
+                    .bind("row", row)
+                    .execute();
+        }
+        // The proxy and the agent may hold a countdown that the dump does not know, so they read again.
+        handle.createQuery("SELECT pg_notify(:channel, '') IS NULL")
+                .bind("channel", table.channel().sqlName())
+                .mapTo(Boolean.class)
+                .one();
+        handle.createQuery("SELECT setval(pg_get_serial_sequence(:name, 'id'), (SELECT max(id) FROM <table>))")
+                .define("table", table.name())
+                .bind("name", table.name())
+                .mapTo(Long.class)
+                .one();
     }
 
     /**
@@ -626,29 +633,49 @@ public final class Inbox<P> {
 
     /**
      * Expires overdue requests, then claims and answers every due request, oldest first.
-     * A re-entrant call does nothing. A handler that throws fails its request, never retried, and the log has why.
+     * Concurrent calls coalesce into another pass on the active drainer. A throwing handler fails its request.
      *
      * @return the requests settled
      */
     public int drain(final Handler<P> handler) {
         Objects.requireNonNull(handler, "handler");
+        pending.set(true);
         if (!draining.compareAndSet(false, true)) {
             return 0;
         }
+        int handled = 0;
+        boolean holding = true;
         try {
-            final int expired = expireDue();
-            if (expired > 0) {
-                log.warn("unclaimed requests expired: count={} table={}", expired, table);
-            }
-            int handled = 0;
-            for (Optional<Request<P>> claimed = claim(); claimed.isPresent(); claimed = claim()) {
-                answer(claimed.get(), handler);
-                handled++;
+            while (holding) {
+                pending.set(false);
+                handled += drainOnce(handler);
+                if (!pending.get()) {
+                    draining.set(false);
+                    holding = false;
+                    if (pending.get() && draining.compareAndSet(false, true)) {
+                        holding = true;
+                    }
+                }
             }
             return handled;
         } finally {
-            draining.set(false);
+            if (holding) {
+                draining.set(false);
+            }
         }
+    }
+
+    private int drainOnce(final Handler<P> handler) {
+        final int expired = expireDue();
+        if (expired > 0) {
+            log.warn("unclaimed requests expired: count={} table={}", expired, table);
+        }
+        int handled = 0;
+        for (Optional<Request<P>> claimed = claim(); claimed.isPresent(); claimed = claim()) {
+            answer(claimed.get(), handler);
+            handled++;
+        }
+        return handled;
     }
 
     private void answer(final Request<P> request, final Handler<P> handler) {

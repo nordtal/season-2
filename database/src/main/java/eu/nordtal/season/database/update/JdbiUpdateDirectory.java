@@ -116,11 +116,17 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
             throw new IllegalArgumentException("A run is written as DONE or FAILED, not as " + status);
         }
         final Outcome outcome = status == UpdateStatus.DONE ? Outcome.done(null) : Outcome.failed(null);
-        final Request<StewardRequest> recorded =
-                inbox.record(request, actor, outcome, took.isNegative() ? Duration.ZERO : took);
-        dao.named(recorded.id(), UpdateDirectory.cleaned(services).toArray(String[]::new));
-        dao.recorded(recorded.id(), (status == UpdateStatus.DONE ? RunStage.DONE : RunStage.FAILED).name());
-        return run(recorded.id());
+        final Duration elapsed = took.isNegative() ? Duration.ZERO : took;
+        final String[] scope = UpdateDirectory.cleaned(services).toArray(String[]::new);
+        final String stage = (status == UpdateStatus.DONE ? RunStage.DONE : RunStage.FAILED).name();
+        return run(jdbi.inTransaction(handle -> {
+            final long id =
+                    inbox.recordWithin(handle, request, actor, outcome, elapsed).id();
+            final UpdateDao txDao = handle.attach(UpdateDao.class);
+            txDao.named(id, scope);
+            txDao.recorded(id, stage);
+            return id;
+        }));
     }
 
     private UpdateRequest run(final long id) {
@@ -381,9 +387,13 @@ final class JdbiUpdateDirectory implements UpdateDirectory {
     public void putBack(final String carried) {
         final JsonObject row =
                 Json.tree(Objects.requireNonNull(carried, "carried")).getAsJsonObject();
-        inbox.putBack(row.get("row").toString());
-        steps.services(row.get("services").toString());
-        recorder.failed();
+        final String inboxRow = row.get("row").toString();
+        final String services = row.get("services").toString();
+        jdbi.useTransaction(handle -> {
+            inbox.putBackWithin(handle, inboxRow);
+            handle.attach(RunStepDao.class).services(services);
+            recorder.failed(handle);
+        });
     }
 
     @Override

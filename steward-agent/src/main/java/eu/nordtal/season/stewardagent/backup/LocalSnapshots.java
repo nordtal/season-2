@@ -27,6 +27,7 @@ public final class LocalSnapshots implements Snapshots {
     private final Supplier<BackupSpec> config;
     private final Runnable afterDatabaseRestore;
     private final OffsiteCopy offsite;
+    private final boolean offsiteEnabled;
 
     /**
      * Saves into {@code backups}, which the database's container mounts at the same path.
@@ -46,6 +47,7 @@ public final class LocalSnapshots implements Snapshots {
             final OffsiteCopy.Destination offsite) {
         this.tars = new TarSnapshots(sourcesRoot, backups, clock);
         this.offsite = new OffsiteCopy(backups, offsite, clock);
+        this.offsiteEnabled = !OffsiteCopy.Destination.NONE.equals(offsite);
         OffsiteCopy.cleanStaleStaging(backups);
         this.dump = new DatabaseDump(docker, project, backups.toString(), clock);
         this.config = config;
@@ -82,7 +84,7 @@ public final class LocalSnapshots implements Snapshots {
 
     @Override
     public Room room(final Collection<String> volumes) {
-        return tars.room(volumes, config.get().keepFreePercent());
+        return tars.room(volumes, config.get().keepFreePercent(), offsiteEnabled);
     }
 
     @Override

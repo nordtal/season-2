@@ -464,6 +464,25 @@ class TarSnapshotsTest {
     }
 
     @Test
+    void roomWithOffsiteStagingAccountsForLargestArchiveEncryptedCopy() throws IOException {
+        sized("nordtal-s2_mc-smp-20260913T044500Z.tar.zst", 10_000);
+        Files.writeString(outputRoot().resolve("nordtal-20260913T044500Z.dump"), "x".repeat(2_000));
+
+        final long expectedWithStaging = 12_000L + OffsiteCopy.stagedBytes(10_000L);
+        final Snapshots.Room withoutStaging = new TarSnapshots(
+                        sourcesRoot(), outputRoot(), Clock.fixed(NIGHT, ZoneOffset.UTC), disk(100_000, 25_000))
+                .room(List.of(VOLUME), 10, false);
+        assertEquals(12_000L, withoutStaging.expectedBytes());
+        assertTrue(withoutStaging.fits(), "12000 expected + 10000 reserve fits in 25000 free");
+
+        final Snapshots.Room withStaging = new TarSnapshots(
+                        sourcesRoot(), outputRoot(), Clock.fixed(NIGHT, ZoneOffset.UTC), disk(100_000, 25_000))
+                .room(List.of(VOLUME), 10, true);
+        assertEquals(expectedWithStaging, withStaging.expectedBytes());
+        assertFalse(withStaging.fits(), "adding encrypted staging for the largest archive exceeds 25000 free");
+    }
+
+    @Test
     void pruneKeepsTheNewestDatabaseDumpsTooAndCountsThemApartFromTheVolumes() throws IOException {
         // Neither ARCHIVE nor PARTIAL_ARCHIVE matches .dump, so the sweep walks past every database dump.
         archive("nordtal-s2_mc-smp", "20260910T044500Z", "20260911T044500Z", "20260912T044500Z");

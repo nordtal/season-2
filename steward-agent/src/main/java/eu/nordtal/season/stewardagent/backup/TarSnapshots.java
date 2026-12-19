@@ -451,6 +451,12 @@ public final class TarSnapshots {
      * A filesystem that cannot be read counts as room, because the save itself fails on a full disk.
      */
     public Snapshots.Room room(final Collection<String> volumes, final int keepFreePercent) {
+        return room(volumes, keepFreePercent, false);
+    }
+
+    /** Estimates disk room needed for {@code volumes}, the database, and optional offsite staging. */
+    public Snapshots.Room room(
+            final Collection<String> volumes, final int keepFreePercent, final boolean includeOffsiteStaging) {
         final Map<String, Long> newest = new LinkedHashMap<>();
         try (Stream<Path> listing = Files.list(outputRoot)) {
             for (final Path file : listing.filter(Files::isRegularFile).sorted().toList()) {
@@ -468,11 +474,19 @@ public final class TarSnapshots {
             log.warn("backup directory unreadable for sizing: dir={} cause={}", outputRoot, unreadable.toString());
         }
         long expected = newest.getOrDefault(DUMP_SERIES, 0L);
+        long largest = expected;
         for (final String volume : volumes) {
             final Long last = newest.get(volume);
-            expected += last != null
+            final long size = last != null
                     ? last
                     : VolumeSizes.du(sourcesRoot.resolve(volume)).orElse(0L);
+            expected += size;
+            if (size > largest) {
+                largest = size;
+            }
+        }
+        if (includeOffsiteStaging && largest > 0) {
+            expected += OffsiteCopy.stagedBytes(largest);
         }
         try {
             final long total = space.totalBytes();

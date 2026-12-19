@@ -269,6 +269,15 @@ public final class OffsiteCopy {
     private record VerifiedRun(
             String folderId, List<BackupDestinationWire.VerifiedFile> files, List<DriveEntry> stackDirs) {}
 
+    /** Upper bound for the encrypted staging size of an archive of {@code archiveBytes}, including age framing. */
+    static long stagedBytes(final long archiveBytes) {
+        if (archiveBytes <= 0) {
+            return 0;
+        }
+        final long chunks = (archiveBytes + 65_535L) / 65_536L;
+        return archiveBytes + 4096L + chunks * 16L;
+    }
+
     private Optional<String> uploadArchives(
             final String recipient,
             final Map<String, String> env,
@@ -279,10 +288,11 @@ public final class OffsiteCopy {
             throws IOException, InterruptedException {
         for (final Path archive : newest) {
             final long archiveBytes = Files.size(archive);
+            final long neededBytes = Math.max(4096L, stagedBytes(archiveBytes));
             final long availableBytes = usableStagingBytes(staging);
-            if (availableBytes >= 0 && availableBytes < archiveBytes) {
+            if (availableBytes >= 0 && availableBytes < neededBytes) {
                 return Optional.of("not enough free space in " + backups.resolve(STAGING) + " to stage "
-                        + archive.getFileName() + " (" + archiveBytes + " bytes needed, " + availableBytes
+                        + archive.getFileName() + " (" + neededBytes + " bytes needed, " + availableBytes
                         + " bytes usable)");
             }
             final String encryptedName = archive.getFileName().toString() + ".age";

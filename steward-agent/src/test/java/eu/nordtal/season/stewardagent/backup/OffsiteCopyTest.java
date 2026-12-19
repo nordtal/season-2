@@ -323,16 +323,18 @@ class OffsiteCopyTest {
     @Test
     void insufficientStagingSpaceFailsFastBeforeRunningAge() throws IOException {
         touch("nordtal-20261215T020000Z.dump");
+        final long exactArchiveBytes = Files.size(backups.resolve("nordtal-20261215T020000Z.dump"));
         final FakeDrive drive = new FakeDrive();
         final Recording destination = new Recording(true, credentials("folder-1", null));
-        final OffsiteCopy offsite =
-                new OffsiteCopy(backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), drive, () -> 4L);
+        final OffsiteCopy offsite = new OffsiteCopy(
+                backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), drive, () -> exactArchiveBytes);
 
         final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
 
         assertFalse(result.ok());
         assertTrue(String.valueOf(result.message()).contains("not enough free space"), result.message());
-        assertTrue(drive.stagedPaths.isEmpty(), "age must not run when staging volume lacks room");
+        assertTrue(
+                drive.stagedPaths.isEmpty(), "age must not run when staging volume lacks room for encryption overhead");
     }
 
     @Test

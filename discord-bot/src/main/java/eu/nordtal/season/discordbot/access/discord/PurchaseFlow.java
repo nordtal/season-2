@@ -32,15 +32,18 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.components.buttons.ButtonStyle;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.interactions.DiscordLocale;
 import net.dv8tion.jda.api.interactions.InteractionHook;
 import net.dv8tion.jda.api.interactions.callbacks.IDeferrableCallback;
 import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
@@ -157,18 +160,13 @@ public final class PurchaseFlow extends ListenerAdapter {
                 && !id.startsWith(Ids.PURCHASE_STATUS + ":")) {
             return;
         }
-        final Locale locale = roles.localeOf(DiscordId.of(event.getUser().getId()));
-
-        if (refusedWhileClosed(event, locale)) {
-            return;
-        }
         if (Ids.BUY.equals(id) || Ids.CHANGE.equals(id)) {
-            chooseDays(event, locale);
+            chooseDays(event);
             return;
         }
         final String[] parts = id.split(":", -1);
         if (parts.length != 4) {
-            reply(event, locale, Replies.PURCHASE_GONE);
+            replyGone(event);
             return;
         }
         final UUID offer;
@@ -177,25 +175,55 @@ public final class PurchaseFlow extends ListenerAdapter {
             offer = UUID.fromString(parts[2]);
             revision = Integer.parseInt(parts[3]);
         } catch (final IllegalArgumentException malformed) {
-            reply(event, locale, Replies.PURCHASE_GONE);
+            replyGone(event);
             return;
         }
         if (id.startsWith(Ids.CONFIRM + ":")) {
-            confirm(event, locale, offer, revision);
+            confirm(event, offer, revision);
         } else if (id.startsWith(Ids.PURCHASE_STATUS + ":")) {
-            showStatus(event, locale, offer);
+            showStatus(event, offer);
         } else if (id.startsWith(Ids.DONATION + ":")) {
-            toggleDonation(event, locale, offer, revision);
+            toggleDonation(event, offer, revision);
         }
+    }
+
+    private void replyGone(final ButtonInteractionEvent event) {
+        final DiscordId buyer = DiscordId.of(event.getUser().getId());
+        replies.defer(event);
+        executor.execute(() -> {
+            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            edit(event.getHook(), documents.reply(locale, Replies.PURCHASE_GONE));
+        });
     }
 
     /**
      * Refuses every step of a purchase while the season has no launch date, before any request or link is made.
      *
-     * @return whether the step was refused, with a reply that says so
+     * @return whether the step was refused, with an edited deferred reply that says so
      */
-    private boolean refusedWhileClosed(final IReplyCallback event, final Locale locale) {
-        return refusedWhileClosed(event, locale, documents, replies, purchases::onSale);
+    private boolean refusedWhileClosed(final InteractionHook hook, final Locale locale) {
+        return refusedWhileClosed(hook, locale, documents, purchases::onSale);
+    }
+
+    static boolean refusedWhileClosed(
+            final InteractionHook hook,
+            final Locale locale,
+            final DocumentRenderer documents,
+            final BooleanSupplier onSale) {
+        final boolean open;
+        try {
+            open = onSale.getAsBoolean();
+        } catch (final RuntimeException unreadable) {
+            log.warn("season launch date unreadable, purchase refused", unreadable);
+            hook.editOriginal(documents.reply(locale, Replies.PURCHASE_FAILED).edit())
+                    .queue(ok -> {}, failure -> log.warn("purchase message not edited", failure));
+            return true;
+        }
+        if (!open) {
+            hook.editOriginal(documents.reply(locale, Replies.PURCHASE_CLOSED).edit())
+                    .queue(ok -> {}, failure -> log.warn("purchase message not edited", failure));
+        }
+        return !open;
     }
 
     static boolean refusedWhileClosed(
@@ -220,27 +248,43 @@ public final class PurchaseFlow extends ListenerAdapter {
         return !open;
     }
 
+    /** Parses the first selected tier day count, or empty when missing or not an integer. */
+    static OptionalInt parseDays(final List<String> values) {
+        if (values.isEmpty()) {
+            return OptionalInt.empty();
+        }
+        try {
+            return OptionalInt.of(Integer.parseInt(values.getFirst()));
+        } catch (final NumberFormatException malformed) {
+            return OptionalInt.empty();
+        }
+    }
+
     @Override
     public void onStringSelectInteraction(final StringSelectInteractionEvent event) {
         if (!Ids.DAYS_SELECT.equals(event.getComponentId())) {
             return;
         }
-        final Locale locale = roles.localeOf(DiscordId.of(event.getUser().getId()));
-        if (refusedWhileClosed(event, locale)) {
-            return;
-        }
-        final int days = Integer.parseInt(event.getValues().getFirst());
-
-        final Optional<Tier> tier = tiers.get().byDays(days);
-        if (tier.isEmpty()) {
-            reply(event, locale, Replies.PURCHASE_TIER_GONE);
-            return;
-        }
-
         final DiscordId buyer = DiscordId.of(event.getUser().getId());
         final UUID action = UUID.nameUUIDFromBytes(event.getId().getBytes(StandardCharsets.UTF_8));
+        final List<String> values = List.copyOf(event.getValues());
         replies.deferEdit(event);
         executor.execute(() -> {
+            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            if (refusedWhileClosed(event.getHook(), locale)) {
+                return;
+            }
+            final OptionalInt parsed = parseDays(values);
+            if (parsed.isEmpty()) {
+                edit(event.getHook(), documents.reply(locale, Replies.PURCHASE_TIER_GONE));
+                return;
+            }
+            final int days = parsed.getAsInt();
+            final Optional<Tier> tier = tiers.get().byDays(days);
+            if (tier.isEmpty()) {
+                edit(event.getHook(), documents.reply(locale, Replies.PURCHASE_TIER_GONE));
+                return;
+            }
             try {
                 showOffer(event, locale, purchases.offer(action, buyer, tier.get()));
             } catch (final RuntimeException exception) {
@@ -249,14 +293,20 @@ public final class PurchaseFlow extends ListenerAdapter {
         });
     }
 
-    private void chooseDays(final ButtonInteractionEvent event, final Locale locale) {
-        final DocumentRenderer.Drawn drawn = choose(documents, tiers.get(), locale);
+    private void chooseDays(final ButtonInteractionEvent event) {
+        final DiscordId buyer = DiscordId.of(event.getUser().getId());
         if (Ids.CHANGE.equals(event.getComponentId())) {
             replies.deferEdit(event);
-            event.getHook().editOriginal(drawn.edit()).queue();
         } else {
-            replies.reply(event, drawn.create());
+            replies.defer(event);
         }
+        executor.execute(() -> {
+            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            if (refusedWhileClosed(event.getHook(), locale)) {
+                return;
+            }
+            edit(event.getHook(), choose(documents, tiers.get(), locale));
+        });
     }
 
     static DocumentRenderer.Drawn choose(final DocumentRenderer documents, final Tiers tiers, final Locale locale) {
@@ -271,11 +321,14 @@ public final class PurchaseFlow extends ListenerAdapter {
                 locale);
     }
 
-    private void toggleDonation(
-            final ButtonInteractionEvent event, final Locale locale, final UUID offer, final int revision) {
+    private void toggleDonation(final ButtonInteractionEvent event, final UUID offer, final int revision) {
         final DiscordId buyer = DiscordId.of(event.getUser().getId());
         replies.deferEdit(event);
         executor.execute(() -> {
+            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            if (refusedWhileClosed(event.getHook(), locale)) {
+                return;
+            }
             try {
                 showOffer(event, locale, requests.toggleOffer(offer, buyer, revision));
             } catch (final RuntimeException exception) {
@@ -284,12 +337,16 @@ public final class PurchaseFlow extends ListenerAdapter {
         });
     }
 
-    private void confirm(
-            final ButtonInteractionEvent event, final Locale locale, final UUID offer, final int revision) {
+    private void confirm(final ButtonInteractionEvent event, final UUID offer, final int revision) {
         final DiscordId buyer = DiscordId.of(event.getUser().getId());
         replies.keep(event.getMessageId());
         replies.deferEdit(event);
         executor.execute(() -> {
+            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            if (refusedWhileClosed(event.getHook(), locale)) {
+                replies.release(event.getMessageId());
+                return;
+            }
             try {
                 final Optional<PaymentRequest> accepted = purchases.confirm(offer, buyer, revision);
                 track(event, locale, accepted.flatMap(request -> requests.purchaseStatus(request.id(), buyer)));
@@ -301,11 +358,16 @@ public final class PurchaseFlow extends ListenerAdapter {
         });
     }
 
-    private void showStatus(final ButtonInteractionEvent event, final Locale locale, final UUID request) {
+    private void showStatus(final ButtonInteractionEvent event, final UUID request) {
         final DiscordId buyer = DiscordId.of(event.getUser().getId());
         replies.keep(event.getMessageId());
         replies.deferEdit(event);
         executor.execute(() -> {
+            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            if (refusedWhileClosed(event.getHook(), locale)) {
+                replies.release(event.getMessageId());
+                return;
+            }
             try {
                 track(event, locale, requests.purchaseStatus(request, buyer));
             } catch (final RuntimeException exception) {
@@ -464,8 +526,12 @@ public final class PurchaseFlow extends ListenerAdapter {
                 locale);
     }
 
-    private void reply(final IReplyCallback event, final Locale locale, final DocumentSpec<DocumentSpec.None> text) {
-        replies.reply(event, documents.reply(locale, text).create());
+    private static Locale safeLocale(final Supplier<Locale> lookup, final DiscordLocale fallback) {
+        try {
+            return lookup.get();
+        } catch (final RuntimeException ignored) {
+            return fallback == DiscordLocale.GERMAN ? Locale.GERMAN : Locale.ENGLISH;
+        }
     }
 
     private void fail(

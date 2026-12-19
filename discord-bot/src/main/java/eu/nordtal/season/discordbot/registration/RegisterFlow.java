@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.components.buttons.ButtonStyle;
@@ -28,6 +30,7 @@ import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.EntitySelectInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.interactions.DiscordLocale;
 import net.dv8tion.jda.api.utils.messages.MessageEditData;
 
 /**
@@ -100,9 +103,21 @@ public final class RegisterFlow extends ListenerAdapter {
         } else if (ids.invite().equals(id)) {
             openInvitePicker(event);
         } else if (id.startsWith(ids.inviteAccept())) {
-            answerInvite(event, UUID.fromString(id.substring(ids.inviteAccept().length())), true);
+            answerInvite(event, ids.inviteAccept(), true);
         } else if (id.startsWith(ids.inviteDecline())) {
-            answerInvite(event, UUID.fromString(id.substring(ids.inviteDecline().length())), false);
+            answerInvite(event, ids.inviteDecline(), false);
+        }
+    }
+
+    /** Parses the invitation member UUID after {@code prefix}, or empty if malformed. */
+    static Optional<UUID> parseMemberId(final String componentId, final String prefix) {
+        if (!componentId.startsWith(prefix)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(UUID.fromString(componentId.substring(prefix.length())));
+        } catch (final IllegalArgumentException malformed) {
+            return Optional.empty();
         }
     }
 
@@ -124,13 +139,14 @@ public final class RegisterFlow extends ListenerAdapter {
         if (!ids.registerModal().equals(event.getModalId())) {
             return;
         }
-        final Locale locale = access.language(DiscordId.of(event.getUser().getId()));
+        final DiscordId member = DiscordId.of(event.getUser().getId());
         final String typed = event.getValue(ids.registerNameInput()) == null
                 ? ""
                 : event.getValue(ids.registerNameInput()).getAsString();
 
         replies.defer(event);
         executor.execute(() -> {
+            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
             try {
                 register(event, locale, typed.strip());
             } catch (final RuntimeException exception) {
@@ -164,16 +180,20 @@ public final class RegisterFlow extends ListenerAdapter {
     }
 
     private void openInvitePicker(final ButtonInteractionEvent event) {
-        final Locale locale = access.language(DiscordId.of(event.getUser().getId()));
-        replies.reply(
-                event,
-                documents
-                        .render(
-                                PICKER,
-                                new DocumentSpec.None(),
-                                Map.of("partner", new DocumentRenderer.FilledMembers(ids.inviteSelect())),
-                                locale)
-                        .create());
+        final DiscordId member = DiscordId.of(event.getUser().getId());
+        replies.defer(event);
+        executor.execute(() -> {
+            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
+            event.getHook()
+                    .editOriginal(documents
+                            .render(
+                                    PICKER,
+                                    new DocumentSpec.None(),
+                                    Map.of("partner", new DocumentRenderer.FilledMembers(ids.inviteSelect())),
+                                    locale)
+                            .edit())
+                    .queue();
+        });
     }
 
     @Override
@@ -181,15 +201,16 @@ public final class RegisterFlow extends ListenerAdapter {
         if (!ids.inviteSelect().equals(event.getComponentId())) {
             return;
         }
-        final Locale locale = access.language(DiscordId.of(event.getUser().getId()));
         final List<User> selected = event.getMentions().getUsers();
         if (selected.isEmpty()) {
             return;
         }
         final User partner = selected.getFirst();
+        final DiscordId member = DiscordId.of(event.getUser().getId());
 
         replies.defer(event);
         executor.execute(() -> {
+            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
             try {
                 invite(event, locale, partner);
             } catch (final RuntimeException exception) {
@@ -270,14 +291,26 @@ public final class RegisterFlow extends ListenerAdapter {
         return documents.reply(locale, text).edit();
     }
 
-    private void answerInvite(final ButtonInteractionEvent event, final UUID memberId, final boolean accept) {
-        final Locale locale = access.language(DiscordId.of(event.getUser().getId()));
+    private void answerInvite(final ButtonInteractionEvent event, final String prefix, final boolean accept) {
+        final DiscordId member = DiscordId.of(event.getUser().getId());
+        final Optional<UUID> memberId = parseMemberId(event.getComponentId(), prefix);
+        if (memberId.isEmpty()) {
+            replies.defer(event);
+            executor.execute(() -> {
+                final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
+                event.getHook()
+                        .editOriginal(reply(locale, Sent.of(Replies.INVITE_NO_LONGER_PENDING)))
+                        .queue();
+            });
+            return;
+        }
         event.deferEdit().queue();
         executor.execute(() -> {
+            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
             try {
                 final AnswerResult result = accept
-                        ? teams.accept(memberId, event.getUser().getId())
-                        : teams.decline(memberId, event.getUser().getId());
+                        ? teams.accept(memberId.get(), event.getUser().getId())
+                        : teams.decline(memberId.get(), event.getUser().getId());
                 report(event, locale, accept, result);
             } catch (final RuntimeException exception) {
                 log.error(
@@ -287,6 +320,14 @@ public final class RegisterFlow extends ListenerAdapter {
                         .queue();
             }
         });
+    }
+
+    private static Locale safeLocale(final Supplier<Locale> lookup, final DiscordLocale fallback) {
+        try {
+            return lookup.get();
+        } catch (final RuntimeException ignored) {
+            return fallback == DiscordLocale.GERMAN ? Locale.GERMAN : Locale.ENGLISH;
+        }
     }
 
     private void report(

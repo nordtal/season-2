@@ -147,7 +147,7 @@ class PublishTest {
             listOf("FE000", "FE001", "FE002"),
             codes(clone.onOrigin("designer/a-comet-joins-the-badges", "resource-pack/glyphs.json")),
         )
-        assertEquals(listOf("FE000", "FE002"), codes(clone.pack.resolve("glyphs.json").readText()))
+        assertEquals(listOf("FE000", "FE001", "FE002"), codes(clone.pack.resolve("glyphs.json").readText()))
     }
 
     @Test
@@ -432,7 +432,94 @@ class PublishTest {
         clone.commitOnMain("feat: the star is red") { clone.png("star", 0xFFFF0000.toInt(), it) }
 
         assertEquals(listOf("moved"), publish(clone).sync())
+        assertEquals(clone.git(clone.origin, "rev-parse", "main"), clone.git(clone.clone, "rev-parse", "HEAD"))
         assertEquals(emptyList<String>(), publish(clone).sync())
+    }
+
+    @Test
+    fun aSyncFastForwardsWithoutAMergeAndKeepsPlainAndConflictingDrafts() {
+        val clone = DraftClone(root, "star@FE000", "moon@FE001")
+        clone.png("star", 0xFFFFFFFF.toInt())
+        clone.png("moon", 0xFF00FF00.toInt())
+        clone.commitOnMain("feat: the moon is red") { pack ->
+            clone.png("moon", 0xFFFF0000.toInt(), pack)
+        }
+
+        assertEquals(listOf("moved"), publish(clone).sync())
+
+        assertEquals(clone.git(clone.origin, "rev-parse", "main"), clone.git(clone.clone, "rev-parse", "HEAD"))
+        val drafts = Drafts.list(clone.pack).associateBy { it.id }
+        assertEquals(setOf("nordtal:badges/star.png", "nordtal:badges/moon.png"), drafts.keys)
+        assertEquals(null, drafts["nordtal:badges/star.png"]?.conflict)
+        assertEquals(
+            listOf("src/assets/nordtal/textures/badges/moon.png"),
+            drafts["nordtal:badges/moon.png"]?.conflict?.files,
+        )
+        assertEquals("", clone.git(clone.clone, "stash", "list"))
+    }
+
+    @Test
+    fun aSyncReportsPluginWhenTheMoveChangedFilesUnderDesigner() {
+        val clone = DraftClone(root, "star@FE000")
+        clone.commitOnMain("fix(designer): update tab") { pack ->
+            pack.parentFile.resolve("designer/tab.lua").apply {
+                parentFile.mkdirs()
+                writeText("-- updated\n")
+            }
+        }
+
+        assertEquals(listOf("moved", "plugin"), publish(clone).sync())
+        assertEquals(clone.git(clone.origin, "rev-parse", "main"), clone.git(clone.clone, "rev-parse", "HEAD"))
+    }
+
+    @Test
+    fun aSyncFastForwardsWhenOriginMainWasAlreadyFetchedAheadOfHead() {
+        val clone = DraftClone(root, "star@FE000")
+        clone.commitOnMain("feat: the star is red") { clone.png("star", 0xFFFF0000.toInt(), it) }
+        clone.git(clone.clone, "fetch", "-q", "origin")
+
+        assertEquals(listOf("moved"), publish(clone).sync())
+        assertEquals(clone.git(clone.origin, "rev-parse", "main"), clone.git(clone.clone, "rev-parse", "HEAD"))
+    }
+
+    @Test
+    fun aSyncMovesANewGlyphSharingAnExistingTextureWhenMainTookItsCodePoint() {
+        val clone = DraftClone(root, "star@FE000")
+        clone.pack.resolve("glyphs.json").writeText(
+            OxfmtJson.format(
+                OxfmtJson.read(
+                    clone.glyphs("star@FE000", "star@FE001=STAR_TWO").replace(
+                        """"constant": "STAR_TWO", "name": "star"""",
+                        """"constant": "STAR_TWO", "name": "star-two"""",
+                    ),
+                ),
+            ),
+        )
+        clone.commitOnMain("feat: moon") { pack ->
+            pack.resolve("glyphs.json").writeText(OxfmtJson.format(OxfmtJson.read(clone.glyphs("star@FE000", "moon@FE001"))))
+        }
+
+        assertEquals(listOf("moved"), publish(clone).sync())
+
+        val codes = Regex(""""code": "(\w+)"""").findAll(clone.pack.resolve("glyphs.json").readText()).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("FE000", "FE001", "FE002"), codes)
+    }
+
+    @Test
+    fun aPublishReportsWhenItsSyncMovedFilesUnderDesigner() {
+        val clone = DraftClone(root, "star@FE000")
+        clone.png("star", 0xFFFFFFFF.toInt())
+        clone.commitOnMain("fix(designer): update tab") { pack ->
+            pack.parentFile.resolve("designer/tab.lua").apply {
+                parentFile.mkdirs()
+                writeText("-- updated\n")
+            }
+        }
+        var synced = emptyList<String>()
+
+        publish(clone).publish(listOf("nordtal:badges/star.png"), "feat(resource-pack): the star is white") { synced = it }
+
+        assertTrue("plugin" in synced, synced.toString())
     }
 
     /** Leaves the clone's changes in the stash of a pull that stopped halfway. */

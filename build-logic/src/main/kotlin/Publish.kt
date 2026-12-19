@@ -23,8 +23,9 @@ class Publish(
     fun publish(
         ids: List<String>,
         title: String,
+        onSync: (List<String>) -> Unit = {},
     ): String {
-        sync()
+        onSync(sync())
         git(repository, listOf("fetch", "-q", "origin"))
         val main = git(repository, listOf("rev-parse", "origin/main")).trim()
         GlyphEdits.assignCodePoints(pack, git(pack, listOf("show", "$main:./glyphs.json")))
@@ -84,21 +85,23 @@ class Publish(
     }
 
     /**
-     * Fetches main and asks GitHub for the state, review and checks of every pull request a publish opened, after it puts
-     * back a pull that stopped halfway. A merge pulls `main`; a close turns the pull request's changes back into drafts.
-     * Returns a line per change: `merged 42`, `closed 42`, `reviewed 42`, `unanswered 42` where GitHub did not answer,
-     * `moved` for main and `restored` after a put back.
+     * Fetches main, fast-forwards the clone when main is ahead and asks GitHub for the state, review and checks of every
+     * pull request a publish opened, after it puts back a pull that stopped halfway. A close turns the pull request's
+     * changes back into drafts. Returns a line per change: `merged 42`, `closed 42`, `reviewed 42`, `unanswered 42`
+     * where GitHub did not answer, `moved` for main, `plugin` when the move changed files under `designer/`, and
+     * `restored` after a put back.
      */
     fun sync(): List<String> {
         val ended = mutableListOf<String>()
         if (resume()) ended += "restored"
-        val before = runCatching { git(repository, listOf("rev-parse", "-q", "--verify", "origin/main")) }.getOrNull()
+        val head = git(repository, listOf("rev-parse", "HEAD")).trim()
+        val before = runCatching { git(repository, listOf("rev-parse", "-q", "--verify", "origin/main")) }.getOrNull()?.trim()
         try {
             git(repository, listOf("fetch", "-q", "origin"))
         } catch (failure: GradleException) {
             throw GradleException("origin could not be fetched: ${failure.message}", failure)
         }
-        if (git(repository, listOf("rev-parse", "origin/main")) != before) ended += "moved"
+        val originMain = git(repository, listOf("rev-parse", "origin/main")).trim()
         val reviews = Drafts.reviews(pack)
         val merged = mutableListOf<Drafts.Review>()
         val open =
@@ -115,7 +118,17 @@ class Publish(
                     else -> answer.second.also { if (it != review) ended += "reviewed ${review.number}" }
                 }
             }
-        if (merged.isNotEmpty()) pull(merged)
+        val behind = runCatching { git(repository, listOf("merge-base", "--is-ancestor", "origin/main", "HEAD")) }.isFailure
+        if (merged.isNotEmpty() || behind) {
+            pull(merged)
+            val after = git(repository, listOf("rev-parse", "HEAD")).trim()
+            if (after != head && paths(listOf("diff", "--name-only", "-z", head, after, "--", "designer")).isNotEmpty()) {
+                ended += "plugin"
+            }
+        }
+        if (originMain != before || git(repository, listOf("rev-parse", "HEAD")).trim() != head) {
+            ended.add(if (ended.firstOrNull() == "restored") 1 else 0, "moved")
+        }
         if (open != reviews) Drafts.writeReviews(pack, open)
         return ended
     }
@@ -202,6 +215,10 @@ class Publish(
 
         fun text(path: String) =
             path.startsWith("$prefix/") && path.removePrefix("$prefix/").let { Texts.isText(it) || Sounds.isSounds(it) }
+        if (git(repository, listOf("status", "--porcelain")).isBlank()) {
+            git(repository, listOf("merge", "-q", "--ff-only", "origin/main"))
+            return Drafts.writeBases(pack, emptyMap())
+        }
         val (name, email) = author()
         git(
             repository,
@@ -226,7 +243,11 @@ class Publish(
             if (glyphs in changed) {
                 val mine = Drafts.glyphs(pack, commit)
                 val main = Drafts.glyphs(pack, "HEAD")
-                val ids = Drafts.changedIds(Drafts.glyphs(pack, "$commit^1"), mine) - taken
+                val headGlyphs = Drafts.glyphs(pack, "$commit^1")
+                if (mine != null && main != null) {
+                    GlyphEdits.moves(mine, main, headGlyphs, onlyNew = true)
+                }
+                val ids = Drafts.changedIds(headGlyphs, mine) - taken
                 if (ids.isNotEmpty()) {
                     NewTextures.edit(pack, null, 0, 0) { root ->
                         ids.forEach { Drafts.write(root, Drafts.merge(Drafts.glyphs(pack, bases[it] ?: "$commit^1"), mine, main, it), it) }

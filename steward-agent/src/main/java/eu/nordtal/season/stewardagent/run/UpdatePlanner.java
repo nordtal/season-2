@@ -41,7 +41,14 @@ public final class UpdatePlanner {
             List<String> foreign,
             Release.Standing standing,
             List<UpdatePreviewWire.LocalReplacement> localReplacements,
-            @Nullable String ownVersion) {
+            @Nullable String ownVersion,
+            List<String> holds,
+            List<Work.Finding> missingSecrets) {
+
+        public Evaluation {
+            holds = holds == null ? List.of() : List.copyOf(holds);
+            missingSecrets = missingSecrets == null ? List.of() : List.copyOf(missingSecrets);
+        }
 
         /** Returns whether at least one preview item is eligible to run (with or without local-build confirmation). */
         public boolean hasEligibleWork() {
@@ -147,7 +154,8 @@ public final class UpdatePlanner {
                 items,
                 findings,
                 localReplacements);
-        return new Evaluation(preview, unheldPlan, planned, foreign, standing, localReplacements, ownVersion);
+        return new Evaluation(
+                preview, unheldPlan, planned, foreign, standing, localReplacements, ownVersion, holds, missingSecrets);
     }
 
     private static AgentWire.UpdatePreview assemblePreview(

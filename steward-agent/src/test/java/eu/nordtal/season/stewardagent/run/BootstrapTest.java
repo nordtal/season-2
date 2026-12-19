@@ -11,13 +11,17 @@ import eu.nordtal.season.stewardagent.apply.ApplyResult;
 import eu.nordtal.season.stewardagent.plan.Change;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
 import eu.nordtal.season.stewardagent.source.RemoteFile;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests that the install on start is reported as a run, and only when it changed something. */
 class BootstrapTest {
@@ -164,6 +168,44 @@ class BootstrapTest {
         assertEquals(RunStep.Kind.INSTALL, install.step());
         assertEquals(RunStep.Outcome.FAILED, install.outcome());
         assertEquals(RunStep.Reason.UNEXPECTED, install.reason());
+    }
+
+    @Test
+    void bootstrapSkipsMissingServerJarWhenCacheAlreadyHoldsThatServerKind(@TempDir final Path volumes)
+            throws IOException {
+        Files.createDirectories(volumes.resolve("proxy/.server"));
+        Files.writeString(volumes.resolve("proxy/.server/velocity-4.3.1-21.jar"), "old");
+        Files.createDirectories(volumes.resolve("limbo/.server"));
+
+        final Change velocityMissing = new Change(
+                "proxy",
+                "velocity",
+                Change.Status.MISSING,
+                null,
+                new RemoteFile(
+                        "velocity",
+                        "4.4.0",
+                        "velocity-4.4.0-31.jar",
+                        URI.create("https://example.invalid/velocity-4.4.0-31.jar"),
+                        null),
+                null);
+        final Change paperMissing = new Change(
+                "limbo",
+                "paper",
+                Change.Status.MISSING,
+                null,
+                new RemoteFile(
+                        "paper",
+                        "26.3",
+                        "paper-26.3-249.jar",
+                        URI.create("https://example.invalid/paper-26.3-249.jar"),
+                        null),
+                null);
+
+        final UpdatePlan filtered =
+                Bootstrap.withoutExistingServerJars(plan(velocityMissing, paperMissing, PACKETEVENTS), volumes);
+
+        assertEquals(List.of(paperMissing, PACKETEVENTS), filtered.changes());
     }
 
     private Optional<RunStage> report(final UpdatePlan missing, final Function<UpdatePlan, ApplyResult> apply) {

@@ -7,18 +7,23 @@ import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.internalapi.agent.AgentWire;
+import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.stewardagent.apply.ApplyResult;
 import eu.nordtal.season.stewardagent.config.AgentEnvironmentSpec;
 import eu.nordtal.season.stewardagent.config.RunSpec;
 import eu.nordtal.season.stewardagent.plan.Change;
+import eu.nordtal.season.stewardagent.plan.Installation;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
 import eu.nordtal.season.stewardagent.plan.Work;
 import eu.nordtal.season.stewardagent.plugin.PluginDirectory;
 import eu.nordtal.season.stewardagent.schema.Schema;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,8 +56,8 @@ public final class Bootstrap {
         final CollectedSteps steps = new CollectedSteps();
         try {
             final AgentWire.Topology read = topology.get();
-            final UpdatePlan missing =
-                    Runs.resolve(config, environment, read, plugins).onlyMissing();
+            final UpdatePlan missing = withoutExistingServerJars(
+                    Runs.resolve(config, environment, read, plugins).onlyMissing(), Path.of(environment.volumesRoot()));
             services = services(missing);
             report = report(
                     new Steps(steps, 1),
@@ -80,6 +85,50 @@ public final class Bootstrap {
             log.info("startup install recorded: run={} stage={}", run.id(), written);
         } catch (final RuntimeException failure) {
             log.error("startup install run not recorded: stage={}", written, failure);
+        }
+    }
+
+    /** Drops missing server-jar rows for any service whose {@code .server/} already holds a jar of that kind. */
+    static UpdatePlan withoutExistingServerJars(final UpdatePlan missing, final Path volumesRoot) {
+        final List<Change> kept = new ArrayList<>(missing.changes().size());
+        for (final Change change : missing.changes()) {
+            if (isGuardedServerJar(change, volumesRoot)) {
+                log.info(
+                        "startup server jar install skipped, cache already populated: service={} artifact={}",
+                        change.service(),
+                        change.artifact());
+                continue;
+            }
+            kept.add(change);
+        }
+        return new UpdatePlan(
+                missing.resolvedAt(),
+                missing.seasonTag(),
+                missing.seasonPrerelease(),
+                kept,
+                missing.unclaimed(),
+                missing.notes(),
+                missing.retiring());
+    }
+
+    private static boolean isGuardedServerJar(final Change change, final Path volumesRoot) {
+        if (change.status() != Change.Status.MISSING || change.service() == null) {
+            return false;
+        }
+        final String artifact = change.artifact();
+        if (!Topology.PAPER.equals(artifact) && !Topology.VELOCITY.equals(artifact)) {
+            return false;
+        }
+        try {
+            return Installation.scan(change.service(), volumesRoot.resolve(change.service()))
+                    .hasServerJar(artifact);
+        } catch (final IOException unreadable) {
+            log.warn(
+                    "startup server jar cache unreadable, install skipped: service={} artifact={} cause={}",
+                    change.service(),
+                    artifact,
+                    unreadable.getMessage());
+            return true;
         }
     }
 

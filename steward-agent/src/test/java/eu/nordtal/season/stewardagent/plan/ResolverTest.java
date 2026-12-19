@@ -75,26 +75,20 @@ class ResolverTest {
     }
 
     @Test
-    void aVelocityNewerThanTheApiProxyWasBuiltForIsNamedNotRefused() throws IOException {
+    void aVelocityNewerThanTheApiProxyWasBuiltForIsNamedNotInstalled() throws IOException {
         installCurrentEverything();
-        // The run must not fail when one release of the same family is added.
+        // A newer minor in Fill's family is noted as a warning, while the proxy stays pinned to Platform.VELOCITY_API.
         http.answering("/projects/velocity", """
                 {"project":{"id":"velocity","name":"Velocity"},
-                 "versions":{"4.0.0":["4.4.0-SNAPSHOT","4.4.0","4.3.0","4.2.0","4.1.1","4.1.0","4.0.0"]}}
-                """);
-        http.answering("/projects/velocity/versions/4.4.0/builds", """
-                [{"id":31,"channel":"STABLE","time":"2026-09-08T00:00:00Z","downloads":{
-                   "server:default":{"name":"velocity-4.4.0-31.jar","url":"https://x/31",
-                                     "checksums":{"sha256":"dd"}}}}]
+                 "versions":{"4.0.0":["4.4.0-SNAPSHOT","4.4.0","4.3.1","4.3.0","4.2.0","4.1.1","4.1.0","4.0.0"]}}
                 """);
 
         final UpdatePlan plan = resolve();
 
-        // A different prefix is a different jar: MISSING and not OUTDATED.
-        assertEquals(Change.Status.MISSING, statusOf(plan, "proxy", "velocity"));
-        assertTrue(plan.hasWork());
+        assertEquals(Change.Status.UP_TO_DATE, statusOf(plan, "proxy", "velocity"));
+        assertFalse(plan.hasWork());
         assertEquals(
-                "velocity-4.4.0-31.jar",
+                "velocity-4.3.1-45.jar",
                 changeFor(plan, "proxy", "velocity").wanted().fileName());
 
         assertEquals(1, plan.notes().size(), "expected exactly one note: " + plan.notes());
@@ -107,6 +101,65 @@ class ResolverTest {
                 Work.of(plan).about(null),
                 "the note is decided by the resolver and written as a step - a run that drops it is a version"
                         + " skew nobody is told about");
+    }
+
+    @Test
+    void aNewerBuildWithinThePinnedVelocityVersionIsStillResolvedEvenIfFamilyLookupFails() throws IOException {
+        installCurrentEverything();
+        // Empty object makes newestStableVersion throw IOException while the longer builds route still answers.
+        http.answering("/projects/velocity", "{}");
+        http.answering("/projects/velocity/versions/" + Platform.VELOCITY_API + "/builds", """
+                [{"id":46,"channel":"STABLE","time":"2026-09-09T00:00:00Z","downloads":{
+                   "server:default":{"name":"velocity-4.3.1-46.jar","url":"https://x/46",
+                                     "checksums":{"sha256":"ee"}}}}]
+                """);
+
+        final UpdatePlan plan = resolve();
+
+        assertEquals(Change.Status.OUTDATED, statusOf(plan, "proxy", "velocity"));
+        assertEquals(
+                "velocity-4.3.1-45.jar", changeFor(plan, "proxy", "velocity").installed());
+        assertEquals(
+                "velocity-4.3.1-46.jar",
+                changeFor(plan, "proxy", "velocity").wanted().fileName());
+        assertEquals(List.of(), plan.notes());
+    }
+
+    @Test
+    void aServerJarMinorVersionDifferenceClassifiesAsOutdatedInsteadOfMissing() throws IOException {
+        installCurrentEverything();
+        // Replace the cached velocity jar with an older minor to simulate a Platform.VELOCITY_API bump.
+        Files.delete(volumes.resolve("proxy/.server/velocity-4.3.1-45.jar"));
+        Files.writeString(volumes.resolve("proxy/.server/velocity-4.2.0-15.jar"), "old");
+
+        final UpdatePlan plan = resolve();
+
+        assertEquals(Change.Status.OUTDATED, statusOf(plan, "proxy", "velocity"));
+        assertEquals(
+                "velocity-4.2.0-15.jar", changeFor(plan, "proxy", "velocity").installed());
+        assertEquals(
+                "velocity-4.3.1-45.jar",
+                changeFor(plan, "proxy", "velocity").wanted().fileName());
+    }
+
+    @Test
+    void aNewerStrayServerJarBesideThePinnedJarReportsOutdatedSoCleanupRuns() throws IOException {
+        installCurrentEverything();
+        Files.writeString(volumes.resolve("proxy/.server/velocity-4.4.0-1.jar"), "newer");
+
+        final Installation installed = Installation.scan("proxy", volumes.resolve("proxy"));
+        assertEquals(
+                "velocity-4.4.0-1.jar",
+                installed.matching("velocity-4.3.1-45.jar").fileName());
+
+        final UpdatePlan plan = resolve();
+
+        assertEquals(Change.Status.OUTDATED, statusOf(plan, "proxy", "velocity"));
+        assertEquals(
+                "velocity-4.4.0-1.jar", changeFor(plan, "proxy", "velocity").installed());
+        assertEquals(
+                "velocity-4.3.1-45.jar",
+                changeFor(plan, "proxy", "velocity").wanted().fileName());
     }
 
     @Test

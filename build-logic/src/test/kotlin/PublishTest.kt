@@ -506,6 +506,183 @@ class PublishTest {
     }
 
     @Test
+    fun aSyncDoesNotRestoreACommittedBlockThatMainDeletedAndReused() {
+        val clone = DraftClone(root, "star@FE000")
+        val initial =
+            """
+            {
+              "fonts": [
+                {
+                  "font": "minecraft:default",
+                  "blocks": [
+                    {
+                      "range": "FE000-FE00F",
+                      "title": "Badges",
+                      "height": 8,
+                      "ascent": 6,
+                      "glyphs": [
+                        { "code": "FE000", "title": "Glyph", "constant": "STAR", "name": "star", "texture": "nordtal:badges/star.png" }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "font": "nordtal:hud",
+                  "blocks": [
+                    {
+                      "range": "FE040-FE04F",
+                      "title": "Bars",
+                      "height": 8,
+                      "ascent": 6,
+                      "glyphs": [
+                        { "code": "FE040", "title": "Bar", "constant": "BAR", "texture": "nordtal:hud/bar.png" }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """.trimIndent()
+        clone.pack.resolve("glyphs.json").writeText(OxfmtJson.format(OxfmtJson.read(initial)))
+        clone.commitAll("feat: add hud font")
+        clone.git(clone.clone, "push", "-q", "origin", "main")
+        clone.editBadge(clone.pack, "FE040", "title", "Health bar")
+        clone.commitOnMain("feat: delete badges and reuse range in hud") { pack ->
+            val onMain =
+                """
+                {
+                  "fonts": [
+                    {
+                      "font": "minecraft:default",
+                      "blocks": []
+                    },
+                    {
+                      "font": "nordtal:hud",
+                      "blocks": [
+                        {
+                          "range": "FE000-FE00F",
+                          "title": "Coins",
+                          "height": 8,
+                          "ascent": 6,
+                          "glyphs": [
+                            { "code": "FE000", "title": "Coin", "constant": "COIN", "texture": "nordtal:hud/coin.png" }
+                          ]
+                        },
+                        {
+                          "range": "FE040-FE04F",
+                          "title": "Bars",
+                          "height": 8,
+                          "ascent": 6,
+                          "glyphs": [
+                            { "code": "FE040", "title": "Bar", "constant": "BAR", "texture": "nordtal:hud/bar.png" }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+            pack.resolve("glyphs.json").writeText(OxfmtJson.format(OxfmtJson.read(onMain)))
+        }
+
+        assertEquals(listOf("moved"), publish(clone).sync())
+
+        val after = GlyphAllocation.read(clone.pack.resolve("glyphs.json"))
+        assertEquals(
+            emptyList<String>(),
+            after.fonts
+                .first { it.id == "minecraft:default" }
+                .blocks
+                .map { it.title },
+        )
+        assertEquals(
+            listOf("Coins", "Bars"),
+            after.fonts
+                .first { it.id == "nordtal:hud" }
+                .blocks
+                .map { it.title },
+        )
+        assertEquals("Health bar", clone.glyphOf(clone.pack.resolve("glyphs.json").readText(), "FE040")["title"])
+        assertEquals(listOf("nordtal:hud/bar.png" to null), ids(clone))
+    }
+
+    @Test
+    fun aSyncRelocatesANewBlockWhoseRangeMainTook() {
+        val clone = DraftClone(root, "star@FE000")
+        val withHearts =
+            """
+            {
+              "fonts": [
+                {
+                  "font": "minecraft:default",
+                  "blocks": [
+                    {
+                      "range": "FE000-FE00F",
+                      "title": "Badges",
+                      "height": 8,
+                      "ascent": 6,
+                      "glyphs": [
+                        { "code": "FE000", "title": "Glyph", "constant": "STAR", "name": "star", "texture": "nordtal:badges/star.png" }
+                      ]
+                    },
+                    {
+                      "range": "FE010-FE01F",
+                      "title": "Hearts",
+                      "height": 8,
+                      "ascent": 6,
+                      "glyphs": [
+                        { "code": "FE010", "title": "Heart", "constant": "HEART", "name": "heart", "texture": "nordtal:badges/heart.png" }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """.trimIndent()
+        clone.pack.resolve("glyphs.json").writeText(OxfmtJson.format(OxfmtJson.read(withHearts)))
+        clone.commitOnMain("feat: coins") { pack ->
+            val withCoins =
+                """
+                {
+                  "fonts": [
+                    {
+                      "font": "minecraft:default",
+                      "blocks": [
+                        {
+                          "range": "FE000-FE00F",
+                          "title": "Badges",
+                          "height": 8,
+                          "ascent": 6,
+                          "glyphs": [
+                            { "code": "FE000", "title": "Glyph", "constant": "STAR", "name": "star", "texture": "nordtal:badges/star.png" }
+                          ]
+                        },
+                        {
+                          "range": "FE010-FE01F",
+                          "title": "Coins",
+                          "height": 8,
+                          "ascent": 6,
+                          "glyphs": [
+                            { "code": "FE010", "title": "Coin", "constant": "COIN", "name": "coin", "texture": "nordtal:badges/coin.png" }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+            pack.resolve("glyphs.json").writeText(OxfmtJson.format(OxfmtJson.read(withCoins)))
+        }
+
+        assertEquals(listOf("moved"), publish(clone).sync())
+
+        val blocks = GlyphAllocation.read(clone.pack.resolve("glyphs.json")).fonts[0].blocks
+        assertEquals(listOf("Badges", "Coins", "Hearts"), blocks.map { it.title })
+        assertEquals(0xFE020..0xFE02F, blocks[2].range)
+        assertEquals(listOf(0xFE020), blocks[2].glyphs.map { it.codePoint })
+    }
+
+    @Test
     fun aPublishReportsWhenItsSyncMovedFilesUnderDesigner() {
         val clone = DraftClone(root, "star@FE000")
         clone.png("star", 0xFFFFFFFF.toInt())

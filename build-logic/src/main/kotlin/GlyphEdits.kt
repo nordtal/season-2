@@ -195,15 +195,15 @@ object GlyphEdits {
                 fonts(main).firstOrNull { it["font"] == id }
                     ?: mapOf("font" to id, "numbering" to font["numbering"], "blocks" to emptyList<Any>())
             val blocks = font["blocks"] as MutableList<Any?>? ?: continue
-            val committed =
+            val headBlocks =
                 head
                     ?.let(::fonts)
                     .orEmpty()
                     .firstOrNull { it["font"] == id }
                     ?.let { it["blocks"] as List<*>? }
                     .orEmpty()
-                    .mapNotNull { (it as Map<*, *>)["range"] }
-                    .toSet()
+                    .map { it as Map<*, *> }
+            val committed = headBlocks.mapNotNull { it["range"] }.toSet()
             for (block in blocks.toList().map { it as MutableMap<String, Any?> }) {
                 val glyphs = (block["glyphs"] as MutableList<*>?)?.map { it as MutableMap<String, Any?> } ?: continue
                 val mainBlock =
@@ -220,7 +220,7 @@ object GlyphEdits {
                     glyph["code"] = "%X".format(code)
                 }
                 if (mainBlock == null) {
-                    if (block["range"] == null) continue
+                    if (block["range"] == null || (onlyNew && block["range"] in committed)) continue
                     val run = range(block)
                     val taken = NewTextures.taken(main, mainFont)
                     if (taken.none { it.first <= run.last && run.first <= it.last }) continue
@@ -235,19 +235,7 @@ object GlyphEdits {
                 val sheet = block["texture"] != null
                 val identity = { glyph: Map<*, *> -> if (sheet) glyph["code"] else glyph["code"] to glyph["texture"] }
                 val mainGlyphs = (mainBlock["glyphs"] as List<*>?).orEmpty().map { it as Map<*, *> }
-                val headBlock =
-                    if (onlyNew) {
-                        head
-                            ?.let(::fonts)
-                            .orEmpty()
-                            .firstOrNull { it["font"] == id }
-                            ?.let { it["blocks"] as List<*>? }
-                            .orEmpty()
-                            .map { it as Map<*, *> }
-                            .firstOrNull { it["range"] == block["range"] }
-                    } else {
-                        null
-                    }
+                val headBlock = if (onlyNew) headBlocks.firstOrNull { it["range"] == block["range"] } else null
                 val committedGlyphs = (headBlock?.get("glyphs") as List<*>?).orEmpty().map { identity(it as Map<*, *>) }.toSet()
                 val known = mainGlyphs.map(identity).toSet() + committedGlyphs
                 val taken = (mainGlyphs + glyphs.filter { identity(it) in known }).map(::code).toMutableSet()

@@ -143,7 +143,7 @@ public final class InboxTable<P> {
     }
 
     /**
-     * Returns the table of a kind's list of records: {@code bot_announce_line} for the lines of {@code Announce}.
+     * Returns the table of a kind's list of records, such as {@code bot_edit_announcement_target}.
      * An answer's list of the same name writes into the same table, keyed by the element's first component.
      */
     String elementTable(final Class<?> kind, final String component) {

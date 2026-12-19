@@ -269,6 +269,7 @@ class RunnerTest {
     /** A handed-over update from V151 loads settings read-only, migrates, builds its deferred pack, then renews. */
     @Test
     void aHandedOverAgentOnlyUpdateFromV151ReadsSettingsAndMigratesBeforeRenewingAgent() throws Exception {
+        final String latest = java.util.Objects.requireNonNull(Schema.version(database));
         database.close();
         final TestDatabase older = TestDatabase.empty();
         older.migrate(DatabaseRole.placeholders(DatabaseRole.PREFIX), "151");
@@ -317,8 +318,8 @@ class RunnerTest {
         assertEquals(UpdateStatus.DONE, outcome.status(), steps().toString());
         assertTrue(outcome.swapsPack(), "a deferred pack change with no stopped servers asks for a live swap");
         assertEquals(List.of("migrate", "renew:steward-agent"), containers.calls);
-        assertEquals(List.of("migrate", "pack@179"), events);
-        assertEquals("179", eu.nordtal.season.stewardagent.schema.Schema.version(database));
+        assertEquals(List.of("migrate", "pack@" + latest), events);
+        assertEquals(latest, Schema.version(database));
     }
 
     private Runner oneShotWithDeferredPack(

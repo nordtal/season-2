@@ -611,7 +611,7 @@ class DatabaseRoleIntegrationTest {
                         role.name())));
     }
 
-    /** The service each login publishes its setting groups under, beside the network's. */
+    /** The service each login publishes its setting groups under. */
     private static final Map<DatabaseRole, String> SETTING_OWNERS = Map.of(
             DatabaseRole.DISCORD_BOT, "discord-bot",
             DatabaseRole.PROXY, "proxy",
@@ -620,9 +620,9 @@ class DatabaseRoleIntegrationTest {
             DatabaseRole.SMP, "smp",
             DatabaseRole.STEWARD, "steward");
 
-    /** A leaked password of one service changes no setting group of another, while each still publishes its own. */
+    /** A leaked password changes no other service's setting groups, while steward alone writes the network's. */
     @Test
-    void aServiceWritesItsOwnSettingGroupsAndTheNetworksAndNoOther() throws SQLException {
+    void aServiceWritesOnlyItsOwnSettingGroupsWhileStewardAlsoWritesTheNetworks() throws SQLException {
         final List<String> services = new ArrayList<>(SETTING_OWNERS.values());
         services.add("network");
         services.add("steward-agent");
@@ -630,13 +630,15 @@ class DatabaseRoleIntegrationTest {
                 Statement statement = owner.createStatement()) {
             for (final String service : services) {
                 statement.execute(publish(service, "probe-held"));
+                statement.execute(publishEnv(service, "probe-held", "held-path"));
             }
         }
         final List<Executable> checks = new ArrayList<>();
         for (final Map.Entry<DatabaseRole, String> login : SETTING_OWNERS.entrySet()) {
             for (final String service : services) {
-                final boolean own = service.equals(login.getValue()) || service.equals("network");
                 final DatabaseRole role = login.getKey();
+                final boolean own =
+                        service.equals(login.getValue()) || (role == DatabaseRole.STEWARD && service.equals("network"));
                 checks.add(() -> assertEquals(
                         own, allowed(role, publish(service, "probe")), role.roleName() + " publishes " + service));
                 checks.add(() -> assertEquals(
@@ -646,6 +648,24 @@ class DatabaseRoleIntegrationTest {
                                 "UPDATE setting_group SET problem = 'x' WHERE service = '" + service + "'"
                                         + " AND name = 'probe-held'"),
                         role.roleName() + " marks a problem of " + service));
+                checks.add(() -> assertEquals(
+                        own,
+                        allowed(role, publishEnv(service, "probe-held", "probe-path")),
+                        role.roleName() + " publishes env of " + service));
+                checks.add(() -> assertEquals(
+                        own ? 1 : 0,
+                        updated(
+                                role,
+                                "UPDATE setting_group_env SET variable = 'X' WHERE service = '" + service + "'"
+                                        + " AND name = 'probe-held' AND path = 'held-path'"),
+                        role.roleName() + " updates env of " + service));
+                checks.add(() -> assertEquals(
+                        own ? 1 : 0,
+                        updated(
+                                role,
+                                "DELETE FROM setting_group_env WHERE service = '" + service + "'"
+                                        + " AND name = 'probe-held' AND path = 'held-path'"),
+                        role.roleName() + " deletes env of " + service));
             }
         }
         assertAll(checks);
@@ -655,6 +675,12 @@ class DatabaseRoleIntegrationTest {
         return "INSERT INTO setting_group (service, name, schema, defaults, environment, live, published)"
                 + " VALUES ('" + service + "', '" + name + "', '{}', '{}', '{}', false, now())"
                 + " ON CONFLICT (service, name) DO UPDATE SET published = excluded.published";
+    }
+
+    private static String publishEnv(final String service, final String name, final String path) {
+        return "INSERT INTO setting_group_env (service, name, path, variable, value)"
+                + " VALUES ('" + service + "', '" + name + "', '" + path + "', 'VAR', '\"val\"')"
+                + " ON CONFLICT (service, name, path) DO UPDATE SET variable = excluded.variable";
     }
 
     /** Runs the statement, rolls it back and returns how many rows it changed. */

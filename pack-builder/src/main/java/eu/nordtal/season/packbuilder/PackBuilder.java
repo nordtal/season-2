@@ -3,6 +3,7 @@ package eu.nordtal.season.packbuilder;
 import eu.nordtal.season.packbuilder.vanilla.VanillaFacts;
 import eu.nordtal.season.packbuilder.wheel.WheelPack;
 import eu.nordtal.season.packbuilder.zip.ReproducibleZip;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -38,16 +39,37 @@ public final class PackBuilder {
 
     /** The pack zip of every file under {@code roots} and of {@code generated}; no path may come twice. */
     public static byte[] build(final List<Path> roots, final Map<String, byte[]> generated) {
-        final Map<String, byte[]> files = new TreeMap<>();
-        for (final Path root : roots) {
-            files(root).forEach((path, bytes) -> add(files, path, bytes));
-        }
-        generated.forEach((path, bytes) -> add(files, path, bytes));
-        return ReproducibleZip.write(files);
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ReproducibleZip.write(bytes, entries(roots, generated));
+        return bytes.toByteArray();
     }
 
-    private static void add(final Map<String, byte[]> files, final String path, final byte[] bytes) {
-        if (files.putIfAbsent(path, bytes) != null) {
+    /** Streams the pack zip of {@code roots} and {@code generated} to {@code destination} and returns its SHA-1. */
+    public static String write(final Path destination, final List<Path> roots, final Map<String, byte[]> generated)
+            throws IOException {
+        return ReproducibleZip.write(destination, entries(roots, generated));
+    }
+
+    private static Map<String, ReproducibleZip.Entry> entries(
+            final List<Path> roots, final Map<String, byte[]> generated) {
+        final Map<String, ReproducibleZip.Entry> entries = new TreeMap<>();
+        for (final Path root : roots) {
+            try (Stream<Path> paths = Files.walk(root)) {
+                for (final Path path : paths.filter(Files::isRegularFile).toList()) {
+                    final String name = root.relativize(path).toString().replace('\\', '/');
+                    add(entries, name, out -> Files.copy(path, out));
+                }
+            } catch (final IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        generated.forEach((path, bytes) -> add(entries, path, out -> out.write(bytes)));
+        return entries;
+    }
+
+    private static void add(
+            final Map<String, ReproducibleZip.Entry> files, final String path, final ReproducibleZip.Entry entry) {
+        if (files.putIfAbsent(path, entry) != null) {
             throw new IllegalArgumentException("the pack holds " + path + " twice");
         }
     }

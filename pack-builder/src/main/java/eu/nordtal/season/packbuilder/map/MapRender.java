@@ -38,9 +38,18 @@ public final class MapRender {
         private final int[] count;
 
         Sums(final int scale, final int size) {
+            if (scale <= 0) {
+                throw new IllegalArgumentException("scale must be positive, was " + scale);
+            }
+            if (size <= 0) {
+                throw new IllegalArgumentException("area size must be positive, was " + size);
+            }
+            if (size % scale != 0) {
+                throw new IllegalArgumentException("area size " + size + " is not divisible by scale " + scale);
+            }
             this.scale = scale;
             this.width = size / scale;
-            final int pixels = width * width;
+            final int pixels = Math.multiplyExact(width, width);
             red = new int[pixels];
             green = new int[pixels];
             blue = new int[pixels];

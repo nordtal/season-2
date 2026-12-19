@@ -147,6 +147,14 @@ class MapPackTest {
     }
 
     @Test
+    void aScaleThatDoesNotDivideTheAreaOrIsNotPositiveIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> MapRender.draw(tiles, new MapArea(0, 0, 65), List.of(8)));
+        assertThrows(IllegalArgumentException.class, () -> MapRender.draw(tiles, new MapArea(0, 0, 64), List.of(0)));
+        assertThrows(IllegalArgumentException.class, () -> MapRender.draw(tiles, new MapArea(0, 0, 64), List.of(-4)));
+        assertThrows(IllegalArgumentException.class, () -> MapRender.draw(tiles, new MapArea(0, 0, 0), List.of(8)));
+    }
+
+    @Test
     void theSameTilesGiveTheSameZip() throws IOException {
         tile(0, 0, (x, z) -> 0xFF000000 | x << 8 | z % 256, (x, z) -> z / 4);
         tile(19, 19, (x, z) -> 0xFF00AA00, (x, z) -> -3);

@@ -23,7 +23,6 @@ import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.settings.Database;
 import eu.nordtal.season.settings.DatabaseSpec;
 import eu.nordtal.season.settings.PackState;
-import eu.nordtal.season.stewardagent.apply.PackWriter;
 import eu.nordtal.season.stewardagent.config.RunSpec;
 import eu.nordtal.season.stewardagent.schema.Schema;
 import java.time.Duration;
@@ -185,7 +184,7 @@ class LiveSwapTest {
 
     @Test
     void aSwapWhileSmpIsDownHasNothingToDo() {
-        PackWriter.write(PublishedPackStore.using(database.dataSource()), URL, SHA1);
+        PublishedPackStore.using(database.dataSource()).publish(Kind.MAIN, URL, SHA1);
         containers.stop("smp-container");
         containers.calls.clear();
         final UpdateRequest request = swap();
@@ -218,7 +217,7 @@ class LiveSwapTest {
 
     @Test
     void anUpdateWhosePackStaysRecordsNothing() {
-        PackWriter.write(PublishedPackStore.using(database.dataSource()), URL, SHA1);
+        PublishedPackStore.using(database.dataSource()).publish(Kind.MAIN, URL, SHA1);
         final UpdateRequest request = update();
 
         final Optional<UpdatePack.Change> before = UpdatePack.build(

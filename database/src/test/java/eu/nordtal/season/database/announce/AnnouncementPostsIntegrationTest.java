@@ -453,8 +453,14 @@ class AnnouncementPostsIntegrationTest {
         // Queue a live edit for English (pins v2 for all targets), then save v3 and retry German alone.
         final Document v2Doc = Document.decode("""
                 {"parts": [{"type": "TEXT", "lines": [{"text": {"en": "Hello v2", "de": "Hallo v2"}}]}]}""");
-        assertTrue(steward.editSent(id, v2Doc, ADMIN, WITHIN, null, _ -> draft("v2"))
-                .isPresent());
+        assertTrue(steward.submitEdit(
+                        id,
+                        new AnnouncementEdit.SubmitRequest(v2Doc, null, null, null, Map.of()),
+                        ADMIN,
+                        WITHIN,
+                        null,
+                        _ -> draft("v2"))
+                .accepted());
         final Long editRevision = steward.find(id).orElseThrow().deliveryRevision();
         assertNotNull(editRevision);
 

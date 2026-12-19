@@ -171,7 +171,7 @@ public final class AnnouncementBook {
     }
 
     /**
-     * What a send or edit asked the bot for: per-language inbox request ids.
+     * What a send asked the bot for: per-language inbox request ids.
      *
      * @param requests each target language mapped to its {@code bot_inbox.id}
      */
@@ -532,57 +532,6 @@ public final class AnnouncementBook {
         });
     }
 
-    /** Updates a sent announcement's document and asks the bot to edit every posted Discord message in place. */
-    public Optional<Sent> editSent(final long id, final Document document, final Actor actor, final Schedule schedule) {
-        return editSent(id, document, actor, schedule, null);
-    }
-
-    public Optional<Sent> editSent(
-            final long id,
-            final Document document,
-            final Actor actor,
-            final Schedule schedule,
-            final @Nullable Instant expected) {
-        return editSent(id, document, actor, schedule, expected, _ -> null);
-    }
-
-    /** Updates a sent announcement's document, pins its approval and asks the bot to edit posted Discord messages. */
-    public Optional<Sent> editSent(
-            final long id,
-            final Document document,
-            final Actor actor,
-            final Schedule schedule,
-            final @Nullable Instant expected,
-            final Function<Announcement, @Nullable DeliveryDraft> freeze) {
-        return editSent(id, document, null, actor, schedule, expected, freeze);
-    }
-
-    /** Updates a sent announcement's document and open channels, then asks the bot to edit posted messages. */
-    public Optional<Sent> editSent(
-            final long id,
-            final Document document,
-            final @Nullable Map<String, String> channels,
-            final Actor actor,
-            final Schedule schedule,
-            final @Nullable Instant expected,
-            final Function<Announcement, @Nullable DeliveryDraft> freeze) {
-        final AnnouncementEdit.SubmitResult result = submitEdit(
-                id,
-                new AnnouncementEdit.SubmitRequest(document, channels, null, null, Map.of()),
-                actor,
-                schedule,
-                expected,
-                freeze);
-        if (result.accepted()) {
-            return Optional.of(new Sent(result.requests()));
-        }
-        if (result.status() == AnnouncementEdit.SubmitResult.Status.NO_EDITABLE_TARGETS
-                || result.status() == AnnouncementEdit.SubmitResult.Status.ALL_TARGETS_DELETED) {
-            return Optional.of(new Sent(Map.of()));
-        }
-        return Optional.empty();
-    }
-
     /** Approves a live PATCH under lock with idempotency, target recheck and unresolved-edit acknowledgement. */
     public AnnouncementEdit.SubmitResult submitEdit(
             final long id,
@@ -611,13 +560,6 @@ public final class AnnouncementBook {
         } catch (final AnnouncementLifecycle.Race raced) {
             return jdbi.withHandle(handle -> AnnouncementEditApproval.raceResult(
                     handle, id, find(handle, id, false, false).orElseThrow()));
-        }
-    }
-
-    /** Records legacy per-language post outcomes on {@code announcement_channel} and sets {@code sent} on success. */
-    public void posted(final long id, final List<BotRequest.PostAnnouncement.Posted> results) {
-        if (!results.isEmpty()) {
-            jdbi.useTransaction(handle -> AnnouncementLifecycle.posted(handle, id, results));
         }
     }
 

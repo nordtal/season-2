@@ -240,6 +240,29 @@ class NpcStoreIntegrationTest {
                 .committed());
         assertEquals(uploaded.id(), shown(smp).skin());
         assertEquals(NpcSkin.SkinModel.SLIM, shown(smp).skinModel());
+        assertEquals(
+                Map.of(smith("Hi").id(), new NpcStore.PackedSkin(uploaded.id(), NpcSkin.SkinModel.SLIM)),
+                smp.packed().skins());
+
+        final NpcSkin replacement =
+                new NpcSkin(UUID.fromString("00000000-0000-0000-0000-0000000000bc"), NpcSkin.SkinModel.CLASSIC, "cG5n");
+        store.upload(replacement, ADMIN);
+        store.save(smith("Hi").withSkin(replacement), ADMIN);
+        assertEquals(uploaded.id(), shown(smp).skin(), "the active pack still holds the first skin");
+        assertEquals(NpcSkin.SkinModel.SLIM, shown(smp).skinModel(), "the active pack still uses the first arm shape");
+
+        final long secondBuild = builds.start(
+                Instant.now(), "[]", Map.of(), "{\"" + smith("Hi").id() + "\":\"" + replacement.id() + "\"}", "{}");
+        builds.succeed(secondBuild, Instant.now(), "1".repeat(40), 1);
+        assertEquals(replacement.id(), shown(smp).skin());
+        assertEquals(NpcSkin.SkinModel.CLASSIC, shown(smp).skinModel());
+        assertEquals(
+                Map.of(smith("Hi").id(), new NpcStore.PackedSkin(replacement.id(), NpcSkin.SkinModel.CLASSIC)),
+                smp.packed().skins());
+
+        store.save(smith("Hi").withSkin(null), ADMIN);
+        assertNull(shown(smp).skin(), "a removed skin does not fall back to the active pack");
+        assertEquals(NpcSkin.SkinModel.CLASSIC, shown(smp).skinModel());
     }
 
     @Test

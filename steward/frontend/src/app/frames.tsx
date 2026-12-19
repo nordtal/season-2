@@ -6,6 +6,7 @@ import { createContext, useEffect, useRef, useState, type Ref } from "react"
 import { NavList } from "@/app/app-sidebar"
 import { useCrumbs, useDocumentTitle } from "@/app/breadcrumbs"
 import { navigation, useNavigation } from "@/app/navigation"
+import { PhonePendingIndicator, SidebarPendingIndicator } from "@/app/pending-indicator"
 import { StewardMark } from "@/app/steward-mark"
 import { UserMenu } from "@/app/user-menu"
 import { ActiveRunStrip } from "@/components/steward/active-run-strip"
@@ -229,6 +230,8 @@ function DesktopFrame({ me, nav }: { me: Me; nav: Nav }) {
           </div>
         </ScrollArea>
 
+        <SidebarPendingIndicator collapsed={collapsed} onFollow={follow} />
+
         <div className="flex shrink-0 border-t border-sidebar-border px-3 py-2 pointer-coarse:px-2">
           <UserMenu me={me} align="start" showName={!collapsed} />
         </div>
@@ -300,6 +303,7 @@ function PhoneFrame({ me, nav }: { me: Me; nav: Nav }) {
             <BrandFace version={shown} />
           </button>
           <span ref={setSlot} className="contents" />
+          <PhonePendingIndicator onFollow={close} />
           <SearchButton />
           <UserMenu me={me} />
         </div>

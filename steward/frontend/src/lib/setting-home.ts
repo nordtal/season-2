@@ -3,7 +3,7 @@ import type { UseNavigateResult } from "@tanstack/react-router"
 import type { ConfigLocation } from "@/lib/api"
 import { requestFieldJump } from "@/lib/field-jump"
 import { fieldId } from "@/lib/setting-groups"
-import { topicFile, topicOfField, topicOfGroup, type SettingPage } from "@/lib/settings-registry"
+import { topicFile, topicOfField, topicOfGroup, type SettingPage, type SettingsTopic } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -63,13 +63,8 @@ function pageTarget(page: SettingPage, field: string | undefined): SettingTarget
   }
 }
 
-/** Returns where a setting group, or one field of it, is edited, with the control to focus. */
-export function settingHome(location: ConfigLocation, fieldPath?: string): SettingTarget {
-  const field = fieldPath ? fieldId(location.path, fieldPath) : undefined
-  const topic = fieldPath ? topicOfField(location.path, fieldPath) : topicOfGroup(location.path)
-  if (topic?.home) return pageTarget(topic.home, field)
-  const service = location.service || "steward"
-  const search = withField({ tab: "settings" as const, file: topic ? topicFile(topic.id) : location.path }, field)
+function serviceTarget(service: string, file: string, field: string | undefined): SettingTarget {
+  const search = withField({ tab: "settings" as const, file }, field)
   if (service === NETWORK || service === NETWORK_PAGE) {
     return { label: t("steward.shell.page", { page: "network" }), to: "/network", search }
   }
@@ -77,6 +72,21 @@ export function settingHome(location: ConfigLocation, fieldPath?: string): Setti
     return { label: t("steward.shell.page", { page: "system" }), to: "/system", search }
   }
   return { label: serviceTitle(service), to: "/services/$name", params: { name: service }, search }
+}
+
+/** Returns where a settings topic lives without focusing an individual field. */
+export function topicHome(topic: SettingsTopic): SettingTarget {
+  if (topic.home) return pageTarget(topic.home, undefined)
+  return serviceTarget(topic.service || "steward", topicFile(topic.id), undefined)
+}
+
+/** Returns where a setting group, or one field of it, is edited, with the control to focus. */
+export function settingHome(location: ConfigLocation, fieldPath?: string): SettingTarget {
+  const field = fieldPath ? fieldId(location.path, fieldPath) : undefined
+  const topic = fieldPath ? topicOfField(location.path, fieldPath) : topicOfGroup(location.path)
+  if (topic?.home) return pageTarget(topic.home, field)
+  const service = location.service || "steward"
+  return serviceTarget(service, topic ? topicFile(topic.id) : location.path, field)
 }
 
 /** Opens a setting's home, and jumps to its control again when the page already shows it. */

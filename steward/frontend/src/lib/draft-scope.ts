@@ -1,10 +1,11 @@
+import type { UseNavigateResult } from "@tanstack/react-router"
 import { useEffect, useId, useRef, useSyncExternalStore } from "react"
 
 import { lastEdit } from "@/lib/drafts"
 import { MODAL_SELECTOR, hasOpenModal, useShortcut } from "@/lib/shortcuts"
 
 import { isGroupId } from "@/lib/setting-groups"
-import { NETWORK, NETWORK_PAGE, settingHome, type SettingTarget } from "@/lib/setting-home"
+import { NETWORK, NETWORK_PAGE, openSettingHome, settingHome, type SettingTarget } from "@/lib/setting-home"
 import { topicOfField, type SettingsTopic } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 
@@ -139,7 +140,41 @@ export type DraftTarget =
   | { to: "/services/$name"; params: { name: string }; search: { tab: "settings"; file: string } }
 
 /** An unsaved draft in the store, wherever its editor is: what it is, the page that edits it, and its change count. */
-export type DraftPlace = { file: string; label: string; href: string; target: DraftTarget; changes: number }
+export type DraftPlace = {
+  file: string
+  label: string
+  href: string
+  target: DraftTarget
+  changes: number
+  /** Changed field paths for setting group drafts, used for field previews and per-topic discard. */
+  paths?: readonly string[]
+  /** Service associated with a setting group or plugin file draft. */
+  service?: string
+}
+
+/** Navigates directly to the editor that owns `place`, preserving tab, file and field parameters. */
+export function openDraftPlace(navigate: UseNavigateResult<string>, place: Pick<DraftPlace, "target">): void {
+  const { target } = place
+  if ("label" in target) {
+    openSettingHome(navigate, target)
+    return
+  }
+  switch (target.to) {
+    case "/translations":
+    case "/announcements":
+      void navigate({ to: target.to })
+      return
+    case "/npcs/$id":
+      void navigate({ to: target.to, params: target.params })
+      return
+    case "/network":
+    case "/system":
+      void navigate({ to: target.to, search: target.search })
+      return
+    case "/services/$name":
+      void navigate({ to: target.to, params: target.params, search: target.search })
+  }
+}
 
 /** The files of the draft store that `draftPlaces` names by page, beside the setting groups and the NPCs. */
 const PAGE_FILES: Readonly<Record<string, "translations" | "announcements">> = {
@@ -175,8 +210,15 @@ export function draftPlaces(drafts: ReadonlyMap<string, Record<string, unknown>>
     }
     if (file.startsWith("plugin:")) {
       const [service = "", path = ""] = file.slice("plugin:".length).split(/:(.*)/s)
-      const target = pluginTarget(service, file)
-      places.push({ file, label: path, href: targetHref(target), target, changes: 1 })
+      const target = pluginDraftTarget(service, file)
+      places.push({
+        file,
+        label: path,
+        href: targetHref(target),
+        target,
+        changes: 1,
+        service: service || undefined,
+      })
       continue
     }
     if (isGroupId(file)) places.push(...groupPlaces(file, entries))
@@ -202,21 +244,30 @@ function groupPlaces(file: string, entries: Record<string, unknown>): DraftPlace
     environment: [],
     environmentOverrides: {},
   }
-  const byTopic = new Map<string, { topic: SettingsTopic | undefined; path: string; changes: number }>()
+  const byTopic = new Map<string, { topic: SettingsTopic | undefined; paths: string[] }>()
   for (const path of Object.keys(entries)) {
     const topic = topicOfField(file, path)
     const key = topic?.id ?? ""
     const known = byTopic.get(key)
-    if (known) known.changes += 1
-    else byTopic.set(key, { topic, path, changes: 1 })
+    if (known) known.paths.push(path)
+    else byTopic.set(key, { topic, paths: [path] })
   }
-  return [...byTopic.values()].map(({ topic, path, changes }) => {
-    const home = settingHome(location, topic ? path : undefined)
-    return { file, label: topic ? t(topic.title) : name, href: targetHref(home), target: home, changes }
+  return [...byTopic.values()].map(({ topic, paths }) => {
+    const home = settingHome(location, topic ? paths[0] : undefined)
+    return {
+      file,
+      label: topic ? t(topic.title) : name,
+      href: targetHref(home),
+      target: home,
+      changes: paths.length,
+      paths,
+      service: service || undefined,
+    }
   })
 }
 
-function pluginTarget(service: string, file: string): DraftTarget {
+/** Returns the typed settings-tab target that opens a service's raw plugin file `file`. */
+export function pluginDraftTarget(service: string, file: string): DraftTarget {
   const search = { tab: "settings" as const, file }
   if (service === NETWORK || service === NETWORK_PAGE) return { to: "/network", search }
   if (service === "steward" || service === "steward-agent") return { to: "/system", search }

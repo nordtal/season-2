@@ -47,7 +47,7 @@ import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus, Status, statusWord } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"
 import { DraftDot } from "@/components/steward/draft-dot"
-import { draftPlaces, type DraftTarget } from "@/lib/draft-scope"
+import { draftPlaces, openDraftPlace } from "@/lib/draft-scope"
 import { useAllDrafts } from "@/lib/drafts"
 import { t } from "@/lib/texts"
 import { fileTitle, serviceTitle } from "@/lib/words"
@@ -58,28 +58,6 @@ const MAX_SETTINGS_HITS = 30
 
 const NO_CONFIGS: ConfigLocation[] = []
 const NO_SERVICES: Service[] = []
-
-function openDraftPlace(navigate: ReturnType<typeof useNavigate>, target: DraftTarget): void {
-  if ("label" in target) {
-    openSettingHome(navigate, target)
-    return
-  }
-  switch (target.to) {
-    case "/translations":
-    case "/announcements":
-      void navigate({ to: target.to })
-      return
-    case "/npcs/$id":
-      void navigate({ to: target.to, params: target.params })
-      return
-    case "/network":
-    case "/system":
-      void navigate({ to: target.to, search: target.search })
-      return
-    case "/services/$name":
-      void navigate({ to: target.to, params: target.params, search: target.search })
-  }
-}
 
 /** A plugin file is found by its plugin's name and its path, and by its service after them. */
 function pluginFileValue(file: PluginFile): string {
@@ -230,6 +208,7 @@ export function CommandPalette() {
       label={t("steward.shell.search-label")}
       // Ranks pages and unsaved actions ahead of settings on equal matches while letting exact names beat fuzzy hits.
       filter={(value, query, keywords) => {
+        if (value === "index-overflow-settings") return 0.1
         const parsed = parseSettingsQuery(query)
         if (parsed.changedOnly || parsed.envOnly) return value.startsWith("setting-") ? 1 : 0
         if (value.startsWith("translation-")) return 0.2
@@ -258,7 +237,7 @@ export function CommandPalette() {
                   keywords={[searchValue(place.label, "unsaved draft changes")]}
                   onSelect={() => {
                     setOpen(false)
-                    openDraftPlace(navigate, place.target)
+                    openDraftPlace(navigate, place)
                   }}
                   className="min-h-control gap-2.5"
                 >
@@ -579,6 +558,32 @@ export function CommandPalette() {
                   </CommandItem>
                 )
               })}
+              {settingsHits.length > MAX_SETTINGS_HITS ? (
+                <CommandItem
+                  value="index-overflow-settings"
+                  keywords={[
+                    searchValue(t("steward.shell.show-all-settings", { count: settingsHits.length }), "index"),
+                  ]}
+                  onSelect={() => {
+                    setOpen(false)
+                    void navigate({
+                      to: "/system",
+                      search: {
+                        tab: "index",
+                        q: settingsQuery.text || undefined,
+                        state: settingsQuery.changedOnly ? "changed" : settingsQuery.envOnly ? "env" : undefined,
+                        view: "fields",
+                      },
+                    })
+                  }}
+                  className="min-h-control gap-2.5 text-primary-text"
+                >
+                  <TERM_ICON.settings aria-hidden className="text-primary-text" />
+                  <span className="min-w-0 flex-1 truncate">
+                    {t("steward.shell.show-all-settings", { count: settingsHits.length })}
+                  </span>
+                </CommandItem>
+              ) : null}
             </CommandGroup>
           </>
         ) : null}

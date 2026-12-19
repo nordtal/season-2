@@ -59,6 +59,10 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
     "components/steward/pack-offer-details.tsx",
     { count: 2, reason: "offered resource pack and map pack SHA-1 prefixes" },
   ],
+  [
+    "components/steward/pending-review.tsx",
+    { count: 2, reason: "drafted setting field path and pending restart reason key" },
+  ],
   ["components/steward/recreate.tsx", { count: 1, reason: "pending restart setting group or plugin file key" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
   [
@@ -69,6 +73,7 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
     "components/steward/resource-pack-section.tsx",
     { count: 2, reason: "published and unresolved pack SHA-1 prefixes and inspectable hashes" },
   ],
+  ["components/steward/settings-index.tsx", { count: 1, reason: "setting group and field technical path" }],
   [
     "components/steward/settings-kit/area-plan-editor.tsx",
     { count: 1, reason: "world identifiers in map world switcher" },

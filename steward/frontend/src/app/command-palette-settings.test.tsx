@@ -167,4 +167,51 @@ describe("CommandPalette - settings filters and unsaved drafts", () => {
     const rows = Array.from(document.querySelectorAll('[cmdk-item][data-value^="setting-"]'))
     expect(rows.length).toBe(total)
   })
+
+  it("offers an overflow link to Settings index when more than 30 settings match", async () => {
+    const ids = ["steward/alerts", "steward/web", "smp/border", "hunger-games/config", "smp/worlds"] as const
+    const groups = ids.map((id) => locationOf(id))
+    vi.mocked(useConfigs).mockReturnValue(queryResult(groups))
+
+    render(<CommandPalette />)
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true })
+    const input = await waitFor(() => screen.getByPlaceholderText("Search pages, runs, settings…"))
+    fireEvent.change(input, { target: { value: "e" } })
+
+    const overflow = await screen.findByText(/Show all \d+ settings in Settings index/)
+    fireEvent.click(overflow)
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/system",
+      search: { tab: "index", q: "e", state: undefined, view: "fields" },
+    })
+  })
+
+  it("carries the state filter when jumping from is:changed overflow to Settings index", async () => {
+    const ids = ["steward/alerts", "steward/web", "smp/border", "hunger-games/config", "smp/worlds"] as const
+    const groups = ids.map((id) => {
+      const schema = settingGroup(id).schema
+      const overrides: Record<string, unknown> = {}
+      for (const path of leafPaths(schema)) {
+        const node = nodeAt(schema, path)
+        if (!node || node.secret) continue
+        overrides[path] = "changed"
+      }
+      return locationOf(id, overrides)
+    })
+    vi.mocked(useConfigs).mockReturnValue(queryResult(groups))
+
+    render(<CommandPalette />)
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true })
+    const input = await waitFor(() => screen.getByPlaceholderText("Search pages, runs, settings…"))
+    fireEvent.change(input, { target: { value: "is:changed" } })
+
+    const overflow = await screen.findByText(/Show all \d+ settings in Settings index/)
+    fireEvent.click(overflow)
+
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: "/system",
+      search: { tab: "index", q: undefined, state: "changed", view: "fields" },
+    })
+  })
 })

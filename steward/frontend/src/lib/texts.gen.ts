@@ -2728,6 +2728,34 @@ export type TextArgs = {
   "steward.payments.status": Record<string, never>
   "steward.payments.tab": Record<string, never>
   "steward.payments.title": Record<string, never>
+  "steward.pending.discard-all": Record<string, never>
+  "steward.pending.discard-all-body": {
+    count: Arg["number"]
+  }
+  "steward.pending.discard-all-title": Record<string, never>
+  "steward.pending.draft-column": Record<string, never>
+  "steward.pending.drafts-heading": Record<string, never>
+  "steward.pending.empty": Record<string, never>
+  "steward.pending.indicator-drafts": {
+    count: Arg["number"]
+  }
+  "steward.pending.indicator-label": Record<string, never>
+  "steward.pending.indicator-restarts": {
+    count: Arg["number"]
+  }
+  "steward.pending.no-drafts": Record<string, never>
+  "steward.pending.no-restarts": Record<string, never>
+  "steward.pending.open-editor": Record<string, never>
+  "steward.pending.restart-all": {
+    count: Arg["number"]
+  }
+  "steward.pending.restarts-heading": Record<string, never>
+  "steward.pending.saved-column": Record<string, never>
+  "steward.pending.skip-agent": Record<string, never>
+  "steward.pending.skip-resting": Record<string, never>
+  "steward.pending.waiting-since": {
+    when: Arg["text"]
+  }
   "steward.people.access": Record<string, never>
   "steward.people.access-active-choice": Record<string, never>
   "steward.people.access-ended-choice": Record<string, never>
@@ -3990,6 +4018,9 @@ export type TextArgs = {
     name: Arg["text"]
   }
   "steward.shell.settings": Record<string, never>
+  "steward.shell.show-all-settings": {
+    count: Arg["number"]
+  }
   "steward.shell.sign-out": Record<string, never>
   "steward.shell.skip-to-content": Record<string, never>
   "steward.shell.steward": Record<string, never>
@@ -4013,6 +4044,31 @@ export type TextArgs = {
   }
   "steward.shortcuts.then": Record<string, never>
   "steward.shortcuts.title": Record<string, never>
+  "steward.system.index": Record<string, never>
+  "steward.system.index-all-owners": Record<string, never>
+  "steward.system.index-all-services": Record<string, never>
+  "steward.system.index-draft-badge": Record<string, never>
+  "steward.system.index-empty": Record<string, never>
+  "steward.system.index-env-var": {
+    variable: Arg["text"]
+  }
+  "steward.system.index-field-count": {
+    count: Arg["number"]
+  }
+  "steward.system.index-owner-filter": Record<string, never>
+  "steward.system.index-owner-steward": Record<string, never>
+  "steward.system.index-search": Record<string, never>
+  "steward.system.index-service-filter": Record<string, never>
+  "steward.system.index-state-all": Record<string, never>
+  "steward.system.index-state-all-compact": Record<string, never>
+  "steward.system.index-state-changed": Record<string, never>
+  "steward.system.index-state-draft": Record<string, never>
+  "steward.system.index-state-filter": Record<string, never>
+  "steward.system.index-state-restart": Record<string, never>
+  "steward.system.index-view-fields": Record<string, never>
+  "steward.system.index-view-label": Record<string, never>
+  "steward.system.index-view-topics": Record<string, never>
+  "steward.system.pending": Record<string, never>
   "steward.system.service": Record<string, never>
   "steward.system.services": Record<string, never>
   "steward.system.settings": Record<string, never>

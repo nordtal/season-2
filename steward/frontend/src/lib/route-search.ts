@@ -1,5 +1,6 @@
 import type { UpdateKind } from "@/lib/api.gen"
 import { listSearch, type ListSearch } from "@/lib/list-state"
+import type { SettingOwner } from "@/lib/settings-registry/types"
 
 /** Reads the `?tab=` and `?field=` of a page that is the home of a settings topic on its `tab`. */
 export function homeSearch<T extends string>(search: Record<string, unknown>, tab: T): { tab?: T; field?: string } {
@@ -226,18 +227,35 @@ export function operationsSearch(search: Record<string, unknown>): OperationsSea
   }
 }
 
+export type SettingsIndexState = "changed" | "env" | "draft" | "restart"
+export type SettingsIndexView = "topics" | "fields"
+
 export type SystemSearch = {
-  tab?: "settings"
+  tab?: "settings" | "index" | "pending"
   file?: string
   /** The control of an open settings topic that a link leads to. */
   field?: string
+  q?: string
+  service?: string
+  owner?: SettingOwner
+  state?: SettingsIndexState
+  view?: SettingsIndexView
 }
 
 /** Parses search parameters for `/system`. */
 export function systemSearch(search: Record<string, unknown>): SystemSearch {
   const answer: SystemSearch = {}
-  if (search.tab === "settings") answer.tab = search.tab
+  if (search.tab === "settings" || search.tab === "index" || search.tab === "pending") answer.tab = search.tab
   if (typeof search.file === "string" && search.file !== "") answer.file = search.file
   if (typeof search.field === "string" && search.field !== "") answer.field = search.field
+  if (typeof search.q === "string" && search.q !== "") answer.q = search.q
+  if (typeof search.service === "string" && search.service !== "") answer.service = search.service
+  if (search.owner === "steward" || search.owner === "provisioning" || search.owner === "repository") {
+    answer.owner = search.owner
+  }
+  if (search.state === "changed" || search.state === "env" || search.state === "draft" || search.state === "restart") {
+    answer.state = search.state
+  }
+  if (search.view === "topics" || search.view === "fields") answer.view = search.view
   return answer
 }

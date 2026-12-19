@@ -35,9 +35,8 @@
 -- to that client, or without Fabric are commands to copy.
 --
 -- ctl.publish() asks which drafts to publish or discard. A publish
--- runs the commit hook on its title first, and a pack with drafts or
--- pull requests asks GitHub for main and their state after the first
--- read and every five minutes.
+-- runs the commit hook on its title first, and the tab runs
+-- syncReviews every five minutes regardless of drafts.
 
 local tab = {}
 
@@ -109,7 +108,9 @@ function tab.open(context)
   -- The node that opens again once the pack was read
   local reopen
   -- What the status says once the pack was read again, in place of nothing
-  local notice
+  local notice = context.bootstrap.updateError
+    and (tr("status.sync_failed") .. " " .. table.concat(modules.pack.refusal(context.bootstrap.updateError), " "))
+    or nil
   -- The project that exportBlockbench last wrote for each model id
   local exported = {}
   -- The Minecraft instance as describeInstance printed it, the
@@ -473,7 +474,9 @@ function tab.open(context)
           if not synced then
             synced = true
             ctl.readInstance()
-            sync()
+            if context.bootstrap.updated == nil and (#(model.reviews or {}) > 0 or #(model.drafts or {}) > 0) then
+              sync()
+            end
           end
           done()
           return
@@ -1181,7 +1184,11 @@ function tab.open(context)
     enqueue(task({ "publishDrafts", { drafts=table.concat(answer.publish, ","), title=answer.title, gh=context.bootstrap.gh } }),
       function(ok, err, out)
         if ok then
-          reloadThen(tr("status.published", out[#out] or ""))
+          local msg = tr("status.published", out[#out] or "")
+          for i = 1, #out - 1 do
+            if out[i] == "plugin" then msg = msg .. " " .. tr("status.plugin_updated") end
+          end
+          reloadThen(msg)
         else
           -- A publish that failed may still have moved code points
           reloadThen(tr("status.refused") .. " " .. table.concat(modules.pack.refusal(err), " "))
@@ -1189,11 +1196,11 @@ function tab.open(context)
       end, function() end)
   end
 
-  -- Runs syncReviews while the pack has drafts or pull requests. The
-  -- tab reads the pack again when main moved or a pull request changed,
-  -- and says which one changed.
+  -- Runs syncReviews regardless of drafts. The tab reads the pack
+  -- again when main moved or a pull request changed, says which one
+  -- changed, and asks for a restart when the move changed designer/.
   function sync()
-    if syncing or not (model and (#(model.reviews or {}) > 0 or #(model.drafts or {}) > 0)) then
+    if syncing or not model then
       return
     end
     syncing = true
@@ -1211,6 +1218,7 @@ function tab.open(context)
           table.insert(state == "unanswered" and unanswered or ended, tr("status." .. state, number))
         end
         if line == "restored" then table.insert(ended, tr("status.restored")) end
+        if line == "plugin" then table.insert(ended, tr("status.plugin_updated")) end
         moved = moved or line == "moved"
       end
       table.move(unanswered, 1, #unanswered, #ended + 1, ended)

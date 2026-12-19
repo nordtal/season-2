@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.packrendering.board.BoardSheet;
 import eu.nordtal.season.smp.aura.AuraRow;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
@@ -13,11 +14,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.plugin.Plugin;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class BoardsTest {
@@ -95,6 +101,48 @@ class BoardsTest {
         assertEquals("Alice", Boards.resolveName(cache, new AuraRow(id, null, 10), null));
         assertEquals("AliceNew", Boards.resolveName(cache, new AuraRow(id, "AliceNew", 15), null));
         assertEquals("AliceNew", cache.get(id));
+    }
+
+    @Test
+    @SuppressWarnings("ReferenceEquality")
+    void configureTextDisplaySetsSheetBrightnessAndDisablesShadow() {
+        final AtomicReference<Display.@Nullable Brightness> brightness = new AtomicReference<>();
+        final AtomicBoolean shadowed = new AtomicBoolean(true);
+        final TextDisplay display = (TextDisplay) Proxy.newProxyInstance(
+                TextDisplay.class.getClassLoader(),
+                new Class<?>[] {TextDisplay.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "setBrightness" -> {
+                        brightness.set((Display.Brightness) args[0]);
+                        yield null;
+                    }
+                    case "setShadowed" -> {
+                        shadowed.set((Boolean) args[0]);
+                        yield null;
+                    }
+                    case "setVisibleByDefault",
+                            "setBillboard",
+                            "setSeeThrough",
+                            "setPersistent",
+                            "setViewRange",
+                            "setDefaultBackground",
+                            "setLineWidth",
+                            "setBackgroundColor",
+                            "setAlignment",
+                            "setTransformation",
+                            "text" -> null;
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    case "toString" -> "FakeConfiguredTextDisplay";
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final BoardSheet.Cell cell = new BoardSheet.Cell(
+                0, 2.0, 0.0745, Component.text("Aura Top 10"), 0.5f, 0.5f, BoardSheet.Align.CENTER, 0);
+
+        Boards.configureTextDisplay(display, cell);
+
+        assertEquals(BoardScenery.SHEET_BRIGHTNESS, brightness.get());
+        assertFalse(shadowed.get());
     }
 
     @SuppressWarnings("ReferenceEquality")

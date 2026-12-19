@@ -430,13 +430,11 @@ public final class TarSnapshots {
             final boolean taken = DUMP_SERIES.equals(series.getKey()) || inBackup.contains(series.getKey());
             final List<Retention.Dated> expired =
                     taken ? policy.expired(series.getValue(), now) : policy.expiredByCalendar(series.getValue(), now);
+            int remaining = series.getValue().size();
             for (final Retention.Dated old : expired) {
                 if (deleteArchive(old.name())) {
-                    log.info(
-                            "archive pruned: file={} remaining={} series={}",
-                            old.name(),
-                            series.getValue().size() - 1,
-                            series.getKey());
+                    remaining--;
+                    log.info("archive pruned: file={} remaining={} series={}", old.name(), remaining, series.getKey());
                     removed.add(old.name());
                 }
             }

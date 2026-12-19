@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import eu.nordtal.season.internalapi.agent.Retention;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
 import eu.nordtal.season.stewardagent.run.Snapshots;
@@ -26,6 +29,7 @@ import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 /**
  * Real directories, a real {@code tar} and a real {@code zstd}, checked by extracting the archive again.
@@ -275,6 +279,27 @@ class TarSnapshotsTest {
         assertTrue(
                 Files.exists(outputRoot().resolve("README.txt")),
                 "a file this class did not name must never be deleted");
+    }
+
+    @Test
+    void pruneLogsDecrementingRemainingCountAcrossMultipleDeletionsInOneSeries() throws IOException {
+        archive("nordtal-s2_mc-smp", "20260910T044500Z", "20260911T044500Z", "20260912T044500Z", "20260913T044500Z");
+        final Logger logger = (Logger) LoggerFactory.getLogger(TarSnapshots.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            snapshots(NIGHT).prune(days(2), IN_BACKUP, 100);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        final List<String> messages = appender.list.stream()
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(message -> message.startsWith("archive pruned:"))
+                .toList();
+        assertEquals(2, messages.size(), String.valueOf(messages));
+        assertTrue(messages.get(0).contains("remaining=3"), messages.get(0));
+        assertTrue(messages.get(1).contains("remaining=2"), messages.get(1));
     }
 
     @Test

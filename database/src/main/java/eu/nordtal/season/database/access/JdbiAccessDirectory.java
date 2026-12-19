@@ -136,6 +136,32 @@ final class JdbiAccessDirectory implements AccessDirectory {
         return people.personOf(Objects.requireNonNull(discordId, "discordId"), onlineCutoff());
     }
 
+    @Override
+    public List<PersonIdentity> lookupIdentities(
+            final Collection<DiscordId> discordIds, final Collection<UUID> minecraftUuids) {
+        Objects.requireNonNull(discordIds, "discordIds");
+        Objects.requireNonNull(minecraftUuids, "minecraftUuids");
+        if (discordIds.isEmpty() && minecraftUuids.isEmpty()) {
+            return List.of();
+        }
+        final String[] ids =
+                discordIds.stream().map(DiscordId::value).distinct().toArray(String[]::new);
+        final UUID[] uuids = minecraftUuids.stream().distinct().toArray(UUID[]::new);
+        return people.lookupIdentities(ids, uuids);
+    }
+
+    @Override
+    public List<PersonIdentity> searchIdentities(final String query, final int limit) {
+        Objects.requireNonNull(query, "query");
+        final int capped = Math.max(1, limit);
+        final String trimmed = query.trim();
+        if (trimmed.isEmpty()) {
+            return people.listIdentities(capped);
+        }
+        final String escaped = trimmed.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return people.searchIdentities("%" + escaped + "%", escaped + "%", capped);
+    }
+
     private OffsetDateTime onlineCutoff() {
         return clock.instant().minus(OnlineRoster.STALE_AFTER).atOffset(ZoneOffset.UTC);
     }

@@ -6,7 +6,7 @@ import type {
   GameTag,
   GuildList,
   GuildRoleList,
-  Person,
+  PersonIdentity,
   ReferenceKind,
 } from "@/lib/api"
 import { choice, message, t } from "@/lib/texts"
@@ -530,7 +530,7 @@ export function guildRoleChoices(list: GuildRoleList | undefined, storeName: boo
   }
 }
 
-export function peopleChoices(people: Person[] | undefined): Choices {
+export function peopleChoices(people: readonly PersonIdentity[] | undefined): Choices {
   if (!people)
     return {
       choices: [],

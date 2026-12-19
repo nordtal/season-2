@@ -168,10 +168,10 @@ const PREVIEW = {
 function backend(preview: () => Response, onCheck?: () => Response) {
   return vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url: string, init?: RequestInit) => {
     if (url === "/api/services/smp/plugins") return json(200, PLUGINS)
-    if (url.startsWith("/api/people")) {
-      return json(200, { items: [{ discordId: "300000000000000077", discordDisplayName: "Alex" }], total: 1 })
+    if (url.startsWith("/api/people/lookup")) {
+      return json(200, { items: [{ discordId: "300000000000000077", discordDisplayName: "Alex" }] })
     }
-    if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
+    if (url === "/api/me") return json(200, { signedIn: true, minecraftHeadBaseUrl: "" })
     if (url === "/api/updates/checks" && init?.method === "POST") {
       return onCheck
         ? onCheck()

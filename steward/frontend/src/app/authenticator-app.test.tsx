@@ -25,6 +25,7 @@ function meWith(change: Partial<Me>): Me {
     authenticatorOffered: true,
     verified: false,
     keys: [],
+    minecraftHeadBaseUrl: "",
     ...change,
   }
 }

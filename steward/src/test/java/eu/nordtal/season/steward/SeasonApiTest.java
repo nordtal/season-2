@@ -133,6 +133,31 @@ class SeasonApiTest extends WebTestSupport {
         assertEquals(400, post("/api/updates", "{\"kind\":\"SWITCH_MODE\"}").statusCode());
     }
 
+    @Test
+    void handStartIncludesResolvedActorName() throws Exception {
+        final String starter = "710000000000000301";
+        final String resting = data.season().state().mode().other().server();
+        sql("INSERT INTO discord_user (discord_id, discord_username, discord_display_name)" + " VALUES ('" + starter
+                + "', 'hand_u', 'HandStarter')");
+        sql("INSERT INTO steward_inbox (kind, status, actor_kind, actor_id, requested, started, finished)"
+                + " VALUES ('START', 'DONE', 'PERSON', '" + starter
+                + "', now() + interval '1 minute', now() + interval '1 minute', now() + interval '2 minutes')");
+        sql("INSERT INTO run_service (run, service, moving, named)"
+                + " SELECT max(id), '" + resting + "', false, true FROM steward_inbox WHERE actor_id = '" + starter
+                + "'");
+        try {
+            final JsonObject season = GSON.fromJson(get("/api/season").body(), JsonObject.class);
+            final JsonObject handStart = season.getAsJsonObject("handStart");
+            assertEquals(starter, handStart.get("byId").getAsString());
+            assertEquals("HandStarter", handStart.get("byName").getAsString());
+        } finally {
+            sql("DELETE FROM run_service WHERE run IN (SELECT id FROM steward_inbox WHERE actor_id = '" + starter
+                    + "')");
+            sql("DELETE FROM steward_inbox WHERE actor_id = '" + starter + "'");
+            sql("DELETE FROM discord_user WHERE discord_id = '" + starter + "'");
+        }
+    }
+
     private static String target(final SeasonMode mode, final String reason) {
         return "{\"target\":\"" + mode.name() + "\",\"reason\":\"" + reason + "\"}";
     }

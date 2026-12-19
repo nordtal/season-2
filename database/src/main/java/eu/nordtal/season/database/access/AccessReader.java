@@ -93,4 +93,10 @@ public interface AccessReader {
     PeopleSlice peoplePage(PeopleQuery query);
 
     Optional<Person> personOf(DiscordId discordId);
+
+    /** Returns compact identities matching any of the given Discord ids or Minecraft UUIDs in one round trip. */
+    List<PersonIdentity> lookupIdentities(Collection<DiscordId> discordIds, Collection<UUID> minecraftUuids);
+
+    /** Searches compact identities by Discord or Minecraft name and id, ordered with prefix matches first. */
+    List<PersonIdentity> searchIdentities(String query, int limit);
 }

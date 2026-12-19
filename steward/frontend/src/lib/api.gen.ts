@@ -41,6 +41,7 @@ export type Me = {
   stepUpUntil?: string
   stepUpHolds: StepUpHold[]
   discordAvatarUrl?: string
+  minecraftHeadBaseUrl: string
 }
 
 export type WebPushPublicKey = {
@@ -633,6 +634,10 @@ export type PersonDetail = {
   adminBranchSize: number
 }
 
+export type IdentityLookup = {
+  items: PersonIdentity[]
+}
+
 export type Grant = {
   id: string
   discordId: string
@@ -689,6 +694,7 @@ export type JournalPage = {
   items: JournalItem[]
   next?: string
   terms: JournalTerm[]
+  identities: Record<string, PersonIdentity>
 }
 
 export type JournalKind = "ALERTS" | "RUNS" | "ACCESS" | "SETTINGS"
@@ -1455,6 +1461,7 @@ export type HandStart = {
   service: string
   byKind: ActorKind
   byId: string
+  byName?: string
   at: string
 }
 
@@ -1740,6 +1747,15 @@ export type SettleOutcome = "BOOKED" | "NOT_OPEN" | "UNKNOWN"
 export type CancelOutcome = "CANCELLED" | "NOT_OPEN" | "UNKNOWN"
 
 export type AccessStatus = "NONE" | "EXPIRED" | "REVOKED" | "SCHEDULED" | "ACTIVE"
+
+export type PersonIdentity = {
+  discordId: string
+  discordUsername?: string
+  discordDisplayName?: string
+  discordAvatarUrl?: string
+  minecraftUuid?: string
+  mcName?: string
+}
 
 export type AccessSource = "PURCHASE" | "ADMIN"
 

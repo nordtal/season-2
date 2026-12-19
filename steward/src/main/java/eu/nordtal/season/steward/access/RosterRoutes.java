@@ -8,6 +8,7 @@ import eu.nordtal.season.database.access.AdminTree;
 import eu.nordtal.season.database.access.PeopleQuery;
 import eu.nordtal.season.database.access.PeopleSlice;
 import eu.nordtal.season.database.access.Person;
+import eu.nordtal.season.database.access.PersonIdentity;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.journal.JournalKind;
 import eu.nordtal.season.database.journal.JournalSearch;
@@ -33,10 +34,12 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -142,6 +145,76 @@ public final class RosterRoutes {
         }
     }
 
+    /** Compact identities returned by {@code GET /api/people/lookup}. */
+    public record IdentityLookup(List<PersonIdentity> items) {}
+
+    private static final int MAX_LOOKUP_IDS = 50;
+
+    /** Resolves compact identities by Discord ids, Minecraft UUIDs or a picker search query. */
+    public void lookupPeople(final Context ctx) {
+        final Set<DiscordId> discordIds = parseDiscordIds(ctx.queryParams("discord"));
+        final Set<UUID> mcUuids = parseMinecraftUuids(ctx.queryParams("mc"));
+        if (discordIds.size() + mcUuids.size() > MAX_LOOKUP_IDS) {
+            throw new BadRequestResponse("at most " + MAX_LOOKUP_IDS + " identities may be requested at once");
+        }
+        if (!discordIds.isEmpty() || !mcUuids.isEmpty()) {
+            ctx.json(new IdentityLookup(data.access().lookupIdentities(discordIds, mcUuids)));
+            return;
+        }
+        final @Nullable String query = ctx.queryParam("q");
+        if (query != null) {
+            final int limit = QueryLimit.of(ctx, 20, MAX_LOOKUP_IDS);
+            ctx.json(new IdentityLookup(data.access().searchIdentities(query, limit)));
+            return;
+        }
+        ctx.json(new IdentityLookup(List.of()));
+    }
+
+    private static Set<DiscordId> parseDiscordIds(final List<String> params) {
+        final Set<DiscordId> ids = new LinkedHashSet<>();
+        for (final String raw : params) {
+            for (final String part : raw.split(",", -1)) {
+                final String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    ids.add(AccessApi.discordId(trimmed));
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static Set<UUID> parseMinecraftUuids(final List<String> params) {
+        final Set<UUID> uuids = new LinkedHashSet<>();
+        for (final String raw : params) {
+            for (final String part : raw.split(",", -1)) {
+                final String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    uuids.add(parseUuid(trimmed));
+                }
+            }
+        }
+        return uuids;
+    }
+
+    private static UUID parseUuid(final String raw) {
+        final String normalized = raw.length() == 32 && !raw.contains("-")
+                ? raw.substring(0, 8)
+                        + "-"
+                        + raw.substring(8, 12)
+                        + "-"
+                        + raw.substring(12, 16)
+                        + "-"
+                        + raw.substring(16, 20)
+                        + "-"
+                        + raw.substring(20)
+                : raw;
+        try {
+            return UUID.fromString(normalized);
+        } catch (final IllegalArgumentException malformed) {
+            throw new BadRequestResponse("invalid minecraft uuid: " + raw);
+        }
+    }
+
     /** Answers one person with admin granter and branch details, or 404 when absent. */
     public void person(final Context ctx) {
         final DiscordId id = AccessApi.discordId(ctx.pathParam("id"));
@@ -207,7 +280,7 @@ public final class RosterRoutes {
                 .toList();
         final Map<Long, eu.nordtal.season.steward.pack.PackOfferView> packOffers =
                 eu.nordtal.season.steward.pack.PackOfferView.forRuns(swapIds, data.updates(), data.packOffers());
-        ctx.json(JournalPage.of(page, terms, actors, packOffers));
+        ctx.json(JournalPage.of(page, terms, actors, data.access(), packOffers));
     }
 
     private static JournalStream.Filter journalFilter(final Context ctx) {
@@ -277,7 +350,7 @@ public final class RosterRoutes {
         }
         final @Nullable String dirParam = ctx.queryParam("dir");
         final boolean descending = dirParam == null || !"asc".equalsIgnoreCase(dirParam.trim());
-        final int limit = QueryLimit.of(ctx, 20, 500);
+        final int limit = QueryLimit.of(ctx, 20, 100);
         return new PeopleQuery(
                 ctx.queryParam("q"),
                 access,

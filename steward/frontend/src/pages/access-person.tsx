@@ -3,7 +3,6 @@ import type { ReactNode } from "react"
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { adminsBelow } from "@/lib/admin-tree"
 import type { Person } from "@/lib/api"
 import { splitPlaytime, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
@@ -13,8 +12,6 @@ import {
   useEnforcePack,
   useExemptFromPack,
   useGrantAdmin,
-  useMe,
-  usePeople,
   useRevokeAccess,
   useRevokeAdmin,
   useSetPlaytime,
@@ -496,14 +493,11 @@ export function PersonActions({
 }: {
   person: Person
   menu?: boolean
-  detail?: { canRevokeAdmin: boolean; adminBranchSize: number }
+  detail: { canRevokeAdmin: boolean; adminBranchSize: number }
 }) {
-  const people = usePeople(detail === undefined)
-  const me = useMe()
   const [dialog, setDialog] = useState<PersonDialog | null>(null)
-  const below = detail === undefined ? adminsBelow(people.data ?? [], me.data?.id) : undefined
-  const canRevokeAdmin = detail ? detail.canRevokeAdmin : Boolean(below?.has(person.discordId))
-  const branchSize = detail ? detail.adminBranchSize : adminsBelow(people.data ?? [], person.discordId).size
+  const canRevokeAdmin = detail.canRevokeAdmin
+  const branchSize = detail.adminBranchSize
   const close = (open: boolean) => (open ? null : setDialog(null))
   const actions = rowActions(person, {
     includeStats: menu,

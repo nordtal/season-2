@@ -67,17 +67,6 @@ export type PaymentsPageParams = {
   limit?: number
 }
 
-/** Reads a roster slice for lookup pickers and components that resolve an id without a person summary. */
-export function usePeople(enabled = true) {
-  return useQuery({
-    queryKey: keys.people,
-    queryFn: () => api<PeopleView>("/api/people?limit=500"),
-    select: (page) => page.items,
-    ...live("PEOPLE"),
-    enabled,
-  })
-}
-
 /** Reads one server-filtered, sorted and cursor-paginated page of people. */
 export function usePeoplePage(params: PeoplePageParams, enabled = true) {
   return useQuery({
@@ -254,8 +243,9 @@ export function useJournal(q: string, limit = 50, enabled = true, filter?: Journ
 }
 
 function afterAccessChange(client: ReturnType<typeof useQueryClient>) {
-  void client.invalidateQueries({ queryKey: keys.people })
+  void client.invalidateQueries({ queryKey: keys.peoplePages })
   void client.invalidateQueries({ queryKey: ["person"] })
+  void client.invalidateQueries({ queryKey: ["person-identity"] })
   void client.invalidateQueries({ queryKey: ["grants"] })
   void client.invalidateQueries({ queryKey: keys.payments })
   void client.invalidateQueries({ queryKey: ["journal"] })
@@ -320,7 +310,7 @@ export function useGrantAdmin() {
   return useMutation({
     mutationFn: (discordId: string) => api<AdminGranted>("/api/admins/grant", { method: "POST", body: { discordId } }),
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: keys.peoplePages })
       void client.invalidateQueries({ queryKey: ["person"] })
     },
   })
@@ -335,7 +325,7 @@ export function useRevokeAdmin() {
         body: { discordId },
       }),
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: keys.peoplePages })
       void client.invalidateQueries({ queryKey: ["person"] })
     },
   })
@@ -347,7 +337,7 @@ export function useExemptFromPack() {
     mutationFn: (discordId: string) =>
       api<Exempted>("/api/pack-exemptions/exempt", { method: "POST", body: { discordId } }),
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: keys.peoplePages })
       void client.invalidateQueries({ queryKey: ["person"] })
     },
   })
@@ -359,7 +349,7 @@ export function useEnforcePack() {
     mutationFn: (discordId: string) =>
       api<Exempted>("/api/pack-exemptions/enforce", { method: "POST", body: { discordId } }),
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: keys.people })
+      void client.invalidateQueries({ queryKey: keys.peoplePages })
       void client.invalidateQueries({ queryKey: ["person"] })
     },
   })

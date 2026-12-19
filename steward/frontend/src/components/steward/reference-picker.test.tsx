@@ -1,9 +1,15 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { ConfigReference, GameData, GuildList, GuildRoleList, Person } from "@/lib/api"
 import { queryResult, words } from "@/lib/query-fixtures"
-import { ReferencePicker, SettingsService, SettingsVersion } from "@/components/steward/reference-picker"
+import {
+  ReferenceMarks,
+  ReferencePicker,
+  ReferenceValues,
+  SettingsService,
+  SettingsVersion,
+} from "@/components/steward/reference-picker"
 
 const GAME: GameData = {
   version: "26.2",
@@ -49,6 +55,9 @@ const ROLES: GuildRoleList = {
 let channels: GuildList = CHANNELS
 let roles = ROLES
 let people: Person[] = []
+let personIdentityPending = false
+let personSearchPending = false
+const personSearchQueries: string[] = []
 
 vi.mock("@/lib/world-roles", async (original) => ({
   ...(await original<typeof import("@/lib/world-roles")>()),
@@ -59,7 +68,24 @@ vi.mock("@/lib/queries", () => ({
   useGameData: () => queryResult(game),
   useGuildChannels: () => queryResult(channels),
   useGuildRoles: () => queryResult(roles),
-  usePeople: () => queryResult(people),
+  usePersonIdentity: (_kind: string, id: string | undefined) =>
+    personIdentityPending
+      ? { ...queryResult(undefined), isPending: true }
+      : queryResult(people.find((person) => person.discordId === id) ?? null),
+  usePersonSearch: (q: string, enabled = true) => {
+    if (enabled) personSearchQueries.push(q)
+    if (personSearchPending) return { ...queryResult(undefined), isPending: true, isFetching: true }
+    const needle = q.trim().toLowerCase()
+    const hits =
+      needle === ""
+        ? people
+        : people.filter((person) =>
+            [person.discordId, person.discordDisplayName, person.discordUsername, person.mcName]
+              .filter(Boolean)
+              .some((value) => value!.toLowerCase().includes(needle)),
+          )
+    return { ...queryResult(hits), isFetching: false }
+  },
 }))
 
 const ITEM: ConfigReference = { to: "ITEM", optional: false }
@@ -90,10 +116,14 @@ function draw(reference: ConfigReference, values: string[], multi: boolean, serv
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   game = GAME
   channels = CHANNELS
   roles = ROLES
   people = []
+  personIdentityPending = false
+  personSearchPending = false
+  personSearchQueries.length = 0
 })
 
 describe("ReferencePicker", () => {
@@ -330,6 +360,164 @@ describe("ReferencePicker", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
     fireEvent.click(await screen.findByRole("option", { name: /Ada/ }))
     expect(onChange).toHaveBeenLastCalledWith(["214906139328839681"])
+  })
+
+  it("toggles and deselects DISCORD_USER entries in a multi picker without duplicating", async () => {
+    people = [
+      {
+        discordId: "214906139328839681",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ada",
+        discordUsername: "ada",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+      {
+        discordId: "214906139328839682",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ben",
+        discordUsername: "ben",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+    ]
+    const onChange = draw({ to: "DISCORD_USER", optional: true }, ["214906139328839681"], true)
+
+    expect(screen.getByText("Ada")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Add to Items" }))
+    fireEvent.click(await screen.findByRole("option", { name: /Ada/ }))
+    expect(onChange).toHaveBeenLastCalledWith([])
+
+    fireEvent.click(screen.getByRole("option", { name: /Ben/ }))
+    expect(onChange).toHaveBeenLastCalledWith(["214906139328839681", "214906139328839682"])
+  })
+
+  it("debounces DISCORD_USER search and clears stale query when emptied and retyped", async () => {
+    vi.useFakeTimers()
+    people = [
+      {
+        discordId: "214906139328839681",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ada",
+        discordUsername: "ada",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+      {
+        discordId: "214906139328839682",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ben",
+        discordUsername: "ben",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+    ]
+    const onChange = draw({ to: "DISCORD_USER", optional: true }, [], false)
+
+    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    const search = screen.getByRole("searchbox", { name: "Search Items" })
+    fireEvent.change(search, { target: { value: "Ada" } })
+    // Pressing Enter before debounce settles must not pick a stale unfiltered option.
+    fireEvent.keyDown(search, { key: "Enter" })
+    expect(onChange).not.toHaveBeenCalled()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(personSearchQueries).toContain("Ada")
+
+    // Clearing then typing a new query must not query with the stale "Ada" term.
+    personSearchQueries.length = 0
+    fireEvent.change(search, { target: { value: "" } })
+    fireEvent.change(search, { target: { value: "Ben" } })
+    expect(personSearchQueries).not.toContain("Ada")
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(personSearchQueries).toContain("Ben")
+    fireEvent.keyDown(search, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith(["214906139328839682"])
+  })
+
+  it("renders skeletons while DISCORD_USER identities load and marks unknown ids once settled", () => {
+    const ref: ConfigReference = { to: "DISCORD_USER", optional: true }
+    personIdentityPending = true
+    const valuesView = render(<ReferenceValues reference={ref} values={["214906139328839681"]} />)
+    expect(valuesView.container.querySelector(".text-warning")).toBeNull()
+    expect(valuesView.container.textContent).not.toContain("214906139328839681")
+    valuesView.unmount()
+
+    const marksView = render(<ReferenceMarks reference={ref} values={["214906139328839681"]} named />)
+    expect(marksView.container.querySelector(".text-warning")).toBeNull()
+    expect(marksView.container.textContent).not.toContain("214906139328839681")
+    marksView.unmount()
+
+    personIdentityPending = false
+    people = [
+      {
+        discordId: "214906139328839681",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ada",
+        discordUsername: "ada",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+    ]
+    const settledValues = render(
+      <ReferenceValues reference={ref} values={["214906139328839681", "999999999999999999"]} />,
+    )
+    expect(settledValues.getByText("Ada")).toBeTruthy()
+    expect(settledValues.getByText("999999999999999999")).toBeTruthy()
+    settledValues.unmount()
+
+    const settledMarks = render(
+      <ReferenceMarks reference={ref} values={["214906139328839681", "999999999999999999"]} named />,
+    )
+    expect(settledMarks.getByText("Ada")).toBeTruthy()
+    expect(settledMarks.getByText("999999999999999999")).toBeTruthy()
+    expect(settledMarks.container.querySelector(".text-warning")).not.toBeNull()
+    settledMarks.unmount()
   })
 
   it("asks for a legacy role to be picked again and saves the chosen ID even when names match", async () => {

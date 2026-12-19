@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils"
 
 import { PersonIdentity } from "@/components/steward/identity"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
-import type { ActorKind, Person } from "@/lib/api"
-import { useAvatarBaseUrl, usePeople, useTopology } from "@/lib/queries"
+import type { ActorKind, PersonIdentity as ApiPersonIdentity } from "@/lib/api"
+import { useAvatarBaseUrl, usePersonIdentity, useTopology } from "@/lib/queries"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 import { ServiceIcon } from "@/components/steward/service-name"
@@ -25,30 +25,14 @@ export function entityKind(id: string, services: readonly string[]): EntityKind 
   return "unknown"
 }
 
-function plainUuid(uuid: string): string {
-  return uuid.replace(/-/g, "").toLowerCase()
-}
-
-export function findPerson(people: Person[] | undefined, kind: EntityKind, id: string): Person | undefined {
-  if (kind === "discord") return people?.find((person) => person.discordId === id)
-  if (kind === "minecraft") {
-    const wanted = plainUuid(id)
-    return people?.find((person) => person.minecraftUuid !== undefined && plainUuid(person.minecraftUuid) === wanted)
-  }
-  return undefined
-}
-
-export type EntityPerson = Pick<
-  Person,
-  "discordId" | "discordUsername" | "discordDisplayName" | "discordAvatarUrl" | "minecraftUuid" | "mcName"
->
+export type EntityPerson = ApiPersonIdentity
 
 export type EntityProps = {
   id?: string
   kind?: EntityKind
-  /** Known person summary, avoiding a roster fetch when the caller already has it. */
-  person?: EntityPerson
-  /** Server-resolved display name used when the roster page does not contain this person. */
+  /** Known person summary, or null when already looked up and absent, avoiding a lookup fetch. */
+  person?: EntityPerson | null
+  /** Server-resolved display name used when the lookup does not return this person. */
   fallbackName?: string
   /** Steward itself acted, such as the nightly clock. */
   system?: boolean
@@ -78,12 +62,15 @@ export function Entity({
   const services = topology.data?.services.map((box) => box.name) ?? []
   const resolved: EntityKind | "unknown" = system ? "unknown" : (kind ?? entityKind(id ?? "", services))
   const isPerson = !system && (resolved === "discord" || resolved === "minecraft")
-  const people = usePeople(isPerson && person === undefined)
+  const value = (id ?? "").trim()
+  const lookup = usePersonIdentity(
+    resolved === "minecraft" ? "minecraft" : "discord",
+    value,
+    isPerson && person === undefined,
+  )
   const avatarBase = useAvatarBaseUrl(isPerson)
 
   if (system) return <PersonIdentity system className={className} />
-
-  const value = (id ?? "").trim()
 
   /**
    * While the map loads, the question mark would claim "no such service". So the component waits.
@@ -94,9 +81,9 @@ export function Entity({
 
   if (resolved === "discord" || resolved === "minecraft") {
     /**
-     * While the roster loads, the component would claim "nobody on record", a fact the page does not have. So it waits.
+     * While the identity lookup loads, the component would claim "nobody on record", a fact the page does not have. So it waits.
      */
-    if ((person === undefined && people.isPending) || avatarBase.isPending) {
+    if ((person === undefined && lookup.isPending) || avatarBase.isPending) {
       return (
         <span className={"inline-flex min-w-0 items-center gap-2 " + (className ?? "")}>
           <Skeleton className="size-5 shrink-0 rounded-full" />
@@ -104,7 +91,7 @@ export function Entity({
         </span>
       )
     }
-    const known = person ?? findPerson(people.data, resolved, value)
+    const known = person ?? lookup.data ?? undefined
     return (
       <PersonIdentity
         face={face ?? (resolved === "minecraft" ? "minecraft" : "discord")}
@@ -156,14 +143,17 @@ export function Actor({
   kind,
   id,
   name,
+  person,
   className,
 }: {
   kind: ActorKind
   id: string
   name?: string
+  person?: EntityPerson | null
   className?: string
 }) {
-  if (kind === "PERSON" && id) return <Entity id={id} kind="discord" fallbackName={name} className={className} />
+  if (kind === "PERSON" && id)
+    return <Entity id={id} kind="discord" person={person} fallbackName={name} className={className} />
   // Someone at the host's terminal, whom no record names.
   if (kind === "HOST") return <span className={cn("text-body", className)}>{t("steward.identity.host")}</span>
   if (kind === "BOT") return <Entity id="discord-bot" kind="service" className={className} />

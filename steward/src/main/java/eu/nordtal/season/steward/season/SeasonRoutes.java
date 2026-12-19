@@ -17,6 +17,7 @@ import eu.nordtal.season.database.update.RunRecord;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.internalapi.agent.ProxyStatusWire;
+import eu.nordtal.season.steward.auth.ActorRef;
 import eu.nordtal.season.steward.auth.DiscordAuth;
 import eu.nordtal.season.steward.auth.Gate;
 import eu.nordtal.season.steward.data.Data;
@@ -61,6 +62,7 @@ public final class SeasonRoutes {
     private final Supplier<ServicesApi.Online> online;
     private final Supplier<ProxyStatusWire.@Nullable ProxyStatuses> proxyStatuses;
     private final Consumer<Context> stepUp;
+    private final ActorRef.Resolver actors;
     private final Clock clock;
 
     /** @param online the players online by service, read fresh */
@@ -69,8 +71,9 @@ public final class SeasonRoutes {
             final Function<Context, DiscordAuth.Account> accounts,
             final Supplier<ServicesApi.Online> online,
             final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
             final Clock clock) {
-        this(data, accounts, online, () -> null, stepUp, clock);
+        this(data, accounts, online, () -> null, stepUp, actors, clock);
     }
 
     /** @param proxyStatuses reads live proxy-applied gate and scoped presence snapshots from steward-agent */
@@ -80,12 +83,14 @@ public final class SeasonRoutes {
             final Supplier<ServicesApi.Online> online,
             final Supplier<ProxyStatusWire.@Nullable ProxyStatuses> proxyStatuses,
             final Consumer<Context> stepUp,
+            final ActorRef.Resolver actors,
             final Clock clock) {
         this.data = data;
         this.accounts = accounts;
         this.online = online;
         this.proxyStatuses = proxyStatuses;
         this.stepUp = stepUp;
+        this.actors = actors;
         this.clock = clock;
     }
 
@@ -123,7 +128,12 @@ public final class SeasonRoutes {
     public record Switch(SeasonMode target, @Nullable String reason, Updates.Run run) {}
 
     /** A start of the resting server through Steward, by whom and when it finished. */
-    public record HandStart(String service, Actor.Kind byKind, String byId, Instant at) {}
+    public record HandStart(
+            String service,
+            Actor.Kind byKind,
+            String byId,
+            @Nullable String byName,
+            Instant at) {}
 
     /**
      * The players online whom a change moves, for its dialog.
@@ -195,11 +205,18 @@ public final class SeasonRoutes {
         final @Nullable Instant since = last == null ? null : last.finished();
         return data.updates()
                 .lastHandStart(server, since)
-                .map(run -> new HandStart(
-                        server,
-                        run.actor().kind(),
-                        Objects.requireNonNullElse(run.actor().id(), ""),
-                        Objects.requireNonNull(run.finished())))
+                .map(run -> {
+                    final Actor who = run.actor();
+                    final @Nullable String byName = who.kind() == Actor.Kind.PERSON && who.person() != null
+                            ? actors.name(who.person()).orElse(null)
+                            : null;
+                    return new HandStart(
+                            server,
+                            who.kind(),
+                            Objects.requireNonNullElse(who.id(), ""),
+                            byName,
+                            Objects.requireNonNull(run.finished()));
+                })
                 .orElse(null);
     }
 

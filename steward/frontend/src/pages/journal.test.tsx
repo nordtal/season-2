@@ -47,8 +47,9 @@ it("clears Journal filters while retaining a pending search, then clears search 
 })
 
 describe("JournalPage - profiles, never user ids", () => {
-  it("draws the names of both people and neither of their ids", async () => {
-    vi.stubGlobal("fetch", backend({ journal: JOURNAL_ENTRIES }))
+  it("draws the names of both people and neither of their ids without calling /api/people", async () => {
+    const fetched = backend({ journal: JOURNAL_ENTRIES })
+    vi.stubGlobal("fetch", fetched)
     draw(<JournalPage />)
 
     await screen.findAllByText("Access granted")
@@ -56,29 +57,30 @@ describe("JournalPage - profiles, never user ids", () => {
     expect(screen.getByText("bob")).toBeTruthy()
     expect(screen.getByText(/^Granted 30 days of access until /)).toBeTruthy()
     expect(IDENTIFIER_PATTERN.test(document.body.textContent ?? "")).toBe(false)
+    const peopleCalls = fetched.mock.calls.filter(([url]) => url.startsWith("/api/people"))
+    expect(peopleCalls).toEqual([])
   })
 
   it("says so rather than going anonymous for somebody the roster does not know", async () => {
-    vi.stubGlobal(
-      "fetch",
-      backend({
-        journal: () => [
-          {
-            id: "j2",
-            occurred: "2026-09-18T09:00:00Z",
-            action: "REVOKE_ACCESS",
-            actor: { kind: "PERSON", person: "999999999999999999" },
-            line: { key: "journal.revoke-access", args: { grants: { kind: "number", value: 1 } } },
-          },
-        ],
-      }),
-    )
+    const fetched = backend({
+      journal: () => [
+        {
+          id: "j2",
+          occurred: "2026-09-18T09:00:00Z",
+          action: "REVOKE_ACCESS",
+          actor: { kind: "PERSON", person: "999999999999999999" },
+          line: { key: "journal.revoke-access", args: { grants: { kind: "number", value: 1 } } },
+        },
+      ],
+    })
+    vi.stubGlobal("fetch", fetched)
     draw(<JournalPage />)
 
     await screen.findByText("Revoked 1 grant of access.")
     expect(await screen.findByText("Discord name unknown")).toBeTruthy()
     // The id lives in the popover, next to a button that copies it.
     expect(IDENTIFIER_PATTERN.test(document.body.textContent ?? "")).toBe(false)
+    expect(fetched.mock.calls.filter(([url]) => url.startsWith("/api/people"))).toEqual([])
   })
 
   it("names the host as the host", async () => {

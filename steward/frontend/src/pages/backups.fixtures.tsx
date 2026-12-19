@@ -163,11 +163,10 @@ export function backend(
       if (over.scheduleDown) return json(500, { error: "The schedule is not readable." })
       return json(200, { backupAt: "04:45", zone: "Europe/Berlin", nextBackupAt: null })
     }
-    if (url.startsWith("/api/people")) {
-      const items = over.people ?? []
-      return json(200, { items, total: items.length })
+    if (url.startsWith("/api/people/lookup")) {
+      return json(200, { items: over.people ?? [] })
     }
-    if (url === "/api/settings") return json(200, {})
+    if (url === "/api/me") return json(200, { signedIn: true, minecraftHeadBaseUrl: "" })
     throw new Error(`the page asked for ${url}, which this test did not expect`)
   })
 }

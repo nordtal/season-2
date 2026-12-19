@@ -4,6 +4,7 @@ import eu.nordtal.season.common.id.DiscordId;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.jdbi.v3.sqlobject.config.RegisterRowMapper;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.statement.SqlQuery;
@@ -109,4 +110,70 @@ interface PersonDao {
     @RegisterRowMapper(PersonMapper.class)
     Optional<Person> personOf(
             @Bind("discordId") DiscordId discordId, @Bind("onlineCutoff") OffsetDateTime onlineCutoff);
+
+    String IDENTITY_SELECTION = """
+            SELECT usr.discord_id,
+                   usr.discord_username,
+                   usr.discord_display_name,
+                   usr.discord_avatar_url,
+                   link.mc_uuid,
+                   coalesce(online.mc_name, known_name.mc_name, link.mc_name) AS mc_name
+            FROM discord_user usr
+                     LEFT JOIN account_link link ON link.discord_id = usr.discord_id
+                     LEFT JOIN online_player online ON online.mc_uuid = link.mc_uuid
+                     LEFT JOIN player_name known_name ON known_name.mc_uuid = link.mc_uuid
+            """;
+
+    /** Returns compact identities matching any requested Discord id or Minecraft UUID. */
+    @SqlQuery(IDENTITY_SELECTION + """
+            WHERE usr.discord_id = ANY(cast(:discordIds AS text[]))
+               OR link.mc_uuid = ANY(cast(:mcUuids AS uuid[]))
+            ORDER BY usr.discord_id
+            """)
+    @RegisterRowMapper(PersonIdentityMapper.class)
+    List<PersonIdentity> lookupIdentities(@Bind("discordIds") String[] discordIds, @Bind("mcUuids") UUID[] mcUuids);
+
+    /** Returns compact identities matching a search query, with prefix matches ordered first. */
+    @SqlQuery(IDENTITY_SELECTION + """
+            WHERE usr.discord_id ILIKE :contains ESCAPE '!'
+               OR coalesce(usr.discord_username, '') ILIKE :contains ESCAPE '!'
+               OR coalesce(usr.discord_display_name, '') ILIKE :contains ESCAPE '!'
+               OR coalesce(online.mc_name, known_name.mc_name, link.mc_name, '') ILIKE :contains ESCAPE '!'
+               OR coalesce(link.mc_uuid::text, '') ILIKE :contains ESCAPE '!'
+            ORDER BY CASE
+                         WHEN coalesce(usr.discord_display_name, '') ILIKE :prefix ESCAPE '!'
+                              OR coalesce(usr.discord_username, '') ILIKE :prefix ESCAPE '!'
+                              OR coalesce(online.mc_name, known_name.mc_name, link.mc_name, '') ILIKE :prefix ESCAPE '!'
+                              OR usr.discord_id ILIKE :prefix ESCAPE '!'
+                             THEN 0
+                         ELSE 1
+                     END,
+                     lower(coalesce(
+                             usr.discord_display_name,
+                             usr.discord_username,
+                             online.mc_name,
+                             known_name.mc_name,
+                             link.mc_name,
+                             usr.discord_id)) ASC,
+                     usr.discord_id ASC
+            LIMIT :limit
+            """)
+    @RegisterRowMapper(PersonIdentityMapper.class)
+    List<PersonIdentity> searchIdentities(
+            @Bind("contains") String contains, @Bind("prefix") String prefix, @Bind("limit") int limit);
+
+    /** Returns the first compact identities ordered alphabetically for an empty picker query. */
+    @SqlQuery(IDENTITY_SELECTION + """
+            ORDER BY lower(coalesce(
+                             usr.discord_display_name,
+                             usr.discord_username,
+                             online.mc_name,
+                             known_name.mc_name,
+                             link.mc_name,
+                             usr.discord_id)) ASC,
+                     usr.discord_id ASC
+            LIMIT :limit
+            """)
+    @RegisterRowMapper(PersonIdentityMapper.class)
+    List<PersonIdentity> listIdentities(@Bind("limit") int limit);
 }

@@ -63,7 +63,7 @@ import { retryUnless404 } from "@/lib/queries-settings"
 /**
  * Who is signed in, and the CSRF token that every write needs. The token goes where `api()` can read it synchronously.
  */
-export function useMe() {
+export function useMe(enabled = true) {
   return useQuery({
     queryKey: keys.me,
     queryFn: async () => {
@@ -79,7 +79,16 @@ export function useMe() {
     },
     staleTime: 60 * 60 * SECOND,
     retry: false,
+    enabled,
   })
+}
+
+export function useAvatarBaseUrl(enabled = true) {
+  const me = useMe(enabled)
+  return {
+    data: enabled ? me.data?.minecraftHeadBaseUrl : undefined,
+    isPending: enabled && me.isPending,
+  }
 }
 
 /**
@@ -746,6 +755,7 @@ export function useRemovePlugin(service: string) {
 
 export type { UseQueryOptions }
 
+export * from "@/lib/person-lookup"
 export * from "@/lib/queries-access"
 export * from "@/lib/queries-announcements"
 export * from "@/lib/queries-alerts"

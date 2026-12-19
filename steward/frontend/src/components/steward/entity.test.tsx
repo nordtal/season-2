@@ -31,8 +31,23 @@ function draw(node: ReactNode) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.startsWith("/api/people")) return json(200, { items: PEOPLE, total: PEOPLE.length })
-      if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
+      if (url.startsWith("/api/people/lookup")) {
+        const parsed = new URL(url, "http://localhost")
+        const discordIds = new Set((parsed.searchParams.get("discord") ?? "").split(",").filter(Boolean))
+        const mcUuids = new Set(
+          (parsed.searchParams.get("mc") ?? "")
+            .split(",")
+            .filter(Boolean)
+            .map((value) => value.replace(/-/g, "").toLowerCase()),
+        )
+        const items = PEOPLE.filter(
+          (person) =>
+            discordIds.has(person.discordId) ||
+            (person.minecraftUuid !== undefined && mcUuids.has(person.minecraftUuid.replace(/-/g, "").toLowerCase())),
+        )
+        return json(200, { items })
+      }
+      if (url === "/api/me") return json(200, { signedIn: true, minecraftHeadBaseUrl: "" })
       if (url === "/api/topology") return json(200, NETWORK_MAP)
       throw new Error(`the entity asked for ${url}, which this test did not expect`)
     }),

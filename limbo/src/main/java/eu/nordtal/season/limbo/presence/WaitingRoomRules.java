@@ -15,6 +15,7 @@ import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -46,7 +47,9 @@ public final class WaitingRoomRules implements Listener {
     private final Scheduler mainScheduler;
 
     /** Active {@code READY} repeat tasks until the proxy answers with {@code WAIT} or the player quits. */
-    private final ConcurrentHashMap<UUID, Scheduler.Task> readyTasks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, ReadyRepeat> readyTasks = new ConcurrentHashMap<>();
+
+    private record ReadyRepeat(Scheduler.Task task, AtomicBoolean sent, AtomicBoolean waitSeen) {}
 
     public WaitingRoomRules(
             final Plugin plugin,
@@ -111,24 +114,42 @@ public final class WaitingRoomRules implements Listener {
     void startReady(final Player player) {
         final UUID uuid = player.getUniqueId();
         stopReady(uuid);
+        final AtomicBoolean sent = new AtomicBoolean();
+        final AtomicBoolean waitSeen = new AtomicBoolean();
         final Scheduler.Task task = mainScheduler.every(PaperScheduler.TICK, LimboChannel.READY_REPEAT, () -> {
-            if (player.isOnline()) {
-                channel.sendReady(player);
-            } else {
+            if (!player.isOnline()) {
+                stopReady(uuid);
+                return;
+            }
+            channel.sendReady(player);
+            sent.set(true);
+            if (waitSeen.get()) {
                 stopReady(uuid);
             }
         });
-        final Scheduler.Task previous = readyTasks.put(uuid, task);
+        final ReadyRepeat previous = readyTasks.put(uuid, new ReadyRepeat(task, sent, waitSeen));
         if (previous != null) {
-            previous.cancel();
+            previous.task().cancel();
         }
     }
 
-    /** Stops repeating {@code READY} for the player once the proxy has answered or the player left. */
+    /** Stops repeating {@code READY} once at least one {@code READY} has gone out and {@code WAIT} arrived. */
+    public void onWait(final UUID uuid) {
+        final ReadyRepeat active = readyTasks.get(uuid);
+        if (active == null) {
+            return;
+        }
+        active.waitSeen().set(true);
+        if (active.sent().get()) {
+            stopReady(uuid);
+        }
+    }
+
+    /** Stops repeating {@code READY} for the player immediately. */
     public void stopReady(final UUID uuid) {
-        final Scheduler.Task running = readyTasks.remove(uuid);
+        final ReadyRepeat running = readyTasks.remove(uuid);
         if (running != null) {
-            running.cancel();
+            running.task().cancel();
         }
     }
 

@@ -209,6 +209,44 @@ class NetworkSettingsTest {
         assertRefused(NetworkSettings.NPC_DIALOGUE, "end-angle must be at most 180");
     }
 
+    @Test
+    void nonFiniteDialogueNumbersAreRefusedDirectly() {
+        for (final double bad : new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> NetworkSettings.checkNpcDialogue(new NpcDialogueSpec() {
+                        @Override
+                        public double zoom() {
+                            return bad;
+                        }
+                    }));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> NetworkSettings.checkNpcDialogue(new NpcDialogueSpec() {
+                        @Override
+                        public double endDistance() {
+                            return bad;
+                        }
+                    }));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> NetworkSettings.checkNpcDialogue(new NpcDialogueSpec() {
+                        @Override
+                        public double endAngle() {
+                            return bad;
+                        }
+                    }));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> NetworkSettings.checkNpcDialogue(new NpcDialogueSpec() {
+                        @Override
+                        public double tickPitch() {
+                            return bad;
+                        }
+                    }));
+        }
+    }
+
     private static Map<String, Object> tier(final int days, final int priceCents) {
         return Map.of("days", days, "price-cents", priceCents);
     }

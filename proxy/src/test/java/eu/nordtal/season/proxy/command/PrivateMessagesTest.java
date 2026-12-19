@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -73,6 +74,38 @@ class PrivateMessagesTest {
             walk(command.getNode(), command.getNode().getName(), dead);
         }
         assertEquals(List.of(), dead, "a node in the tree runs nothing");
+    }
+
+    @Test
+    void tabCompletionFiltersByPrefixAndExcludesTheSender() throws Exception {
+        final Player alice = player(ONE, "Alice");
+        final Player alex = player(TWO, "alex");
+        final Player bob = player(THREE, "Bob");
+        final ProxyServer server = (ProxyServer) Proxy.newProxyInstance(
+                PrivateMessagesTest.class.getClassLoader(),
+                new Class<?>[] {ProxyServer.class},
+                (self, method, arguments) -> {
+                    if ("getAllPlayers".equals(method.getName())) {
+                        return List.of(alice, alex, bob);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final PrivateMessages live = new PrivateMessages(server, roster, ProxyRenderer.RENDERER, LOGGER);
+        final com.mojang.brigadier.tree.ArgumentCommandNode<CommandSource, ?> who =
+                (com.mojang.brigadier.tree.ArgumentCommandNode<CommandSource, ?>)
+                        live.commands().getFirst().getNode().getChild(PrivateMessages.PLAYER);
+        final com.mojang.brigadier.context.CommandContext<CommandSource> context =
+                new com.mojang.brigadier.context.CommandContext<>(
+                        alice, "msg al", Map.of(), null, null, List.of(), null, null, null, false);
+        final com.mojang.brigadier.suggestion.Suggestions suggestions = who.getCustomSuggestions()
+                .getSuggestions(context, new com.mojang.brigadier.suggestion.SuggestionsBuilder("msg al", 4))
+                .join();
+
+        assertEquals(
+                List.of("alex"),
+                suggestions.getList().stream()
+                        .map(com.mojang.brigadier.suggestion.Suggestion::getText)
+                        .toList());
     }
 
     @Test

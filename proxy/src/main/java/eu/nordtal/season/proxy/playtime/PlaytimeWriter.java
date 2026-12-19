@@ -27,6 +27,9 @@ public final class PlaytimeWriter {
 
     private final ConcurrentHashMap<UUID, Session> sessions = new ConcurrentHashMap<>();
 
+    /** Seconds from ended sessions whose disconnect flush failed, retried on the next flush. */
+    private final ConcurrentHashMap<DiscordId, Long> pending = new ConcurrentHashMap<>();
+
     public PlaytimeWriter(final PlaytimeStore store, final LoginRoster roster, final Logger logger, final Clock clock) {
         this.store = Objects.requireNonNull(store, "store");
         this.roster = Objects.requireNonNull(roster, "roster");
@@ -42,17 +45,38 @@ public final class PlaytimeWriter {
         begin(event.getPlayer().getUniqueId(), event.getPlayer().getUsername());
     }
 
-    /** Writes the remaining time of the player and deletes the session. */
+    /** Writes the remaining time of the player and deletes the session, retaining failed seconds for retry. */
     @Subscribe
     public void onDisconnect(final DisconnectEvent event) {
         final Player player = event.getPlayer();
-        flush(player.getUniqueId());
-        forget(player.getUniqueId());
+        end(player.getUniqueId());
     }
 
-    /** Deletes the session of the player. */
-    void forget(final UUID mcUuid) {
-        sessions.remove(mcUuid);
+    /** Ends the session of the player and retains unwritten seconds when the store fails. */
+    void end(final UUID mcUuid) {
+        final Session session = sessions.remove(mcUuid);
+        if (session == null) {
+            return;
+        }
+        synchronized (session) {
+            final long seconds =
+                    Duration.between(session.since, clock.instant()).toSeconds();
+            if (seconds <= 0) {
+                return;
+            }
+            try {
+                store.add(session.discordId, seconds);
+                session.since = session.since.plusSeconds(seconds);
+            } catch (final RuntimeException exception) {
+                pending.merge(session.discordId, seconds, Long::sum);
+                logger.warn(
+                        "playtime not written on disconnect, kept for retry: seconds={} uuid={} member={}",
+                        seconds,
+                        mcUuid,
+                        session.discordId,
+                        exception);
+            }
+        }
     }
 
     /** Starts a session. A player without a Discord id is not counted. */
@@ -69,15 +93,34 @@ public final class PlaytimeWriter {
     // flushing
 
     /**
-     * Flushes every session.
+     * Flushes every pending retry and every active session.
      *
      * @return the number of players with written seconds
      */
     public int flushAll() {
-        int written = 0;
+        int written = flushPending();
         for (final UUID mcUuid : sessions.keySet()) {
             if (flush(mcUuid)) {
                 written++;
+            }
+        }
+        return written;
+    }
+
+    /** Writes seconds retained from failed disconnect flushes. */
+    private int flushPending() {
+        int written = 0;
+        for (final DiscordId discordId : pending.keySet()) {
+            final Long seconds = pending.remove(discordId);
+            if (seconds == null || seconds <= 0) {
+                continue;
+            }
+            try {
+                store.add(discordId, seconds);
+                written++;
+            } catch (final RuntimeException exception) {
+                pending.merge(discordId, seconds, Long::sum);
+                logger.warn("retained playtime not written: seconds={} member={}", seconds, discordId, exception);
             }
         }
         return written;

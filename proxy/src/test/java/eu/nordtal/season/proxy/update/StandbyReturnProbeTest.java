@@ -60,6 +60,59 @@ class StandbyReturnProbeTest {
         assertEquals(List.of(PUBLIC), transfers, "the transfer names the address players type");
     }
 
+    @Test
+    void aFailedReturnBeatDoesNotLeaveTheStandbyStuckInReturning() {
+        final Player player = player();
+        final int[] calls = {0};
+        final ProxyServer flakyProxy = (ProxyServer) Proxy.newProxyInstance(
+                StandbyReturnProbeTest.class.getClassLoader(),
+                new Class<?>[] {ProxyServer.class},
+                (self, method, arguments) -> {
+                    if ("getAllPlayers".equals(method.getName())) {
+                        calls[0]++;
+                        if (calls[0] == 7) {
+                            throw new IllegalStateException("simulated failure during NOW beat");
+                        }
+                        return List.of(player);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        final StandbyReturn standby = new StandbyReturn(
+                new Immediately(),
+                flakyProxy,
+                LOG,
+                new NoSeats(),
+                ProxyRole.of(true),
+                PUBLIC,
+                LIVE,
+                clock,
+                homecoming(),
+                (address, timeout) -> LIVE.equals(address) && liveAnswers);
+
+        standby.check();
+        clock.pass(StandbyReturn.INTERVAL);
+        liveAnswers = true;
+        standby.check();
+        clock.pass(StandbyReturn.SETTLE);
+        try {
+            standby.check();
+        } catch (final IllegalStateException expected) {
+            // The NOW beat threw; returning must still have been cleared.
+        }
+
+        // Next cycle after recovery must be able to return players instead of staying stuck.
+        liveAnswers = false;
+        standby.check();
+        clock.pass(StandbyReturn.INTERVAL);
+        liveAnswers = true;
+        standby.check();
+        clock.pass(StandbyReturn.SETTLE);
+        standby.check();
+
+        assertEquals(List.of(PUBLIC), transfers, "a failed NOW beat must reset returning so a later check succeeds");
+    }
+
     private Player player() {
         final UUID id = UUID.randomUUID();
         return (Player) Proxy.newProxyInstance(

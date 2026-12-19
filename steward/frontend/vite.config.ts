@@ -60,22 +60,27 @@ export default defineConfig({
             {
               name: "vendor-react",
               test: /[\\/]node_modules[\\/](?:react|react-dom|@tanstack[\\/]react-router|@tanstack[\\/]react-query)[\\/]/,
+              includeDependenciesRecursively: false,
             },
             {
               name: "vendor-ui",
               test: /[\\/]node_modules[\\/](?:radix-ui|cmdk|vaul|sonner|class-variance-authority)[\\/]/,
+              includeDependenciesRecursively: false,
             },
             {
               name: "vendor-xyflow",
               test: /[\\/]node_modules[\\/]@xyflow[\\/]/,
+              includeDependenciesRecursively: false,
             },
             {
               name: "vendor-codemirror",
               test: /[\\/]node_modules[\\/](?:@codemirror|@lezer)[\\/]/,
+              includeDependenciesRecursively: false,
             },
             {
               name: "vendor-recharts",
-              test: /[\\/]node_modules[\\/](?:recharts|d3-|victory-vendor)/,
+              test: /[\\/]node_modules[\\/](?:recharts|victory-vendor)[\\/]/,
+              includeDependenciesRecursively: false,
             },
           ],
         },

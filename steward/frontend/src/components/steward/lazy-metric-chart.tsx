@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ComponentProps } from "react"
 
+import { Stat } from "@/components/steward/stat"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { MetricChart as MetricChartImpl } from "@/components/steward/metric-chart"
 
@@ -9,8 +10,24 @@ const LazyMetricChart = lazy(() =>
 
 /** Lazy wrapper around `MetricChart` so pages render immediately while recharts loads in its own chunk. */
 export function MetricChart(props: ComponentProps<typeof MetricChartImpl>) {
+  const height = props.height ?? 40
+  const fallback =
+    props.label === undefined ? (
+      <Skeleton style={{ height }} className="w-full rounded-md" />
+    ) : (
+      <div className={props.className ?? "flex min-w-0 flex-col gap-1.5"}>
+        <Stat
+          label={props.label}
+          value={props.value}
+          hint={props.hint}
+          className={props.statClassName}
+          valueClassName={props.valueClassName}
+        />
+        <Skeleton style={{ height }} className="w-full rounded-md" />
+      </div>
+    )
   return (
-    <Suspense fallback={<Skeleton style={{ height: props.height ?? 40 }} className="w-full rounded-md" />}>
+    <Suspense fallback={fallback}>
       <LazyMetricChart {...props} />
     </Suspense>
   )

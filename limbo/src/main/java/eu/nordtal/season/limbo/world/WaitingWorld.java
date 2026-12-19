@@ -25,6 +25,11 @@ public final class WaitingWorld {
         this.spawn = spawn;
     }
 
+    /** Wraps an already loaded world and its spawn location. */
+    public static WaitingWorld of(final World world, final Location spawn) {
+        return new WaitingWorld(Objects.requireNonNull(world, "world"), Objects.requireNonNull(spawn, "spawn"));
+    }
+
     /** Loads the waiting world or creates it. Returns {@code null} when the server cannot create it. */
     public static @Nullable WaitingWorld loadOrCreate(final Plugin plugin, final LimboSpec config) {
         Objects.requireNonNull(plugin, "plugin");

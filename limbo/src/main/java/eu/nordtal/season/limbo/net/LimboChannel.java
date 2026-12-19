@@ -6,6 +6,8 @@ import eu.nordtal.season.limboprotocol.WaitReason;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
@@ -18,10 +20,16 @@ public final class LimboChannel implements PluginMessageListener {
 
     private final Plugin plugin;
     private final WaitingRoom room;
+    private volatile Consumer<UUID> onWait = uuid -> {};
 
     public LimboChannel(final Plugin plugin, final WaitingRoom room) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.room = Objects.requireNonNull(room, "room");
+    }
+
+    /** Registers a callback invoked when the proxy answers with a {@code WAIT} frame for a player. */
+    public void whenWait(final Consumer<UUID> callback) {
+        this.onWait = Objects.requireNonNull(callback, "callback");
     }
 
     /** Registers the channel in both directions. */
@@ -58,6 +66,7 @@ public final class LimboChannel implements PluginMessageListener {
             return;
         }
         if (decoded.get().type() != LimboProtocol.Type.READY) {
+            onWait.accept(player.getUniqueId());
             final WaitReason reason = Objects.requireNonNull(decoded.get().reason(), "reason");
             room.show(player, reason, decoded.get().percent());
             return;

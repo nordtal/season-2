@@ -3,6 +3,7 @@ package eu.nordtal.season.stewardbunq;
 import com.bunq.sdk.context.ApiContext;
 import com.bunq.sdk.context.ApiEnvironmentType;
 import com.bunq.sdk.context.BunqContext;
+import com.bunq.sdk.exception.UncaughtExceptionError;
 import com.bunq.sdk.http.BunqResponse;
 import com.bunq.sdk.model.generated.endpoint.BunqMeTabApiObject;
 import com.bunq.sdk.model.generated.endpoint.BunqMeTabEntryApiObject;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -166,12 +168,20 @@ public final class BunqGateway {
     public BankWire.Cancelled cancelTab(final long tabId) {
         requireConfigured();
         loadContext();
+        return cancelWithReadback(
+                tabId,
+                () -> BunqMeTabApiObject.update(tabId, accountId, STATUS_CANCELLED),
+                () -> tab(tabId).closed());
+    }
+
+    static BankWire.Cancelled cancelWithReadback(
+            final long tabId, final Runnable cancel, final BooleanSupplier closed) {
         try {
-            BunqMeTabApiObject.update(tabId, accountId, STATUS_CANCELLED);
+            cancel.run();
             return new BankWire.Cancelled(true);
-        } catch (final RuntimeException exception) {
+        } catch (final RuntimeException | UncaughtExceptionError exception) {
             log.warn("bunq tab cancellation needs readback: tab={} cause={}", tabId, exception.toString());
-            return new BankWire.Cancelled(tab(tabId).closed());
+            return new BankWire.Cancelled(closed.getAsBoolean());
         }
     }
 

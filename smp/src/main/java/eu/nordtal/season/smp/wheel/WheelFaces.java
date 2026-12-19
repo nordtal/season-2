@@ -82,4 +82,10 @@ final class WheelFaces {
     void ended(final UUID id) {
         turned.add(id);
     }
+
+    /** Drops any kept face for {@code id}. */
+    void forget(final UUID id) {
+        faces.remove(id);
+        turned.remove(id);
+    }
 }

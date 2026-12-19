@@ -16,9 +16,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.ToLongFunction;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.Statistic;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.jspecify.annotations.Nullable;
 
@@ -27,7 +33,7 @@ import org.jspecify.annotations.Nullable;
  * It reads on the main thread and credits asynchronously.
  * The first read of a statistic per player is a baseline and credits nothing.
  */
-public final class StatisticPoller {
+public final class StatisticPoller implements Listener {
 
     private static final Duration PERIOD = Duration.ofSeconds(5);
 
@@ -38,6 +44,9 @@ public final class StatisticPoller {
     private final Identities identities;
 
     private final Map<UUID, Map<String, Long>> baselines = new HashMap<>();
+
+    /** Resolved statistic readers per objective for the active track snapshot. */
+    private final Map<Objective, ToLongFunction<Player>> resolved = new HashMap<>();
 
     /** The snapshot of the last poll. A different track, generation or revision clears {@code baselines}. */
     private @Nullable TrackSnapshot sampledUnder;
@@ -66,10 +75,24 @@ public final class StatisticPoller {
             task = null;
         }
         baselines.clear();
+        resolved.clear();
+    }
+
+    @EventHandler
+    public void onQuit(final PlayerQuitEvent event) {
+        forget(event.getPlayer().getUniqueId());
     }
 
     public void forget(final UUID player) {
         baselines.remove(player);
+    }
+
+    int baselineCount() {
+        return baselines.size();
+    }
+
+    int cachedObjectiveCount() {
+        return resolved.size();
     }
 
     private void poll() {
@@ -79,6 +102,7 @@ public final class StatisticPoller {
                 || snapshot.resetGeneration() != sampledUnder.resetGeneration()
                 || !snapshot.appliedRevision().equals(sampledUnder.appliedRevision())) {
             baselines.clear();
+            resolved.clear();
             sampledUnder = snapshot;
         }
 
@@ -120,39 +144,52 @@ public final class StatisticPoller {
         PaperScheduler.of(plugin).execute(() -> engine.creditGuarded(target, discordId, delta, player.getUniqueId()));
     }
 
-    private long read(final Player player, final Objective objective) {
-        final Statistic statistic = statisticOf(objective);
+    long read(final Player player, final Objective objective) {
+        return resolved.computeIfAbsent(objective, StatisticPoller::resolve).applyAsLong(player);
+    }
+
+    private static ToLongFunction<Player> resolve(final Objective objective) {
+        final @Nullable Statistic statistic =
+                GameKeys.statistic(objective.statistic()).orElse(null);
         if (statistic == null) {
-            return 0L;
+            return _ -> 0L;
         }
         final List<String> subjects = objective.subjects();
         if (subjects == null || subjects.isEmpty()) {
-            return statistic.getType() == Statistic.Type.UNTYPED ? player.getStatistic(statistic) : 0L;
+            return statistic.getType() == Statistic.Type.UNTYPED ? player -> player.getStatistic(statistic) : _ -> 0L;
         }
-
-        long total = 0L;
-        for (final String subject : subjects) {
-            total += readOne(player, statistic, subject);
-        }
-        return total;
-    }
-
-    private long readOne(final Player player, final Statistic statistic, final String subject) {
         return switch (statistic.getType()) {
-            case BLOCK, ITEM ->
-                GameKeys.material(subject)
-                        .map(material -> player.getStatistic(statistic, material))
-                        .orElse(0);
-            case ENTITY ->
-                GameKeys.entity(subject)
-                        .map(entity -> player.getStatistic(statistic, entity))
-                        .orElse(0);
-            case UNTYPED -> player.getStatistic(statistic);
+            case BLOCK, ITEM -> {
+                final List<Material> materials = subjects.stream()
+                        .map(GameKeys::material)
+                        .flatMap(Optional::stream)
+                        .toList();
+                yield player -> {
+                    long total = 0L;
+                    for (final Material material : materials) {
+                        total += player.getStatistic(statistic, material);
+                    }
+                    return total;
+                };
+            }
+            case ENTITY -> {
+                final List<EntityType> entities = subjects.stream()
+                        .map(GameKeys::entity)
+                        .flatMap(Optional::stream)
+                        .toList();
+                yield player -> {
+                    long total = 0L;
+                    for (final EntityType entity : entities) {
+                        total += player.getStatistic(statistic, entity);
+                    }
+                    return total;
+                };
+            }
+            case UNTYPED -> {
+                final int count = subjects.size();
+                yield player -> (long) player.getStatistic(statistic) * count;
+            }
         };
-    }
-
-    private @Nullable Statistic statisticOf(final Objective objective) {
-        return GameKeys.statistic(objective.statistic()).orElse(null);
     }
 
     private volatile Optional<String> activeMilestone = Optional.empty();

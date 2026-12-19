@@ -31,7 +31,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -41,6 +45,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
@@ -161,22 +166,76 @@ public final class Graves {
         final byte[] bytes = ItemStack.serializeItemsAsBytes(contents);
         final Location grave =
                 Objects.requireNonNull(at.getBlock().getLocation()).add(0.5, 0, 0.5);
+        final PaperScheduler scheduler = PaperScheduler.of(plugin);
 
-        PaperScheduler.of(plugin).execute(() -> {
-            final GraveRow row = dao.createGrave(
-                    ownerId,
-                    ownerUuid,
-                    grave.getWorld().getName(),
-                    grave.getBlockX(),
-                    grave.getBlockY(),
-                    grave.getBlockZ(),
-                    bytes,
-                    experience);
-            PaperScheduler.of(plugin).onMain(() -> {
-                restoring.touched(row.id());
-                draw(row);
-            });
+        createAsync(
+                scheduler,
+                scheduler::onMain,
+                () -> dao.createGrave(
+                        ownerId,
+                        ownerUuid,
+                        grave.getWorld().getName(),
+                        grave.getBlockX(),
+                        grave.getBlockY(),
+                        grave.getBlockZ(),
+                        bytes,
+                        experience),
+                row -> {
+                    restoring.touched(row.id());
+                    draw(row);
+                },
+                () -> dropAt(grave, contents, experience),
+                failure -> plugin.getLogger()
+                        .log(
+                                Level.SEVERE,
+                                "grave write failed, dropping items at death location: player="
+                                        + ownerUuid
+                                        + " items="
+                                        + contents.length
+                                        + " experience="
+                                        + experience,
+                                failure));
+    }
+
+    /** Runs the database write off the main thread and either draws the grave or recovers its loot on failure. */
+    static void createAsync(
+            final Executor async,
+            final Consumer<Runnable> onMain,
+            final Supplier<GraveRow> write,
+            final Consumer<GraveRow> onSuccess,
+            final Runnable onFailure,
+            final Consumer<RuntimeException> onError) {
+        async.execute(() -> {
+            final GraveRow row;
+            try {
+                row = write.get();
+            } catch (final RuntimeException failure) {
+                onError.accept(failure);
+                onMain.accept(onFailure);
+                return;
+            }
+            onMain.accept(() -> onSuccess.accept(row));
         });
+    }
+
+    /** Drops {@code contents} and spawns {@code experience} at {@code at} when a grave cannot be persisted. */
+    static void dropAt(final Location at, final ItemStack[] contents, final int experience) {
+        final World world = at.getWorld();
+        if (world == null) {
+            return;
+        }
+        for (final ItemStack stack : contents) {
+            if (stack != null && !isAir(stack.getType())) {
+                world.dropItemNaturally(at, stack);
+            }
+        }
+        if (experience > 0) {
+            world.spawn(at, ExperienceOrb.class, orb -> orb.setExperience(experience));
+        }
+    }
+
+    private static boolean isAir(final Material type) {
+        return type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR;
     }
 
     private static final double HOLOGRAM_HEIGHT = 1.6;

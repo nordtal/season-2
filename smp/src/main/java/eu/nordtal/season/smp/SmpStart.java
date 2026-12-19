@@ -175,6 +175,7 @@ final class SmpStart {
                 true);
         final StatisticPoller poller =
                 new StatisticPoller(plugin, plugin::appliedSnapshot, engine, plugin.identities());
+        plugin.getServer().getPluginManager().registerEvents(poller, plugin);
         poller.start();
         final GateHolders gates = new GateHolders(
                 plugin::appliedSnapshot,

@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 import java.util.UUID;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.buttons.Button;
@@ -33,9 +34,12 @@ import net.dv8tion.jda.api.components.container.Container;
 import net.dv8tion.jda.api.components.selections.StringSelectMenu;
 import net.dv8tion.jda.api.components.tree.MessageComponentTree;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.interactions.InteractionHook;
 import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
+import net.dv8tion.jda.api.requests.restaction.WebhookMessageEditAction;
 import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction;
 import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -164,6 +168,51 @@ class PurchaseFlowTest {
         }));
         assertEquals(1, replies.size());
         assertFalse(replies.getFirst().contains("launch date"), replies.getFirst());
+    }
+
+    @Test
+    void parseDaysRejectsEmptyAndNonNumericValues() {
+        assertEquals(OptionalInt.of(30), PurchaseFlow.parseDays(List.of("30")));
+        assertEquals(OptionalInt.empty(), PurchaseFlow.parseDays(List.of()));
+        assertEquals(OptionalInt.empty(), PurchaseFlow.parseDays(List.of("not-a-number")));
+    }
+
+    @Test
+    void refusedWhileClosedOnDeferredHookEditsOriginalWithClosedOrFailedReply() {
+        final List<String> edits = new ArrayList<>();
+        final InteractionHook hook = editHook(edits);
+
+        assertTrue(PurchaseFlow.refusedWhileClosed(hook, Locale.ENGLISH, RENDERER, () -> false));
+        assertTrue(PurchaseFlow.refusedWhileClosed(hook, Locale.ENGLISH, RENDERER, () -> {
+            throw new IllegalStateException("db unavailable");
+        }));
+        assertFalse(PurchaseFlow.refusedWhileClosed(hook, Locale.ENGLISH, RENDERER, () -> true));
+
+        assertEquals(2, edits.size());
+        assertTrue(edits.getFirst().contains("once the season has a start date"), edits.getFirst());
+        assertFalse(edits.getLast().contains("once the season has a start date"), edits.getLast());
+    }
+
+    private static InteractionHook editHook(final List<String> edits) {
+        final String[] sent = new String[1];
+        final WebhookMessageEditAction<?> action = (WebhookMessageEditAction<?>) Proxy.newProxyInstance(
+                WebhookMessageEditAction.class.getClassLoader(),
+                new Class<?>[] {WebhookMessageEditAction.class},
+                (_, method, _) -> {
+                    if ("queue".equals(method.getName())) {
+                        edits.add(sent[0]);
+                        return null;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        return (InteractionHook) Proxy.newProxyInstance(
+                InteractionHook.class.getClassLoader(), new Class<?>[] {InteractionHook.class}, (_, method, args) -> {
+                    if ("editOriginal".equals(method.getName()) && args[0] instanceof MessageEditData data) {
+                        sent[0] = data.toData().toString();
+                        return action;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
     }
 
     /** A member's interaction that writes each reply it is given as its text, marked when it is ephemeral. */

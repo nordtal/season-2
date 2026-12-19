@@ -178,4 +178,19 @@ class RedemptionLimitTest {
         assertThrows(IllegalArgumentException.class, () -> new RedemptionLimit(0, new Movable()));
         assertThrows(IllegalArgumentException.class, () -> new RedemptionLimit(-1, new Movable()));
     }
+
+    @Test
+    void aDynamicCapReflectsLiveUpdatesImmediately() {
+        final AtomicInteger cap = new AtomicInteger(1);
+        final RedemptionLimit limit = new RedemptionLimit(cap::get, new Movable());
+
+        assertEquals(0, limit.acquire(DiscordId.of(SOMEBODY)));
+        assertEquals(-1, limit.acquire(DiscordId.of(SOMEBODY)));
+
+        cap.set(3);
+
+        assertEquals(1, limit.acquire(DiscordId.of(SOMEBODY)));
+        assertEquals(0, limit.acquire(DiscordId.of(SOMEBODY)));
+        assertEquals(-1, limit.acquire(DiscordId.of(SOMEBODY)));
+    }
 }

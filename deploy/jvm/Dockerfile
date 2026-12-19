@@ -10,7 +10,7 @@ ARG MODULE
 
 FROM docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08 AS docker-cli
 
-FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa AS jvm
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS jvm
 # The services use their own entrypoints and do not use Ubuntu's Pebble supervisor.
 # The upgrade takes Ubuntu's security fixes that the pinned base image does not hold yet.
 RUN rm -f /usr/bin/pebble \

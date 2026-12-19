@@ -100,4 +100,16 @@ class WheelFacesTest {
         assertEquals(face.parity(), spin.face().parity(), "new prizes keep the grain");
         assertTrue(faces.peek(PLAYER, pool).drawn(), "a look keeps nothing");
     }
+
+    @Test
+    void forgettingAPlayerDropsTheirFaceAndTurnedMark() {
+        faces.next(PLAYER, pool);
+        faces.ended(PLAYER);
+
+        faces.forget(PLAYER);
+
+        final WheelFaces.Next fresh = faces.next(PLAYER, pool);
+        assertTrue(fresh.drawn());
+        assertEquals(0, fresh.face().parity());
+    }
 }

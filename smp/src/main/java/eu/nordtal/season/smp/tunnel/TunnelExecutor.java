@@ -11,6 +11,7 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Predicate;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.Statistic;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -32,6 +33,7 @@ final class TunnelExecutor {
     private final Predicate<Block> isStation;
     private final BiPredicate<Block, Boolean> removeStation;
     private final DoubleSupplier dropRoll;
+    private final Predicate<Block> isSkipped;
 
     TunnelExecutor(
             final Consumer<Block> railChanged,
@@ -41,7 +43,8 @@ final class TunnelExecutor {
                 railChanged,
                 isStation,
                 removeStation,
-                () -> ThreadLocalRandom.current().nextDouble());
+                () -> ThreadLocalRandom.current().nextDouble(),
+                TunnelExecutor::isSkippedBlock);
     }
 
     TunnelExecutor(
@@ -49,10 +52,20 @@ final class TunnelExecutor {
             final Predicate<Block> isStation,
             final BiPredicate<Block, Boolean> removeStation,
             final DoubleSupplier dropRoll) {
+        this(railChanged, isStation, removeStation, dropRoll, TunnelExecutor::isSkippedBlock);
+    }
+
+    TunnelExecutor(
+            final Consumer<Block> railChanged,
+            final Predicate<Block> isStation,
+            final BiPredicate<Block, Boolean> removeStation,
+            final DoubleSupplier dropRoll,
+            final Predicate<Block> isSkipped) {
         this.railChanged = railChanged;
         this.isStation = isStation;
         this.removeStation = removeStation;
         this.dropRoll = dropRoll;
+        this.isSkipped = isSkipped;
     }
 
     /** Executes {@code plan} for {@code player} with {@code tool} after protections have already passed. */
@@ -67,7 +80,7 @@ final class TunnelExecutor {
         final Map<Material, Integer> rockCounts = new EnumMap<>(Material.class);
         final Set<BlockPos> skipped = new HashSet<>();
 
-        carve(world, tool, creative, plan, rockCounts, skipped);
+        carve(player, world, tool, creative, plan, rockCounts, skipped);
         final @Nullable Material dominantRock = dominantRock(rockCounts);
         final World.Environment env = world.getEnvironment();
 
@@ -78,6 +91,7 @@ final class TunnelExecutor {
     }
 
     private void carve(
+            final Player player,
             final World world,
             final ItemStack tool,
             final boolean creative,
@@ -88,14 +102,14 @@ final class TunnelExecutor {
         for (final BlockPos pos : plan.carveBlocks()) {
             final Block block = world.getBlockAt(pos.x(), pos.y(), pos.z());
             final Material type = block.getType();
-            if (type.isAir()) {
+            if (type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR) {
                 continue;
             }
             if (block.isLiquid()) {
                 block.setType(Material.AIR, false);
                 continue;
             }
-            if (isSkippedBlock(block)) {
+            if (isSkipped.test(block)) {
                 skipped.add(pos);
                 continue;
             }
@@ -110,11 +124,13 @@ final class TunnelExecutor {
             } else if (TunnelMaterials.isReducedDropRock(type, env)
                     && !TunnelMaterials.shouldDropInTunnel(type, env, dropRoll.getAsDouble())) {
                 block.setType(Material.AIR, false);
+                player.incrementStatistic(Statistic.MINE_BLOCK, type);
             } else {
                 block.breakNaturally(tool, false, true);
                 if (block.isLiquid()) {
                     block.setType(Material.AIR, false);
                 }
+                player.incrementStatistic(Statistic.MINE_BLOCK, type);
             }
         }
     }

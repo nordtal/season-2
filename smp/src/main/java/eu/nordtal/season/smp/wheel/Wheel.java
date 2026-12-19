@@ -37,7 +37,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
@@ -454,7 +456,7 @@ public final class Wheel {
             final Runnable show,
             final Runnable rest) {
         final UUID id = player.getUniqueId();
-        final WheelFaces.Before before = faces.turning(id, plan.after());
+        final var _ = faces.turning(id, plan.after());
         final Scheduler.Task[] clicks = {null};
         turn.clicks(() -> {
             ending.remove(id);
@@ -465,7 +467,7 @@ public final class Wheel {
             if (player.isOnline()) {
                 faces.ended(id);
             } else {
-                faces.back(id, before);
+                faces.forget(id);
             }
         });
         final Runnable end = () -> {
@@ -572,9 +574,13 @@ public final class Wheel {
                 document.label("close"));
     }
 
-    /** Drops any pending close callback when {@code playerId} disconnects. */
+    /** Drops pending close state, idle pop-in animations and kept faces when {@code playerId} disconnects. */
     void onQuit(final UUID playerId) {
         onClose.remove(playerId);
+        if (!turning.containsKey(playerId)) {
+            stopPopping(playerId);
+            faces.forget(playerId);
+        }
     }
 
     /**
@@ -606,22 +612,46 @@ public final class Wheel {
             final IntConsumer each,
             final Runnable end,
             final Consumer<Runnable> guard) {
+        return play(
+                step -> PaperScheduler.of(plugin).onMainEvery(Duration.ZERO, TICK, step),
+                player::isOnline,
+                ticks,
+                each,
+                end,
+                guard);
+    }
+
+    /** Runs {@code each} every tick until {@code ticks} or offline, then cancels and runs {@code end}. */
+    static Scheduler.Task play(
+            final Function<Runnable, Scheduler.Task> schedule,
+            final BooleanSupplier online,
+            final int ticks,
+            final IntConsumer each,
+            final Runnable end,
+            final Consumer<Runnable> guard) {
         final int[] tick = {0};
+        final boolean[] stopped = {false};
         final Scheduler.Task[] task = {null};
-        task[0] = PaperScheduler.of(plugin)
-                .onMainEvery(
-                        Duration.ZERO,
-                        TICK,
-                        () -> guard.accept(() -> {
-                            final int now = tick[0]++;
-                            if (now >= ticks || !player.isOnline()) {
-                                task[0].cancel();
-                                end.run();
-                                return;
-                            }
-                            each.accept(now);
-                        }));
-        return task[0];
+        final Scheduler.Task scheduled = schedule.apply(() -> guard.accept(() -> {
+            if (stopped[0]) {
+                return;
+            }
+            final int now = tick[0]++;
+            if (now >= ticks || !online.getAsBoolean()) {
+                stopped[0] = true;
+                if (task[0] != null) {
+                    task[0].cancel();
+                }
+                end.run();
+                return;
+            }
+            each.accept(now);
+        }));
+        task[0] = scheduled;
+        if (stopped[0]) {
+            scheduled.cancel();
+        }
+        return scheduled;
     }
 
     /** Returns one of a prize's item: the whole stack an admin took in, else its material, or null if neither reads. */

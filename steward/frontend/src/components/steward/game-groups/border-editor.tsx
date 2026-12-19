@@ -195,6 +195,7 @@ export function AreaEditorPanel({
         const answer = parseAreaDraftAnswer(done)
         if (answer?.status === "none" || answer?.status === "gone" || answer?.status === "closed") {
           const priorSeed = readSeedRecord()
+          if (activeDraftId && priorSeed && priorSeed.draftId !== activeDraftId) return
           if (priorSeed && priorSeed.purpose === purpose) {
             updateSeed(null)
             if (!pendingClose) {

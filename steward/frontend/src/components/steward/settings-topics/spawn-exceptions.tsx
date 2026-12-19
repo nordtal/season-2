@@ -181,6 +181,10 @@ export function SpawnExceptions({
 
   const readiness = useCaptureReadiness()
   const [captureDraftId, setCaptureDraftId] = useState<string | null>(null)
+  const captureDraftRef = useRef<string | null>(null)
+  useEffect(() => {
+    captureDraftRef.current = captureDraftId
+  }, [captureDraftId])
   const [pendingClose, setPendingClose] = useState<{ draftId: string; opId: string; revision: number } | null>(null)
   const [areasChanged, setAreasChanged] = useState(false)
   const [pending, setPending] = useState<"start" | "save" | "discard" | null>(null)
@@ -194,16 +198,20 @@ export function SpawnExceptions({
   const capturing = captureDraftId !== null
 
   const syncDraft = useEffectEvent(async () => {
+    const requestedDraftId = captureDraftRef.current
     try {
       const done = await ask(
         client,
         "/api/smp/spawn-exceptions-draft",
-        captureDraftId && captureDraftId !== "legacy" ? { step: "READ", draftId: captureDraftId } : { step: "READ" },
+        requestedDraftId && requestedDraftId !== "legacy"
+          ? { step: "READ", draftId: requestedDraftId }
+          : { step: "READ" },
       )
       if (done.status === "DONE") {
         const answer = parseExceptionAnswer(done)
         if (answer?.status === "none" || answer?.status === "gone" || answer?.status === "closed") {
-          const hadCapture = captureDraftId !== null
+          if (requestedDraftId !== captureDraftRef.current) return
+          const hadCapture = requestedDraftId !== null
           setCaptureDraftId(null)
           setPendingClose(null)
           setAreasChanged(false)

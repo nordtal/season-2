@@ -332,7 +332,7 @@ public final class ProxyPlugin {
                 role,
                 new SeasonRouting(servers, role),
                 seasonWatch,
-                takeParkedSeats(swaps),
+                ParkedSeats.take(swaps, role, clock, logger),
                 swaps,
                 publicAddress,
                 standbyAddress,
@@ -344,21 +344,6 @@ public final class ProxyPlugin {
                         servers,
                         UpdateDirectory.using(pool).recorder()),
                 routerRef);
-    }
-
-    /** Reads the servers of the players before the last proxy swap. */
-    private ParkedSeats takeParkedSeats(final SwapStore swaps) {
-        final ParkedSeats parked;
-        try {
-            parked = new ParkedSeats(swaps.takeAllSeats(), clock.instant());
-        } catch (final RuntimeException failure) {
-            logger.warn("proxy swap records unreadable, season routing used", failure);
-            return new ParkedSeats(List.of(), clock.instant());
-        }
-        if (parked.size() > 0) {
-            logger.info("proxy swap records loaded: count={}", parked.size());
-        }
-        return parked;
     }
 
     /** Creates the pack station. */

@@ -5,11 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.proxy.NetworkServers;
+import eu.nordtal.season.proxy.ProxyRole;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 /** Where a player coming back from a proxy swap is let out to. */
 class ParkedSeatsTest {
@@ -64,5 +69,34 @@ class ParkedSeatsTest {
         assertFalse(new SwapStore.Seat(PLAYER, "hunger-games", old).isFresh(NOW));
         assertTrue(new SwapStore.Seat(PLAYER, "hunger-games", NOW.minus(SwapStore.SEAT_VALID_FOR)).isFresh(NOW));
         assertEquals(0, new ParkedSeats(List.of(new SwapStore.Seat(PLAYER, "hunger-games", old)), NOW).size());
+    }
+
+    @Test
+    void aStandbyProxyNeverConsumesParkedSeatsFromTheStore() {
+        final AtomicInteger calls = new AtomicInteger();
+        final SwapStore swaps = new SwapStore() {
+            @Override
+            public void seat(final UUID player, final String server, final Instant now) {}
+
+            @Override
+            public List<Seat> takeAllSeats() {
+                calls.incrementAndGet();
+                return List.of(new Seat(PLAYER, "hunger-games", NOW));
+            }
+
+            @Override
+            public void reportStandby(final int players, final Instant now) {}
+        };
+        final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+
+        final ParkedSeats standby =
+                ParkedSeats.take(swaps, ProxyRole.of(true), clock, LoggerFactory.getLogger(ParkedSeatsTest.class));
+        assertEquals(0, calls.get(), "standby must not delete seats meant for the live proxy");
+        assertEquals(0, standby.size());
+
+        final ParkedSeats live =
+                ParkedSeats.take(swaps, ProxyRole.of(false), clock, LoggerFactory.getLogger(ParkedSeatsTest.class));
+        assertEquals(1, calls.get());
+        assertEquals(1, live.size());
     }
 }

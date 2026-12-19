@@ -10,6 +10,7 @@ import eu.nordtal.season.database.audit.AuditLine;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.discordbot.AdminLog;
 import eu.nordtal.season.discordbot.Ids;
+import eu.nordtal.season.discordbot.InteractionLocales;
 import eu.nordtal.season.discordbot.PrivateReplies;
 import eu.nordtal.season.discordbot.Replies;
 import eu.nordtal.season.discordbot.StoredDocuments;
@@ -25,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
@@ -110,7 +112,7 @@ public final class LinkFlow extends ListenerAdapter {
 
         replies.defer(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> roles.localeOf(discordId), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(discordId), event.getUserLocale());
             try {
                 redeem(event, locale, code);
             } catch (final RuntimeException exception) {
@@ -198,12 +200,12 @@ public final class LinkFlow extends ListenerAdapter {
             final Supplier<Locale> localeLookup,
             final DiscordLocale fallbackLocale,
             final Supplier<Optional<UUID>> linkedLookup,
-            final java.util.function.BooleanSupplier unlinkAction,
+            final BooleanSupplier unlinkAction,
             final Consumer<AuditLine> record,
             final Consumer<Alert> alert,
             final DocumentRenderer documents,
             final Consumer<MessageEditData> edit) {
-        final Locale locale = safeLocale(localeLookup, fallbackLocale);
+        final Locale locale = InteractionLocales.safeLocale(localeLookup, fallbackLocale);
         try {
             final Optional<UUID> mcUuid = linkedLookup.get();
             if (!unlinkAction.getAsBoolean()) {
@@ -225,14 +227,6 @@ public final class LinkFlow extends ListenerAdapter {
                     Alert.Level.DOWN,
                     new JournalDetail.MemberFailed(discordId, String.valueOf(exception))));
             edit.accept(documents.reply(locale, Replies.LINK_FAILED).edit());
-        }
-    }
-
-    private static Locale safeLocale(final Supplier<Locale> lookup, final DiscordLocale fallback) {
-        try {
-            return lookup.get();
-        } catch (final RuntimeException ignored) {
-            return fallback == DiscordLocale.GERMAN ? Locale.GERMAN : Locale.ENGLISH;
         }
     }
 

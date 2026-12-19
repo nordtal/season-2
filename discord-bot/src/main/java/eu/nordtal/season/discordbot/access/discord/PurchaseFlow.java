@@ -12,6 +12,7 @@ import eu.nordtal.season.database.payment.Tier;
 import eu.nordtal.season.database.payment.Tiers;
 import eu.nordtal.season.discordbot.AdminLog;
 import eu.nordtal.season.discordbot.Ids;
+import eu.nordtal.season.discordbot.InteractionLocales;
 import eu.nordtal.season.discordbot.PrivateReplies;
 import eu.nordtal.season.discordbot.Replies;
 import eu.nordtal.season.discordbot.StoredDocuments;
@@ -37,16 +38,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.components.buttons.ButtonStyle;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import net.dv8tion.jda.api.interactions.DiscordLocale;
 import net.dv8tion.jda.api.interactions.InteractionHook;
 import net.dv8tion.jda.api.interactions.callbacks.IDeferrableCallback;
-import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
 
 @Slf4j
 public final class PurchaseFlow extends ListenerAdapter {
@@ -191,7 +189,7 @@ public final class PurchaseFlow extends ListenerAdapter {
         final DiscordId buyer = DiscordId.of(event.getUser().getId());
         replies.defer(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
             edit(event.getHook(), documents.reply(locale, Replies.PURCHASE_GONE));
         });
     }
@@ -226,28 +224,6 @@ public final class PurchaseFlow extends ListenerAdapter {
         return !open;
     }
 
-    static boolean refusedWhileClosed(
-            final IReplyCallback event,
-            final Locale locale,
-            final DocumentRenderer documents,
-            final PrivateReplies replies,
-            final BooleanSupplier onSale) {
-        final boolean open;
-        try {
-            open = onSale.getAsBoolean();
-        } catch (final RuntimeException unreadable) {
-            log.warn("season launch date unreadable, purchase refused", unreadable);
-            replies.reply(
-                    event, documents.reply(locale, Replies.PURCHASE_FAILED).create());
-            return true;
-        }
-        if (!open) {
-            replies.reply(
-                    event, documents.reply(locale, Replies.PURCHASE_CLOSED).create());
-        }
-        return !open;
-    }
-
     /** Parses the first selected tier day count, or empty when missing or not an integer. */
     static OptionalInt parseDays(final List<String> values) {
         if (values.isEmpty()) {
@@ -270,7 +246,7 @@ public final class PurchaseFlow extends ListenerAdapter {
         final List<String> values = List.copyOf(event.getValues());
         replies.deferEdit(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
             if (refusedWhileClosed(event.getHook(), locale)) {
                 return;
             }
@@ -301,7 +277,7 @@ public final class PurchaseFlow extends ListenerAdapter {
             replies.defer(event);
         }
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
             if (refusedWhileClosed(event.getHook(), locale)) {
                 return;
             }
@@ -325,7 +301,7 @@ public final class PurchaseFlow extends ListenerAdapter {
         final DiscordId buyer = DiscordId.of(event.getUser().getId());
         replies.deferEdit(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
             if (refusedWhileClosed(event.getHook(), locale)) {
                 return;
             }
@@ -342,7 +318,7 @@ public final class PurchaseFlow extends ListenerAdapter {
         replies.keep(event.getMessageId());
         replies.deferEdit(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
             if (refusedWhileClosed(event.getHook(), locale)) {
                 replies.release(event.getMessageId());
                 return;
@@ -363,7 +339,7 @@ public final class PurchaseFlow extends ListenerAdapter {
         replies.keep(event.getMessageId());
         replies.deferEdit(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> roles.localeOf(buyer), event.getUserLocale());
             if (refusedWhileClosed(event.getHook(), locale)) {
                 replies.release(event.getMessageId());
                 return;
@@ -524,14 +500,6 @@ public final class PurchaseFlow extends ListenerAdapter {
                         offer.donating() ? "donate" : "withdraw",
                         new DocumentRenderer.FilledNothing()),
                 locale);
-    }
-
-    private static Locale safeLocale(final Supplier<Locale> lookup, final DiscordLocale fallback) {
-        try {
-            return lookup.get();
-        } catch (final RuntimeException ignored) {
-            return fallback == DiscordLocale.GERMAN ? Locale.GERMAN : Locale.ENGLISH;
-        }
     }
 
     private void fail(

@@ -1,20 +1,17 @@
 package eu.nordtal.season.discordbot;
 
-import eu.nordtal.season.common.time.Scheduler;
-import java.time.Duration;
-import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import org.jspecify.annotations.Nullable;
 
-/** Startup cleanup and dynamic scheduling helpers for {@link AccessBot}. */
+/** Resource shutdown helper shared by {@link AccessBot} startup cleanup and {@link AccessBot#close()}. */
 @Slf4j
 final class BotLifecycle {
 
     private BotLifecycle() {}
 
-    /** Closes every resource already opened when startup fails before the constructor finishes. */
-    static void closeOnFailure(
+    /** Closes every opened resource in shutdown order without letting one failure skip the rest. */
+    static void closeResources(
             final @Nullable AutoCloseable signals,
             final AutoCloseable scheduler,
             final @Nullable JDA jda,
@@ -25,7 +22,7 @@ final class BotLifecycle {
             try {
                 jda.shutdown();
             } catch (final RuntimeException failure) {
-                log.warn("jda shutdown failed during startup cleanup", failure);
+                log.warn("jda shutdown failed", failure);
             }
         }
         closeQuietly("database", database);
@@ -38,20 +35,7 @@ final class BotLifecycle {
         try {
             resource.close();
         } catch (final Exception failure) {
-            log.warn("startup cleanup failed: resource={}", name, failure);
+            log.warn("resource close failed: resource={}", name, failure);
         }
-    }
-
-    /** Runs {@code work} repeatedly, reading the next delay from {@code interval} after each run. */
-    static void scheduleDynamic(final Scheduler scheduler, final Supplier<Duration> interval, final Runnable work) {
-        final Runnable[] next = {null};
-        next[0] = () -> {
-            try {
-                work.run();
-            } finally {
-                final var _ = scheduler.after(interval.get(), next[0]);
-            }
-        };
-        final var _ = scheduler.after(interval.get(), next[0]);
     }
 }

@@ -76,4 +76,23 @@ class LogArchiveTest {
         assertTrue(backlog.exhausted());
         assertTrue(new LogArchive(null).before("smp", OLDEST, 1000).runs().isEmpty());
     }
+
+    @Test
+    void boundedTailReadKeepsOnlyRequestedTrailingLinesAndPreservesFirstLineClockInLabel() throws IOException {
+        final String[] lines = new String[5_000];
+        lines[0] = "[06:15:00] [main/INFO]: started";
+        for (int i = 1; i < lines.length; i++) {
+            lines[i] = "unclocked line " + i;
+        }
+        archive("2026-09-21-1.log.gz", Instant.parse("2026-09-22T10:00:00Z"), lines);
+
+        final LogArchive.Backlog backlog = new LogArchive(root).before("smp", OLDEST, 3);
+
+        assertEquals(1, backlog.runs().size());
+        assertEquals("Earlier run, 21 Sep 06:15", backlog.runs().getFirst().label());
+        assertEquals(
+                List.of("unclocked line 4997", "unclocked line 4998", "unclocked line 4999"),
+                backlog.runs().getFirst().lines());
+        assertFalse(backlog.exhausted());
+    }
 }

@@ -13,7 +13,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
@@ -67,6 +66,9 @@ final class LogArchive {
         this.clock = clock;
     }
 
+    /** Bounded tail read from one archive, retaining its first clock label without buffering every line. */
+    private record Tail(List<String> lines, @Nullable String firstClock, boolean truncated) {}
+
     /** Up to {@code wanted} lines from the runs before {@code oldest}, oldest run first. */
     Backlog before(final String service, final Instant oldest, final int wanted) {
         final List<Path> archives = archives(service, oldest);
@@ -85,15 +87,13 @@ final class LogArchive {
                 break;
             }
             final Path archive = archives.get(index);
-            final List<String> lines = read(archive);
-            if (lines.isEmpty()) {
+            final Tail tail = readTail(archive, missing);
+            if (tail.lines().isEmpty()) {
                 continue;
             }
-            final List<String> kept =
-                    lines.size() > missing ? lines.subList(lines.size() - missing, lines.size()) : lines;
-            runs.addFirst(new Run(label(archive, lines), List.copyOf(kept)));
-            missing -= kept.size();
-            if (lines.size() > kept.size()) {
+            runs.addFirst(new Run(label(archive, tail.firstClock()), tail.lines()));
+            missing -= tail.lines().size();
+            if (tail.truncated()) {
                 exhausted = false;
             }
         }
@@ -130,8 +130,13 @@ final class LogArchive {
         }
     }
 
-    private static List<String> read(final Path archive) {
-        final List<String> lines = new ArrayList<>();
+    private static Tail readTail(final Path archive, final int limit) {
+        if (limit <= 0) {
+            return new Tail(List.of(), null, false);
+        }
+        final Deque<String> ring = new ArrayDeque<>(Math.min(limit, 1024));
+        @Nullable String firstClock = null;
+        boolean truncated = false;
         final var decoder = StandardCharsets.UTF_8
                 .newDecoder()
                 .onMalformedInput(CodingErrorAction.REPLACE)
@@ -140,26 +145,34 @@ final class LogArchive {
                 new InputStreamReader(new GZIPInputStream(Files.newInputStream(archive)), decoder))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                lines.add(line);
+                if (firstClock == null) {
+                    firstClock = clockOf(line);
+                }
+                if (ring.size() == limit) {
+                    ring.removeFirst();
+                    truncated = true;
+                }
+                ring.addLast(line);
             }
-        } catch (IOException e) {
+        } catch (final IOException e) {
             log.warn("log archive unreadable: file={} cause={}", archive, e.toString());
         }
-        return lines;
+        return new Tail(List.copyOf(ring), firstClock, truncated);
+    }
+
+    private static @Nullable String clockOf(final String line) {
+        final Matcher clock = CLOCK.matcher(line);
+        return clock.find() ? clock.group(1) + ":" + clock.group(2) : null;
     }
 
     /** "Earlier run, 22 Sep 19:44": the day from the name, the time from its first stamped line. */
-    static String label(final Path archive, final List<String> lines) {
+    static String label(final Path archive, final @Nullable String firstClock) {
         final Matcher name = NAME.matcher(archive.getFileName().toString());
         final StringBuilder label = new StringBuilder("Earlier run");
         if (name.matches()) {
             label.append(", ").append(LocalDate.parse(name.group(1)).format(DAY));
-            for (final String line : lines) {
-                final Matcher clock = CLOCK.matcher(line);
-                if (clock.find()) {
-                    label.append(' ').append(clock.group(1)).append(':').append(clock.group(2));
-                    break;
-                }
+            if (firstClock != null) {
+                label.append(' ').append(firstClock);
             }
         }
         return label.toString();

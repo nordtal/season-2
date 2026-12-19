@@ -3,7 +3,9 @@ package eu.nordtal.season.bridgemod.area;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.areaprotocol.AreaProtocol;
@@ -184,5 +186,67 @@ class ServerLinkTest {
         link.onMessage(new HelloAck(AreaProtocol.VERSION, false));
         assertFalse(link.overlayAllowed());
         assertFalse(link.hasVisuals());
+    }
+
+    @Test
+    void visibleOverlayPolygonsReuseCachedListUntilOverlayChanges() {
+        final List<Message> sent = new ArrayList<>();
+        final ServerLink link = new ServerLink(sent::add, Set.of(OverlayCategory.SPAWN), ignored -> {});
+        link.onMessage(new HelloAck(AreaProtocol.VERSION, true));
+        final PolygonRegion spawn = new PolygonRegion(
+                "overlay:spawn:0",
+                "Spawn",
+                OverlayCategory.SPAWN.color(),
+                false,
+                true,
+                60,
+                120,
+                List.of(new Corner(0, 0), new Corner(10, 0), new Corner(10, 10)));
+        link.onMessage(new OverlayBatch("nordtal", List.of(new OverlayRegion(OverlayCategory.SPAWN, spawn))));
+
+        final List<AreaPolygon> first = link.visibleOverlayPolygons(false);
+        final List<AreaPolygon> second = link.visibleOverlayPolygons(false);
+        assertSame(first, second);
+        assertSame(first.getFirst(), second.getFirst());
+
+        link.onMessage(new OverlayBatch("nordtal", List.of(new OverlayRegion(OverlayCategory.SPAWN, spawn))));
+        assertNotSame(first, link.visibleOverlayPolygons(false));
+    }
+
+    @Test
+    void backendSwitchResetsHandshakeAndReannouncesWithoutDisconnect() {
+        final List<Message> sent = new ArrayList<>();
+        final ServerLink link = new ServerLink(sent::add, Set.of(OverlayCategory.SPAWN), ignored -> {});
+
+        link.announce();
+        link.onMessage(new HelloAck(AreaProtocol.VERSION, true));
+        final PolygonRegion spawn = new PolygonRegion(
+                "overlay:spawn:0",
+                "Spawn",
+                OverlayCategory.SPAWN.color(),
+                false,
+                true,
+                60,
+                120,
+                List.of(new Corner(0, 0), new Corner(10, 0), new Corner(10, 10)));
+        link.onMessage(new OverlayBatch("nordtal", List.of(new OverlayRegion(OverlayCategory.SPAWN, spawn))));
+        assertTrue(link.connected());
+        assertTrue(link.hasVisuals());
+
+        // Switching backend servers behind Velocity fires JOIN without DISCONNECT.
+        link.onJoin();
+        assertFalse(link.connected());
+        assertFalse(link.overlayAllowed());
+        assertFalse(link.hasVisuals());
+        assertTrue(link.isOverlayEnabled(OverlayCategory.SPAWN));
+
+        sent.clear();
+        link.announce();
+        link.announce();
+        assertEquals(List.of(new Hello(AreaProtocol.VERSION)), sent);
+
+        link.onMessage(new HelloAck(AreaProtocol.VERSION, true));
+        assertTrue(link.connected());
+        assertEquals(List.of(new Hello(AreaProtocol.VERSION), new OverlayFilter(Set.of(OverlayCategory.SPAWN))), sent);
     }
 }

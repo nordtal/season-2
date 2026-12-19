@@ -49,6 +49,9 @@ public final class ServerLink {
     private int hoveredBox = -1;
     private String overlayWorld = "";
     private List<OverlayRegion> overlayRegions = List.of();
+    private List<AreaPolygon> visibleOverlayPolygons = List.of();
+    private List<AreaPolygon> visibleOverlayPolygonsWithoutSpawn = List.of();
+    private List<BoxRegion> visibleOverlayBoxes = List.of();
 
     public ServerLink(final Consumer<Message> sender) {
         this(sender, Set.of(), ignored -> {});
@@ -71,13 +74,23 @@ public final class ServerLink {
         }
     }
 
+    /** Resets handshake and session state when joining a server or switching backends behind a proxy. */
+    public void onJoin() {
+        resetConnection();
+    }
+
     /** Resets all handshake, overlay and session state on server disconnect. */
     public void onDisconnect() {
+        resetConnection();
+    }
+
+    private void resetConnection() {
         helloSent = false;
         connected = false;
         overlayAllowed = false;
         overlayWorld = "";
         overlayRegions = List.of();
+        rebuildOverlayCache();
         clearSession();
     }
 
@@ -102,6 +115,7 @@ public final class ServerLink {
                     } else if (!overlayEnabled.isEmpty()) {
                         sender.accept(new OverlayFilter(Set.copyOf(overlayEnabled)));
                     }
+                    rebuildOverlayCache();
                 }
             }
             case RegionBatch batch -> applyBatch(batch);
@@ -111,6 +125,7 @@ public final class ServerLink {
             case OverlayBatch batch -> {
                 overlayWorld = batch.world();
                 overlayRegions = batch.regions();
+                rebuildOverlayCache();
             }
             default -> {}
         }
@@ -241,6 +256,7 @@ public final class ServerLink {
             return;
         }
         final Set<OverlayCategory> snapshot = Set.copyOf(overlayEnabled);
+        rebuildOverlayCache();
         saveOverlayPreferences.accept(snapshot);
         if (connected && overlayAllowed) {
             sender.accept(new OverlayFilter(snapshot));
@@ -249,49 +265,47 @@ public final class ServerLink {
 
     /** Returns the visible read-only overlay polygons, optionally skipping {@link OverlayCategory#SPAWN}. */
     public List<AreaPolygon> visibleOverlayPolygons(final boolean excludeSpawn) {
-        if (!overlayAllowed || overlayEnabled.isEmpty() || overlayRegions.isEmpty()) {
-            return List.of();
-        }
-        final List<AreaPolygon> visible = new ArrayList<>();
-        for (final OverlayRegion entry : overlayRegions) {
-            if (excludeSpawn && entry.category() == OverlayCategory.SPAWN) {
-                continue;
-            }
-            if (overlayEnabled.contains(entry.category()) && entry.region() instanceof final PolygonRegion polygon) {
-                visible.add(AreaPolygon.from(polygon));
-            }
-        }
-        return visible;
+        return excludeSpawn ? visibleOverlayPolygonsWithoutSpawn : visibleOverlayPolygons;
     }
 
     /** Returns the visible read-only overlay boxes (spawn exceptions). */
     public List<BoxRegion> visibleOverlayBoxes() {
-        if (!overlayAllowed || overlayEnabled.isEmpty() || overlayRegions.isEmpty()) {
-            return List.of();
-        }
-        final List<BoxRegion> visible = new ArrayList<>();
-        for (final OverlayRegion entry : overlayRegions) {
-            if (overlayEnabled.contains(entry.category()) && entry.region() instanceof final BoxRegion box) {
-                visible.add(box);
-            }
-        }
-        return visible;
+        return visibleOverlayBoxes;
     }
 
     /** Whether any editing session or overlay region is currently visible for rendering. */
     public boolean hasVisuals() {
-        if (mode != SessionMode.NONE) {
-            return true;
+        return mode != SessionMode.NONE || !visibleOverlayPolygons.isEmpty() || !visibleOverlayBoxes.isEmpty();
+    }
+
+    private void rebuildOverlayCache() {
+        if (!overlayAllowed || overlayEnabled.isEmpty() || overlayRegions.isEmpty()) {
+            visibleOverlayPolygons = List.of();
+            visibleOverlayPolygonsWithoutSpawn = List.of();
+            visibleOverlayBoxes = List.of();
+            return;
         }
-        if (!overlayAllowed || overlayEnabled.isEmpty()) {
-            return false;
-        }
+        final List<AreaPolygon> allPolygons = new ArrayList<>();
+        final List<AreaPolygon> nonSpawnPolygons = new ArrayList<>();
+        final List<BoxRegion> boxesVisible = new ArrayList<>();
         for (final OverlayRegion entry : overlayRegions) {
-            if (overlayEnabled.contains(entry.category())) {
-                return true;
+            if (!overlayEnabled.contains(entry.category())) {
+                continue;
+            }
+            switch (entry.region()) {
+                case PolygonRegion polygon -> {
+                    final AreaPolygon compiled = AreaPolygon.from(polygon);
+                    allPolygons.add(compiled);
+                    if (entry.category() != OverlayCategory.SPAWN) {
+                        nonSpawnPolygons.add(compiled);
+                    }
+                }
+                case BoxRegion box -> boxesVisible.add(box);
             }
         }
-        return false;
+        visibleOverlayPolygons = List.copyOf(allPolygons);
+        visibleOverlayPolygonsWithoutSpawn = List.copyOf(nonSpawnPolygons);
+        visibleOverlayBoxes = List.copyOf(boxesVisible);
     }
 
     public String overlayWorld() {

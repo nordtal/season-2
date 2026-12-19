@@ -63,7 +63,7 @@ class LaunchCountdownTest {
     void noAnnouncedDateSaysSoInsteadOfCountingFromNothing() {
         final String line = plain(Locale.ENGLISH, null);
 
-        assertEquals("The opening date will be announced on Discord.", line);
+        assertEquals("The opening date is not set yet. Check Discord.", line);
         assertFalse(line.contains("The network opens in"), line);
     }
 

@@ -42,8 +42,8 @@
             },
             {
               "text": {
-                "en": "3. Fight other players on the {@terms.smp} only when both of you agree.",
-                "de": "3. Kämpfe auf der {@terms.smp} nur gegen andere Spieler, wenn ihr beide zustimmt."
+                "en": "3. Fight other {@terms.player, n=2} on the {@terms.smp} only when both of you agree.",
+                "de": "3. Kämpfe auf der {@terms.smp} nur gegen andere {@terms.player, n=2}, wenn ihr beide zustimmt."
               }
             },
             {

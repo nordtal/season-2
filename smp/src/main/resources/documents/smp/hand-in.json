@@ -61,7 +61,7 @@
       "lines": [
         {
           "text": {
-            "en": "Doesn't count: {amount}",
+            "en": "Does not count: {amount}",
             "de": "Zählt nicht: {amount}"
           }
         }
@@ -109,7 +109,7 @@
       "lines": [
         {
           "text": {
-            "en": "Doesn't count",
+            "en": "Does not count",
             "de": "Zählt nicht"
           }
         }

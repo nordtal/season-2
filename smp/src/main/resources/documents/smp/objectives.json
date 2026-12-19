@@ -6,7 +6,7 @@
         {
           "style": "TITLE",
           "text": {
-            "en": "Objectives",
+            "en": "{@terms.objective, n=2, capital=first}",
             "de": "{@terms.objective, n=2, capital=first}"
           }
         }
@@ -150,7 +150,7 @@
       "lines": [
         {
           "text": {
-            "en": "No milestone right now",
+            "en": "No {@terms.milestone, n=1} right now",
             "de": "Gerade läuft kein {@terms.milestone, n=1}"
           }
         }
@@ -162,7 +162,7 @@
       "lines": [
         {
           "text": {
-            "en": "All milestones completed.",
+            "en": "All {@terms.milestone, n=2} completed.",
             "de": "Alle {@terms.milestone, n=2} sind geschafft."
           }
         }

@@ -8,7 +8,7 @@
           "lines": [
             {
               "text": {
-                "en": "Team **{name}** is registered.",
+                "en": "{@terms.team, n=1, capital=first} **{name}** is registered.",
                 "de": "{@terms.team, n=1, capital=first} **{name}** ist angemeldet."
               }
             }

@@ -5,7 +5,7 @@
       "lines": [
         {
           "text": {
-            "en": "<newline><newline>                                                <newline><glyph:logo-large><newline><brand>nordtal.eu</brand><newline><emphasis>Season {season.number}</emphasis><newline>",
+            "en": "<newline><newline>                                                <newline><glyph:logo-large><newline><brand>nordtal.eu</brand><newline><emphasis>{@terms.season, capital=first} {season.number}</emphasis><newline>",
             "de": "<newline><newline>                                                <newline><glyph:logo-large><newline><brand>nordtal.eu</brand><newline><emphasis>{@terms.season} {season.number}</emphasis><newline>"
           }
         }

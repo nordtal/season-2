@@ -6,8 +6,8 @@
         {
           "style": "TITLE",
           "text": {
-            "en": "Station",
-            "de": "Bahnhof"
+            "en": "{@terms.station, n=1, capital=first}",
+            "de": "{@terms.station, n=1, capital=first}"
           }
         }
       ]

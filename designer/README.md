@@ -140,10 +140,12 @@ run` with the bootstrap's git. A refusal of the hook shows in the dialog over at
 the dialog stays open. The last line ends with `...` when the refusal is longer. An accepted title
 runs `publishDrafts` with the bootstrap's gh, and the status line shows the address of the pull
 request. After a publish, failed or not, the tab reads the pack again. Every task runs with the
-folder of the bootstrap's git first on `PATH`. A pack with drafts or pull requests runs
-`syncReviews` after the tab's first read and every five minutes, and the tab reads the pack again
-after a merge, a close, a put back of a pull that stopped halfway, a move of main or a change of a
-pull request.
+folder of the bootstrap's git first on `PATH`. The bootstrap runs `syncReviews` before it loads the
+plugin and passes any failure to the tab's status line. The tab runs `syncReviews` every five
+minutes regardless of drafts (and after the first read when an older bootstrap did not run it and
+drafts or pull requests exist), reads the pack again after a merge, a close, a put back of a pull
+that stopped halfway, a move of main or a change of a pull request, and asks for a restart in the
+status line when the move changed files under `designer/`.
 
 A draft that main changed too has a conflict. The tree marks it and each node above it with the
 theme's warning box, and the publish dialog leaves it unchosen and refuses it. Its properties panel lists the

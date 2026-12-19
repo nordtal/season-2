@@ -87,7 +87,6 @@ export const PIXELARTICONS = {
   LinkBreakIcon: "unlink",
   LinkSimpleIcon: "link-sharp", // link-sharp variant of link
   ListIcon: "list",
-  ListMagnifyingGlassIcon: "text-search",
   LockIcon: "lock",
   LockOpenIcon: "lock-open",
   LockSimpleIcon: "lock-sharp", // lock-sharp variant
@@ -133,7 +132,6 @@ export const PIXELARTICONS = {
   SwordIcon: "sword",
   TargetIcon: "bullseye",
   TerminalWindowIcon: "terminal",
-  TextAaIcon: "text-start-a",
   TextBIcon: "letter-b",
   TextItalicIcon: "letter-i",
   TextStrikethroughIcon: "letter-s",
@@ -142,7 +140,6 @@ export const PIXELARTICONS = {
   TimerIcon: "alarm-clock",
   TranslateIcon: "languages",
   TrashIcon: "trash",
-  TrayIcon: "inbox",
   TrophyIcon: "trophy",
   UploadSimpleIcon: "cloud-upload", // cloud-upload to stay distinct
   UserIcon: "user",
@@ -345,7 +342,6 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   ],
   "hourglass-glyph": ["M16 16h2v6H6v-6h2v-2h2v-4H8V8H6V2h12v6h-2v2h-2v4h2z"],
   human: ["M10 2h4v4h-4zM3 7h18v2H3zm6 2h2v7H9zm4 0h2v7h-2zm-4 7h2v6H9zm4 0h2v6h-2zm-2-2h2v2h-2z"],
-  inbox: ["M2 4h2v16H2zm2 16h16v2H4zM20 4h2v16h-2zM4 2h16v2H4zm0 12h4v2H4zm4 2h8v2H8zm8-2h4v2h-4z"],
   key: [
     "M11 18H3v-2h8zm12-3h-2v3h-4v-2h2v-3h2v-2H11V8h2v1h10zM3 16H1V8h2zm14 0h-2v-1h-2v1h-2v-3h6zm-8-2H5v-4h4zm2-6H3V6h8z",
   ],
@@ -463,8 +459,6 @@ export const PIXELARTICON_PATHS: Readonly<Record<(typeof PIXELARTICONS)[IconName
   stop: ["M20 20H4V4h16zM6 18h12V6H6zm8-4h-4v-4h4z"],
   sword: ["M11 2h2v2h-2zM9 4h2v12H9zm4 0h2v12h-2zM7 16h10v2H7zm4 2h2v4h-2z"],
   terminal: ["M4 2h16v2H4zm0 18h16v2H4zM2 4h2v16H2zm18 0h2v16h-2zM6 16h2v2H6zm2-2h2v2H8zm-2-2h2v2H6z"],
-  "text-search": ["M20 4H4v2h16zm0 4H4v2h16zm-8 4H4v2h8zm8 0h-6v6h6v2h2v-2h-2zm-4 4v-2h2v2zm-4 0H4v2h8z"],
-  "text-start-a": ["M12 6h10v2H12zm0 4h10v2H12zM2 14h20v2H2zm0 4h20v2H2zM2 6h2v6H2zm6 0h2v6H8zM4 4h4v2H4zm0 4h4v2H4z"],
   "text-start-t": [
     "M12 6h10v2H12zm0 4h10v2H12zM2 14h20v2H2zm0 4h20v2H2zM2 4h8v2H2zm3 2h2v6H5z",
     "M3 10h6v2H3zM2 6h2v2H2zm6 0h2v2H8z",
@@ -613,7 +607,6 @@ export const LinkBreakIcon = pixel("LinkBreakIcon")
 export const LinkIcon = pixel("LinkIcon")
 export const LinkSimpleIcon = pixel("LinkSimpleIcon")
 export const ListIcon = pixel("ListIcon")
-export const ListMagnifyingGlassIcon = pixel("ListMagnifyingGlassIcon")
 export const LockIcon = pixel("LockIcon")
 export const LockOpenIcon = pixel("LockOpenIcon")
 export const LockSimpleIcon = pixel("LockSimpleIcon")
@@ -659,7 +652,6 @@ export const SwapIcon = pixel("SwapIcon")
 export const SwordIcon = pixel("SwordIcon")
 export const TargetIcon = pixel("TargetIcon")
 export const TerminalWindowIcon = pixel("TerminalWindowIcon")
-export const TextAaIcon = pixel("TextAaIcon")
 export const TextBIcon = pixel("TextBIcon")
 export const TextItalicIcon = pixel("TextItalicIcon")
 export const TextStrikethroughIcon = pixel("TextStrikethroughIcon")
@@ -668,7 +660,6 @@ export const TextUnderlineIcon = pixel("TextUnderlineIcon")
 export const TimerIcon = pixel("TimerIcon")
 export const TranslateIcon = pixel("TranslateIcon")
 export const TrashIcon = pixel("TrashIcon")
-export const TrayIcon = pixel("TrayIcon")
 export const TrophyIcon = pixel("TrophyIcon")
 export const UploadSimpleIcon = pixel("UploadSimpleIcon")
 export const UserIcon = pixel("UserIcon")

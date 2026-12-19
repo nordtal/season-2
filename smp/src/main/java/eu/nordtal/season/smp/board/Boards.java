@@ -259,18 +259,22 @@ public final class Boards {
 
     private static TextDisplay spawn(final BoardPlace place, final BoardSheet.Cell cell) {
         final Location at = place.at(cell.x(), cell.y(), cell.z());
-        return place.world().spawn(at, TextDisplay.class, entity -> {
-            entity.setVisibleByDefault(false);
-            entity.setBillboard(Display.Billboard.FIXED);
-            entity.setSeeThrough(false);
-            entity.setPersistent(false);
-            entity.setViewRange(1.0f);
-            entity.setShadowed(false);
-            entity.setDefaultBackground(false);
-            // A wrapped line would leave its column.
-            entity.setLineWidth(NO_WRAPPING);
-            frame(entity, cell);
-        });
+        return place.world().spawn(at, TextDisplay.class, entity -> configureTextDisplay(entity, cell));
+    }
+
+    /** Configures a spawned board text display before framing its cell. */
+    static void configureTextDisplay(final TextDisplay entity, final BoardSheet.Cell cell) {
+        entity.setVisibleByDefault(false);
+        entity.setBillboard(Display.Billboard.FIXED);
+        entity.setSeeThrough(false);
+        entity.setPersistent(false);
+        entity.setViewRange(1.0f);
+        entity.setShadowed(false);
+        entity.setDefaultBackground(false);
+        entity.setBrightness(BoardScenery.SHEET_BRIGHTNESS);
+        // A wrapped line would leave its column.
+        entity.setLineWidth(NO_WRAPPING);
+        frame(entity, cell);
     }
 
     /** Gives a text everything of its cell but its place. */

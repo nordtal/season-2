@@ -3,18 +3,23 @@ package eu.nordtal.season.packrendering.board;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.common.RepositoryRoot;
 import eu.nordtal.season.packrendering.Glyphs;
 import eu.nordtal.season.packrendering.board.BoardSheet.AuraLine;
 import eu.nordtal.season.packrendering.board.BoardSheet.Cell;
 import eu.nordtal.season.packrendering.board.BoardSheet.ObjectiveLine;
 import eu.nordtal.season.packrendering.board.BoardSheet.Sheet;
 import eu.nordtal.season.packrendering.ui.Letters;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.junit.jupiter.api.Test;
 
@@ -388,5 +393,102 @@ class BoardSheetTest {
                 BoardSheet.objectives("Objectives", null, null, List.of())
                         .texts()
                         .size());
+    }
+
+    @Test
+    void inkColoursKeepContrastAndDistinctHueOnTheParchmentTexture() throws IOException {
+        final int[] parchment = parchmentRange();
+        final int average = parchment[0];
+        final int darkest = parchment[1];
+        for (final TextColor ink : List.of(
+                BoardSheet.INK,
+                BoardSheet.TITLE_INK,
+                BoardSheet.MILESTONE,
+                BoardSheet.GREEN,
+                BoardSheet.RED,
+                BoardSheet.FADED)) {
+            assertTrue(
+                    contrast(average, ink.value()) >= 9.0,
+                    "ink " + ink.asHexString()
+                            + " keeps >= 9.0:1 raw contrast on average parchment for shader headroom");
+            assertTrue(
+                    contrast(darkest, ink.value()) >= 6.5,
+                    "ink " + ink.asHexString() + " keeps >= 6.5:1 raw contrast on darkest parchment grain");
+        }
+        final int green = BoardSheet.GREEN.value();
+        final int greenDominance = ((green >> 8) & 0xFF) - Math.max((green >> 16) & 0xFF, green & 0xFF);
+        assertTrue(greenDominance >= 35, "positive aura green reads clearly green rather than near-black");
+        final int red = BoardSheet.RED.value();
+        final int redDominance = ((red >> 16) & 0xFF) - Math.max((red >> 8) & 0xFF, red & 0xFF);
+        assertTrue(redDominance >= 80, "negative aura red reads clearly red rather than near-black");
+    }
+
+    @Test
+    void progressBarColoursSeparateEmptyFilledAndDoneStatesClearly() throws IOException {
+        final int[] parchment = parchmentRange();
+        final int average = parchment[0];
+        final int darkest = parchment[1];
+        final int empty = BoardSheet.BAR_EMPTY & 0xFFFFFF;
+        final int filling = BoardSheet.BAR_FILLING & 0xFFFFFF;
+        final int done = BoardSheet.BAR_DONE & 0xFFFFFF;
+        assertTrue(contrast(average, empty) >= 3.5, "empty bar track stays visible against parchment");
+        assertTrue(contrast(empty, filling) >= 2.7, "empty track stands clearly lighter than filled progress");
+        assertTrue(contrast(average, filling) >= 9.0, "filled progress keeps >= 9.0:1 raw contrast on parchment");
+        assertTrue(contrast(darkest, filling) >= 6.5, "filled progress keeps >= 6.5:1 contrast on darkest grain");
+        assertTrue(((filling >> 16) & 0xFF) > (filling & 0xFF), "filled bar stays warm-toned");
+        assertTrue(contrast(average, done) >= 9.0, "completed bar keeps >= 9.0:1 raw contrast on parchment");
+        assertTrue(contrast(darkest, done) >= 6.5, "completed bar keeps >= 6.5:1 contrast on darkest grain");
+        final int doneGreen = ((done >> 8) & 0xFF) - Math.max((done >> 16) & 0xFF, done & 0xFF);
+        assertTrue(doneGreen >= 35, "completed bar reads clearly green rather than near-black");
+    }
+
+    /** Samples the interior of {@code sheet.png} and returns its average and darkest RGB values. */
+    private static int[] parchmentRange() throws IOException {
+        final BufferedImage sheet = ImageIO.read(
+                RepositoryRoot.resolve(RepositoryRoot.packAssets() + "/nordtal/textures/block/board/sheet.png")
+                        .toFile());
+        final int x0 = sheet.getWidth() / 4;
+        final int x1 = sheet.getWidth() * 3 / 4;
+        final int y0 = sheet.getHeight() / 4;
+        final int y1 = sheet.getHeight() * 3 / 4;
+        long sumR = 0;
+        long sumG = 0;
+        long sumB = 0;
+        int count = 0;
+        int darkest = 0xFFFFFF;
+        double darkestLum = Double.MAX_VALUE;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                final int rgb = sheet.getRGB(x, y) & 0xFFFFFF;
+                sumR += (rgb >> 16) & 0xFF;
+                sumG += (rgb >> 8) & 0xFF;
+                sumB += rgb & 0xFF;
+                count++;
+                final double lum = relativeLuminance(rgb);
+                if (lum < darkestLum) {
+                    darkestLum = lum;
+                    darkest = rgb;
+                }
+            }
+        }
+        final int average = ((int) Math.round((double) sumR / count) << 16)
+                | ((int) Math.round((double) sumG / count) << 8)
+                | (int) Math.round((double) sumB / count);
+        return new int[] {average, darkest};
+    }
+
+    private static double contrast(final int firstRgb, final int secondRgb) {
+        final double l1 = relativeLuminance(firstRgb);
+        final double l2 = relativeLuminance(secondRgb);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    }
+
+    private static double relativeLuminance(final int rgb) {
+        return 0.2126 * linear((rgb >> 16) & 0xFF) + 0.7152 * linear((rgb >> 8) & 0xFF) + 0.0722 * linear(rgb & 0xFF);
+    }
+
+    private static double linear(final int channel) {
+        final double srgb = channel / 255.0;
+        return srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
     }
 }

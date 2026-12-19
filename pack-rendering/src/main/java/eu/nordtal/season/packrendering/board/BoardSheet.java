@@ -45,13 +45,13 @@ public final class BoardSheet {
     static final TextColor INK = TextColor.color(0x080605);
     static final TextColor TITLE_INK = TextColor.color(0x100B08);
     static final TextColor MILESTONE = TextColor.color(0x160B04);
-    static final TextColor GREEN = TextColor.color(0x021204);
-    static final TextColor RED = TextColor.color(0x1F0302);
+    static final TextColor GREEN = TextColor.color(0x04300C);
+    static final TextColor RED = TextColor.color(0x5A0705);
     static final TextColor FADED = TextColor.color(0x18110C);
 
-    static final int BAR_EMPTY = 0xFF56442F;
-    static final int BAR_FILLING = 0xFF201309;
-    static final int BAR_DONE = 0xFF05220A;
+    static final int BAR_EMPTY = 0xFF745D42;
+    static final int BAR_FILLING = 0xFF281508;
+    static final int BAR_DONE = 0xFF04300C;
 
     private static final Key FONT = Key.key(Glyphs.FONT_BOARD);
     private static final String[] SHIELDS = {

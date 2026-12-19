@@ -2047,6 +2047,47 @@ describe("the Nordtal tab", function()
     assert.equal("status.published https://github.com/nordtal/season-2/pull/42 status.plugin_updated", status(t.dialogs[1]))
   end)
 
+  it("keeps the restart notice when publishDrafts moved files under designer and then failed", function()
+    local t = setUp(nil, draftModel, nil, { updated=true })
+    loaded(t)
+    t.dialogs.answer = function(d) d.data = { title="feat(resource-pack): the star is white", publish=true } end
+    t.ctl.publish()
+    t.started[3].args.onstdout("plugin")
+    t.started[3].args.onstderr("* What went wrong:")
+    t.started[3].args.onstderr("> the star is too bright")
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(1)
+    assert.equal(":resource-pack:describePack", run(t.started[4]))
+    t.started[4].isRunning = false
+    t.started[4].args.onexit(0)
+    assert.equal("status.refused the star is too bright status.plugin_updated", status(t.dialogs[1]))
+  end)
+
+  it("skips the periodic sync while a Gradle job is running or waiting, and syncs once idle", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    local dlg = loaded(t)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    t.dialogs.answer = function(d) d.data = { ok=true, value=9 } end
+    click(dlg, "7")
+    assert.equal(":resource-pack:editGlyph -Pglyph=star -Pheight=9", run(t.started[2]))
+    every.args.ontick()
+    t.started[2].isRunning = false
+    t.started[2].args.onexit(0)
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    assert.equal(3, #t.started)
+    every.args.ontick()
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.equal(3, #t.started)
+    every.args.ontick()
+    assert.equal(4, #t.started)
+    assert.equal(":resource-pack:syncReviews -Pgh=/gh", run(t.started[4]))
+  end)
+
   it("compares both versions of a conflict, resolves it as the designer chooses and opens the texture it kept", function()
     local m = dkjson.decode(draftModel)
     m.drafts[1].conflict = { files={ "src/assets/nordtal/textures/badges/star.png" },

@@ -1183,16 +1183,19 @@ function tab.open(context)
     setStatus(tr("status.publishing"))
     enqueue(task({ "publishDrafts", { drafts=table.concat(answer.publish, ","), title=answer.title, gh=context.bootstrap.gh } }),
       function(ok, err, out)
+        local plugin = false
+        for _, line in ipairs(out) do
+          if line == "plugin" then plugin = true end
+        end
+        local msg
         if ok then
-          local msg = tr("status.published", out[#out] or "")
-          for i = 1, #out - 1 do
-            if out[i] == "plugin" then msg = msg .. " " .. tr("status.plugin_updated") end
-          end
-          reloadThen(msg)
+          msg = tr("status.published", out[#out] or "")
         else
           -- A publish that failed may still have moved code points
-          reloadThen(tr("status.refused") .. " " .. table.concat(modules.pack.refusal(err), " "))
+          msg = tr("status.refused") .. " " .. table.concat(modules.pack.refusal(err), " ")
         end
+        if plugin then msg = msg .. " " .. tr("status.plugin_updated") end
+        reloadThen(msg)
       end, function() end)
   end
 
@@ -1687,7 +1690,9 @@ function tab.open(context)
 
   build(nil)
   ctl.reload()
-  every = api.Timer{ interval=300, ontick=sync }
+  every = api.Timer{ interval=300, ontick=function()
+    if not (running or #queue > 0) then sync() end
+  end }
   every:start()
   return ctl
 end

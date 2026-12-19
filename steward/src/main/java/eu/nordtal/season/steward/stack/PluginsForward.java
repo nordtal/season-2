@@ -5,6 +5,7 @@ import com.google.gson.JsonSyntaxException;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.inbox.StewardRequest;
+import eu.nordtal.season.database.setting.RestartMarkStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
@@ -13,6 +14,7 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.steward.journal.Journaling;
 import eu.nordtal.season.steward.settings.Reloading;
+import eu.nordtal.season.steward.settings.SettingsApi;
 import eu.nordtal.season.steward.texts.RequestRefused;
 import eu.nordtal.season.steward.texts.StewardTexts;
 import io.javalin.http.BadRequestResponse;
@@ -39,10 +41,22 @@ public final class PluginsForward {
 
     private final AgentClient agent;
     private final UpdateDirectory updates;
+    private volatile SettingsApi.RestartMarker restartMarker;
 
     public PluginsForward(final AgentClient agent, final UpdateDirectory updates) {
+        this(agent, updates, SettingsApi.RestartMarker.NOOP);
+    }
+
+    public PluginsForward(
+            final AgentClient agent, final UpdateDirectory updates, final SettingsApi.RestartMarker restartMarker) {
         this.agent = agent;
         this.updates = updates;
+        this.restartMarker = Objects.requireNonNull(restartMarker, "restartMarker");
+    }
+
+    /** Binds the restart marker notified after a plugin config file save succeeds. */
+    void bindRestartMarker(final SettingsApi.RestartMarker restartMarker) {
+        this.restartMarker = Objects.requireNonNull(restartMarker, "restartMarker");
     }
 
     void list(final Context ctx) {
@@ -125,10 +139,12 @@ public final class PluginsForward {
             }
             throw changedOnDisk(ctx);
         }
+        final String targetService = service(ctx);
+        restartMarker.mark(targetService, RestartMarkStore.SourceKind.PLUGIN_FILE, plugin(ctx) + "/" + path(ctx), by);
         final PluginFileSaved saved = new PluginFileSaved(
                 written.file(),
                 written.revision(),
-                Reloading.restartRequired(ANSWERED.setting(false, service(ctx), false)));
+                Reloading.restartRequired(ANSWERED.setting(false, targetService, false)));
         ctx.json(saved);
         return saved;
     }

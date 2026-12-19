@@ -1,5 +1,6 @@
 import {
   keepPreviousData,
+  type QueryClient,
   useIsMutating,
   useMutation,
   useQueries,
@@ -80,6 +81,19 @@ function encodePath(file: string): string {
   return file.split("/").map(encodeURIComponent).join("/")
 }
 
+function invalidateRestartPending(client: QueryClient, services: Iterable<string>) {
+  const unique = new Set(services)
+  if (unique.size === 0) return
+  void client.invalidateQueries({ queryKey: keys.services })
+  if (unique.has("network")) {
+    void client.invalidateQueries({ queryKey: ["service"] })
+    return
+  }
+  for (const service of unique) {
+    void client.invalidateQueries({ queryKey: keys.service(service) })
+  }
+}
+
 /** A save against an older revision is answered with 409 and does not overwrite. */
 export function useSaveConfig(file: string) {
   const client = useQueryClient()
@@ -103,6 +117,9 @@ export function useSaveConfig(file: string) {
       // The group list carries each group's changed values, which the save just changed.
       void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
+      if (saved.reload.status === "RESTART_REQUIRED") {
+        invalidateRestartPending(client, [saved.document.service])
+      }
       if (file === "smp/milestones" || file === "smp/custom-border") {
         void client.invalidateQueries({ queryKey: keys.milestonesEditor })
         void client.invalidateQueries({ queryKey: keys.smpTrack })
@@ -136,6 +153,10 @@ export function useSaveConfigBatch() {
       if (saved.packWatch) registerPackWatch(saved.packWatch)
       void client.invalidateQueries({ queryKey: keys.configs })
       void client.invalidateQueries({ queryKey: keys.schedule })
+      invalidateRestartPending(
+        client,
+        saved.groups.filter((item) => item.reload.status === "RESTART_REQUIRED").map((item) => item.document.service),
+      )
       if (
         saved.groups.some(
           (item) => item.document.path === "smp/milestones" || item.document.path === "smp/custom-border",
@@ -219,7 +240,10 @@ export function useSavePluginFile(service: string, plugin: string, path: string)
   return useMutation({
     mutationFn: (edit: { revision: string; changes?: ConfigChanges; text?: string }) =>
       api<PluginFileSaved>(pluginFilePath(service, plugin, path), { method: "PUT", body: edit }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: keys.pluginFiles(service) }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.pluginFiles(service) })
+      invalidateRestartPending(client, [service])
+    },
     onError: (failure) => {
       if (failure instanceof ApiError && failure.status === 409) {
         void client.invalidateQueries({ queryKey: keys.pluginFile(service, plugin, path) })

@@ -125,6 +125,11 @@ public interface SettingStore {
 
     Optional<Group> group(String service, String name);
 
+    /** Returns the services reported as consumers of {@code service}/{@code name}, sorted alphabetically. */
+    default List<String> consumers(final String service, final String name) {
+        return List.of();
+    }
+
     /** One group's changes and revision guard inside {@link #changeAll}. */
     record BatchChange(
             String service, String name, Map<String, @Nullable String> values, Predicate<List<Value>> current) {}

@@ -1987,6 +1987,7 @@ export type Service = {
   alert?: AlertLevel
   startedAt?: string
   restarts?: number
+  restartPending?: RestartPending
   memoryBytes?: number
   memoryLimitBytes?: number
   cpuPercent?: number
@@ -2689,6 +2690,11 @@ export type HealthProof = {
   readSequence: number
 }
 
+export type RestartPending = {
+  since: string
+  reasons: RestartReason[]
+}
+
 export type PluginGroup = "nordtal" | "preinstalled" | "added"
 
 export type ReloadStatus = "APPLIED" | "RESTART_REQUIRED"
@@ -2923,6 +2929,12 @@ export type AnnouncementAttemptResult = "POSTED" | "REFUSED" | "AMBIGUOUS" | "OR
 
 export type HealthCheckKind = "checked" | "absent" | "unreadable"
 
+export type RestartReason = {
+  kind: RestartSourceKind
+  key: string
+  markedAt: string
+}
+
 export type DocumentSlotType = "BUTTON" | "SELECT" | "LIST" | "LANGUAGES" | "INPUT" | "ITEM" | "LABEL"
 
 export type VerifiedFile = {
@@ -2932,3 +2944,5 @@ export type VerifiedFile = {
 }
 
 export type DocumentLineStyle = "TITLE" | "HEADING"
+
+export type RestartSourceKind = "SETTING" | "PLUGIN_FILE"

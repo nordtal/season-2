@@ -8,6 +8,7 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.database.PackSaveReceipt;
 import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.message.MessageOverrideStore;
+import eu.nordtal.season.database.setting.RestartMarkStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.messages.MessageRef;
@@ -37,10 +38,20 @@ public final class SettingsApi {
     private static final StewardTexts.Steward.Answer ANSWER =
             StewardTexts.TEXTS.steward().answer();
 
+    /** Records a pending container restart after a non-live setting or plugin file save commits. */
+    @FunctionalInterface
+    public interface RestartMarker {
+
+        RestartMarker NOOP = (service, kind, key, actor) -> {};
+
+        void mark(String service, RestartMarkStore.SourceKind kind, String key, Actor actor);
+    }
+
     private final SettingStore store;
     private final PackagedCatalog catalog;
     private final MessageOverrideStore overrides;
     private final ServerTrial trial;
+    private final RestartMarker restartMarker;
     private volatile @Nullable DataSource trackDataSource;
 
     public SettingsApi(
@@ -48,7 +59,7 @@ public final class SettingsApi {
             final AgentClient agent,
             final MessageOverrideStore overrides,
             final ServerTrial trial) {
-        this(store, PackagedCatalog.uncached(agent), overrides, trial, null);
+        this(store, PackagedCatalog.uncached(agent), overrides, trial, null, RestartMarker.NOOP);
     }
 
     public SettingsApi(
@@ -56,7 +67,7 @@ public final class SettingsApi {
             final PackagedCatalog catalog,
             final MessageOverrideStore overrides,
             final ServerTrial trial) {
-        this(store, catalog, overrides, trial, null);
+        this(store, catalog, overrides, trial, null, RestartMarker.NOOP);
     }
 
     public SettingsApi(
@@ -65,11 +76,22 @@ public final class SettingsApi {
             final MessageOverrideStore overrides,
             final ServerTrial trial,
             final @Nullable DataSource trackDataSource) {
+        this(store, catalog, overrides, trial, trackDataSource, RestartMarker.NOOP);
+    }
+
+    public SettingsApi(
+            final SettingStore store,
+            final PackagedCatalog catalog,
+            final MessageOverrideStore overrides,
+            final ServerTrial trial,
+            final @Nullable DataSource trackDataSource,
+            final RestartMarker restartMarker) {
         this.store = store;
         this.catalog = catalog;
         this.overrides = overrides;
         this.trial = trial;
         this.trackDataSource = trackDataSource;
+        this.restartMarker = java.util.Objects.requireNonNull(restartMarker, "restartMarker");
     }
 
     /** Binds the database used to validate coupled milestone saves against stored live track rows. */
@@ -247,6 +269,9 @@ public final class SettingsApi {
                     trial,
                     this::documentOf,
                     SettingsApi::outcomeOf);
+            if (!changes.getAsJsonObject().isEmpty()) {
+                markRestartIfNeeded(store.group(group.service(), group.name()).orElse(group), actor);
+            }
             ctx.json(coupled.groups().getFirst());
             return;
         }
@@ -266,6 +291,9 @@ public final class SettingsApi {
         final @Nullable PackWatch packWatch = commitSingle(group, rows, revision.getAsString(), actor);
         final SettingStore.Group now =
                 store.group(group.service(), group.name()).orElse(group);
+        if (!rows.isEmpty()) {
+            markRestartIfNeeded(now, actor);
+        }
         ctx.json(new Saved(
                 documentOf(now).document(),
                 outcomeOf(now, verdict.kind() == ServerTrial.Verdict.Kind.UNANSWERED),
@@ -345,16 +373,64 @@ public final class SettingsApi {
         return items;
     }
 
+    private record PreparedBatch(
+            SettingStore.Group group, String revision, Map<String, @Nullable String> rows, JsonObject merged) {}
+
     /** Validates and commits every group in {@code items} atomically in one transaction. */
     public BatchSaved saveBatch(final List<GroupSaveRequest> items, final Actor actor) {
         if (CoupledTrackSave.involvesCoupled(items)) {
-            return CoupledTrackSave.execute(
-                    items, actor, store, trackDataSource, trial, this::documentOf, SettingsApi::outcomeOf);
+            return saveCoupledBatch(items, actor);
         }
-        record Prepared(
-                SettingStore.Group group, String revision, Map<String, @Nullable String> rows, JsonObject merged) {}
-        final List<Prepared> prepared = new ArrayList<>(items.size());
         final Map<String, JsonObject> pending = new LinkedHashMap<>();
+        final List<PreparedBatch> prepared = prepareBatch(items, pending);
+        for (final PreparedBatch entry : prepared) {
+            checkBatchGroup(entry.group(), entry.merged(), pending);
+        }
+        final List<ServerTrial.Verdict> verdicts = new ArrayList<>(prepared.size());
+        for (final PreparedBatch entry : prepared) {
+            verdicts.add(trialForBatch(entry.group(), entry.rows(), actor));
+        }
+        final List<SettingStore.BatchChange> batch = prepared.stream()
+                .map(entry -> new SettingStore.BatchChange(
+                        entry.group().service(),
+                        entry.group().name(),
+                        entry.rows(),
+                        held -> SettingsDocument.revisionOf(held).equals(entry.revision())))
+                .toList();
+        final boolean packAffecting = prepared.stream()
+                .anyMatch(entry -> "smp".equals(entry.group().service())
+                        && "wheel".equals(entry.group().name()));
+        final @Nullable PackWatch packWatch = commitBatch(batch, actor, packAffecting);
+        final List<Saved> saved = new ArrayList<>(prepared.size());
+        for (int index = 0; index < prepared.size(); index++) {
+            final SettingStore.Group group = prepared.get(index).group();
+            final SettingStore.Group now =
+                    store.group(group.service(), group.name()).orElse(group);
+            if (!prepared.get(index).rows().isEmpty()) {
+                markRestartIfNeeded(now, actor);
+            }
+            final boolean unchecked = verdicts.get(index).kind() == ServerTrial.Verdict.Kind.UNANSWERED;
+            final boolean isWheel = "smp".equals(group.service()) && "wheel".equals(group.name());
+            saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked), isWheel ? packWatch : null));
+        }
+        return new BatchSaved(saved, packWatch);
+    }
+
+    private BatchSaved saveCoupledBatch(final List<GroupSaveRequest> items, final Actor actor) {
+        final BatchSaved coupled = CoupledTrackSave.execute(
+                items, actor, store, trackDataSource, trial, this::documentOf, SettingsApi::outcomeOf);
+        for (final GroupSaveRequest item : items) {
+            if (!item.changes().isEmpty()) {
+                store.group(item.service(), item.name())
+                        .ifPresent(savedGroup -> markRestartIfNeeded(savedGroup, actor));
+            }
+        }
+        return coupled;
+    }
+
+    private List<PreparedBatch> prepareBatch(
+            final List<GroupSaveRequest> items, final Map<String, JsonObject> pending) {
+        final List<PreparedBatch> prepared = new ArrayList<>(items.size());
         for (final GroupSaveRequest item : items) {
             final SettingStore.Group group = store.group(item.service(), item.name())
                     .orElseThrow(() -> new RequestRefused(404, ANSWER.noSettings(item.service(), item.name()))
@@ -374,37 +450,10 @@ public final class SettingsApi {
             } catch (final RequestRefused refused) {
                 throw refused.inSettingGroup(group.service(), group.name());
             }
-            prepared.add(new Prepared(group, item.revision(), rows, merged));
+            prepared.add(new PreparedBatch(group, item.revision(), rows, merged));
             pending.put(group.service() + "/" + group.name(), merged);
         }
-        for (final Prepared entry : prepared) {
-            checkBatchGroup(entry.group(), entry.merged(), pending);
-        }
-        final List<ServerTrial.Verdict> verdicts = new ArrayList<>(prepared.size());
-        for (final Prepared entry : prepared) {
-            verdicts.add(trialForBatch(entry.group(), entry.rows(), actor));
-        }
-        final List<SettingStore.BatchChange> batch = prepared.stream()
-                .map(entry -> new SettingStore.BatchChange(
-                        entry.group().service(),
-                        entry.group().name(),
-                        entry.rows(),
-                        held -> SettingsDocument.revisionOf(held).equals(entry.revision())))
-                .toList();
-        final boolean packAffecting = prepared.stream()
-                .anyMatch(entry -> "smp".equals(entry.group().service())
-                        && "wheel".equals(entry.group().name()));
-        final @Nullable PackWatch packWatch = commitBatch(batch, actor, packAffecting);
-        final List<Saved> saved = new ArrayList<>(prepared.size());
-        for (int index = 0; index < prepared.size(); index++) {
-            final SettingStore.Group group = prepared.get(index).group();
-            final SettingStore.Group now =
-                    store.group(group.service(), group.name()).orElse(group);
-            final boolean unchecked = verdicts.get(index).kind() == ServerTrial.Verdict.Kind.UNANSWERED;
-            final boolean isWheel = "smp".equals(group.service()) && "wheel".equals(group.name());
-            saved.add(new Saved(documentOf(now).document(), outcomeOf(now, unchecked), isWheel ? packWatch : null));
-        }
-        return new BatchSaved(saved, packWatch);
+        return prepared;
     }
 
     private @Nullable PackWatch commitBatch(
@@ -475,6 +524,23 @@ public final class SettingsApi {
                 .filter(value -> value.group().equals(group.name()))
                 .toList();
         return SettingsDocument.of(group, stored, PluginNames.of(catalog, overrides, group.service()));
+    }
+
+    private void markRestartIfNeeded(final SettingStore.Group group, final Actor actor) {
+        if (group.live()) {
+            return;
+        }
+        final String key = group.service() + "/" + group.name();
+        if (SettingStore.NETWORK.equals(group.service())) {
+            final List<String> consumers = store.consumers(group.service(), group.name());
+            if (!consumers.isEmpty()) {
+                for (final String consumer : consumers) {
+                    restartMarker.mark(consumer, RestartMarkStore.SourceKind.SETTING, key, actor);
+                }
+                return;
+            }
+        }
+        restartMarker.mark(group.service(), RestartMarkStore.SourceKind.SETTING, key, actor);
     }
 
     private static Reloading outcomeOf(final SettingStore.Group group, final boolean unchecked) {

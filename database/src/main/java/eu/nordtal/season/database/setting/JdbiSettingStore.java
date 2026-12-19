@@ -232,6 +232,16 @@ final class JdbiSettingStore implements SettingStore {
                 .map(group -> withConsumers(handle, List.of(group)).getFirst()));
     }
 
+    @Override
+    public List<String> consumers(final String service, final String name) {
+        return jdbi.withHandle(handle -> handle.createQuery("SELECT consumer FROM setting_group_consumer"
+                        + " WHERE service = :service AND name = :name ORDER BY consumer")
+                .bind("service", service)
+                .bind("name", name)
+                .mapTo(String.class)
+                .list());
+    }
+
     private static List<Group> withConsumers(final Handle handle, final List<Group> groups) {
         if (groups.isEmpty()) {
             return groups;

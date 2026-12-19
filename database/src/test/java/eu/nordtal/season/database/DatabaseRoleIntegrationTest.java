@@ -118,11 +118,7 @@ class DatabaseRoleIntegrationTest {
                         "INSERT INTO bot_inbox (kind, actor_kind) VALUES ('POST_ANNOUNCEMENT', 'STEWARD')"),
                 mayNot(DatabaseRole.DISCORD_BOT, "SELECT count(*) FROM steward_session")));
         cases.addAll(stewardsOwnLoops());
-        for (final DatabaseRole role : LOGINS) {
-            cases.add(mayNot(role, "SELECT count(*) FROM service_plugin"));
-            cases.add(mayNot(role, "SELECT count(*) FROM plugin_file"));
-            cases.add(new Case(role, WRITE_SETTING, role == DatabaseRole.STEWARD));
-        }
+        cases.addAll(perLoginRoles());
         cases.addAll(journal());
         cases.addAll(botPreviewPayload());
         cases.addAll(announcementPosts());
@@ -137,6 +133,28 @@ class DatabaseRoleIntegrationTest {
         cases.addAll(packBuildsAndOffers());
         cases.addAll(milestoneTrackState());
         assertAll(cases.stream().map(DatabaseRoleIntegrationTest::check));
+    }
+
+    /** Every login reads restart marks and cannot read plugin caches, and only Steward writes settings or marks. */
+    private static List<Case> perLoginRoles() {
+        final List<Case> cases = new ArrayList<>();
+        for (final DatabaseRole role : LOGINS) {
+            cases.add(mayNot(role, "SELECT count(*) FROM service_plugin"));
+            cases.add(mayNot(role, "SELECT count(*) FROM plugin_file"));
+            cases.add(new Case(role, WRITE_SETTING, role == DatabaseRole.STEWARD));
+            cases.add(may(role, "SELECT count(*) FROM service_restart_mark"));
+            cases.add(new Case(
+                    role,
+                    "INSERT INTO service_restart_mark (service, source_kind, source_key, actor_kind)"
+                            + " SELECT 'smp', 'SETTING', 'smp/worlds', 'STEWARD' WHERE false",
+                    role == DatabaseRole.STEWARD));
+            cases.add(new Case(
+                    role,
+                    "UPDATE service_restart_mark SET marked_at = now() WHERE false",
+                    role == DatabaseRole.STEWARD));
+            cases.add(new Case(role, "DELETE FROM service_restart_mark WHERE false", role == DatabaseRole.STEWARD));
+        }
+        return cases;
     }
 
     /** Pack publications, attempts, reservations, process generations, and exact offers enforce least privilege. */

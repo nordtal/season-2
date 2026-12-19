@@ -202,6 +202,15 @@ public final class MemorySettingStore implements SettingStore {
         return Optional.ofNullable(groups.get(service + "/" + name)).map(this::withConsumers);
     }
 
+    @Override
+    public synchronized List<String> consumers(final String service, final String name) {
+        final String key = service + "/" + name;
+        final java.util.Set<String> names = new java.util.TreeSet<>();
+        names.addAll(consumerEnv.getOrDefault(key, Map.of()).keySet());
+        names.addAll(consumerProblems.getOrDefault(key, Map.of()).keySet());
+        return List.copyOf(names);
+    }
+
     private Group withConsumers(final Group group) {
         final String key = group.service() + "/" + group.name();
         final Map<String, List<EnvOverride>> envMap = consumerEnv.getOrDefault(key, Map.of());

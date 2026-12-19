@@ -245,7 +245,7 @@ function ServiceView({
               className="items-center"
             />
             <ServicePlayers name={name} />
-            <RestartPendingCue service={name} startedAt={service.data?.startedAt} />
+            <RestartPendingCue service={name} pending={service.data?.restartPending} />
             {alertsUnavailable ? (
               <AlertsUnavailableBadge cause={alertsUnavailable} />
             ) : extraAlerts.length > 0 ? (

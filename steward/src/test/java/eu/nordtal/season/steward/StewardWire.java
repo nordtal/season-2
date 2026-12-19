@@ -312,6 +312,7 @@ public final class StewardWire {
             Map.entry(AgentWire.BackupSummary.class, "BackupSummary"),
             Map.entry(AgentWire.OffsiteStatus.class, "OffsiteStatus"),
             Map.entry(AgentWire.ServiceGroup.class, "ServiceGroup"),
+            Map.entry(eu.nordtal.season.database.setting.RestartMarkStore.SourceKind.class, "RestartSourceKind"),
             Map.entry(AgentWire.Descriptor.class, "PluginDescriptor"),
             Map.entry(AgentWire.Plugin.class, "ServicePlugin"),
             Map.entry(AgentWire.Plugins.class, "ServicePlugins"),

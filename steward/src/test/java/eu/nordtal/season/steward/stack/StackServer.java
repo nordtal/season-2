@@ -8,6 +8,7 @@ import eu.nordtal.season.database.document.DocumentStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.online.OnlineDirectory;
 import eu.nordtal.season.database.online.OnlineRoster;
+import eu.nordtal.season.database.setting.RestartMarkStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.internalapi.agent.AgentClient;
@@ -91,6 +92,7 @@ public final class StackServer {
                 DocumentStore.using(database),
                 eu.nordtal.season.database.announce.AnnouncementBook.using(database),
                 SettingStore.using(database),
+                RestartMarkStore.using(database),
                 null,
                 eu.nordtal.season.database.npc.NpcStore.using(database)::npcs,
                 ServerTrial.NONE,

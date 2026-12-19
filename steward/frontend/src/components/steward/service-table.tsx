@@ -1,6 +1,7 @@
 import { Fragment, type MouseEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { SortButton, type Sort } from "@/components/steward/data-table"
+import { RestartPendingBadge } from "@/components/steward/recreate"
 import { ServiceName } from "@/components/steward/service-name"
 import { AlertCue, DriftMark, ServiceState } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -159,6 +160,9 @@ export function ServiceTable({
                     <TableCell className="max-sm:px-2 py-1 whitespace-normal">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <ServiceState service={row} alerts={stateAlerts} />
+                        {row.restartPending ? (
+                          <RestartPendingBadge service={row.service} pending={row.restartPending} />
+                        ) : null}
                         <DriftMark drift={row.drift} image={row.image} localBuild={row.localBuild} />
                         {extraAlerts.length > 0 ? <AlertCue alerts={extraAlerts} /> : null}
                       </span>

@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { RecreateButton } from "@/components/steward/recreate"
+import { BatchRecreateButton, RecreateButton, RestartPendingCue } from "@/components/steward/recreate"
+import type { Service } from "@/lib/api"
 import { words } from "@/lib/query-fixtures"
 import type { MessageRef } from "@/lib/texts"
 import { asButton, tipOf } from "@/lib/test-elements"
@@ -185,5 +186,121 @@ describe("RecreateButton - pressed", () => {
 
     await waitFor(() => expect(fetched.mock.calls.some(([url]) => url === "/api/updates")).toBe(true))
     expect(within(dialog).getByRole("button", { name: "Recreate" })).toBeTruthy()
+  })
+})
+
+function serviceRow(name: string, over: Partial<Service> = {}): Service {
+  return {
+    service: name,
+    containerId: `id-${name}`,
+    state: "running",
+    hasConsole: name === "smp",
+    group: "game",
+    inTopology: true,
+    drift: "UP_TO_DATE",
+    ...over,
+  }
+}
+
+describe("RestartPendingCue and BatchRecreateButton", () => {
+  beforeEach(() => {
+    fetched = backend()
+    vi.stubGlobal("fetch", fetched)
+  })
+
+  it("renders RestartPendingCue only when server restartPending is present and lists reasons in its tooltip", async () => {
+    const { rerender } = draw(<RestartPendingCue service="smp" pending={undefined} />)
+    expect(screen.queryByText("Restart pending")).toBeNull()
+
+    rerender(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}
+      >
+        <TooltipProvider>
+          <RestartPendingCue
+            service="smp"
+            pending={{
+              since: "2026-08-01T10:00:00Z",
+              reasons: [{ kind: "PLUGIN_FILE", key: "CoreProtect/config.yml", markedAt: "2026-08-01T10:00:00Z" }],
+            }}
+          />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    )
+
+    const badge = screen.getByText("Restart pending")
+    expect(tipOf(badge)).toContain("CoreProtect/config.yml")
+    expect(screen.getByRole("button", { name: "Apply and restart" })).toBeTruthy()
+  })
+
+  it("submits one combined RECREATE run excluding steward-agent and resting services", async () => {
+    const pending = {
+      since: "2026-08-01T10:00:00Z",
+      reasons: [{ kind: "SETTING" as const, key: "network/shared", markedAt: "2026-08-01T10:00:00Z" }],
+    }
+    const services: Service[] = [
+      serviceRow("smp", { restartPending: pending }),
+      serviceRow("proxy", { restartPending: pending }),
+      serviceRow("steward-agent", { restartPending: pending }),
+      serviceRow("hunger-games", { state: "exited", inactiveMode: true, restartPending: pending }),
+    ]
+
+    draw(<BatchRecreateButton services={services} />)
+    fireEvent.click(screen.getByRole("button", { name: "Apply and restart" }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(dialog.textContent).toContain("SMP, Proxy")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Recreate" }))
+
+    await waitFor(() => expect(fetched.mock.calls.some(([url]) => url === "/api/updates")).toBe(true))
+    const [, init] = fetched.mock.calls.find(([url]) => url === "/api/updates") ?? []
+    expect(JSON.parse(typeof init?.body === "string" ? init.body : "")).toEqual({
+      kind: "RECREATE",
+      services: ["smp", "proxy"],
+    })
+  })
+
+  it("snapshots batch recreate targets when opening the dialog so live updates cannot empty or widen it", async () => {
+    const pending = {
+      since: "2026-08-01T10:00:00Z",
+      reasons: [{ kind: "SETTING" as const, key: "network/shared", markedAt: "2026-08-01T10:00:00Z" }],
+    }
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const wrap = (services: Service[]) => (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <BatchRecreateButton services={services} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    )
+
+    const { rerender } = render(
+      wrap([serviceRow("smp", { restartPending: pending }), serviceRow("proxy", { restartPending: pending })]),
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply and restart" }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(dialog.textContent).toContain("Recreate SMP, Proxy?")
+
+    // While open, pending services change: smp and proxy rest while steward gains a new mark.
+    rerender(
+      wrap([
+        serviceRow("smp", { state: "exited", inactiveMode: true, restartPending: pending }),
+        serviceRow("proxy", { state: "exited", inactiveMode: true, restartPending: pending }),
+        serviceRow("steward", { restartPending: pending }),
+      ]),
+    )
+
+    expect(dialog.textContent).toContain("Recreate SMP, Proxy?")
+    expect(dialog.textContent).not.toContain("Steward")
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Recreate" }))
+    await waitFor(() => expect(fetched.mock.calls.some(([url]) => url === "/api/updates")).toBe(true))
+    const [, init] = fetched.mock.calls.find(([url]) => url === "/api/updates") ?? []
+    expect(JSON.parse(typeof init?.body === "string" ? init.body : "")).toEqual({
+      kind: "RECREATE",
+      services: ["smp", "proxy"],
+    })
   })
 })

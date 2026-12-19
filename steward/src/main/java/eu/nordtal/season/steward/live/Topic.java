@@ -100,7 +100,8 @@ public enum Topic {
                         Channel.NPC,
                         Channel.IDENTITY);
             case PEOPLE -> Set.of(Channel.ADMIN, Channel.PAYMENT, Channel.IDENTITY, Channel.BOT, Channel.SEASON);
-            case SEASON, GATE, SERVICES -> Set.of(Channel.SEASON, Channel.UPDATE);
+            case SEASON, GATE -> Set.of(Channel.SEASON, Channel.UPDATE);
+            case SERVICES -> Set.of(Channel.SEASON, Channel.UPDATE, Channel.SETTINGS);
             case GAMES ->
                 Set.of(
                         Channel.SMP,

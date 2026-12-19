@@ -59,6 +59,7 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
     "components/steward/pack-offer-details.tsx",
     { count: 2, reason: "offered resource pack and map pack SHA-1 prefixes" },
   ],
+  ["components/steward/recreate.tsx", { count: 1, reason: "pending restart setting group or plugin file key" }],
   ["components/steward/reference-picker.tsx", { count: 7, reason: "Minecraft resource identifiers" }],
   [
     "components/steward/reference-picker-options.tsx",

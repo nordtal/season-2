@@ -53,7 +53,7 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
       {
         onSuccess: (saved) => {
           clearSavedDraft(id, { text: saving })
-          announceSave(t("steward.settings.file-saved", { file: label }), saved.reload, file.service)
+          announceSave(t("steward.settings.file-saved", { file: label }), saved.reload)
         },
       },
     )

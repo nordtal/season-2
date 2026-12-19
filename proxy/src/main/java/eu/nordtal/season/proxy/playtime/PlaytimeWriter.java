@@ -117,8 +117,18 @@ public final class PlaytimeWriter {
         return session != null && flushSession(mcUuid, session, false);
     }
 
-    private boolean flushSession(final UUID mcUuid, final Session session, final boolean retainOnFailure) {
+    Session sessionOf(final UUID mcUuid) {
+        return Objects.requireNonNull(sessions.get(mcUuid), "session");
+    }
+
+    boolean flushSession(final UUID mcUuid, final Session session, final boolean ending) {
         synchronized (session) {
+            if (session.ended) {
+                return false;
+            }
+            if (ending) {
+                session.ended = true;
+            }
             final long seconds =
                     Duration.between(session.since, clock.instant()).toSeconds();
             if (seconds <= 0) {
@@ -127,7 +137,7 @@ public final class PlaytimeWriter {
             try {
                 store.add(session.discordId, seconds);
             } catch (final RuntimeException exception) {
-                if (retainOnFailure) {
+                if (ending) {
                     pending.merge(session.discordId, seconds, Long::sum);
                     logger.warn(
                             "playtime not written on disconnect, kept for retry: seconds={} uuid={} member={}",
@@ -156,10 +166,11 @@ public final class PlaytimeWriter {
     }
 
     /** The counting state of a player. */
-    private static final class Session {
+    static final class Session {
 
         private final DiscordId discordId;
-        private volatile Instant since;
+        private Instant since;
+        private boolean ended;
 
         private Session(final DiscordId discordId, final Instant since) {
             this.discordId = discordId;

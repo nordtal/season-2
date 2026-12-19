@@ -1,6 +1,8 @@
 package eu.nordtal.season.proxy.update;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
@@ -63,14 +65,13 @@ class StandbyReturnProbeTest {
     @Test
     void aFailedReturnBeatDoesNotLeaveTheStandbyStuckInReturning() {
         final Player player = player();
-        final int[] calls = {0};
+        final boolean[] failGetAllPlayers = {false};
         final ProxyServer flakyProxy = (ProxyServer) Proxy.newProxyInstance(
                 StandbyReturnProbeTest.class.getClassLoader(),
                 new Class<?>[] {ProxyServer.class},
                 (self, method, arguments) -> {
                     if ("getAllPlayers".equals(method.getName())) {
-                        calls[0]++;
-                        if (calls[0] == 7) {
+                        if (failGetAllPlayers[0]) {
                             throw new IllegalStateException("simulated failure during NOW beat");
                         }
                         return List.of(player);
@@ -78,8 +79,9 @@ class StandbyReturnProbeTest {
                     throw new UnsupportedOperationException(method.getName());
                 });
 
+        final Deferred deferred = new Deferred();
         final StandbyReturn standby = new StandbyReturn(
-                new Immediately(),
+                deferred,
                 flakyProxy,
                 LOG,
                 new NoSeats(),
@@ -95,11 +97,18 @@ class StandbyReturnProbeTest {
         liveAnswers = true;
         standby.check();
         clock.pass(StandbyReturn.SETTLE);
-        try {
-            standby.check();
-        } catch (final IllegalStateException expected) {
-            // The NOW beat threw; returning must still have been cleared.
+        standby.check();
+
+        final List<Runnable> firstCycle = deferred.drain();
+        assertTrue(firstCycle.size() >= 2, "return notice must schedule countdown beats ending in NOW");
+        for (int index = 0; index < firstCycle.size() - 1; index++) {
+            firstCycle.get(index).run();
         }
+
+        // Fail specifically inside the final NOW beat callback after all beats were scheduled.
+        failGetAllPlayers[0] = true;
+        assertThrows(IllegalStateException.class, firstCycle.getLast()::run);
+        failGetAllPlayers[0] = false;
 
         // Next cycle after recovery must be able to return players instead of staying stuck.
         liveAnswers = false;
@@ -109,6 +118,7 @@ class StandbyReturnProbeTest {
         standby.check();
         clock.pass(StandbyReturn.SETTLE);
         standby.check();
+        deferred.drain().forEach(Runnable::run);
 
         assertEquals(List.of(PUBLIC), transfers, "a failed NOW beat must reset returning so a later check succeeds");
     }
@@ -162,6 +172,29 @@ class StandbyReturnProbeTest {
         public Task after(final Duration delay, final Runnable work) {
             work.run();
             return () -> {};
+        }
+    }
+
+    /** Captures scheduled beats so tests can invoke each callback after scheduling finishes. */
+    private static final class Deferred implements Scheduler {
+
+        private final List<Runnable> scheduled = new ArrayList<>();
+
+        @Override
+        public void execute(final Runnable work) {
+            work.run();
+        }
+
+        @Override
+        public Task after(final Duration delay, final Runnable work) {
+            scheduled.add(work);
+            return () -> {};
+        }
+
+        List<Runnable> drain() {
+            final List<Runnable> snapshot = List.copyOf(scheduled);
+            scheduled.clear();
+            return snapshot;
         }
     }
 

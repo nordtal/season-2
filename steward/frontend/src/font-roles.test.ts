@@ -52,7 +52,6 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/message-editor/value-format-chip.tsx", { count: 1, reason: "argument placeholder name" }],
   ["components/steward/message-editor/visual-dom.ts", { count: 1, reason: "Discord inline code markup" }],
   ["components/steward/message-editor/visual-runs.tsx", { count: 1, reason: "argument placeholder name" }],
-  ["components/steward/message-preview.tsx", { count: 3, reason: "unparsed message source and placeholder names" }],
   ["components/steward/message-text.tsx", { count: 1, reason: "Discord inline code in bundled texts" }],
   ["components/steward/npc/settings.tsx", { count: 1, reason: "fallback item identifier" }],
   ["components/steward/pack-apply-dialog.tsx", { count: 2, reason: "resource pack and map pack SHA-1 hashes" }],

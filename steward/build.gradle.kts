@@ -373,8 +373,6 @@ dependencies {
     implementation(libs.gson)
     // A plugin's YAML or JSON file becomes a form, and a save rewrites only the values it changed.
     implementation(libs.snakeyaml)
-    implementation(libs.bundles.access.persistence)
-    runtimeOnly(libs.postgresql.driver)
 
     // Web Push, VAPID and aes128gcm; the version catalog says why this library and not the Bouncy Castle fork.
     implementation(libs.webpush)

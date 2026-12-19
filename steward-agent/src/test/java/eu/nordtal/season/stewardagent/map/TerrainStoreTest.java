@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.nordtal.season.common.ComposeFile;
 import eu.nordtal.season.common.RepositoryRoot;
 import eu.nordtal.season.common.map.TerrainManifest;
 import eu.nordtal.season.common.time.ManualScheduler;
@@ -326,6 +327,23 @@ class TerrainStoreTest {
                 RepositoryRoot.read("gradle/libs.versions.toml")
                         .contains("bluemap-cli = \"" + BlueMapRenderer.PINNED_VERSION + "\""),
                 "gradle/libs.versions.toml must pin bluemap-cli to BlueMapRenderer.PINNED_VERSION.");
+    }
+
+    @Test
+    void blueMapCliCommandBoundsHeapAndMetaspaceWithinContainerHeadroom() {
+        final List<String> command =
+                BlueMapRenderer.cliCommand(mapsDir.resolve("bluemap-cli.jar"), mapsDir.resolve("config"));
+        assertTrue(command.contains("-Xmx" + BlueMapRenderer.CHILD_HEAP_MB + "m"), String.valueOf(command));
+        assertTrue(
+                command.contains("-XX:MaxMetaspaceSize=" + BlueMapRenderer.CHILD_METASPACE_MB + "m"),
+                String.valueOf(command));
+        final String memLimit =
+                ComposeFile.get().service(AgentWire.SERVICE).text("mem_limit").orElseThrow();
+        final long containerMiB = Long.parseLong(memLimit.substring(0, memLimit.length() - 1))
+                * (memLimit.endsWith("g") || memLimit.endsWith("G") ? 1024L : 1L);
+        assertTrue(
+                BlueMapRenderer.CHILD_HEAP_MB + BlueMapRenderer.CHILD_METASPACE_MB <= containerMiB / 2,
+                "BlueMap child ceiling must leave at least half of " + memLimit + " for steward-agent itself");
     }
 
     private static String stage(final String dockerfile, final String name) {

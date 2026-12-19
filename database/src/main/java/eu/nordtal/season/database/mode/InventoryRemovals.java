@@ -1,5 +1,6 @@
 package eu.nordtal.season.database.mode;
 
+import eu.nordtal.season.common.Sha256;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.id.PlayerId;
@@ -12,13 +13,10 @@ import eu.nordtal.season.database.mode.ModeStateStore.Container;
 import eu.nordtal.season.database.mode.ModeStateStore.Mode;
 import eu.nordtal.season.database.mode.ModeStateStore.Stack;
 import eu.nordtal.season.database.mode.ModeStateStore.Stored;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -248,11 +246,7 @@ public final class InventoryRemovals {
     }
 
     public static String fingerprint(final byte[] stack) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(stack));
-        } catch (final NoSuchAlgorithmException missing) {
-            throw new IllegalStateException(missing);
-        }
+        return Sha256.hex(stack);
     }
 
     private static Receipt receipt(final ResultSet row, final StatementContext context) throws SQLException {

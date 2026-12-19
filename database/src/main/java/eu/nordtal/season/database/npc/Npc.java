@@ -50,6 +50,12 @@ public record Npc(
 
     /** Returns this NPC with {@code skin}, or the default skin when it is null. */
     public Npc withSkin(final @Nullable NpcSkin skin) {
+        return withSkin(skin == null ? null : skin.id(), skin == null ? SkinModel.CLASSIC : skin.model());
+    }
+
+    /** Returns this NPC with {@code skin} and {@code skinModel}, or the default skin when {@code skin} is null. */
+    public Npc withSkin(final @Nullable UUID skin, final SkinModel skinModel) {
+        Objects.requireNonNull(skinModel, "skinModel");
         return new Npc(
                 id,
                 name,
@@ -58,8 +64,8 @@ public record Npc(
                 pitch,
                 equipment,
                 dialogue,
-                skin == null ? null : skin.id(),
-                skin == null ? SkinModel.CLASSIC : skin.model(),
+                skin,
+                skin == null ? SkinModel.CLASSIC : skinModel,
                 plate,
                 artwork);
     }

@@ -2,6 +2,7 @@ package eu.nordtal.season.discordbot.registration;
 
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.access.AccessReader;
+import eu.nordtal.season.discordbot.InteractionLocales;
 import eu.nordtal.season.discordbot.PrivateReplies;
 import eu.nordtal.season.discordbot.Replies;
 import eu.nordtal.season.discordbot.StoredDocuments;
@@ -19,7 +20,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executor;
-import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.components.buttons.ButtonStyle;
@@ -30,7 +30,6 @@ import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.EntitySelectInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import net.dv8tion.jda.api.interactions.DiscordLocale;
 import net.dv8tion.jda.api.utils.messages.MessageEditData;
 
 /**
@@ -146,7 +145,7 @@ public final class RegisterFlow extends ListenerAdapter {
 
         replies.defer(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> access.language(member), event.getUserLocale());
             try {
                 register(event, locale, typed.strip());
             } catch (final RuntimeException exception) {
@@ -183,7 +182,7 @@ public final class RegisterFlow extends ListenerAdapter {
         final DiscordId member = DiscordId.of(event.getUser().getId());
         replies.defer(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> access.language(member), event.getUserLocale());
             event.getHook()
                     .editOriginal(documents
                             .render(
@@ -210,7 +209,7 @@ public final class RegisterFlow extends ListenerAdapter {
 
         replies.defer(event);
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> access.language(member), event.getUserLocale());
             try {
                 invite(event, locale, partner);
             } catch (final RuntimeException exception) {
@@ -297,7 +296,8 @@ public final class RegisterFlow extends ListenerAdapter {
         if (memberId.isEmpty()) {
             replies.defer(event);
             executor.execute(() -> {
-                final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
+                final Locale locale =
+                        InteractionLocales.safeLocale(() -> access.language(member), event.getUserLocale());
                 event.getHook()
                         .editOriginal(reply(locale, Sent.of(Replies.INVITE_NO_LONGER_PENDING)))
                         .queue();
@@ -306,7 +306,7 @@ public final class RegisterFlow extends ListenerAdapter {
         }
         event.deferEdit().queue();
         executor.execute(() -> {
-            final Locale locale = safeLocale(() -> access.language(member), event.getUserLocale());
+            final Locale locale = InteractionLocales.safeLocale(() -> access.language(member), event.getUserLocale());
             try {
                 final AnswerResult result = accept
                         ? teams.accept(memberId.get(), event.getUser().getId())
@@ -320,14 +320,6 @@ public final class RegisterFlow extends ListenerAdapter {
                         .queue();
             }
         });
-    }
-
-    private static Locale safeLocale(final Supplier<Locale> lookup, final DiscordLocale fallback) {
-        try {
-            return lookup.get();
-        } catch (final RuntimeException ignored) {
-            return fallback == DiscordLocale.GERMAN ? Locale.GERMAN : Locale.ENGLISH;
-        }
     }
 
     private void report(

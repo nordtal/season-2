@@ -224,7 +224,7 @@ public class AccessBot implements AutoCloseable {
             log.info("access-bot started");
         } finally {
             if (!started) {
-                BotLifecycle.closeOnFailure(openedSignals, scheduler, connectedJda, database);
+                BotLifecycle.closeResources(openedSignals, scheduler, connectedJda, database);
             }
         }
     }
@@ -627,8 +627,8 @@ public class AccessBot implements AutoCloseable {
             final Setting<AccessSpec> accessSetting, final AccessRoles roles, final Onboarding onboarding) {
         final Supplier<Duration> reconcileInterval =
                 () -> Duration.ofMinutes(Math.max(1, accessSetting.get().roleReconcileIntervalMinutes()));
-        BotLifecycle.scheduleDynamic(scheduler, reconcileInterval, roles::reconcile);
-        BotLifecycle.scheduleDynamic(scheduler, reconcileInterval, onboarding::reconcile);
+        final var _ = scheduler.every(reconcileInterval, roles::reconcile);
+        final var _ = scheduler.every(reconcileInterval, onboarding::reconcile);
 
         final var _ = scheduler.every(Duration.ofHours(1), Duration.ofHours(1), () -> {
             roles.sweepExpiryNotices();
@@ -759,13 +759,7 @@ public class AccessBot implements AutoCloseable {
     @Override
     public void close() {
         log.info("access-bot stopping");
-        signals.close();
-        scheduler.close();
-        try {
-            jda.shutdown();
-        } finally {
-            database.close();
-        }
+        BotLifecycle.closeResources(signals, scheduler, jda, database);
     }
 
     private static final java.time.Duration FATAL_BACKOFF = java.time.Duration.ofSeconds(60);

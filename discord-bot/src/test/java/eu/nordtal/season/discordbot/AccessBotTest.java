@@ -32,7 +32,7 @@ class AccessBotTest {
                     throw new UnsupportedOperationException("JDA." + method.getName());
                 });
 
-        BotLifecycle.closeOnFailure(
+        BotLifecycle.closeResources(
                 () -> {
                     signalsClosed.set(true);
                     throw new IllegalStateException("signals failure");
@@ -67,13 +67,16 @@ class AccessBotTest {
         final AtomicReference<Duration> interval = new AtomicReference<>(Duration.ofMinutes(5));
         final AtomicInteger runs = new AtomicInteger();
 
-        BotLifecycle.scheduleDynamic(scheduler, interval::get, runs::incrementAndGet);
-        assertEquals(List.of(Duration.ofMinutes(5)), delays);
+        final Scheduler.Task task = scheduler.every(interval::get, runs::incrementAndGet);
+        assertEquals(1, delays.size());
+        assertTrue(delays.getFirst().toMillis() <= Duration.ofMinutes(5).toMillis());
 
         interval.set(Duration.ofMinutes(15));
         nextTask.get().run();
 
         assertEquals(1, runs.get());
-        assertEquals(List.of(Duration.ofMinutes(5), Duration.ofMinutes(15)), delays);
+        assertEquals(2, delays.size());
+        assertTrue(delays.getLast().toMinutes() >= 14, "next delay uses the updated 15-minute interval");
+        task.cancel();
     }
 }

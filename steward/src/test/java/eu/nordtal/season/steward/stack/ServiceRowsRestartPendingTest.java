@@ -1,5 +1,6 @@
 package eu.nordtal.season.steward.stack;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.setting.RestartMarkStore;
@@ -27,12 +29,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -206,6 +210,47 @@ class ServiceRowsRestartPendingTest {
         assertTrue(serviceFromTable("proxy").has("restartPending"));
         assertTrue(restartMarkStore.listFor("smp").isEmpty());
         assertEquals(1, restartMarkStore.listFor("proxy").size());
+    }
+
+    @Test
+    void markStoreFailureDoesNotAbortCaller() {
+        final RestartMarkStore failing = new RestartMarkStore() {
+            @Override
+            public void mark(
+                    final String service,
+                    final SourceKind kind,
+                    final String key,
+                    final @Nullable Instant startedAt,
+                    final Actor actor) {
+                throw new IllegalStateException("database unavailable");
+            }
+
+            @Override
+            public List<RestartMark> listFor(final String service) {
+                return List.of();
+            }
+
+            @Override
+            public List<RestartMark> listAll() {
+                return List.of();
+            }
+
+            @Override
+            public int clearApplied(final String service, final @Nullable Instant currentStartedAt) {
+                return 0;
+            }
+
+            @Override
+            public int clearService(final String service) {
+                return 0;
+            }
+        };
+        final AgentClient client = new AgentClient(new InternalClient(
+                AgentWire.SERVICE, "http://127.0.0.1:" + agentServer.port(), "", Duration.ofSeconds(5)));
+        final RestartMarks marks = new RestartMarks(failing, client, ServiceRowsRestartPendingTest::testTopology);
+
+        assertDoesNotThrow(() -> marks.mark(
+                "smp", RestartMarkStore.SourceKind.PLUGIN_FILE, "plugin/" + "a".repeat(300) + ".yml", Actor.STEWARD));
     }
 
     private AgentWire.Container container(final String name) {

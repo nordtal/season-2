@@ -258,4 +258,49 @@ describe("RestartPendingCue and BatchRecreateButton", () => {
       services: ["smp", "proxy"],
     })
   })
+
+  it("snapshots batch recreate targets when opening the dialog so live updates cannot empty or widen it", async () => {
+    const pending = {
+      since: "2026-08-01T10:00:00Z",
+      reasons: [{ kind: "SETTING" as const, key: "network/shared", markedAt: "2026-08-01T10:00:00Z" }],
+    }
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
+    const wrap = (services: Service[]) => (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <BatchRecreateButton services={services} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    )
+
+    const { rerender } = render(
+      wrap([serviceRow("smp", { restartPending: pending }), serviceRow("proxy", { restartPending: pending })]),
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply and restart" }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(dialog.textContent).toContain("Recreate SMP, Proxy?")
+
+    // While open, pending services change: smp and proxy rest while steward gains a new mark.
+    rerender(
+      wrap([
+        serviceRow("smp", { state: "exited", inactiveMode: true, restartPending: pending }),
+        serviceRow("proxy", { state: "exited", inactiveMode: true, restartPending: pending }),
+        serviceRow("steward", { restartPending: pending }),
+      ]),
+    )
+
+    expect(dialog.textContent).toContain("Recreate SMP, Proxy?")
+    expect(dialog.textContent).not.toContain("Steward")
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Recreate" }))
+    await waitFor(() => expect(fetched.mock.calls.some(([url]) => url === "/api/updates")).toBe(true))
+    const [, init] = fetched.mock.calls.find(([url]) => url === "/api/updates") ?? []
+    expect(JSON.parse(typeof init?.body === "string" ? init.body : "")).toEqual({
+      kind: "RECREATE",
+      services: ["smp", "proxy"],
+    })
+  })
 })

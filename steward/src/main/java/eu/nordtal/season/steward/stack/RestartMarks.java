@@ -49,7 +49,16 @@ final class RestartMarks implements SettingsApi.RestartMarker {
     private void markOne(
             final String service, final RestartMarkStore.SourceKind kind, final String key, final Actor actor) {
         final @Nullable Instant startedAt = currentStartedAt(service);
-        store.mark(service, kind, key, startedAt, actor);
+        try {
+            store.mark(service, kind, key, startedAt, actor);
+        } catch (final RuntimeException failed) {
+            log.warn(
+                    "recording restart mark failed: service={} kind={} key={} cause={}",
+                    service,
+                    kind,
+                    key,
+                    failed.toString());
+        }
     }
 
     private List<String> networkFallbackTargets() {

@@ -81,6 +81,8 @@ export type SelectedAreaConfig = {
 
 export type AreaGroupConfig = {
   id: string
+  /** Optional DOM id on the list container when `field` is omitted, so search jumps can focus and highlight it. */
+  anchorId?: string
   title: string
   disabled: boolean
   areas: { id: string; label: string; cornerCount: number }[]
@@ -451,7 +453,12 @@ export function AreaPlanEditor({
 
     if (split) {
       return (
-        <div key={group.id} className="flex flex-col gap-2">
+        <div
+          key={group.id}
+          id={group.field ? undefined : group.anchorId}
+          tabIndex={!group.field && group.anchorId ? -1 : undefined}
+          className="flex flex-col gap-2 outline-none"
+        >
           {group.field ? (
             <Field
               id={group.field.id}
@@ -474,7 +481,12 @@ export function AreaPlanEditor({
     }
 
     return (
-      <div key={group.id} className="flex flex-col gap-2">
+      <div
+        key={group.id}
+        id={group.anchorId}
+        tabIndex={group.anchorId ? -1 : undefined}
+        className="flex flex-col gap-2 outline-none"
+      >
         <div className="flex items-center justify-between gap-2">
           <span className="text-body font-medium">{group.title}</span>
           <Button type="button" variant="outline" disabled={group.disabled} onClick={group.onAdd}>

@@ -74,6 +74,11 @@ public final class LiveVersions {
                 """);
     }
 
+    /** Returns a version token that changes when a new raw metric sample is recorded. */
+    public String metrics() {
+        return query("SELECT coalesce(max(at)::text, '') FROM metric_sample WHERE resolution = 'RAW'");
+    }
+
     private String query(final String sql) {
         return jdbi.withHandle(
                 handle -> handle.createQuery(sql).mapTo(String.class).one());

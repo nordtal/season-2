@@ -132,7 +132,7 @@ export function HungerGamesSettings({ title, focus }: TopicViewProps) {
         </div>
       </FormSection>
       <FormSection title={config.node("refill-tiers").label} columns={1} restartRequired={!config.group.live}>
-        <div className="flex flex-col gap-3">
+        <div id={fieldId(config.id, "refill-tiers")} tabIndex={-1} className="flex flex-col gap-3 outline-none">
           <Button
             type="button"
             variant="outline"

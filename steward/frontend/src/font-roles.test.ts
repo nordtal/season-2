@@ -15,7 +15,7 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/building-block-panels.tsx", { count: 1, reason: "building block key reference" }],
   ["components/steward/building-blocks.tsx", { count: 5, reason: "building block key, parameter name and reference" }],
   ["components/steward/code-editor.tsx", { count: 1, reason: "YAML and JSON configuration files" }],
-  ["components/steward/colour-control.tsx", { count: 2, reason: "hex colour code" }],
+  ["components/steward/colour-control.tsx", { count: 1, reason: "hex colour code" }],
   ["components/steward/console.tsx", { count: 1, reason: "server console output and command input" }],
   ["components/steward/document-editor.tsx", { count: 1, reason: "document slot identifier" }],
   ["components/steward/document-fields.tsx", { count: 7, reason: "command, glyph, condition and item identifiers" }],
@@ -107,6 +107,7 @@ function listSourceFiles(directory: string): string[] {
 }
 
 const GAME = new Map([
+  ["components/steward/colour-control.tsx", { count: 1, reason: "Minecraft chat colour preview" }],
   ["components/steward/message-editor/document-preview.tsx", { count: 1, reason: "Minecraft menu labels" }],
   ["components/steward/message-editor/preview.tsx", { count: 3, reason: "Minecraft text and tooltips" }],
   ["components/steward/npc/preview.tsx", { count: 2, reason: "NPC dialogue and nametag" }],

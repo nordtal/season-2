@@ -733,7 +733,8 @@ class AnnouncementsApiTest extends WebTestSupport {
                 + " ON CONFLICT (discord_id) DO UPDATE SET admin = false");
         final long revokedDraft = book().create(HELLO, bothChannels());
         final long activeDraft = book().create(UPDATED, bothChannels());
-        final Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        // Keep due in the future for Web's real-clock 15 s dispatcher while past due for this test's fixed clock.
+        final Instant now = Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS);
         final Instant due = now.minusSeconds(60);
         try {
             assertTrue(book().schedule(revokedDraft, due, Actor.person(DiscordId.of(revokedId))));

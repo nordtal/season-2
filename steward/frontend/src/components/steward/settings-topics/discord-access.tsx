@@ -147,119 +147,125 @@ function DiscordAccessLanguages({
 
   return (
     <FormSection group={access} title={access.node("languages").label} columns={1}>
-      {current === undefined ? null : (
-        <div className="@container/inspector-fields flex flex-col gap-3">
-          {/* The switcher picks the tag, so a search or error jump to a binding's tag lands here. */}
-          <div id={index === -1 ? undefined : fieldId(access.id, at("tag"))} tabIndex={-1} className="outline-none">
-            <Segmented
-              ariaLabel={access.node("languages").label}
-              value={current}
-              options={options}
-              onChange={(next) => choose(next)}
-            />
-          </div>
-          {!isSupported ? (
-            <div
-              tabIndex={-1}
-              data-slot="field"
-              data-field-ids={extraOmittedIds.length > 0 ? extraOmittedIds.join(" ") : undefined}
-              className={`flex flex-col gap-3 border border-border p-3 text-body ${HIGHLIGHT_CLASS}`}
-            >
-              <span className="text-muted-foreground">
-                {t("steward.settings-kit.discord-extra-language", { language: languageName(current) })}
-              </span>
-              {dependentRegions.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-                  <span>
-                    {t("steward.settings-kit.languages-legacy-regions", { regions: dependentRegions.join(", ") })}
-                  </span>
-                  <Link
-                    to="/services/$name"
-                    params={{ name: "discord-bot" }}
-                    search={{ tab: "settings", file: topicFile("discord-onboarding") }}
-                    className="text-primary-text hover:underline"
-                  >
-                    {t("steward.settings-kit.languages-open-onboarding")}
-                  </Link>
-                </div>
-              ) : null}
-              {populatedFields.length > 0 ? (
-                <dl className="grid grid-cols-1 gap-x-4 gap-y-2 @inspector-fields/inspector-fields:grid-cols-2">
-                  {populatedFields.map(([key, value]) => (
-                    <div
-                      key={key}
-                      id={fieldId(access.id, at(key))}
-                      tabIndex={-1}
-                      data-slot="field"
-                      className={`flex min-w-0 flex-col gap-0.5 ${HIGHLIGHT_CLASS}`}
-                    >
-                      <dt className="text-caption text-muted-foreground">{access.node(at(key)).label}</dt>
-                      <dd className="wrap-anywhere">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                className="self-start"
-                disabled={disabled}
-                onClick={() =>
-                  access.write(
-                    "languages",
-                    rows.filter((row) => row.tag !== current),
-                  )
-                }
+      <div
+        id={fieldId(access.id, "languages")}
+        tabIndex={-1}
+        className="@container/inspector-fields flex flex-col gap-3 outline-none"
+      >
+        {current === undefined ? null : (
+          <>
+            {/* The switcher picks the tag, so a search or error jump to a binding's tag lands here. */}
+            <div id={index === -1 ? undefined : fieldId(access.id, at("tag"))} tabIndex={-1} className="outline-none">
+              <Segmented
+                ariaLabel={access.node("languages").label}
+                value={current}
+                options={options}
+                onChange={(next) => choose(next)}
+              />
+            </div>
+            {!isSupported ? (
+              <div
+                tabIndex={-1}
+                data-slot="field"
+                data-field-ids={extraOmittedIds.length > 0 ? extraOmittedIds.join(" ") : undefined}
+                className={`flex flex-col gap-3 border border-border p-3 text-body ${HIGHLIGHT_CLASS}`}
               >
-                <TrashIcon aria-hidden />
-                {t("steward.form.remove-named", { name: languageName(current) })}
-              </Button>
-            </div>
-          ) : index === -1 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-body">
-              <span className="text-muted-foreground">
-                {t("steward.settings-kit.discord-not-set-up-note", { language: languageName(current) })}
-              </span>
-              <Button type="button" variant="outline" disabled={disabled} onClick={() => bind(current)}>
-                <PlusIcon aria-hidden />
-                {t("steward.settings-kit.discord-bind", { language: languageName(current) })}
-              </Button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
-              <ReferenceSetting group={access} path={at("role-name")} width="full" />
-              <TextSetting
-                group={access}
-                path={at("emoji")}
-                width="full"
-                status={
-                  <span
-                    role="group"
-                    className="inline-flex items-center gap-1.5"
-                    aria-label={t("steward.settings-kit.discord-emoji-preview")}
-                  >
-                    <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2 py-0.5 text-caption text-foreground">
-                      <span aria-hidden>{previewEmoji}</span>
-                      <span>{languageName(current)}</span>
+                <span className="text-muted-foreground">
+                  {t("steward.settings-kit.discord-extra-language", { language: languageName(current) })}
+                </span>
+                {dependentRegions.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+                    <span>
+                      {t("steward.settings-kit.languages-legacy-regions", { regions: dependentRegions.join(", ") })}
                     </span>
-                  </span>
-                }
-              />
-              <ReferenceSetting group={access} path={at("category")} width="full" />
-              <ReferenceSetting group={access} path={at("rules-channel")} width="full" />
-              <ReferenceSetting group={access} path={at("link-channel")} width="full" />
-              <ReferenceSetting group={access} path={at("status-channel")} width="full" />
-              <ReferenceSetting group={access} path={at("announcement-channel")} width="full" />
-              <ReferenceSetting
-                group={access}
-                path={at("hunger-games-channel")}
-                width="full"
-                className="@inspector-fields/inspector-fields:col-span-2"
-              />
-            </div>
-          )}
-        </div>
-      )}
+                    <Link
+                      to="/services/$name"
+                      params={{ name: "discord-bot" }}
+                      search={{ tab: "settings", file: topicFile("discord-onboarding") }}
+                      className="text-primary-text hover:underline"
+                    >
+                      {t("steward.settings-kit.languages-open-onboarding")}
+                    </Link>
+                  </div>
+                ) : null}
+                {populatedFields.length > 0 ? (
+                  <dl className="grid grid-cols-1 gap-x-4 gap-y-2 @inspector-fields/inspector-fields:grid-cols-2">
+                    {populatedFields.map(([key, value]) => (
+                      <div
+                        key={key}
+                        id={fieldId(access.id, at(key))}
+                        tabIndex={-1}
+                        data-slot="field"
+                        className={`flex min-w-0 flex-col gap-0.5 ${HIGHLIGHT_CLASS}`}
+                      >
+                        <dt className="text-caption text-muted-foreground">{access.node(at(key)).label}</dt>
+                        <dd className="wrap-anywhere">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="self-start"
+                  disabled={disabled}
+                  onClick={() =>
+                    access.write(
+                      "languages",
+                      rows.filter((row) => row.tag !== current),
+                    )
+                  }
+                >
+                  <TrashIcon aria-hidden />
+                  {t("steward.form.remove-named", { name: languageName(current) })}
+                </Button>
+              </div>
+            ) : index === -1 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 text-body">
+                <span className="text-muted-foreground">
+                  {t("steward.settings-kit.discord-not-set-up-note", { language: languageName(current) })}
+                </span>
+                <Button type="button" variant="outline" disabled={disabled} onClick={() => bind(current)}>
+                  <PlusIcon aria-hidden />
+                  {t("steward.settings-kit.discord-bind", { language: languageName(current) })}
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-x-4 gap-y-3 @inspector-fields/inspector-fields:grid-cols-2">
+                <ReferenceSetting group={access} path={at("role-name")} width="full" />
+                <TextSetting
+                  group={access}
+                  path={at("emoji")}
+                  width="full"
+                  status={
+                    <span
+                      role="group"
+                      className="inline-flex items-center gap-1.5"
+                      aria-label={t("steward.settings-kit.discord-emoji-preview")}
+                    >
+                      <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2 py-0.5 text-caption text-foreground">
+                        <span aria-hidden>{previewEmoji}</span>
+                        <span>{languageName(current)}</span>
+                      </span>
+                    </span>
+                  }
+                />
+                <ReferenceSetting group={access} path={at("category")} width="full" />
+                <ReferenceSetting group={access} path={at("rules-channel")} width="full" />
+                <ReferenceSetting group={access} path={at("link-channel")} width="full" />
+                <ReferenceSetting group={access} path={at("status-channel")} width="full" />
+                <ReferenceSetting group={access} path={at("announcement-channel")} width="full" />
+                <ReferenceSetting
+                  group={access}
+                  path={at("hunger-games-channel")}
+                  width="full"
+                  className="@inspector-fields/inspector-fields:col-span-2"
+                />
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </FormSection>
   )
 }

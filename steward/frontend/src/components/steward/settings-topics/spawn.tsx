@@ -482,6 +482,7 @@ function SpawnWorkspaceBody({
       areaGroups={[
         {
           id: "protected-areas",
+          anchorId: fieldId(spawn.id, "protected-areas"),
           title: spawn.node("protected-areas").label,
           disabled: areasLocked,
           areas: worldAreas.map(({ area, index }) => ({

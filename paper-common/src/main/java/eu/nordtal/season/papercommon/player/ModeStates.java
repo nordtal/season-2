@@ -1,5 +1,6 @@
 package eu.nordtal.season.papercommon.player;
 
+import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent;
 import eu.nordtal.season.common.id.PlayerId;
 import eu.nordtal.season.common.time.SerialLane;
 import eu.nordtal.season.database.mode.ModeStateStore;
@@ -68,29 +69,73 @@ public final class ModeStates implements Listener {
     // Players whose switch is waiting for the database. Main thread only.
     private final Set<UUID> pending = new HashSet<>();
     private final PaperScheduler scheduler;
+    private final Executor mainThread;
     // Every write of a state, one at a time, so a quit is written before the arrival that follows it.
     private final Executor lane;
+    private final long waitMillis;
     // The state a player takes back, read before the join and applied at it.
-    private final Map<UUID, Held> arriving = new ConcurrentHashMap<>();
+    private final Map<UUID, Arrival> arriving = new ConcurrentHashMap<>();
+    private final QuitCloses quitCloses = new QuitCloses();
     // The editors open on this server, by the player whose state they show. Changed on the main thread only.
     private final Map<UUID, List<InventoryEditor>> editors = new ConcurrentHashMap<>();
 
     public ModeStates(
             final Plugin plugin, final ModeStateStore store, final Predicate<UUID> isAdmin, final Logger logger) {
+        this(
+                plugin,
+                store,
+                isAdmin,
+                logger,
+                PaperScheduler.of(plugin),
+                null,
+                null,
+                TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
+    }
+
+    ModeStates(
+            final Plugin plugin,
+            final ModeStateStore store,
+            final Predicate<UUID> isAdmin,
+            final Logger logger,
+            final PaperScheduler scheduler,
+            final @Nullable Executor mainThread,
+            final @Nullable Executor lane,
+            final long waitMillis) {
         this.plugin = plugin;
         this.store = store;
         this.isAdmin = isAdmin;
         this.logger = logger;
         this.held = new NamespacedKey(plugin, "mode-state");
-        this.scheduler = PaperScheduler.of(plugin);
-        // Paper takes no work from a disabled plugin, so what is queued at close runs on the closing thread.
-        this.lane = new SerialLane(work -> {
+        this.scheduler = scheduler;
+        this.mainThread = mainThread != null ? mainThread : scheduler.mainThread();
+        this.lane = lane != null ? lane : defaultLane(plugin, scheduler);
+        this.waitMillis = waitMillis;
+    }
+
+    private static Executor defaultLane(final Plugin plugin, final PaperScheduler scheduler) {
+        return new SerialLane(work -> {
             if (plugin.isEnabled()) {
                 scheduler.execute(work);
             } else {
                 work.run();
             }
         });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onConnectionClose(final PlayerConnectionCloseEvent event) {
+        final UUID id = event.getPlayerUniqueId();
+        if (quitCloses.consume(id)) {
+            return;
+        }
+        final Arrival attempt = arriving.remove(id);
+        if (attempt != null) {
+            releaseAttempt(id, attempt);
+        }
+    }
+
+    boolean isArriving(final UUID player) {
+        return arriving.containsKey(player);
     }
 
     /** Returns the mode whose state {@code gameMode} uses, or null for Spectator, which uses none. */
@@ -128,23 +173,80 @@ public final class ModeStates implements Listener {
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
             return;
         }
-        final UUID id = event.getUniqueId();
+        beginPreLogin(event.getUniqueId());
+    }
+
+    void beginPreLogin(final UUID id) {
         if (editors.containsKey(id)) {
             // An editor's write of the stored state goes ahead of the arrival that holds it.
             try {
-                waitFor(CompletableFuture.runAsync(() -> closeEditors(id), scheduler.mainThread()));
+                waitFor(CompletableFuture.runAsync(() -> closeEditors(id), mainThread));
             } catch (final IllegalStateException failed) {
                 logger.warn("state editor still open at join: uuid={}", id, failed);
             }
         }
+        final Arrival attempt = new Arrival();
+        final Arrival previous = arriving.put(id, attempt);
+        if (previous != null) {
+            releaseAttempt(id, previous);
+        }
         try {
-            CompletableFuture.supplyAsync(() -> store.arrive(plugin.getName(), PlayerId.of(id)), lane)
-                    .get(WAIT_SECONDS, TimeUnit.SECONDS)
-                    .ifPresent(held -> arriving.put(id, held));
+            CompletableFuture.runAsync(() -> arrive(id, attempt), lane).get(waitMillis, TimeUnit.MILLISECONDS);
         } catch (final ExecutionException | TimeoutException failed) {
             logger.warn("stored state not loaded, player data kept: uuid={}", id, failed);
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private void arrive(final UUID id, final Arrival attempt) {
+        synchronized (attempt) {
+            if (attempt.aborted) {
+                return;
+            }
+        }
+        final Optional<Held> found;
+        try {
+            found = store.arrive(plugin.getName(), PlayerId.of(id));
+        } catch (final RuntimeException failed) {
+            arriving.remove(id, attempt);
+            throw failed;
+        }
+        if (found.isEmpty()) {
+            arriving.remove(id, attempt);
+            return;
+        }
+        final boolean releaseNow;
+        synchronized (attempt) {
+            if (attempt.aborted) {
+                releaseNow = true;
+            } else {
+                attempt.held = found.get();
+                releaseNow = false;
+            }
+        }
+        if (releaseNow) {
+            releaseStored(id);
+        }
+    }
+
+    private void releaseAttempt(final UUID id, final Arrival attempt) {
+        final boolean hasHeld;
+        synchronized (attempt) {
+            attempt.aborted = true;
+            hasHeld = attempt.held != null;
+            attempt.held = null;
+        }
+        if (hasHeld) {
+            lane.execute(() -> releaseStored(id));
+        }
+    }
+
+    private void releaseStored(final UUID id) {
+        try {
+            store.release(plugin.getName(), PlayerId.of(id));
+        } catch (final RuntimeException failed) {
+            logger.warn("aborted login mode state not released: uuid={}", id, failed);
         }
     }
 
@@ -153,7 +255,8 @@ public final class ModeStates implements Listener {
         final Player player = event.getPlayer();
         // An editor of the stored state left open by a slow prelogin writes nothing over the state the player holds.
         closeEditors(player.getUniqueId());
-        final Held back = arriving.remove(player.getUniqueId());
+        final Arrival attempt = arriving.remove(player.getUniqueId());
+        final Held back = attempt == null ? null : attempt.take();
         if (back != null) {
             apply(player, back.state());
             player.getPersistentDataContainer()
@@ -218,6 +321,7 @@ public final class ModeStates implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(final PlayerQuitEvent event) {
         final Player player = event.getPlayer();
+        quitCloses.record(player.getUniqueId());
         // An admin's own editor gives its stacks back before their state is written.
         if (showsAnEditor(player)) {
             player.closeInventory();
@@ -228,6 +332,11 @@ public final class ModeStates implements Listener {
 
     /** Writes the state of every player still here and waits for every write. Paper disconnects them later. */
     public void close() {
+        for (final Map.Entry<UUID, Arrival> entry : List.copyOf(arriving.entrySet())) {
+            if (arriving.remove(entry.getKey(), entry.getValue())) {
+                releaseAttempt(entry.getKey(), entry.getValue());
+            }
+        }
         // An admin's cursor goes back into their inventory before their state is written.
         plugin.getServer().getOnlinePlayers().stream()
                 .filter(this::showsAnEditor)
@@ -417,7 +526,7 @@ public final class ModeStates implements Listener {
             stacks.add(null);
         }
         state.get().state().stacks().stream()
-                .filter(stack -> stack.container() == container && stack.slot() < size)
+                .filter(stack -> stack.container() == container && stack.slot() >= 0 && stack.slot() < size)
                 .forEach(stack -> stacks.set(stack.slot(), stack));
         return stacks;
     }
@@ -565,7 +674,7 @@ public final class ModeStates implements Listener {
     }
 
     private <T> @Nullable T onMain(final Supplier<@Nullable T> work) {
-        return waitFor(CompletableFuture.supplyAsync(work, scheduler.mainThread()));
+        return waitFor(CompletableFuture.supplyAsync(work, mainThread));
     }
 
     private static <T> T waitFor(final CompletableFuture<T> work) {
@@ -590,17 +699,50 @@ public final class ModeStates implements Listener {
         }
     }
 
-    private static void apply(final Player player, final State state) {
-        final ItemStack[] inventory = new ItemStack[INVENTORY_SLOTS];
-        final ItemStack[] enderChest = new ItemStack[ENDER_CHEST_SLOTS];
-        for (final Stack stack : state.stacks()) {
-            final ItemStack[] into = stack.container() == Container.INVENTORY ? inventory : enderChest;
-            into[stack.slot()] = ItemStack.deserializeBytes(stack.data());
-        }
+    private void apply(final Player player, final State state) {
+        final @Nullable ItemStack[] inventory = new ItemStack[INVENTORY_SLOTS];
+        final @Nullable ItemStack[] enderChest = new ItemStack[ENDER_CHEST_SLOTS];
+        placeStacks(player.getUniqueId(), state.stacks(), ItemStack::deserializeBytes, inventory, enderChest, logger);
         player.getInventory().setContents(inventory);
         player.getEnderChest().setContents(enderChest);
         player.setLevel(state.level());
         player.setExp(state.experience());
+    }
+
+    static <T> void placeStacks(
+            final UUID player,
+            final List<Stack> stacks,
+            final Function<byte[], T> deserialize,
+            final @Nullable T[] inventory,
+            final @Nullable T[] enderChest,
+            final Logger logger) {
+        for (final Stack stack : stacks) {
+            final @Nullable T[] into = stack.container() == Container.INVENTORY ? inventory : enderChest;
+            if (stack.slot() < 0 || stack.slot() >= into.length) {
+                logger.warn(
+                        "stored stack outside container bounds, skipped: uuid={} container={} slot={} size={}",
+                        player,
+                        stack.container(),
+                        stack.slot(),
+                        into.length);
+                continue;
+            }
+            into[stack.slot()] = deserialize.apply(stack.data());
+        }
+    }
+
+    /** Tracks one pre-login arrival until join consumes it or a disconnect aborts it. */
+    private static final class Arrival {
+        @Nullable
+        Held held;
+
+        boolean aborted;
+
+        synchronized @Nullable Held take() {
+            final Held current = held;
+            held = null;
+            return current;
+        }
     }
 
     /** What a switch stores, copied so that a later change to the player shows as a difference. */

@@ -33,6 +33,9 @@ public interface ModeStateStore {
     /** Returns the state the player held on leaving the server, which the server holds from then on. */
     Optional<Held> arrive(String server, PlayerId player);
 
+    /** Releases a player's state held by {@code server} back to away, returning whether a row changed. */
+    boolean release(String server, PlayerId player);
+
     /** Stores a copy of the held state and returns its persisted snapshot identity. */
     Optional<Captured> capture(String server, PlayerId player, Mode held, State state);
 

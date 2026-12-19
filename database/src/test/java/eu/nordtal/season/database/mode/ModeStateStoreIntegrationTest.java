@@ -193,4 +193,30 @@ class ModeStateStoreIntegrationTest {
                 back.stacks().stream().map(Stack::item).toList());
         assertArrayEquals(shield.data(), back.stacks().get(2).data(), "the shield kept its data");
     }
+
+    @Test
+    void releasingAHeldStateReturnsItToAwayWithoutLosingStoredItems() {
+        final ModeStateStore store = ModeStateStore.using(TestDatabase.fresh().dataSourceAs(DatabaseRole.SMP));
+        store.swap("smp", PLAYER, Mode.SURVIVAL, SURVIVAL, Mode.CREATIVE);
+        final State creative =
+                new State(12, 0.5f, List.of(new Stack(Container.INVENTORY, 2, "minecraft:stone", 8, new byte[] {9})));
+        store.leave("smp", PLAYER, Mode.CREATIVE, creative);
+        assertTrue(store.arrive("smp", PLAYER).isPresent());
+
+        assertTrue(store.release("smp", PLAYER));
+        assertFalse(store.release("smp", PLAYER), "already away");
+        assertFalse(store.release("hunger-games", PLAYER), "different server");
+
+        assertEquals(
+                List.of("CREATIVE AWAY 12", "SURVIVAL STORED 7"),
+                store.states(PLAYER).stream()
+                        .map(state -> state.mode() + " " + state.status() + " "
+                                + state.state().level())
+                        .toList());
+        final Held again = store.arrive("smp", PLAYER).orElseThrow();
+        assertEquals(Mode.CREATIVE, again.mode());
+        assertEquals(
+                List.of("minecraft:stone"),
+                again.state().stacks().stream().map(Stack::item).toList());
+    }
 }

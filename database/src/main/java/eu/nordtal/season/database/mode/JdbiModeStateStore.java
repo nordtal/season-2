@@ -84,6 +84,20 @@ final class JdbiModeStateStore implements ModeStateStore {
     }
 
     @Override
+    public boolean release(final String server, final PlayerId player) {
+        return jdbi.inTransaction(handle -> {
+            lockPlayer(handle, player);
+            return handle.createUpdate("""
+                            UPDATE game_mode_state SET status = 'AWAY'
+                            WHERE server = :server AND player_uuid = :player AND status = 'HELD'""")
+                            .bind("server", server)
+                            .bind("player", player)
+                            .execute()
+                    > 0;
+        });
+    }
+
+    @Override
     public Optional<Captured> capture(final String server, final PlayerId player, final Mode held, final State state) {
         return copy(server, player, held, state, true);
     }

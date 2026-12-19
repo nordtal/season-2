@@ -428,37 +428,6 @@ class PackBuildsTest {
         }
 
         @Override
-        public long start(
-                final Instant started,
-                final String prizes,
-                final Map<String, String> label,
-                final String npcs,
-                final String artworks) {
-            calls.add("start");
-            return ids.incrementAndGet();
-        }
-
-        @Override
-        public void succeed(final long id, final Instant finished, final String sha1, final long sizeBytes) {
-            calls.add("succeed " + sha1);
-        }
-
-        @Override
-        public void fail(final long id, final Instant finished, final String error) {
-            calls.add("fail " + error);
-        }
-
-        @Override
-        public void abandon(final Instant finished, final String error) {
-            calls.add("abandon");
-        }
-
-        @Override
-        public void askAgain() {
-            calls.add("askAgain");
-        }
-
-        @Override
         public Optional<Instant> asked() {
             return asked;
         }

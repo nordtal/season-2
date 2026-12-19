@@ -18,6 +18,7 @@ import eu.nordtal.season.database.npc.Npc.Place;
 import eu.nordtal.season.database.npc.Npc.Pose;
 import eu.nordtal.season.database.npc.Npc.Slot;
 import eu.nordtal.season.database.pack.PackBuildStore;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -214,10 +215,29 @@ class NpcStoreIntegrationTest {
         assertNull(shown(smp).skin(), "no pack holds the skin yet");
 
         final PackBuildStore builds = PackBuildStore.using(database.dataSource());
-        final long build = builds.start(
-                Instant.now(), "[]", Map.of(), "{\"" + smith("Hi").id() + "\":\"" + uploaded.id() + "\"}", "{}");
+        final UUID owner = UUID.randomUUID();
+        final Instant now = Instant.now();
+        final PackBuildStore.LaneLease lease = builds.claimLane(
+                        owner, PackBuildStore.OwnerKind.RESIDENT, null, Duration.ofMinutes(5), now)
+                .orElseThrow();
+        final PackBuildStore.Attempt attempt = builds.startAttempt(owner, lease.fencingEpoch(), "1:1:", now, null)
+                .orElseThrow();
         assertNull(shown(smp).skin(), "a pack still building is not offered");
-        builds.succeed(build, Instant.now(), "0".repeat(40), 1);
+        assertTrue(builds.commitPublishedAttempt(
+                        attempt.id(),
+                        owner,
+                        lease.fencingEpoch(),
+                        now,
+                        now,
+                        "[]",
+                        "{\"" + smith("Hi").id() + "\":\"" + uploaded.id() + "\"}",
+                        "{}",
+                        "https://pack/0.zip",
+                        "0".repeat(40),
+                        1L,
+                        null,
+                        null)
+                .committed());
         assertEquals(uploaded.id(), shown(smp).skin());
         assertEquals(NpcSkin.SkinModel.SLIM, shown(smp).skinModel());
     }
@@ -233,9 +253,28 @@ class NpcStoreIntegrationTest {
         assertNull(shown(smp).artwork(), "no pack holds the artwork yet");
 
         final PackBuildStore builds = PackBuildStore.using(database.dataSource());
-        final long build = builds.start(
-                Instant.now(), "[]", Map.of(), "{}", "{\"" + smith("Hi").id() + "\":\"" + uploaded.id() + "\"}");
-        builds.succeed(build, Instant.now(), "0".repeat(40), 1);
+        final UUID owner = UUID.randomUUID();
+        final Instant now = Instant.now();
+        final PackBuildStore.LaneLease lease = builds.claimLane(
+                        owner, PackBuildStore.OwnerKind.RESIDENT, null, Duration.ofMinutes(5), now)
+                .orElseThrow();
+        final PackBuildStore.Attempt attempt = builds.startAttempt(owner, lease.fencingEpoch(), "1:1:", now, null)
+                .orElseThrow();
+        assertTrue(builds.commitPublishedAttempt(
+                        attempt.id(),
+                        owner,
+                        lease.fencingEpoch(),
+                        now,
+                        now,
+                        "[]",
+                        "{}",
+                        "{\"" + smith("Hi").id() + "\":\"" + uploaded.id() + "\"}",
+                        "https://pack/0.zip",
+                        "0".repeat(40),
+                        1L,
+                        null,
+                        null)
+                .committed());
         assertEquals(uploaded.id(), shown(smp).artwork());
         assertEquals(Map.of(smith("Hi").id(), uploaded.id()), smp.packed().artworks());
 

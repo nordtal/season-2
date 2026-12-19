@@ -52,11 +52,9 @@ import { Thumbnail } from "@/components/steward/plugins"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { t } from "@/lib/texts"
 
-/** The service under which the network's own settings are published. Every process reads them. */
-export const NETWORK = "network"
+import { NETWORK, NETWORK_PAGE } from "@/lib/setting-home"
 
-/** The service whose Settings tab lists the network's settings too. */
-export const NETWORK_PAGE = "proxy"
+export { NETWORK, NETWORK_PAGE }
 
 /** The network's NPC dialogue settings. They live in the NPCs tab, so no Settings tab lists them. */
 export const DIALOGUE_FILE = `${NETWORK}/npc-dialogue`

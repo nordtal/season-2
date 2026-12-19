@@ -1,12 +1,17 @@
 import type { UseNavigateResult } from "@tanstack/react-router"
 
-import { NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
 import type { ConfigLocation } from "@/lib/api"
 import { requestFieldJump } from "@/lib/field-jump"
 import { fieldId } from "@/lib/setting-groups"
 import { topicFile, topicOfField, topicOfGroup, type SettingPage } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
+
+/** The service under which the network's own settings are published. Every process reads them. */
+export const NETWORK = "network"
+
+/** The service whose Settings tab lists the network's settings too. */
+export const NETWORK_PAGE = "proxy"
 
 type Field = { field?: string }
 

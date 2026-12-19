@@ -1,4 +1,5 @@
 import "@xyflow/react/dist/style.css"
+import "@/components/steward/npc/graph.css"
 import {
   Background,
   BackgroundVariant,

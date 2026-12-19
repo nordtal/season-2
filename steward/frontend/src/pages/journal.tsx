@@ -720,7 +720,7 @@ export function JournalPage() {
         <JournalStreamTab />
       </TabsContent>
       <TabsContent value="alerts" className={PAGE_WIDTH.reading}>
-        <Suspense fallback={<TopicSkeleton />}>
+        <Suspense fallback={<TopicSkeleton embedded />}>
           <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded hideHeader />
         </Suspense>
       </TabsContent>

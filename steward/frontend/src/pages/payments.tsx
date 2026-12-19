@@ -474,7 +474,7 @@ export function PaymentsPage() {
         <PaymentRequests view="history" />
       </TabsContent>
       <TabsContent value="settings" className={PAGE_WIDTH.reading}>
-        <Suspense fallback={<TopicSkeleton />}>
+        <Suspense fallback={<TopicSkeleton embedded />}>
           <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
         </Suspense>
       </TabsContent>

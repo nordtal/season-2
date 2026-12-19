@@ -24,7 +24,7 @@ import { QueryState, SkeletonText } from "@/components/steward/query-state"
 import { RowActions as SharedRowActions, type RowAction } from "@/components/steward/row-actions"
 import { focusField } from "@/components/steward/settings-kit/workspace"
 import { SettingsService } from "@/components/steward/reference-picker"
-import { NETWORK } from "@/components/steward/settings"
+import { NETWORK } from "@/lib/setting-home"
 import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { Hint, StatusBadge } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
@@ -458,7 +458,7 @@ const NpcDialogueSettings = lazyTopic(
 function DialogueSettings({ focus }: { focus?: string }) {
   return (
     <SettingsService value={NETWORK}>
-      <Suspense fallback={<TopicSkeleton />}>
+      <Suspense fallback={<TopicSkeleton embedded />}>
         <NpcDialogueSettings title={t("steward.npcs.dialogue-defaults")} focus={focus} embedded />
       </Suspense>
     </SettingsService>

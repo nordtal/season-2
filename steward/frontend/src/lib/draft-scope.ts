@@ -3,9 +3,8 @@ import { useEffect, useId, useRef, useSyncExternalStore } from "react"
 import { lastEdit } from "@/lib/drafts"
 import { MODAL_SELECTOR, hasOpenModal, useShortcut } from "@/lib/shortcuts"
 
-import { NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
 import { isGroupId } from "@/lib/setting-groups"
-import { settingHome, type SettingTarget } from "@/lib/setting-home"
+import { NETWORK, NETWORK_PAGE, settingHome, type SettingTarget } from "@/lib/setting-home"
 import { topicOfField, type SettingsTopic } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 

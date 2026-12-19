@@ -22,9 +22,9 @@ export function lazyTopic<K extends string, M extends Record<K, ComponentType<To
 }
 
 /** Placeholder rendered while a lazy settings topic chunk is loading. */
-export function TopicSkeleton() {
+export function TopicSkeleton({ embedded = false }: { embedded?: boolean } = {}) {
   return (
-    <div className="flex flex-col gap-4 p-4" role="status" aria-busy="true">
+    <div className={embedded ? "flex flex-col gap-4" : "flex flex-col gap-4 p-4"} role="status" aria-busy="true">
       <span className="sr-only">{t("steward.failure.loading")}</span>
       <SkeletonText className="text-heading" width="medium" />
       <Skeleton className="h-24 w-full rounded-lg" />

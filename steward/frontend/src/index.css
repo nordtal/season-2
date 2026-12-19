@@ -427,52 +427,12 @@
     min-height: var(--control-min-height);
   }
 
-  /* React Flow theme overrides: Steward tokens only, no foreign colours. */
-  .npc-flow,
-  .npc-flow .react-flow {
-    --xy-background-color: var(--background);
-    --xy-background-pattern-dots-color: var(--border);
-    --xy-edge-stroke: var(--muted-foreground);
-    --xy-edge-stroke-selected: var(--primary);
-    --xy-connectionline-stroke: var(--primary);
-    --xy-connectionline-stroke-width: 2;
-    --xy-node-background-color: transparent;
-    --xy-node-border: none;
-    --xy-node-boxshadow-hover: none;
-    --xy-node-boxshadow-selected: none;
-    --xy-handle-background-color: var(--card);
-    --xy-handle-border-color: var(--muted-foreground);
-    --xy-selection-background-color: transparent;
-    --xy-selection-border: none;
-  }
-
-  .npc-flow .react-flow__node {
-    padding: 0;
-    border: none;
-    background: transparent;
-    box-shadow: none;
-    /* Overrides body's optimizeLegibility, which collapses word spacing in Chromium under CSS scale transforms. */
-    text-rendering: auto;
-  }
-
-  .npc-flow .react-flow__handle {
-    min-width: 0;
-    min-height: 0;
-  }
-
   /*
    * While its box is narrower than `--container-rows`, a table row becomes a card, the same for every row whatever it holds.
    *
    * A cell sits on line `--phone-line`, at its start, its end or across it (`data-phone`); `action` stands beside every line,
    * `off` is left out. A `data-labelled` cell keeps its column's name before the value. `DataTable` writes these attributes.
    */
-}
-
-/* Unlayered, so it beats React Flow's unlayered `.react-flow__node:focus-visible { outline: none }`. */
-.npc-flow .react-flow__node:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-  border-radius: var(--radius-lg);
 }
 
 /* Unlayered, so it beats shadcn's utility classes on the cells that it overrides. */

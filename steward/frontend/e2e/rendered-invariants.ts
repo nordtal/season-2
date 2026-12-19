@@ -157,6 +157,26 @@ async function checkNpcCanvasAndInspector(page: Page, label: string, expectDeskt
     }
   }, expectDesktopCanvas)
   assert.ok(result.ok, `${label}: NPC detail canvas/inspector violation: ${JSON.stringify(result)}`)
+  if (expectDesktopCanvas) {
+    const firstNode = page.locator(".npc-flow .react-flow__node.selectable").first()
+    await firstNode.waitFor({ state: "visible", timeout: 10_000 })
+    await page.keyboard.press("Tab")
+    await firstNode.focus()
+    await page.waitForTimeout(80)
+    const nodeFocus = await firstNode.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        focusVisible: el.matches(":focus-visible"),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: Number.parseFloat(style.outlineWidth),
+      }
+    })
+    assert.equal(nodeFocus.focusVisible, true, `${label}: NPC step node must match :focus-visible after keyboard focus`)
+    assert.ok(
+      nodeFocus.outlineStyle !== "none" && nodeFocus.outlineWidth >= 1.5,
+      `${label}: NPC step node must draw a visible focus outline, got ${JSON.stringify(nodeFocus)}`,
+    )
+  }
 }
 
 async function checkTabMouseClickVsKeyboardFocus(page: Page) {

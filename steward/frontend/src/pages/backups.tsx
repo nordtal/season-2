@@ -100,7 +100,7 @@ export function BackupArchives({ onRestore }: { onRestore: (archive: string) => 
 export function BackupStorage({ focus }: { focus?: string }) {
   return (
     <div id="backup-settings" className={`flex scroll-mt-4 flex-col ${SECTION_GAP}`}>
-      <Suspense fallback={<TopicSkeleton />}>
+      <Suspense fallback={<TopicSkeleton embedded />}>
         <BackupPolicySettings title={t("steward.settings-kit.topic-backup-policy")} focus={focus} embedded />
       </Suspense>
       <BackupDestinationsPanel />

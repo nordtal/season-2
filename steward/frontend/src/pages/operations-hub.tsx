@@ -166,7 +166,7 @@ export function OperationsHub() {
       </TabsContent>
       <TabsContent value="storage" ref={storageRef} className={`flex flex-col ${SECTION_GAP} ${PAGE_WIDTH.reading}`}>
         <div id="update-schedule" className="scroll-mt-4">
-          <Suspense fallback={<TopicSkeleton />}>
+          <Suspense fallback={<TopicSkeleton embedded />}>
             <UpdateScheduleSettings title={t("steward.settings-kit.steward-updates")} focus={field} embedded />
           </Suspense>
         </div>

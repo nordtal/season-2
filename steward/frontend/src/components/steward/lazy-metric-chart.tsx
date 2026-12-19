@@ -11,11 +11,10 @@ const LazyMetricChart = lazy(() =>
 /** Lazy wrapper around `MetricChart` so pages render immediately while recharts loads in its own chunk. */
 export function MetricChart(props: ComponentProps<typeof MetricChartImpl>) {
   const height = props.height ?? 40
-  const fallback =
-    props.label === undefined ? (
-      <Skeleton style={{ height }} className="w-full rounded-md" />
-    ) : (
-      <div className={props.className ?? "flex min-w-0 flex-col gap-1.5"}>
+  const collapsedEmpty = props.collapse === true && props.points !== undefined && props.points.length === 0
+  const fallback = (
+    <div className={props.className ?? "flex min-w-0 flex-col gap-1.5"}>
+      {props.label === undefined ? null : (
         <Stat
           label={props.label}
           value={props.value}
@@ -23,9 +22,10 @@ export function MetricChart(props: ComponentProps<typeof MetricChartImpl>) {
           className={props.statClassName}
           valueClassName={props.valueClassName}
         />
-        <Skeleton style={{ height }} className="w-full rounded-md" />
-      </div>
-    )
+      )}
+      {collapsedEmpty ? null : <Skeleton style={{ height }} className="w-full rounded-md" />}
+    </div>
+  )
   return (
     <Suspense fallback={fallback}>
       <LazyMetricChart {...props} />

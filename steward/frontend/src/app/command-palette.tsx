@@ -42,8 +42,7 @@ import {
   SETTINGS_FILTERS,
 } from "@/lib/settings-search"
 import { TranslationHits } from "@/app/translation-hits"
-import { NETWORK_PAGE } from "@/components/steward/settings"
-import { openSettingHome, settingHome } from "@/lib/setting-home"
+import { NETWORK_PAGE, openSettingHome, settingHome } from "@/lib/setting-home"
 import { pluginFileId, pluginLabel } from "@/lib/settings-tree"
 import { runKind, runStatus, Status, statusWord } from "@/components/steward/status"
 import { hasOpenModal, useShortcut } from "@/lib/shortcuts"

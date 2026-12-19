@@ -85,7 +85,7 @@ const NO_WAITING_SHAPE = new Map<string, string>([
   ],
   [
     "components/steward/translations-view.tsx",
-    "useTranslationSearch adds server hits to the local list already drawn from the start; the page waited for the texts.",
+    "useGameAction is a mutation and useTranslationBlocks enriches the already loaded texts with custom building blocks; the page waited for the texts.",
   ],
   [
     "components/steward/game-item.tsx",

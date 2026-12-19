@@ -105,7 +105,10 @@ export const SMP_TOPICS: readonly SettingsTopic[] = [
     section: "play",
     title: "steward.settings-kit.topic-duels",
     source: "components/steward/settings-topics/duels.tsx",
-    extraSources: ["components/steward/settings-topics/duel-kits.tsx"],
+    extraSources: [
+      "components/steward/settings-topics/duel-kits.tsx",
+      "components/steward/settings-topics/duel-kit-loadout.tsx",
+    ],
     fields: {
       "smp/duels": [
         "negotiation-area.*.name",

@@ -426,10 +426,10 @@ class WorldNetworksTest {
                 networks.legs().stream().mapToInt(leg -> leg.rails().size()).sum();
         assertTrue(before > held, "the broken rail is still indexed");
 
-        networks.tidy(1);
+        networks.tidy(1, Long.MAX_VALUE);
         assertTrue(networks.indexed() >= held, "a rail of a held leg stays indexed");
         for (int tick = 0; tick < 300; tick++) {
-            networks.tidy(1);
+            networks.tidy(1, Long.MAX_VALUE);
         }
 
         assertEquals(held, networks.indexed());
@@ -454,7 +454,7 @@ class WorldNetworksTest {
         }
         job.change();
         for (int tick = 0; tick < 300; tick++) {
-            networks.tidy(1);
+            networks.tidy(1, Long.MAX_VALUE);
         }
 
         assertTrue(networks.networkOf(at(20, 64, 0)).isPresent());

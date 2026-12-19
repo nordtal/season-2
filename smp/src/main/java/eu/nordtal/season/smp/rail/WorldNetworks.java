@@ -234,13 +234,19 @@ public final class WorldNetworks {
         return job;
     }
 
-    /** Moves or drops at most {@code budget} rails in the index of where each rail lies, after a re-check. */
-    void tidy(final int budget) {
+    /** Moves or drops at most {@code budget} indexed rails until {@code deadline} passes. */
+    void tidy(final int budget, final long deadline) {
+        if (System.nanoTime() >= deadline) {
+            return;
+        }
         int left = budget;
         while (left > 0 && !moving.isEmpty()) {
             final RailLeg leg = moving.peek();
             final List<RailPos> rails = leg.rails();
             while (left > 0 && movingAt < rails.size()) {
+                if ((left & 63) == 0 && System.nanoTime() >= deadline) {
+                    return;
+                }
                 final RailPos rail = rails.get(movingAt++);
                 final RailGraph.@Nullable Place place = later.get(rail);
                 if (place != null && place.leg() == leg) {
@@ -260,6 +266,9 @@ public final class WorldNetworks {
             final RailLeg leg = stale.peek();
             final List<RailPos> rails = leg.rails();
             while (left > 0 && staleAt < rails.size()) {
+                if ((left & 63) == 0 && System.nanoTime() >= deadline) {
+                    return;
+                }
                 final RailPos rail = rails.get(staleAt++);
                 final RailGraph.@Nullable Place place = places.get(rail);
                 if (place != null && place.leg() == leg) {

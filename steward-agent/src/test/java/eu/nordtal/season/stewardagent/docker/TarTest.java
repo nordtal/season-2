@@ -52,6 +52,16 @@ class TarTest {
     }
 
     @Test
+    void extractsToSingleCharacterTargetFilenameWithoutTempPrefixError() throws IOException {
+        final byte[] body = "ok".getBytes(StandardCharsets.UTF_8);
+        final Path target = directory.resolve("a");
+
+        Tar.firstFile(new ByteArrayInputStream(entry((byte) '0', body, body.length)), target);
+
+        assertArrayEquals(body, Files.readAllBytes(target));
+    }
+
+    @Test
     void aStreamThatEndsEarlyLeavesNoFileBehind() {
         final byte[] body = new byte[2_000];
         final Path target = directory.resolve("copy.jar");

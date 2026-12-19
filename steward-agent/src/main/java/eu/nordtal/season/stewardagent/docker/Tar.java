@@ -42,7 +42,7 @@ final class Tar {
         if (parent == null) {
             throw new IOException("target has no parent directory: " + target);
         }
-        final Path partial = Files.createTempFile(parent, target.getFileName() + ".", ".part");
+        final Path partial = Files.createTempFile(parent, ".tar-" + target.getFileName() + ".", ".part");
         try {
             copy(tar, partial, size);
             try {

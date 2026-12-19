@@ -156,6 +156,15 @@ class LogStreamsTest {
                 assertFalse(
                         logRequests.stream().anyMatch(req -> req.contains("tail=500000")),
                         "oversized tail must never reach Docker: " + logRequests);
+
+                logRequests.clear();
+                fetchSse(app.port(), "/logs/smp?tail=-5");
+                assertFalse(
+                        logRequests.stream().anyMatch(req -> req.contains("tail=-5")),
+                        "negative tail must never reach Docker: " + logRequests);
+                assertFalse(
+                        logRequests.stream().anyMatch(req -> req.contains("follow=0")),
+                        "negative tail clamped to 0 skips Docker history tail query: " + logRequests);
             } finally {
                 app.stop();
             }

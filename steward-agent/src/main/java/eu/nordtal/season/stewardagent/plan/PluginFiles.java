@@ -72,7 +72,7 @@ public final class PluginFiles {
             List.of("nametag", "name-tag", "name_tag", "colour", "color", "translation", "messages", "lang", "locale");
 
     /** The folder of Nordtal's name tags, which no jar claims. */
-    private static final String NAME_TAGS_FOLDER = "DisplayTags";
+    static final String NAME_TAGS_FOLDER = "DisplayTags";
 
     /** Files the entrypoint writes at every start, as folder/path: they hold a password and lose any edit. */
     private static final Set<String> WRITTEN_AT_START = Set.of("prism/storage.conf");

@@ -47,9 +47,6 @@ public final class PluginsApi {
      */
     private static final String ICON_HOST = "https://cdn.modrinth.com/";
 
-    /** The folder of Nordtal's name tags, which no jar claims and no removal may touch. */
-    private static final String NAME_TAGS_FOLDER = "DisplayTags";
-
     private final PluginDirectory plugins;
     private final Modrinth modrinth;
     private final @Nullable Path volumesRoot;
@@ -594,7 +591,7 @@ public final class PluginsApi {
     }
 
     private static boolean isProtectedDataFolder(final String folder) {
-        if (NAME_TAGS_FOLDER.equalsIgnoreCase(folder)) {
+        if (PluginFiles.NAME_TAGS_FOLDER.equalsIgnoreCase(folder)) {
             return true;
         }
         return Topology.NORDTAL_DATA_FOLDERS.keySet().stream().anyMatch(name -> name.equalsIgnoreCase(folder));

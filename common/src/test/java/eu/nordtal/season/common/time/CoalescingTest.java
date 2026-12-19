@@ -1,8 +1,11 @@
 package eu.nordtal.season.common.time;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Duration;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -55,5 +58,36 @@ class CoalescingTest {
         failing.request();
 
         assertEquals(1, scheduler.pending().size());
+    }
+
+    @Test
+    void aRejectedScheduleDoesNotSilenceLaterRequests() {
+        final AtomicBoolean reject = new AtomicBoolean(true);
+        final Scheduler flaky = new Scheduler() {
+            @Override
+            public void execute(final Runnable work) {
+                scheduler.execute(work);
+            }
+
+            @Override
+            public Task after(final Duration delay, final Runnable work) {
+                if (reject.compareAndSet(true, false)) {
+                    throw new RejectedExecutionException("busy");
+                }
+                return scheduler.after(delay, work);
+            }
+
+            @Override
+            public Task every(final Duration delay, final Duration period, final Runnable work) {
+                return scheduler.every(delay, period, work);
+            }
+        };
+        final Coalescing target = new Coalescing(flaky, Duration.ofSeconds(2), runs::incrementAndGet);
+
+        assertThrows(RejectedExecutionException.class, target::request);
+        target.request();
+        scheduler.runPending();
+
+        assertEquals(1, runs.get());
     }
 }

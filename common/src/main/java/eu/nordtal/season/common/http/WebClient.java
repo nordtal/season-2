@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -20,17 +21,18 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The one HTTP client. It sends headers and a token with every request, times out, and can retry.
  * It follows no redirect unless asked, so a token never reaches another host.
- * Each {@code with} method returns a client that shares the connection pool.
+ * Derived clients share one lazy {@link HttpClient} unless redirect policy changes; closing releases it.
  */
-public final class WebClient {
+public final class WebClient implements AutoCloseable {
 
-    private final HttpClient client;
+    private final Transport transport;
     private final Duration timeout;
     private final Map<String, String> headers;
     private final int attempts;
@@ -38,13 +40,13 @@ public final class WebClient {
     private final @Nullable Waiting waiting;
 
     private WebClient(
-            final HttpClient client,
+            final Transport transport,
             final Duration timeout,
             final Map<String, String> headers,
             final int attempts,
             final Backoff backoff,
             final @Nullable Waiting waiting) {
-        this.client = client;
+        this.transport = transport;
         this.timeout = timeout;
         this.headers = Map.copyOf(headers);
         this.attempts = attempts;
@@ -88,22 +90,46 @@ public final class WebClient {
 
     /** Returns a client that connects within {@code connect} and answers within {@code timeout}. */
     public static WebClient create(final Duration connect, final Duration timeout) {
+        return create(connect, timeout, HttpClient.Redirect.NEVER);
+    }
+
+    /** Returns a client with {@code connect}, {@code timeout} and {@code redirects} policy. */
+    public static WebClient create(
+            final Duration connect, final Duration timeout, final HttpClient.Redirect redirects) {
+        return create(connect, timeout, redirects, WebClient::newHttpClient);
+    }
+
+    static WebClient create(
+            final Duration connect,
+            final Duration timeout,
+            final HttpClient.Redirect redirects,
+            final BiFunction<Duration, HttpClient.Redirect, HttpClient> factory) {
         return new WebClient(
-                HttpClient.newBuilder().connectTimeout(connect).build(),
-                timeout,
+                new Transport(
+                        Objects.requireNonNull(connect, "connect"),
+                        Objects.requireNonNull(redirects, "redirects"),
+                        Objects.requireNonNull(factory, "factory")),
+                Objects.requireNonNull(timeout, "timeout"),
                 Map.of(),
                 1,
                 Backoff.fixed(Duration.ofSeconds(1)),
                 null);
     }
 
+    private static HttpClient newHttpClient(final Duration connect, final HttpClient.Redirect redirects) {
+        return HttpClient.newBuilder()
+                .connectTimeout(connect)
+                .followRedirects(redirects)
+                .build();
+    }
+
     /** Returns the client following redirects within one scheme. */
     public WebClient followingRedirects() {
+        if (transport.redirects == HttpClient.Redirect.NORMAL) {
+            return this;
+        }
         return new WebClient(
-                HttpClient.newBuilder()
-                        .connectTimeout(client.connectTimeout().orElse(timeout))
-                        .followRedirects(HttpClient.Redirect.NORMAL)
-                        .build(),
+                new Transport(transport.connect, HttpClient.Redirect.NORMAL, transport.factory),
                 timeout,
                 headers,
                 attempts,
@@ -114,7 +140,7 @@ public final class WebClient {
     public WebClient header(final String name, final String value) {
         final Map<String, String> more = new LinkedHashMap<>(headers);
         more.put(name, value);
-        return new WebClient(client, timeout, more, attempts, backoff, waiting);
+        return new WebClient(transport, timeout, more, attempts, backoff, waiting);
     }
 
     /** Returns the client sending {@code Authorization: Bearer token}, or the client itself for a blank token. */
@@ -127,7 +153,12 @@ public final class WebClient {
         if (attempts < 1) {
             throw new IllegalArgumentException("a request is tried at least once, got " + attempts);
         }
-        return new WebClient(client, timeout, headers, attempts, backoff, waiting);
+        return new WebClient(transport, timeout, headers, attempts, backoff, waiting);
+    }
+
+    @Override
+    public void close() {
+        transport.close();
     }
 
     public Duration timeout() {
@@ -260,14 +291,31 @@ public final class WebClient {
                     }
                     throw new HttpFailure(uri, response.statusCode(), "");
                 }
-                final Path parent = destination.getParent();
-                if (parent != null) {
-                    Files.createDirectories(parent);
+                final Path target = destination.toAbsolutePath().normalize();
+                final Path parent = target.getParent();
+                final Path fileName = target.getFileName();
+                if (parent == null || fileName == null) {
+                    throw new IOException("destination is not a file path: " + destination);
                 }
-                Files.copy(body, destination, StandardCopyOption.REPLACE_EXISTING);
+                Files.createDirectories(parent);
+                final Path staged = Files.createTempFile(parent, fileName + ".", ".part");
+                try {
+                    Files.copy(body, staged, StandardCopyOption.REPLACE_EXISTING);
+                    moveReplacing(staged, target);
+                } finally {
+                    Files.deleteIfExists(staged);
+                }
             }
             return destination;
         });
+    }
+
+    private static void moveReplacing(final Path source, final Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (final AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     /** Returns whether a GET answers 200 within the timeout. The body is read and dropped, never held. */
@@ -296,7 +344,7 @@ public final class WebClient {
     private <T> HttpResponse<T> exchange(final HttpRequest.Builder request, final HttpResponse.BodyHandler<T> body)
             throws IOException {
         try {
-            return client.send(request.build(), body);
+            return transport.client().send(request.build(), body);
         } catch (final InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             final InterruptedIOException failure =
@@ -310,5 +358,54 @@ public final class WebClient {
 
     private static String encode(final String value) {
         return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    private static final class Transport implements AutoCloseable {
+
+        private final Duration connect;
+        private final HttpClient.Redirect redirects;
+        private final BiFunction<Duration, HttpClient.Redirect, HttpClient> factory;
+        private volatile @Nullable HttpClient client;
+        private boolean closed;
+
+        private Transport(
+                final Duration connect,
+                final HttpClient.Redirect redirects,
+                final BiFunction<Duration, HttpClient.Redirect, HttpClient> factory) {
+            this.connect = connect;
+            this.redirects = redirects;
+            this.factory = factory;
+        }
+
+        private HttpClient client() {
+            final HttpClient existing = client;
+            if (existing != null) {
+                return existing;
+            }
+            synchronized (this) {
+                if (closed) {
+                    throw new IllegalStateException("web client is closed");
+                }
+                HttpClient held = client;
+                if (held == null) {
+                    held = factory.apply(connect, redirects);
+                    client = held;
+                }
+                return held;
+            }
+        }
+
+        @Override
+        public void close() {
+            final @Nullable HttpClient toClose;
+            synchronized (this) {
+                closed = true;
+                toClose = client;
+                client = null;
+            }
+            if (toClose != null) {
+                toClose.close();
+            }
+        }
     }
 }

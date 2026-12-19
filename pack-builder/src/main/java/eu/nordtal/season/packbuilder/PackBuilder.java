@@ -39,9 +39,13 @@ public final class PackBuilder {
 
     /** The pack zip of every file under {@code roots} and of {@code generated}; no path may come twice. */
     public static byte[] build(final List<Path> roots, final Map<String, byte[]> generated) {
-        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        ReproducibleZip.write(bytes, entries(roots, generated));
-        return bytes.toByteArray();
+        try {
+            final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            ReproducibleZip.write(bytes, entries(roots, generated));
+            return bytes.toByteArray();
+        } catch (final IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Streams the pack zip of {@code roots} and {@code generated} to {@code destination} and returns its SHA-1. */
@@ -51,7 +55,7 @@ public final class PackBuilder {
     }
 
     private static Map<String, ReproducibleZip.Entry> entries(
-            final List<Path> roots, final Map<String, byte[]> generated) {
+            final List<Path> roots, final Map<String, byte[]> generated) throws IOException {
         final Map<String, ReproducibleZip.Entry> entries = new TreeMap<>();
         for (final Path root : roots) {
             try (Stream<Path> paths = Files.walk(root)) {
@@ -59,8 +63,6 @@ public final class PackBuilder {
                     final String name = root.relativize(path).toString().replace('\\', '/');
                     add(entries, name, out -> Files.copy(path, out));
                 }
-            } catch (final IOException e) {
-                throw new UncheckedIOException(e);
             }
         }
         generated.forEach((path, bytes) -> add(entries, path, out -> out.write(bytes)));

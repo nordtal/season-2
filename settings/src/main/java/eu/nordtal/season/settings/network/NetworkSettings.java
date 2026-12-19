@@ -110,7 +110,13 @@ public final class NetworkSettings {
         if (!Double.isFinite(spec.endDistance()) || spec.endDistance() <= 0) {
             throw new IllegalArgumentException("end-distance must be greater than zero, was " + spec.endDistance());
         }
-        if (!(spec.endAngle() > 0 && spec.endAngle() <= 180)) {
+        if (!Double.isFinite(spec.endAngle())) {
+            throw new IllegalArgumentException("end-angle must be from 0 to 180 degrees, was " + spec.endAngle());
+        }
+        if (spec.endAngle() <= 0) {
+            throw new IllegalArgumentException("end-angle must be greater than zero, was " + spec.endAngle());
+        }
+        if (spec.endAngle() > 180) {
             throw new IllegalArgumentException("end-angle must be at most 180 degrees, was " + spec.endAngle());
         }
         if (!(spec.tickPitch() >= LEAST_PITCH && spec.tickPitch() <= MOST_PITCH)) {

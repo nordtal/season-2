@@ -86,5 +86,8 @@ class PackBuilderMainTest {
                         root.resolve("dup.zip"),
                         List.of(root.resolve("src")),
                         Map.of("assets/a.txt", "dup".getBytes(StandardCharsets.UTF_8))));
+        assertThrows(
+                IOException.class,
+                () -> PackBuilder.write(root.resolve("missing.zip"), List.of(root.resolve("missing")), Map.of()));
     }
 }

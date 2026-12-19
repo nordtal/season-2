@@ -51,21 +51,11 @@ public final class ReproducibleZip {
 
     /** Writes the zip of {@code files} into {@code out}, closes {@code out} and returns its lower-case SHA-1. */
     public static String write(final OutputStream out, final Map<String, Entry> files) {
-        final MessageDigest digest = sha1Digest();
-        final DigestOutputStream hashed = new DigestOutputStream(out, digest);
-        try (ZipOutputStream zip = new ZipOutputStream(hashed)) {
-            zip.setMethod(ZipOutputStream.DEFLATED);
-            for (final Map.Entry<String, Entry> file : new TreeMap<>(files).entrySet()) {
-                final ZipEntry entry = new ZipEntry(file.getKey());
-                entry.setTimeLocal(TIME);
-                zip.putNextEntry(entry);
-                file.getValue().writeTo(zip);
-                zip.closeEntry();
-            }
+        try {
+            return writeChecked(out, files);
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
-        return HexFormat.of().formatHex(digest.digest());
     }
 
     /** Streams the zip of {@code files} atomically to {@code destination} and returns its lower-case SHA-1. */
@@ -81,13 +71,29 @@ public final class ReproducibleZip {
         try {
             final String hash;
             try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(staged))) {
-                hash = write(out, files);
+                hash = writeChecked(out, files);
             }
             moveReplacing(staged, target);
             return hash;
         } finally {
             Files.deleteIfExists(staged);
         }
+    }
+
+    private static String writeChecked(final OutputStream out, final Map<String, Entry> files) throws IOException {
+        final MessageDigest digest = sha1Digest();
+        final DigestOutputStream hashed = new DigestOutputStream(out, digest);
+        try (ZipOutputStream zip = new ZipOutputStream(hashed)) {
+            zip.setMethod(ZipOutputStream.DEFLATED);
+            for (final Map.Entry<String, Entry> file : new TreeMap<>(files).entrySet()) {
+                final ZipEntry entry = new ZipEntry(file.getKey());
+                entry.setTimeLocal(TIME);
+                zip.putNextEntry(entry);
+                file.getValue().writeTo(zip);
+                zip.closeEntry();
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest());
     }
 
     /** The SHA-1 of {@code bytes} in lower-case hex. */

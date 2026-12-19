@@ -28,7 +28,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The one HTTP client. It sends headers and a token with every request, times out, and can retry.
  * It follows no redirect unless asked, so a token never reaches another host.
- * Derived clients share one lazy {@link HttpClient} unless redirect policy changes; closing releases it.
+ * Derived clients share one lazy {@link HttpClient} unless redirect policy changes. Closing releases it.
  */
 public final class WebClient implements AutoCloseable {
 
@@ -104,9 +104,13 @@ public final class WebClient implements AutoCloseable {
             final Duration timeout,
             final HttpClient.Redirect redirects,
             final BiFunction<Duration, HttpClient.Redirect, HttpClient> factory) {
+        Objects.requireNonNull(connect, "connect");
+        if (!connect.isPositive()) {
+            throw new IllegalArgumentException("connect timeout must be positive, got " + connect);
+        }
         return new WebClient(
                 new Transport(
-                        Objects.requireNonNull(connect, "connect"),
+                        connect,
                         Objects.requireNonNull(redirects, "redirects"),
                         Objects.requireNonNull(factory, "factory")),
                 Objects.requireNonNull(timeout, "timeout"),

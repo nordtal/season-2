@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -90,7 +89,7 @@ class ReproducibleZipTest {
             throw new IOException("disk full");
         });
 
-        assertThrows(UncheckedIOException.class, () -> ReproducibleZip.write(destination, broken));
+        assertThrows(IOException.class, () -> ReproducibleZip.write(destination, broken));
 
         assertEquals("original", Files.readString(destination));
         try (var listed = Files.list(root)) {

@@ -264,6 +264,13 @@ class WebClientTest {
     }
 
     @Test
+    void nonPositiveConnectTimeoutIsRefusedAtCreateTime() {
+        assertThrows(IllegalArgumentException.class, () -> WebClient.create(Duration.ZERO));
+        assertThrows(
+                IllegalArgumentException.class, () -> WebClient.create(Duration.ofMillis(-1), Duration.ofSeconds(5)));
+    }
+
+    @Test
     void aFailedDownloadDoesNotOverwriteAnExistingFileOrLeaveTempFiles(@TempDir final Path root) throws IOException {
         final Path file = root.resolve("smp.jar");
         Files.writeString(file, "original");

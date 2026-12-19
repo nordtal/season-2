@@ -368,7 +368,18 @@ class MigrationsExpandBeforeTheyContractIntegrationTest {
             // Every name plate is a pill, so no standing service reads plate_style.
             listed(unused, "0.133.0", role, "SELECT", "npc", "plate_style");
         }
+        retiredTables(unused);
         return Map.copyOf(unused);
+    }
+
+    private static void retiredTables(final Map<String, String> unused) {
+        for (final String role : List.of("nordtal_proxy", "nordtal_limbo")) {
+            listed(unused, "0.154.0", role, "SELECT", "shared_part", "name", "part", "actor_kind", "actor_id");
+            listed(unused, "0.154.0", role, "SELECT", "shared_part", "changed");
+            listed(unused, "0.154.0", role, "SELECT", "bot_announce", "request", "message", "milestone");
+            listed(unused, "0.154.0", role, "SELECT", "bot_announce_line", "request", "language", "words");
+            listed(unused, "0.154.0", role, "SELECT", "bot_announce_line", "milestone_name", "posted");
+        }
     }
 
     private static void layoutTables(final Map<String, String> unused) {

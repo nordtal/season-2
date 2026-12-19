@@ -516,6 +516,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V179__offsite_backups_use_age_and_verified_drive_proof.sql",
                 "483485b569fa33bc57c97b864f22fd97d6e770083711959f0384e5a642c3db83");
+        FROZEN.put(
+                "V180__retired_tables_policies_and_settings_contract.sql",
+                "5d42040c7a02ee2843844e40030c60c0b97049c8a44c37b9aff9afba46eb437e");
     }
 
     @Test

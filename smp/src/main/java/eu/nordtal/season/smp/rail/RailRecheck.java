@@ -306,7 +306,7 @@ final class RailRecheck implements RailTrace.Known {
             final RailLeg leg = traced.get(indexLeg);
             final List<RailPos> rails = leg.rails();
             while (indexRail < rails.size()) {
-                if (left-- <= 0 || ((left & 1023) == 0 && System.nanoTime() >= deadline)) {
+                if (left-- <= 0 || ((left & 63) == 0 && System.nanoTime() >= deadline)) {
                     return false;
                 }
                 final RailPos rail = rails.get(indexRail);

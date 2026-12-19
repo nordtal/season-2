@@ -195,10 +195,14 @@ export function SpawnExceptions({
 
   const syncDraft = useEffectEvent(async () => {
     try {
-      const done = await ask(client, "/api/smp/spawn-exceptions-draft", { step: "READ" })
+      const done = await ask(
+        client,
+        "/api/smp/spawn-exceptions-draft",
+        captureDraftId && captureDraftId !== "legacy" ? { step: "READ", draftId: captureDraftId } : { step: "READ" },
+      )
       if (done.status === "DONE") {
         const answer = parseExceptionAnswer(done)
-        if (answer?.status === "none" || answer?.status === "gone") {
+        if (answer?.status === "none" || answer?.status === "gone" || answer?.status === "closed") {
           const hadCapture = captureDraftId !== null
           setCaptureDraftId(null)
           setPendingClose(null)
@@ -362,7 +366,7 @@ export function SpawnExceptions({
       })
       return
     }
-    if (answer.status === "gone" || answer.status === "none") {
+    if (answer.status === "gone" || answer.status === "none" || answer.status === "closed") {
       setCaptureDraftId(null)
       setPendingClose(null)
       setAreasChanged(false)

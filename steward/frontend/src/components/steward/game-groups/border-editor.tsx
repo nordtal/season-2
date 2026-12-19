@@ -193,7 +193,7 @@ export function AreaEditorPanel({
       )
       if (done.status === "DONE") {
         const answer = parseAreaDraftAnswer(done)
-        if (answer?.status === "none" || answer?.status === "gone") {
+        if (answer?.status === "none" || answer?.status === "gone" || answer?.status === "closed") {
           const priorSeed = readSeedRecord()
           if (priorSeed && priorSeed.purpose === purpose) {
             updateSeed(null)
@@ -424,7 +424,7 @@ export function AreaEditorPanel({
         })
         return
       }
-      if (addAnswer?.status === "gone") {
+      if (addAnswer?.status === "gone" || addAnswer?.status === "closed") {
         setNameDialogOpen(false)
         updateSeed(null)
         onDraftChange(null)
@@ -507,7 +507,7 @@ export function AreaEditorPanel({
         return
       }
       const answer = parseAreaDraftAnswer(read)
-      if (answer?.status === "gone" || answer?.status === "none") {
+      if (answer?.status === "gone" || answer?.status === "none" || answer?.status === "closed") {
         updateSeed(null)
         setSeedMismatch(false)
         onDraftChange(null)

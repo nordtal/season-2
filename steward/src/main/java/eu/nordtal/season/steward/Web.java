@@ -323,11 +323,11 @@ public final class Web {
         final PackEligibility packEligibility = WebWiring.packEligibilityOf(data, stack);
         this.updates = WebWiring.updatesOf(data, signedIn, secondFactor, actors, clock, packEligibility, agent, stack);
         this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility, clock);
-        this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
+        this.season = seasonRoutesOf(data, stack, agent, secondFactor, actors, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
         this.backupDestinations = backupDestinationsOf(config, webEnvironment, agentToken, data, clock);
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
-        this.profile = profileOf(localCredentials, localApps, data, localWebauthn);
+        this.profile = profileOf(config, localCredentials, localApps, data, localWebauthn);
         final AlertWiring wiring =
                 wireAlerts(config, webEnvironment, thresholds, stack, data, localPushSubscriptions, clock);
         this.alertMonitor = wiring.monitor();
@@ -344,6 +344,7 @@ public final class Web {
             final StackApi stack,
             final AgentClient agent,
             final SecondFactor secondFactor,
+            final ActorRef.Resolver actors,
             final Clock clock) {
         return new SeasonRoutes(
                 data,
@@ -351,6 +352,7 @@ public final class Web {
                 stack::online,
                 agent::proxyStatuses,
                 secondFactor::requireStepUp,
+                actors,
                 clock);
     }
 
@@ -367,7 +369,11 @@ public final class Web {
     }
 
     private Profile profileOf(
-            final Credentials credentials, final Authenticators apps, final Data data, final WebAuthn webauthn) {
+            final WebSpec config,
+            final Credentials credentials,
+            final Authenticators apps,
+            final Data data,
+            final WebAuthn webauthn) {
         return new Profile(
                 this::requireSession,
                 this::session,
@@ -376,7 +382,8 @@ public final class Web {
                 data,
                 authFlow::whatIsMissing,
                 webauthn,
-                new ExampleValues(data.dataSource()));
+                new ExampleValues(data.dataSource()),
+                () -> config.avatars().minecraftHeadBaseUrl());
     }
 
     /** The routes that connect Google accounts for remote backup copies. Without a backup key they offer nothing. */

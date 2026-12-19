@@ -7,9 +7,9 @@ import { cn } from "@/lib/utils"
 import type { Icon } from "@/components/ui/icons"
 
 import { alertDetailLines, alertServices, deduplicateAlerts, formatAlertMessage, withServiceTitles } from "@/lib/alerts"
-import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure, Person } from "@/lib/api"
+import type { Alert, AlertLevel, AlertType, JournalItem, JournalTerm, Measure, PersonIdentity } from "@/lib/api"
 import { LOCALE, relative, time } from "@/lib/format"
-import { useAlerts, useJournal, usePeople, useRemovalReceipt, type JournalFilter } from "@/lib/queries"
+import { useAlerts, useJournal, useRemovalReceipt, type JournalFilter } from "@/lib/queries"
 import { useListReturn } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
 import { choice, runs, t, type MessageRef, type Typed } from "@/lib/texts"
@@ -280,10 +280,10 @@ function OpenNow() {
   )
 }
 
-function TermBadge({ term }: { term: JournalTerm }) {
+function TermBadge({ term, identities }: { term: JournalTerm; identities: ReadonlyMap<string, PersonIdentity> }) {
   const value = term.values[0] ?? term.word
-  if (term.kind === "DISCORD") return <Entity id={value} kind="discord" />
-  if (term.kind === "UUID") return <Entity id={value} kind="minecraft" />
+  if (term.kind === "DISCORD") return <Entity id={value} kind="discord" person={identities.get(value) ?? null} />
+  if (term.kind === "UUID") return <Entity id={value} kind="minecraft" person={identities.get(value) ?? null} />
   const [icon, label] = ((): [Glyph | undefined, string] => {
     switch (term.kind) {
       case "PAYMENT":
@@ -354,16 +354,18 @@ const SERVICE_ARGS = new Set(["service", "services"])
 
 const SERVICE_LIST = new Intl.ListFormat(LOCALE, { type: "conjunction" })
 
-/** Returns a journal line's values with each Discord mention named as the roster names that person. */
-function withMentions(args: Record<string, Typed>, people: readonly Person[] | undefined): Record<string, Typed> {
-  const byId = people ? new Map(people.map((person) => [person.discordId, person])) : undefined
+/** Returns a journal line's values with each Discord mention named from the page's resolved identities. */
+function withMentions(
+  args: Record<string, Typed>,
+  identities: ReadonlyMap<string, PersonIdentity>,
+): Record<string, Typed> {
   const next = { ...args }
   for (const [key, arg] of Object.entries(args)) {
     if (arg.kind !== "text" || SERVICE_ARGS.has(key)) continue
     next[key] = {
       kind: "text",
       value: arg.value.replace(DISCORD_MENTION, (full, id: string) => {
-        const found = byId?.get(id)
+        const found = identities.get(id)
         return found?.discordDisplayName ?? found?.discordUsername ?? found?.mcName ?? full
       }),
     }
@@ -383,8 +385,8 @@ function serviceKeys(arg: Typed | undefined): string[] {
 }
 
 /** A journal line with each service it names as a link with the service's icon, and every other value as words. */
-function JournalLine({ line, people }: { line: MessageRef; people: readonly Person[] | undefined }) {
-  const args = withMentions(line.args ?? {}, people)
+function JournalLine({ line, identities }: { line: MessageRef; identities: ReadonlyMap<string, PersonIdentity> }) {
+  const args = withMentions(line.args ?? {}, identities)
   const pieces = runs(line.key, withServiceTitles(args))
   return pieces.map((piece, index) => {
     const services = piece.name && SERVICE_ARGS.has(piece.name) ? serviceKeys(args[piece.name]) : []
@@ -427,14 +429,14 @@ function JournalRow({
   item,
   edge,
   person,
-  people,
+  identities,
   stamp,
   returning,
 }: {
   item: JournalItem
   edge: AlertLevel | undefined
   person?: string
-  people?: readonly Person[]
+  identities: ReadonlyMap<string, PersonIdentity>
   stamp: (iso: string) => ReactNode
   returning?: ReturnType<typeof useListReturn>
 }) {
@@ -473,6 +475,7 @@ function JournalRow({
                 kind={item.actor.kind}
                 id={item.actor.person ?? ""}
                 name={item.actor.name}
+                person={item.actor.person ? (identities.get(item.actor.person) ?? null) : undefined}
                 className="text-muted-foreground"
               />
             </span>
@@ -498,11 +501,13 @@ function JournalRow({
       ) : null}
       {entry && (concerns || entry.mcUuid || Object.keys(entry.line.args ?? {}).length > 0) ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-5">
-          {concerns ? <Entity id={concerns} kind="discord" /> : null}
-          {!concerns && entry.mcUuid ? <Entity id={entry.mcUuid} kind="minecraft" /> : null}
+          {concerns ? <Entity id={concerns} kind="discord" person={identities.get(concerns) ?? null} /> : null}
+          {!concerns && entry.mcUuid ? (
+            <Entity id={entry.mcUuid} kind="minecraft" person={identities.get(entry.mcUuid) ?? null} />
+          ) : null}
           {Object.keys(entry.line.args ?? {}).length > 0 ? (
             <span className="min-w-0 text-body wrap-anywhere text-muted-foreground">
-              <JournalLine line={entry.line} people={people} />
+              <JournalLine line={entry.line} identities={identities} />
             </span>
           ) : null}
         </div>
@@ -570,9 +575,13 @@ export function JournalStream({
 }) {
   const journal = useJournal(q, limit, true, filter)
   const returning = useListReturn(days && !journal.isFetching)
-  const people = usePeople()
   const now = useNow()
-  const rawItems = journal.data?.pages.flatMap((page) => page.items)
+  const pages = journal.data?.pages
+  const identities = useMemo(() => {
+    const entries = (pages ?? []).flatMap((page) => Object.entries(page.identities ?? {}))
+    return new Map<string, PersonIdentity>(entries)
+  }, [pages])
+  const rawItems = pages?.flatMap((page) => page.items)
   const { list, edge } = useMemo(() => {
     const all = rawItems ?? []
     const allEdges = edges(all)
@@ -604,7 +613,7 @@ export function JournalStream({
           item={item}
           edge={edge[from + index]}
           person={person}
-          people={people.data}
+          identities={identities}
           stamp={stamp}
           returning={days ? returning : undefined}
         />
@@ -659,12 +668,14 @@ export function JournalStream({
 /** The words the server recognised in the query, each as one badge. */
 function Terms({ q, filter }: { q: string; filter?: JournalFilter }) {
   const journal = useJournal(q, 50, true, filter)
-  const terms = journal.data?.pages[0]?.terms ?? []
+  const page = journal.data?.pages[0]
+  const terms = page?.terms ?? []
+  const identities = useMemo(() => new Map(Object.entries(page?.identities ?? {})), [page?.identities])
   if (terms.length === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-label={t("steward.journal.read-as")}>
       {terms.map((term, index) => (
-        <TermBadge key={index} term={term} />
+        <TermBadge key={index} term={term} identities={identities} />
       ))}
     </div>
   )

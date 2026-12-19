@@ -27,17 +27,31 @@ function json(status: number, body: unknown): Response {
   })
 }
 
-function draw(node: ReactNode) {
+function draw(node: ReactNode, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
-      if (url.startsWith("/api/people")) return json(200, { items: PEOPLE, total: PEOPLE.length })
-      if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
+      if (url.startsWith("/api/people/lookup")) {
+        const parsed = new URL(url, "http://localhost")
+        const discordIds = new Set((parsed.searchParams.get("discord") ?? "").split(",").filter(Boolean))
+        const mcUuids = new Set(
+          (parsed.searchParams.get("mc") ?? "")
+            .split(",")
+            .filter(Boolean)
+            .map((value) => value.replace(/-/g, "").toLowerCase()),
+        )
+        const items = PEOPLE.filter(
+          (person) =>
+            discordIds.has(person.discordId) ||
+            (person.minecraftUuid !== undefined && mcUuids.has(person.minecraftUuid.replace(/-/g, "").toLowerCase())),
+        )
+        return json(200, { items })
+      }
+      if (url === "/api/me") return json(200, { signedIn: true, minecraftHeadBaseUrl: "" })
       if (url === "/api/topology") return json(200, NETWORK_MAP)
       throw new Error(`the entity asked for ${url}, which this test did not expect`)
     }),
   )
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const root = createRootRoute({ component: () => <>{node}</> })
   const service = createRoute({ getParentRoute: () => root, path: "/services/$name" })
   const router = createRouter({
@@ -116,6 +130,19 @@ describe("Entity", () => {
     draw(<Entity id="smp" kind="discord" />)
 
     expect(await screen.findByText("Discord name unknown")).toBeTruthy()
+  })
+
+  it("keeps an explicit null person instead of falling back to a stale cached lookup", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const initial = draw(<Entity id={MC_UUID} />, queryClient)
+    expect(await screen.findByText("AliceMC")).toBeTruthy()
+    initial.unmount()
+
+    await queryClient.invalidateQueries({ queryKey: ["person-identity"] })
+    draw(<Entity id={MC_UUID} person={null} />, queryClient)
+
+    expect(await screen.findByText("no name yet")).toBeTruthy()
+    expect(screen.queryByText("AliceMC")).toBeNull()
   })
 })
 

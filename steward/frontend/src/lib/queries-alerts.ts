@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
   api,
-  type PageSettings,
   type AlertPreference,
   type AlertType,
   type PushDevice,
@@ -12,7 +11,7 @@ import {
 } from "@/lib/api"
 import { live } from "@/lib/live"
 import { currentPushEndpoint, subscribeToPush, unsubscribeFromPush } from "@/lib/push"
-import { SECOND, keys } from "@/lib/query-keys"
+import { keys } from "@/lib/query-keys"
 
 export function useAlerts(enabled = true) {
   return useQuery({
@@ -20,16 +19,6 @@ export function useAlerts(enabled = true) {
     queryFn: () => api<Alerts>("/api/alerts"),
     ...live("ALERTS"),
     enabled,
-  })
-}
-
-export function useAvatarBaseUrl(enabled = true) {
-  return useQuery({
-    queryKey: keys.settings,
-    queryFn: () => api<PageSettings>("/api/settings"),
-    staleTime: 5 * 60 * SECOND,
-    enabled,
-    select: (settings) => settings.minecraftHeadBaseUrl,
   })
 }
 

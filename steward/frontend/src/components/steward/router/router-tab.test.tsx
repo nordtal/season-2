@@ -96,8 +96,6 @@ function backend(router: Router, services: unknown[] = SERVERS) {
       if (url === "/api/season/players") return json(200, { members: 21, admins: 2, withoutAccess: 7 })
       if (url === "/api/services") return json(200, { services, drift: { reached: true, unverifiable: [] } })
       if (url === "/api/updates/active") return json(200, {})
-      if (url === "/api/people") return json(200, [])
-      if (url === "/api/settings") return json(200, {})
       throw new Error(`the tab asked for ${url}, which this test did not expect`)
     },
   )
@@ -342,6 +340,25 @@ describe("RouterTab - the game mode card", () => {
     expect(await screen.findByText("started by hand")).toBeTruthy()
     expect(screen.getByText("2 admins connected")).toBeTruthy()
     expect(await screen.findByRole("button", { name: /^Stop$/ })).toBeTruthy()
+  })
+
+  it("shows the server-resolved person name for a hand-started server without fetching people", async () => {
+    backend(
+      season({
+        handStart: {
+          service: "hunger-games",
+          byKind: "PERSON",
+          byId: "100000000000000001",
+          byName: "Alex",
+          at: at(-MINUTE),
+        },
+      }),
+      [server("smp", "running", 21), server("hunger-games", "running", 2, { inactiveMode: true })],
+    )
+    draw()
+    const badge = (await screen.findByText("started by hand")).closest("[data-tone]")!
+    fireEvent.focus(badge)
+    expect((await screen.findByRole("tooltip")).textContent).toContain("Alex")
   })
 
   it("asks for the switch and sends its target", async () => {

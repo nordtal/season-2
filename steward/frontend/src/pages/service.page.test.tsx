@@ -83,7 +83,6 @@ function backend(
         },
       ])
     }
-    if (url === "/api/settings") return json(200, { minecraftHeadBaseUrl: "" })
     if (url === "/api/agent") return json(200, { available: true, reachable: true })
     if (url === "/api/schedule") return json(200, { nextBackupAt: null, backupAt: "", zone: "UTC" })
     if (url.startsWith("/api/pack")) {

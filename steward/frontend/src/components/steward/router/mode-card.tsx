@@ -5,7 +5,6 @@ import { Link } from "@tanstack/react-router"
 import { alertsForService, partitionServiceAlerts } from "@/lib/alerts"
 import type { Alert, Router, SeasonMode, Service } from "@/lib/api"
 import { time } from "@/lib/format"
-import { usePeople } from "@/lib/queries-access"
 import { useRunLock } from "@/lib/run-lock"
 import { cn } from "@/lib/utils"
 import { choice, t } from "@/lib/texts"
@@ -123,13 +122,8 @@ function ModeRow({
 function ServerBadge({ router, state, alerts }: { router: Router; state: ServerState; alerts?: readonly Alert[] }) {
   const word = t("steward.router.server", { state: choice(state) })
   const hand = router.handStart
-  const people = usePeople(state === "by-hand" && hand?.byKind === "PERSON")
   if (state === "by-hand" && hand) {
-    const person = people.data?.find((row) => row.discordId === hand.byId)
-    const by =
-      hand.byKind === "HOST"
-        ? t("steward.identity.host")
-        : (person?.discordDisplayName ?? person?.discordUsername ?? hand.byId)
+    const by = hand.byKind === "HOST" ? t("steward.identity.host") : (hand.byName ?? hand.byId)
     return (
       <StatusBadge
         tone={SERVER_TONE[state]}

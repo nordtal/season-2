@@ -62,6 +62,7 @@ const ME = {
   authenticatorOffered: false,
   verified: true,
   keys: [{ id: "k1", label: "YubiKey", registeredAt: "2026-09-01T10:00:00Z" }],
+  minecraftHeadBaseUrl: "",
 } satisfies Me
 
 const PATHS = [

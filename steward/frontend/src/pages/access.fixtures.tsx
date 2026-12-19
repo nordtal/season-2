@@ -131,13 +131,31 @@ export function manyMatches(): Record<string, unknown>[] {
 }
 
 /** One page of the journal's stream: each entry as its item, after the given items. */
-export function journalPage(entries: Record<string, unknown>[], items: Record<string, unknown>[] = []) {
+export function journalPage(
+  entries: Record<string, unknown>[],
+  items: Record<string, unknown>[] = [],
+  roster: Record<string, unknown>[] = PEOPLE,
+) {
+  const identities: Record<string, Record<string, unknown>> = {}
+  for (const entry of roster) {
+    const identity = {
+      discordId: entry.discordId,
+      discordUsername: entry.discordUsername,
+      discordDisplayName: entry.discordDisplayName,
+      discordAvatarUrl: entry.discordAvatarUrl,
+      minecraftUuid: entry.minecraftUuid,
+      mcName: entry.mcName,
+    }
+    identities[textOf(entry.discordId)] = identity
+    if (entry.minecraftUuid) identities[textOf(entry.minecraftUuid)] = identity
+  }
   return {
     items: [
       ...items,
       ...entries.map((entry) => ({ key: `e${String(entry.id)}`, occurred: entry.occurred, actor: entry.actor, entry })),
     ],
     terms: [],
+    identities,
   }
 }
 
@@ -213,7 +231,45 @@ export function backend(
     if (path.startsWith("/api/admins/") && init?.method === "POST") {
       return json(200, { outcome: path.endsWith("/grant") ? "GRANTED" : "REVOKED", removed: [] })
     }
-    if (path === "/api/me") return json(200, { signedIn: true, id: ME })
+    if (path === "/api/me") {
+      return json(200, { signedIn: true, id: ME, minecraftHeadBaseUrl: "https://crafatar.com/avatars" })
+    }
+    if (path === "/api/people/lookup") {
+      const roster = over.people ? over.people() : PEOPLE
+      const discordIds = new Set((parsed.searchParams.get("discord") ?? "").split(",").filter(Boolean))
+      const mcUuids = new Set(
+        (parsed.searchParams.get("mc") ?? "")
+          .split(",")
+          .filter(Boolean)
+          .map((value) => value.replace(/-/g, "").toLowerCase()),
+      )
+      const q = parsed.searchParams.get("q")
+      const matches =
+        discordIds.size > 0 || mcUuids.size > 0
+          ? roster.filter(
+              (entry) =>
+                discordIds.has(textOf(entry.discordId)) ||
+                (Boolean(entry.minecraftUuid) &&
+                  mcUuids.has(textOf(entry.minecraftUuid).replace(/-/g, "").toLowerCase())),
+            )
+          : q !== null
+            ? roster.filter((entry) =>
+                [entry.discordId, entry.discordUsername, entry.discordDisplayName, entry.mcName]
+                  .map((value) => textOf(value).toLowerCase())
+                  .some((value) => value.includes(q.trim().toLowerCase())),
+              )
+            : []
+      return json(200, {
+        items: matches.map((entry) => ({
+          discordId: entry.discordId,
+          discordUsername: entry.discordUsername,
+          discordDisplayName: entry.discordDisplayName,
+          discordAvatarUrl: entry.discordAvatarUrl,
+          minecraftUuid: entry.minecraftUuid,
+          mcName: entry.mcName,
+        })),
+      })
+    }
     if (path === "/api/people") {
       const all = over.people ? over.people() : PEOPLE
       const q = (parsed.searchParams.get("q") ?? "").trim().toLowerCase()
@@ -414,11 +470,11 @@ export function backend(
       return json(200, { items, ...(next ? { next } : {}), total: filtered.length, totals })
     }
     if (path === "/api/web-push/devices") return json(200, [])
-    if (path.startsWith("/api/journal")) return json(200, journalPage(over.journal?.() ?? [], over.stream?.() ?? []))
-    if (path === "/api/alerts") return json(200, { checkedAt: "2026-09-18T09:30:00Z", level: "ok", alerts: [] })
-    if (path === "/api/settings") {
-      return json(200, { greenDays: 3, yellowDays: 7, minecraftHeadBaseUrl: "https://crafatar.com/avatars" })
+    if (path.startsWith("/api/journal")) {
+      const roster = over.people ? over.people() : PEOPLE
+      return json(200, journalPage(over.journal?.() ?? [], over.stream?.() ?? [], roster))
     }
+    if (path === "/api/alerts") return json(200, { checkedAt: "2026-09-18T09:30:00Z", level: "ok", alerts: [] })
     throw new Error(`the page asked for ${url}, which this test did not expect`)
   })
 }

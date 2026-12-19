@@ -158,6 +158,7 @@ public final class StewardWire {
             Person.class,
             RosterRoutes.PeopleView.class,
             RosterRoutes.PersonDetail.class,
+            RosterRoutes.IdentityLookup.class,
             AccessGrant.class,
             PaymentRequest.class,
             PaymentsSlice.class,

@@ -13,12 +13,11 @@ import {
   guildChoices,
   guildRoleChoices,
   isGameReference,
-  peopleChoices,
   registryOf,
   resolveGameReference,
   worldChoices,
 } from "@/lib/references"
-import { useGameData, useGuildChannels, useGuildRoles, usePeople } from "@/lib/queries"
+import { useGameData, useGuildChannels, useGuildRoles } from "@/lib/queries"
 import { GameIcon } from "@/components/steward/game-icon"
 import {
   InspectFocusScope,
@@ -26,7 +25,7 @@ import {
   ReferenceInspectTrigger,
   ReferenceMark,
 } from "@/components/steward/game-reference"
-import { PickerOptions } from "@/components/steward/reference-picker-options"
+import { DiscordUserChip, DiscordUserMark, PickerOptions } from "@/components/steward/reference-picker-options"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Button } from "@/components/ui/button"
 import {
@@ -72,7 +71,6 @@ export function useChoices(
   const game = useGameData(isGameReference(reference))
   const channels = useGuildChannels(isDiscordChannel)
   const roles = useGuildRoles(isDiscordRole)
-  const people = usePeople(kind === "DISCORD_USER")
   const contextService = use(SettingsService)
   const contextVersion = use(SettingsVersion)
   const service = serviceOverride ?? contextService
@@ -81,7 +79,7 @@ export function useChoices(
   const choices = useMemo(() => {
     if (isDiscordChannel) return guildChoices(channels.data, kind)
     if (isDiscordRole) return guildRoleChoices(roles.data, kind === "DISCORD_ROLE_NAME")
-    if (kind === "DISCORD_USER") return peopleChoices(people.data)
+    if (kind === "DISCORD_USER") return { choices: [], tags: [], tree: false }
     if (kind === "WORLD") return worldChoices(game.data, service, worldRoles)
     return gameChoices(
       game.data,
@@ -102,16 +100,21 @@ export function useChoices(
     game.data,
     channels.data,
     roles.data,
-    people.data,
   ])
-  const asked = isDiscordChannel ? channels : isDiscordRole ? roles : kind === "DISCORD_USER" ? people : game
+  const pending = isDiscordChannel
+    ? channels.isPending
+    : isDiscordRole
+      ? roles.isPending
+      : kind === "DISCORD_USER"
+        ? false
+        : game.isPending
   return {
     choices,
     icons: game.data?.icons,
     game: game.data,
     service,
     expectedVersion,
-    pending: asked.isPending,
+    pending,
     catalogue: roles.data,
   }
 }
@@ -195,7 +198,7 @@ function GameChip({
   )
 }
 
-function Chip({
+export function Chip({
   value,
   choice,
   icons,
@@ -272,6 +275,15 @@ export function ReferenceValues({
           })}
         </span>
       </InspectFocusScope>
+    )
+  }
+  if (reference.to === "DISCORD_USER") {
+    return (
+      <span className="flex flex-wrap gap-1">
+        {values.map((value, index) => (
+          <DiscordUserChip key={`${value}-${index}`} value={value} disabled />
+        ))}
+      </span>
     )
   }
   /** When nothing is listed at all, the values are not marked unknown. */
@@ -363,6 +375,18 @@ export function ReferenceMarks({
           ) : null}
         </span>
       </InspectFocusScope>
+    )
+  }
+  if (reference.to === "DISCORD_USER") {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1">
+        {shown.map((value, index) => (
+          <DiscordUserMark key={`${value}-${index}`} value={value} named={named} />
+        ))}
+        {values.length > max ? (
+          <span className="shrink-0 text-caption tabular-nums text-muted-foreground">+{values.length - max}</span>
+        ) : null}
+      </span>
     )
   }
   return (
@@ -514,7 +538,7 @@ export function ReferencePicker({
       closeAndReturnFocus()
       return
     }
-    const at = values.findIndex((value) => known(value)?.id === choice.id)
+    const at = values.findIndex((value) => (known(value)?.id ?? value) === choice.id)
     onChange(at >= 0 ? values.filter((_, index) => index !== at) : [...values, choice.id])
   }
 
@@ -603,6 +627,15 @@ export function ReferencePicker({
                 onRemove={() => onChange(values.filter((_, at) => at !== index))}
               />
             ))
+          ) : reference.to === "DISCORD_USER" ? (
+            values.map((value, index) => (
+              <DiscordUserChip
+                key={`${value}-${index}`}
+                value={value}
+                disabled={disabled}
+                onRemove={() => onChange(values.filter((_, at) => at !== index))}
+              />
+            ))
           ) : (
             values.map((value, index) => (
               <Chip
@@ -640,13 +673,13 @@ export function ReferencePicker({
     isGameRef && value !== ""
       ? resolveGameReference({ reference, value, game, service, expectedVersion, sibling, mode: "typed" })
       : undefined
-  // The roster is capped at one page, and the bot can create roles by name.
+  // Discord users can be entered by raw ID alongside search, and the bot can create roles by name.
   if (reference.to === "DISCORD_USER" || isRoleName) {
     const pickLabel = t("steward.settings.search-in", { what: label })
     return (
       <div className="flex min-w-0 items-center gap-1.5">
         <div className="min-w-0 flex-1">{typed}</div>
-        {choices.choices.length > 0 ? (
+        {reference.to === "DISCORD_USER" || choices.choices.length > 0 ? (
           <Hint tip={pickLabel}>
             <Button
               ref={triggerRef}

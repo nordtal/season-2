@@ -31,6 +31,7 @@ public final class Profile {
     private final Supplier<Optional<String>> signInMissing;
     private final WebAuthn webauthn;
     private final ExampleValues exampleValues;
+    private final Supplier<String> minecraftHeadBaseUrl;
 
     public Profile(
             final Function<Context, Sessions.Session> requireSession,
@@ -40,7 +41,8 @@ public final class Profile {
             final Data data,
             final Supplier<Optional<String>> signInMissing,
             final WebAuthn webauthn,
-            final ExampleValues exampleValues) {
+            final ExampleValues exampleValues,
+            final Supplier<String> minecraftHeadBaseUrl) {
         this.requireSession = requireSession;
         this.session = session;
         this.credentials = credentials;
@@ -49,6 +51,7 @@ public final class Profile {
         this.signInMissing = signInMissing;
         this.webauthn = webauthn;
         this.exampleValues = exampleValues;
+        this.minecraftHeadBaseUrl = minecraftHeadBaseUrl;
     }
 
     public void messageExamples(final Context ctx) {
@@ -82,7 +85,8 @@ public final class Profile {
             @Nullable String relyingPartyId,
             @Nullable Instant stepUpUntil,
             List<StepUpHold> stepUpHolds,
-            @Nullable String discordAvatarUrl) {}
+            @Nullable String discordAvatarUrl,
+            String minecraftHeadBaseUrl) {}
 
     public record Authenticator(Instant addedAt, @Nullable Instant lastUsedAt) {}
 
@@ -136,9 +140,10 @@ public final class Profile {
         if (found.isEmpty()) {
             ctx.json(new Me(
                     false, null, null, null, null, null, missing, null, null, offered(), null, null, null, null, HOLDS,
-                    null));
+                    null, ""));
             return;
         }
+        final String headBaseUrl = minecraftHeadBaseUrl.get();
         final Sessions.Session who = found.get();
         // Only this route returns the CSRF token.
         ctx.json(new Me(
@@ -157,6 +162,7 @@ public final class Profile {
                 webauthn.relyingPartyId(),
                 who.stepUpUntil(),
                 HOLDS,
-                avatarOf(who.signedInDiscordId()).orElse(null)));
+                avatarOf(who.signedInDiscordId()).orElse(null),
+                headBaseUrl));
     }
 }

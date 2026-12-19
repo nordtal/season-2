@@ -1,15 +1,26 @@
 import { CheckIcon, InfoIcon, PlusIcon } from "@/components/ui/icons"
-import { type ReactNode, useMemo, useRef, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
 import { FilterBar, SearchField } from "@/components/steward/filter-bar"
 import { NamespaceBadge, ReferenceDetailsBody } from "@/components/steward/game-reference"
-import { Mark } from "@/components/steward/reference-picker"
+import { Chip, Mark } from "@/components/steward/reference-picker"
+import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { Hint } from "@/components/steward/status"
+import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { ConfigReference, GameData, GameIcons } from "@/lib/api"
-import { type Choice, type Choices, matching, namespaceOf, namespacesOf, resolveGameReference } from "@/lib/references"
+import { usePersonIdentity, usePersonSearch } from "@/lib/queries"
+import {
+  type Choice,
+  type Choices,
+  matching,
+  namespaceOf,
+  namespacesOf,
+  peopleChoices,
+  resolveGameReference,
+} from "@/lib/references"
 import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 
@@ -57,6 +68,23 @@ export function PickerOptions({
   onClear: () => void
 }) {
   const [query, setQuery] = useState("")
+  const [debouncedQuery, setDebouncedQuery] = useState("")
+  const isDiscordUser = reference.to === "DISCORD_USER"
+  useEffect(() => {
+    if (!isDiscordUser) return undefined
+    const trimmed = query.trim()
+    if (trimmed === "") return undefined
+    const timer = window.setTimeout(() => setDebouncedQuery(trimmed), 200)
+    return () => window.clearTimeout(timer)
+  }, [isDiscordUser, query])
+  const effectiveQuery = query.trim() === "" ? "" : debouncedQuery
+  const personSearch = usePersonSearch(effectiveQuery, isDiscordUser)
+  const discordSearchWaiting =
+    isDiscordUser && (query.trim() !== debouncedQuery || personSearch.isPending || personSearch.isFetching)
+  const activeChoices = useMemo(
+    () => (isDiscordUser ? peopleChoices(personSearch.data) : choices),
+    [isDiscordUser, personSearch.data, choices],
+  )
   const search = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const gameList = useRef<HTMLOListElement>(null)
@@ -64,16 +92,18 @@ export function PickerOptions({
   const [tag, setTag] = useState(ALL)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
-  const namespaces = useMemo(() => namespacesOf(choices.choices), [choices.choices])
+  const namespaces = useMemo(() => namespacesOf(activeChoices.choices), [activeChoices.choices])
 
   const filtered = useMemo(() => {
-    const members = tag === ALL ? null : new Set(choices.tags.find((candidate) => candidate.id === tag)?.values ?? [])
-    const inScope = choices.choices.filter(
+    if (isDiscordUser) return discordSearchWaiting ? [] : activeChoices.choices
+    const members =
+      tag === ALL ? null : new Set(activeChoices.tags.find((candidate) => candidate.id === tag)?.values ?? [])
+    const inScope = activeChoices.choices.filter(
       (choice) =>
         (namespace === ALL || choice.id.startsWith(`${namespace}:`)) && (members === null || members.has(choice.id)),
     )
     return matching(inScope, query)
-  }, [choices, namespace, tag, query])
+  }, [isDiscordUser, discordSearchWaiting, activeChoices, namespace, tag, query])
   const asTree = choices.tree && query.trim() === "" && tag === ALL
   const isGamePicker = choices.registry !== undefined
   const visible = filtered.slice(0, SHOWN)
@@ -102,6 +132,7 @@ export function PickerOptions({
           value={query}
           onValueChange={(next) => {
             setQuery(next)
+            if (isDiscordUser && next.trim() === "") setDebouncedQuery("")
             setDetailId(null)
           }}
           label={t("steward.settings.search-in", { what: label })}
@@ -112,7 +143,13 @@ export function PickerOptions({
               const id = first.dataset.pickerSelect
               if (id) setActiveId(id)
               first.focus()
-            } else if (event.key === "Enter" && !multi && filtered[0] !== undefined && openDetailId === null) {
+            } else if (
+              event.key === "Enter" &&
+              !multi &&
+              filtered[0] !== undefined &&
+              openDetailId === null &&
+              !discordSearchWaiting
+            ) {
               event.preventDefault()
               onPick(filtered[0])
             }
@@ -373,7 +410,11 @@ export function PickerOptions({
               option
             )
           })}
-          {filtered.length === 0 ? (
+          {discordSearchWaiting ? (
+            <div className="px-2 py-3">
+              <SkeletonText width="medium" />
+            </div>
+          ) : filtered.length === 0 ? (
             <p className="px-2 py-3 text-center text-body text-muted-foreground">{t("steward.settings.no-match")}</p>
           ) : null}
           {filtered.length > SHOWN ? (
@@ -393,4 +434,52 @@ function options(list: HTMLElement | null): HTMLButtonElement[] {
 /** The selection buttons of a game picker's ordered result list, in displayed order. */
 function gameSelectButtons(list: HTMLElement | null): HTMLButtonElement[] {
   return [...(list?.querySelectorAll<HTMLButtonElement>("button[data-picker-select]") ?? [])]
+}
+
+export function DiscordUserChip({
+  value,
+  onRemove,
+  disabled,
+}: {
+  value: string
+  onRemove?: () => void
+  disabled: boolean
+}) {
+  const identity = usePersonIdentity("discord", value, true)
+  if (identity.isPending) return <SkeletonText width="short" />
+  const person = identity.data
+  const choice = person
+    ? {
+        id: person.discordId,
+        name: person.discordDisplayName ?? person.discordUsername ?? person.mcName ?? person.discordId,
+      }
+    : undefined
+  return (
+    <Chip
+      value={value}
+      choice={choice}
+      icons={undefined}
+      registry={undefined}
+      onRemove={onRemove}
+      disabled={disabled}
+    />
+  )
+}
+
+export function DiscordUserMark({ value, named = false }: { value: string; named?: boolean }) {
+  const identity = usePersonIdentity("discord", value, true)
+  if (identity.isPending) return <Skeleton className="size-5" />
+  const person = identity.data
+  if (!person) {
+    return named ? (
+      <span className="inline-flex min-w-0 items-center gap-1">
+        <TERM_ICON.warning aria-hidden className="size-3 shrink-0 text-warning" />
+        <span className="truncate text-caption">{value}</span>
+      </span>
+    ) : (
+      <TERM_ICON.warning aria-label={value} className="size-3 shrink-0 text-warning" />
+    )
+  }
+  const name = person.discordDisplayName ?? person.discordUsername ?? person.mcName ?? person.discordId
+  return <span className="truncate text-caption">{name}</span>
 }

@@ -21,6 +21,7 @@ import eu.nordtal.season.settings.Group;
 import eu.nordtal.season.settings.MemorySettingStore;
 import eu.nordtal.season.settings.network.NetworkSettings;
 import eu.nordtal.season.steward.ErrorHandlers;
+import eu.nordtal.season.steward.PackagedCatalog;
 import eu.nordtal.season.steward.WireJson;
 import eu.nordtal.season.steward.config.WebSpec;
 import eu.nordtal.season.steward.texts.WebTexts;
@@ -47,6 +48,7 @@ class SettingsApiTest {
 
     private final MemorySettingStore store = new MemorySettingStore();
     private final List<String> asked = new ArrayList<>();
+    private final List<String> restartMarks = new ArrayList<>();
     private ServerTrial.Verdict verdict = new ServerTrial.Verdict(ServerTrial.Verdict.Kind.TAKEN, null);
     private Javalin web = Javalin.create();
 
@@ -430,15 +432,109 @@ class SettingsApiTest {
         assertEquals(List.of(), store.overrides(List.of("smp")));
     }
 
+    @Test
+    void nonLiveSaveAndResetMarkRestartWhileLiveSaveDoesNot() throws Exception {
+        final Group<ExampleGroupSpec> live =
+                Group.of("live", ExampleGroupSpec.class).whileRunning();
+        store.settings("smp").load(EXAMPLE);
+        store.settings("smp").load(live);
+
+        final HttpResponse<String> saved = save("{\"motd\": \"Changed\"}");
+        assertEquals(200, saved.statusCode(), saved.body());
+        assertEquals(List.of("smp:SETTING:smp/example"), restartMarks);
+
+        restartMarks.clear();
+        final String resetRevision = JsonParser.parseString(saved.body())
+                .getAsJsonObject()
+                .getAsJsonObject("document")
+                .get("revision")
+                .getAsString();
+        final HttpResponse<String> reset = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web.port() + "/settings/smp/example"))
+                                .POST(HttpRequest.BodyPublishers.ofString("{\"revision\":\"" + resetRevision
+                                        + "\",\"changes\":{\"motd\":{\"reset\":\"Nordtal\"}}}"))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, reset.statusCode(), reset.body());
+        assertEquals(List.of("smp:SETTING:smp/example"), restartMarks);
+
+        restartMarks.clear();
+        final String liveRevision = JsonParser.parseString(read("smp", "live").body())
+                .getAsJsonObject()
+                .get("revision")
+                .getAsString();
+        final HttpResponse<String> liveSaved = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + web.port() + "/settings/smp/live"))
+                                .POST(HttpRequest.BodyPublishers.ofString(
+                                        "{\"revision\":\"" + liveRevision + "\",\"changes\":{\"motd\":\"Instant\"}}"))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, liveSaved.statusCode(), liveSaved.body());
+        assertEquals(List.of(), restartMarks);
+    }
+
+    @Test
+    void networkNonLiveSaveMarksEachConsumerService() throws Exception {
+        final Group<ExampleGroupSpec> shared =
+                Group.of("shared", ExampleGroupSpec.class).networkWide();
+        store.settings("steward").load(shared);
+        store.settings("smp").load(shared);
+        store.settings("proxy").load(shared);
+        startServer();
+        final String revision = JsonParser.parseString(read("network", "shared").body())
+                .getAsJsonObject()
+                .get("revision")
+                .getAsString();
+
+        final HttpResponse<String> answer = HttpClient.newHttpClient()
+                .send(
+                        HttpRequest.newBuilder(
+                                        URI.create("http://127.0.0.1:" + web.port() + "/settings/network/shared"))
+                                .POST(HttpRequest.BodyPublishers.ofString(
+                                        "{\"revision\":\"" + revision + "\",\"changes\":{\"motd\":\"Shared\"}}"))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, answer.statusCode(), answer.body());
+        assertEquals(
+                List.of("proxy:SETTING:network/shared", "smp:SETTING:network/shared", "steward:SETTING:network/shared"),
+                restartMarks);
+    }
+
+    @Test
+    void batchSaveMarksNonLiveGroupsAndSkipsLiveOnes() throws Exception {
+        final Group<ExampleGroupSpec> live =
+                Group.of("live", ExampleGroupSpec.class).whileRunning();
+        store.settings("smp").load(EXAMPLE);
+        store.settings("smp").load(live);
+        final String rev = SettingsDocument.revisionOf(store.overrides(List.of("smp")));
+        startServer();
+
+        final HttpResponse<String> answer = putBatch("{\"groups\":["
+                + "{\"service\":\"smp\",\"name\":\"example\",\"revision\":\"" + rev
+                + "\",\"changes\":{\"motd\":\"Restart\"}},"
+                + "{\"service\":\"smp\",\"name\":\"live\",\"revision\":\"" + rev
+                + "\",\"changes\":{\"motd\":\"Live\"}}"
+                + "]}");
+
+        assertEquals(200, answer.statusCode(), answer.body());
+        assertEquals(List.of("smp:SETTING:smp/example"), restartMarks);
+    }
+
     private SettingsApi api() {
         return new SettingsApi(
                 store,
-                new AgentClient(new InternalClient(AgentWire.SERVICE, "http://127.0.0.1:1", "", Duration.ofSeconds(1))),
+                PackagedCatalog.uncached(new AgentClient(
+                        new InternalClient(AgentWire.SERVICE, "http://127.0.0.1:1", "", Duration.ofSeconds(1)))),
                 unread(),
                 (service, change, actor) -> {
                     asked.add(service);
                     return verdict;
-                });
+                },
+                null,
+                (service, kind, key, actor) -> restartMarks.add(service + ":" + kind + ":" + key));
     }
 
     private void startServer() {

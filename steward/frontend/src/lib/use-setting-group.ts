@@ -509,7 +509,7 @@ export function useSettingGroup<G extends GroupId>(
             clearSavedDraft(id, saving, { base: revision, saved: saved.document.revision })
             setRestartDue(saved.reload.status === "RESTART_REQUIRED")
             options?.onSaved?.(saved)
-            announceSave(label, saved.reload, group.service)
+            announceSave(label, saved.reload)
           },
           (error) => {
             if (error instanceof Error) options?.onRefused?.(error)

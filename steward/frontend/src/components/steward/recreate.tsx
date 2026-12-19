@@ -2,13 +2,15 @@ import { TERM_ICON } from "@/components/steward/term-icons"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import type { RestartPending, Service } from "@/lib/api"
+import { relative } from "@/lib/format"
 import { useAgent, useAskForRun, useServices } from "@/lib/queries"
+import { pendingRestartServices, recreatablePendingServices } from "@/lib/restart-pending"
 import { lockTitle, touches, useRunLock } from "@/lib/run-lock"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Hint, StatusBadge, restingMode, runKind } from "@/components/steward/status"
-import { useRestartPending } from "@/lib/restart-pending"
 import { message, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -136,22 +138,122 @@ export function useRecreateGate(service: string): { unavailable: boolean; title:
   return { unavailable, title }
 }
 
+/** Tooltip body showing when the pending restart was marked and which saved changes wait for it. */
+function RestartPendingTooltip({ service, pending }: { service: string; pending: RestartPending }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-caption font-medium text-popover-foreground">
+        {t("steward.service-page.restart-pending-detail", { service: serviceTitle(service) })}
+      </p>
+      <p className="text-caption text-muted-foreground">{relative(pending.since)}</p>
+      {pending.reasons.length > 0 ? (
+        <ul className="flex flex-col gap-0.5 pt-0.5">
+          {pending.reasons.map((reason) => (
+            <li key={`${reason.kind}:${reason.key}`} className="font-mono text-caption text-popover-foreground">
+              {reason.key}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+/** Compact amber status badge shown on service rows and pages when saved changes wait for a restart. */
+export function RestartPendingBadge({ service, pending }: { service: string; pending: RestartPending }) {
+  return (
+    <StatusBadge tone="warn" tipContent={<RestartPendingTooltip service={service} pending={pending} />}>
+      {t("steward.service-page.restart-pending")}
+    </StatusBadge>
+  )
+}
+
 /**
  * The service page's mark for a saved setting or plugin file that waits for a restart, with the restart beside it. The
  * restart is a Recreate run, which warns the players and counts down before the container goes.
  */
-export function RestartPendingCue({ service, startedAt }: { service: string; startedAt: string | undefined }) {
-  const pending = useRestartPending(service, startedAt)
+export function RestartPendingCue({ service, pending }: { service: string; pending: RestartPending | undefined }) {
   if (!pending) return null
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-2">
-      <StatusBadge
-        tone="warn"
-        tipContent={t("steward.service-page.restart-pending-detail", { service: serviceTitle(service) })}
-      >
-        {t("steward.service-page.restart-pending")}
-      </StatusBadge>
+      <RestartPendingBadge service={service} pending={pending} />
       <RecreateButton service={service} label={t("steward.service-page.apply-and-restart")} />
     </span>
+  )
+}
+
+/** Submits one combined Recreate run for every pending service that can be recreated right now. */
+export function BatchRecreateButton({
+  services,
+  variant = "outline",
+  size,
+  className,
+  label = t("steward.service-page.apply-and-restart"),
+}: {
+  services: readonly Service[] | undefined
+  variant?: "default" | "outline"
+  size?: "default" | "xs"
+  className?: string
+  label?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const agent = useAgent()
+  const runLock = useRunLock()
+  const ask = useAskForRun()
+  const pending = pendingRestartServices(services)
+
+  if (pending.every((each) => each.service === "steward-agent")) return null
+
+  const { eligible, skipped } = recreatablePendingServices(services, runLock.run)
+  const unreachable = agent.data?.available === true && agent.data.reachable === false
+  const agentUnavailable = agent.data?.available === false || unreachable || agent.isError
+  const unavailable = agentUnavailable || eligible.length === 0
+  const agentTitle =
+    agent.data?.available === false
+      ? agent.data.reason && message(agent.data.reason)
+      : unreachable
+        ? t("steward.service-page.agent-silent")
+        : agent.isError
+          ? t("steward.service-page.agent-unknown")
+          : agent.data?.available === true
+            ? undefined
+            : t("steward.service-page.agent-not-yet")
+  const skipTitle =
+    eligible.length === 0
+      ? skipped.some((entry) => entry.reason === "locked")
+        ? runLock.title
+        : skipped.some((entry) => entry.reason === "resting")
+          ? t("steward.service-page.resting-first")
+          : undefined
+      : undefined
+  const title = agentTitle ?? skipTitle
+  const names = eligible.map((each) => serviceTitle(each.service)).join(", ")
+
+  return (
+    <>
+      <Hint tip={title}>
+        <Button
+          variant={variant}
+          size={size}
+          className={className}
+          disabled={unavailable}
+          onClick={() => setOpen(true)}
+        >
+          <TERM_ICON.recreate className="size-3" aria-hidden />
+          <span>{label}</span>
+        </Button>
+      </Hint>
+      <AskThenAct
+        open={open}
+        onOpenChange={setOpen}
+        title={t("steward.service-page.recreate-title", { service: names })}
+        action={runKind("RECREATE")}
+        act={() =>
+          ask
+            .mutateAsync({ kind: "RECREATE", services: eligible.map((each) => each.service) })
+            .then((run) => toast.success(t("steward.operations.entered", { kind: runKind("RECREATE"), run: run.id })))
+        }
+      />
+    </>
   )
 }

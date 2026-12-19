@@ -15,6 +15,7 @@ import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.audit.AuditEntry;
 import eu.nordtal.season.database.audit.AuditLine;
 import eu.nordtal.season.database.audit.JournalAction;
+import eu.nordtal.season.database.setting.RestartMarkStore;
 import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.messages.Messages;
@@ -51,6 +52,7 @@ class PluginFilesForwardTest {
     private AgentStandIn agent;
     private Javalin server;
     private StackApi api;
+    private RestartMarkStore restartMarks;
     private Path config;
     private final List<AuditLine> journal = new ArrayList<>();
     private final HttpClient http = HttpClient.newHttpClient();
@@ -72,6 +74,7 @@ class PluginFilesForwardTest {
         });
         final AgentClient client = new AgentClient(agent.client());
         final var database = TestDatabase.fresh().dataSource();
+        restartMarks = RestartMarkStore.using(database);
         api = StackServer.over(
                 client,
                 FakeDirectories.updates(),
@@ -170,6 +173,7 @@ class PluginFilesForwardTest {
         assertTrue(refused.body().contains("column"), refused.body());
         assertEquals("use-mysql: false\n", Files.readString(config));
         assertTrue(journal.isEmpty());
+        assertTrue(restartMarks.listFor("smp").isEmpty());
     }
 
     @Test
@@ -218,6 +222,10 @@ class PluginFilesForwardTest {
         assertEquals(
                 new JournalDetail.SettingsSaved("smp", "CoreProtect/config.yml"),
                 journal.getFirst().detail());
+        final List<RestartMarkStore.RestartMark> marks = restartMarks.listFor("smp");
+        assertEquals(1, marks.size());
+        assertEquals(RestartMarkStore.SourceKind.PLUGIN_FILE, marks.getFirst().kind());
+        assertEquals("CoreProtect/config.yml", marks.getFirst().key());
     }
 
     @Test
@@ -229,6 +237,7 @@ class PluginFilesForwardTest {
         assertFalse(JsonParser.parseString(refused.body()).getAsJsonObject().has("where"), refused.body());
         assertEquals("use-mysql: false\n", Files.readString(config));
         assertTrue(journal.isEmpty());
+        assertTrue(restartMarks.listFor("smp").isEmpty());
     }
 
     @Test

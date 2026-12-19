@@ -12,6 +12,7 @@ import eu.nordtal.season.database.inbox.MessagePreview;
 import eu.nordtal.season.database.message.AdminBlockStore;
 import eu.nordtal.season.database.message.MessageOverrideStore;
 import eu.nordtal.season.database.npc.Npc;
+import eu.nordtal.season.database.setting.RestartMarkStore;
 import eu.nordtal.season.database.setting.SettingStore;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.internalapi.InternalClient;
@@ -181,6 +182,7 @@ public final class StackApi implements AutoCloseable {
                 documentStore,
                 announcements,
                 settings,
+                RestartMarkStore.noop(),
                 null,
                 List::of,
                 trial,
@@ -201,6 +203,7 @@ public final class StackApi implements AutoCloseable {
             final DocumentStore documentStore,
             final AnnouncementBook announcements,
             final SettingStore settings,
+            final RestartMarkStore restartMarkStore,
             final eu.nordtal.season.database.pack.@Nullable PublishedPackStore publishedPacks,
             final Supplier<List<Npc>> npcs,
             final ServerTrial trial,
@@ -212,10 +215,13 @@ public final class StackApi implements AutoCloseable {
         this.driftRefresh = scheduler.serial();
         this.updates = updates;
         this.plugins = plugins;
-        final PackagedCatalog catalog = PackagedCatalog.cached(agent, clock, PACKAGED_CATALOG_TTL);
-        this.settings = new SettingsApi(settings, catalog, messageOverrides, trial);
         this.agent = agent;
         this.nightly = nightly;
+        this.topology = new Refreshed<>(agent::topology, TOPOLOGY_TTL, driftRefresh, clock::instant);
+        final RestartMarks restartMarks = new RestartMarks(restartMarkStore, agent, this.topology::get);
+        this.plugins.bindRestartMarker(restartMarks);
+        final PackagedCatalog catalog = PackagedCatalog.cached(agent, clock, PACKAGED_CATALOG_TTL);
+        this.settings = new SettingsApi(settings, catalog, messageOverrides, trial, null, restartMarks);
         this.documents = new DocumentsApi(catalog, documentStore, settings, messageOverrides, adminBlocks);
         this.messages = new MessagesApi(
                 catalog, messageOverrides, settings, documents, announcements::all, announcements::templates, npcs);
@@ -223,8 +229,7 @@ public final class StackApi implements AutoCloseable {
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);
-        this.topology = new Refreshed<>(agent::topology, TOPOLOGY_TTL, driftRefresh, clock::instant);
-        this.serviceRows = new ServiceRows(agent, this.topology::get, updates, online, mode, clock);
+        this.serviceRows = new ServiceRows(agent, this.topology::get, updates, online, mode, restartMarks, clock);
         this.drift = new Refreshed<>(
                 () -> new Drift(agent.images(), clock.instant()), DRIFT_TTL, driftRefresh, clock::instant);
         final Executor availableRefresh = scheduler.serial();
@@ -442,7 +447,8 @@ public final class StackApi implements AutoCloseable {
                             serviceRows.moving(),
                             topology,
                             serviceRows.inactiveServer(),
-                            serviceRows.observeHealth(container))
+                            serviceRows.observeHealth(container),
+                            serviceRows.restartPending(container))
                     .detailed(
                             container.digests() == null ? List.of() : container.digests(),
                             hasPlugins,

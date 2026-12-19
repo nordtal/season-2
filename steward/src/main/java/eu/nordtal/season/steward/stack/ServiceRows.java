@@ -3,6 +3,7 @@ package eu.nordtal.season.steward.stack;
 import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.online.OnlinePlayer;
+import eu.nordtal.season.database.setting.RestartMarkStore;
 import eu.nordtal.season.database.update.ServiceHold;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateRequest;
@@ -39,6 +40,7 @@ public final class ServiceRows {
     private final ServicesApi players;
     private final Supplier<Optional<SeasonMode>> mode;
     private final HealthTracker healthTracker;
+    private final RestartMarks restartMarks;
     private final Clock clock;
 
     /** @param mode the active game mode, empty while it cannot be read */
@@ -48,6 +50,7 @@ public final class ServiceRows {
             final UpdateDirectory updates,
             final ServicesApi players,
             final Supplier<Optional<SeasonMode>> mode,
+            final RestartMarks restartMarks,
             final Clock clock) {
         this.agent = agent;
         this.topology = topology;
@@ -55,11 +58,17 @@ public final class ServiceRows {
         this.players = players;
         this.mode = mode;
         this.healthTracker = new HealthTracker();
+        this.restartMarks = Objects.requireNonNull(restartMarks, "restartMarks");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     HealthTracker.@Nullable HealthProof observeHealth(final AgentWire.Container container) {
         return healthTracker.observe(container, clock.instant());
+    }
+
+    @Nullable
+    RestartPending restartPending(final AgentWire.Container container) {
+        return restartMarks.evaluateFor(container);
     }
 
     /**
@@ -71,6 +80,7 @@ public final class ServiceRows {
      * @param lastRun the last run of a one-shot, absent while it runs, before its first run and for other services
      * @param alert {@code DOWN} where {@link StackAlerts#down} finds the row down, else absent
      * @param restarts how often Docker restarted it since it was last started on purpose, absent for none
+     * @param restartPending saved non-live settings or plugin files waiting for a restart, absent when none
      */
     public record Service(
             String service,
@@ -97,6 +107,7 @@ public final class ServiceRows {
             Alert.@Nullable Level alert,
             @Nullable String startedAt,
             @Nullable Integer restarts,
+            @Nullable RestartPending restartPending,
             @Nullable Long memoryBytes,
             @Nullable Long memoryLimitBytes,
             @Nullable Double cpuPercent,
@@ -151,6 +162,7 @@ public final class ServiceRows {
                     alert,
                     startedAt,
                     restarts,
+                    restartPending,
                     memoryBytes,
                     memoryLimitBytes,
                     cpuPercent,
@@ -205,6 +217,17 @@ public final class ServiceRows {
 
     public record Connected(String uuid, String name) {}
 
+    /** Saved non-live settings or plugin files that need a container restart to take effect. */
+    public record RestartPending(Instant since, List<RestartReason> reasons) {
+
+        public RestartPending {
+            reasons = List.copyOf(reasons);
+        }
+    }
+
+    /** One saved setting group or plugin file waiting for a container restart. */
+    public record RestartReason(RestartMarkStore.SourceKind kind, String key, Instant markedAt) {}
+
     List<Service> rows(final ImageResult drift) {
         return table(drift).rows();
     }
@@ -227,9 +250,13 @@ public final class ServiceRows {
         final Set<String> moving = moving();
         final AgentWire.Topology topology = topology();
         final @Nullable String inactive = inactiveServer();
+        final Map<String, List<RestartMarkStore.RestartMark>> marks = restartMarks.allByService();
         final List<Service> all = new ArrayList<>();
         for (final AgentWire.Container container : containers.containers()) {
-            all.add(describe(container, drift, counts, holds, moving, topology, inactive, observeHealth(container)));
+            final @Nullable RestartPending pending =
+                    restartMarks.evaluate(container, marks.getOrDefault(container.service(), List.of()));
+            all.add(describe(
+                    container, drift, counts, holds, moving, topology, inactive, observeHealth(container), pending));
         }
         return new Table(List.copyOf(all), Set.copyOf(moving));
     }
@@ -311,6 +338,20 @@ public final class ServiceRows {
             final AgentWire.Topology topology,
             final @Nullable String inactive,
             final HealthTracker.@Nullable HealthProof healthProof) {
+        return describe(container, drift, counts, holds, moving, topology, inactive, healthProof, null);
+    }
+
+    /** Returns the row of {@code container} with monotonic {@code healthProof} and pending restart marks. */
+    static Service describe(
+            final AgentWire.Container container,
+            final ImageResult drift,
+            final ServicesApi.Online counts,
+            final Map<String, ServiceHold> holds,
+            final Set<String> moving,
+            final AgentWire.Topology topology,
+            final @Nullable String inactive,
+            final HealthTracker.@Nullable HealthProof healthProof,
+            final @Nullable RestartPending restartPending) {
         final String service = container.service();
         final @Nullable Boolean inactiveMode = service.equals(inactive) ? Boolean.TRUE : null;
         final ServiceHold hold = holds.get(service);
@@ -320,15 +361,7 @@ public final class ServiceRows {
         final @Nullable Boolean oneShot = topology.oneShots().contains(service) ? Boolean.TRUE : null;
         final @Nullable LastRun lastRun = oneShot == null ? null : lastRun(container);
         final @Nullable String health = running ? container.health() : null;
-        final boolean down = StackAlerts.down(reading(
-                service,
-                container.state(),
-                health,
-                purpose(service, standby, inactiveMode, hold, oneShot, moving),
-                lastRun == null ? null : lastRun.exitCode(),
-                false,
-                0,
-                null));
+        final boolean down = isDown(container, health, standby, inactiveMode, hold, oneShot, lastRun, moving);
         final AgentWire.@Nullable Service declared = declaredService(topology, service);
         final AgentWire.ServiceGroup group =
                 declared != null && declared.group() != null ? declared.group() : AgentWire.ServiceGroup.INFRASTRUCTURE;
@@ -361,6 +394,7 @@ public final class ServiceRows {
                 down ? Alert.Level.DOWN : null,
                 running ? container.startedAt() : null,
                 container.restarts() > 0 ? container.restarts() : null,
+                restartPending,
                 sample == null ? null : sample.memoryBytes(),
                 sample == null ? null : sample.memoryLimitBytes(),
                 sample == null ? null : sample.cpuPercent(),
@@ -369,6 +403,27 @@ public final class ServiceRows {
                 null,
                 null,
                 null);
+    }
+
+    private static boolean isDown(
+            final AgentWire.Container container,
+            final @Nullable String health,
+            final @Nullable Boolean standby,
+            final @Nullable Boolean inactiveMode,
+            final @Nullable ServiceHold hold,
+            final @Nullable Boolean oneShot,
+            final @Nullable LastRun lastRun,
+            final Set<String> moving) {
+        final String service = container.service();
+        return StackAlerts.down(reading(
+                service,
+                container.state(),
+                health,
+                purpose(service, standby, inactiveMode, hold, oneShot, moving),
+                lastRun == null ? null : lastRun.exitCode(),
+                false,
+                0,
+                null));
     }
 
     private static AgentWire.@Nullable Service declaredService(

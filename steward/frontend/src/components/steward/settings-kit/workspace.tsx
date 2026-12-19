@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button"
 import { enrichMilestonesChanges } from "@/components/steward/settings-topics/milestone-track-helpers"
 import { announceSave } from "@/lib/announce-save"
 import { onFieldJump } from "@/lib/field-jump"
-import { markRestartPending } from "@/lib/restart-pending"
 import { ApiError, errorMessage, type ConfigDocument, type ConfigGroupSaveRequest } from "@/lib/api"
 import { clearDraft, clearSavedDraft, draftRevision, useAllDrafts } from "@/lib/drafts"
 import { configDocumentOptions, useSaveConfigBatch } from "@/lib/queries-settings"
@@ -407,9 +406,6 @@ export function SettingsWorkspace({
             })
           }
         })
-        for (const item of result.groups) {
-          if (item.reload.status === "RESTART_REQUIRED") markRestartPending(item.document.service)
-        }
         const restart = result.groups.find((item) => item.reload.status === "RESTART_REQUIRED")
         const reload = (restart ?? result.groups[0])?.reload
         if (reload !== undefined) announceSave(t("steward.settings.settings-saved", { count: totalSaved }), reload)

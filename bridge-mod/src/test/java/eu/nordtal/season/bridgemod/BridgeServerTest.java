@@ -1,10 +1,15 @@
 package eu.nordtal.season.bridgemod;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.http.DefaultHttpHeaders;
+import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
+import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import java.net.ConnectException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -128,5 +133,50 @@ class BridgeServerTest {
             }
             assertThrows(ConnectException.class, () -> new Socket(other, server.port()).close());
         }
+    }
+
+    @Test
+    void aRawTcpClientWithoutWebSocketHandshakeIsClosedCleanlyAfterTheWait() throws Exception {
+        try (BridgeServer server = server();
+                Socket raw = new Socket(InetAddress.getLoopbackAddress(), server.port())) {
+            raw.setSoTimeout(5_000);
+            // Without an HTTP upgrade, closing must drop TCP directly with no WebSocket close frame bytes.
+            assertEquals(-1, raw.getInputStream().read());
+        }
+    }
+
+    @Test
+    void framesClosesChannelCleanlyOnPipelineException() {
+        final Session session = new Session("secret"::equals, request -> CompletableFuture.completedFuture(null));
+        final BridgeServer.Frames frames = new BridgeServer.Frames(session);
+        final EmbeddedChannel channel = new EmbeddedChannel(frames);
+
+        channel.pipeline().fireExceptionCaught(new IllegalStateException("corrupt frame"));
+        channel.checkException();
+        assertFalse(channel.isActive());
+    }
+
+    @Test
+    void framesTracksHandshakeCompletionAndSkipsReplyOnClosedChannel() {
+        final CompletableFuture<Void> pending = new CompletableFuture<>();
+        final Session session = new Session("secret"::equals, request -> pending);
+        final BridgeServer.Frames frames = new BridgeServer.Frames(session);
+        final EmbeddedChannel channel = new EmbeddedChannel(frames);
+
+        assertFalse(frames.handshakeComplete());
+        channel.pipeline()
+                .fireUserEventTriggered(
+                        new WebSocketServerProtocolHandler.HandshakeComplete("/", new DefaultHttpHeaders(), null));
+        assertTrue(frames.handshakeComplete());
+
+        channel.writeInbound(new TextWebSocketFrame("{\"op\":\"hello\",\"token\":\"secret\"}"));
+        channel.runPendingTasks();
+        assertEquals("{\"ok\":true}", ((TextWebSocketFrame) channel.readOutbound()).text());
+
+        channel.writeInbound(new TextWebSocketFrame("{\"id\":1,\"op\":\"actionbar\",\"text\":\"hi\"}"));
+        channel.close().syncUninterruptibly();
+        pending.complete(null);
+        channel.runPendingTasks();
+        assertNull(channel.readOutbound());
     }
 }

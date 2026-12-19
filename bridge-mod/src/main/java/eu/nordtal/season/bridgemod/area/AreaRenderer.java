@@ -67,8 +67,14 @@ final class AreaRenderer {
     private static final int ACTIVE_LABEL_BACKDROP = 0xC8101820;
     private static final int LABEL_TEXT = 0xD0DDEBFA;
     private static final int LABEL_BACKDROP = 0x70000000;
+    private static final FootprintCache FOOTPRINTS = new FootprintCache();
 
     private AreaRenderer() {}
+
+    /** Drops cached polygon outlines and triangulations, for example on disconnect or server switch. */
+    static void clearCache() {
+        FOOTPRINTS.clear();
+    }
 
     /** Submits the active session and enabled admin overlay regions for this frame, seen from {@code camera}. */
     static void submit(
@@ -236,7 +242,8 @@ final class AreaRenderer {
             final AreaPolygon polygon,
             final double eyeY,
             final int alpha) {
-        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final List<PolygonFootprint.Point> outline =
+                FOOTPRINTS.of(polygon.corners()).outline();
         final float y1 = (float) AreaTargeting.wallBottom(polygon);
         final float y2 = (float) AreaTargeting.wallTop(polygon);
         final float marked = eyeLine(polygon, eyeY);
@@ -254,7 +261,8 @@ final class AreaRenderer {
 
     private static void readOnlyFaces(
             final Matrix4f matrix, final VertexConsumer faces, final AreaPolygon polygon, final int alpha) {
-        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final FootprintCache.Compiled footprint = FOOTPRINTS.of(polygon.corners());
+        final List<PolygonFootprint.Point> outline = footprint.outline();
         final float y1 = (float) AreaTargeting.wallBottom(polygon);
         final float y2 = (float) AreaTargeting.wallTop(polygon);
         final int rgb = polygon.color();
@@ -264,7 +272,7 @@ final class AreaRenderer {
             quad(matrix, faces, a.x(), y1, a.z(), b.x(), y1, b.z(), b.x(), y2, b.z(), a.x(), y2, a.z(), rgb, alpha);
         }
         if (polygon.heights()) {
-            final List<int[]> triangles = PolygonFootprint.triangulate(outline);
+            final List<int[]> triangles = footprint.triangles();
             cap(matrix, faces, outline, triangles, y1, rgb, alpha, false);
             cap(matrix, faces, outline, triangles, y2, rgb, alpha, true);
         }
@@ -398,7 +406,8 @@ final class AreaRenderer {
             final AreaPolygon polygon,
             final int rgb,
             final double eyeY) {
-        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final List<PolygonFootprint.Point> outline =
+                FOOTPRINTS.of(polygon.corners()).outline();
         final float y1 = (float) AreaTargeting.wallBottom(polygon);
         final float y2 = (float) AreaTargeting.wallTop(polygon);
         final float marked = eyeLine(polygon, eyeY);
@@ -501,7 +510,8 @@ final class AreaRenderer {
             final AreaPolygon polygon,
             final int rgb,
             final double eyeY) {
-        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final FootprintCache.Compiled footprint = FOOTPRINTS.of(polygon.corners());
+        final List<PolygonFootprint.Point> outline = footprint.outline();
         final float y1 = (float) AreaTargeting.wallBottom(polygon);
         final float y2 = (float) AreaTargeting.wallTop(polygon);
         final int alpha = polygon.heights() ? AREA_FACE_ALPHA : FLAT_FACE_ALPHA;
@@ -512,7 +522,7 @@ final class AreaRenderer {
             quad(matrix, faces, a.x(), y1, a.z(), b.x(), y1, b.z(), b.x(), y2, b.z(), a.x(), y2, a.z(), rgb, alpha);
         }
         if (polygon.heights()) {
-            final List<int[]> triangles = PolygonFootprint.triangulate(outline);
+            final List<int[]> triangles = footprint.triangles();
             cap(matrix, faces, outline, triangles, y1, rgb, alpha, false);
             cap(matrix, faces, outline, triangles, y2, rgb, alpha, true);
         }
@@ -573,7 +583,8 @@ final class AreaRenderer {
                 final List<Corner> corners = polygon.corners();
                 final Corner from = corners.get(edge.edge());
                 final Corner to = corners.get((edge.edge() + 1) % corners.size());
-                final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(corners);
+                final List<PolygonFootprint.Point> outline =
+                        FOOTPRINTS.of(corners).outline();
                 final boolean matching = outline.size() == corners.size();
                 final PolygonFootprint.Point a = matching
                         ? outline.get(edge.edge())
@@ -624,9 +635,9 @@ final class AreaRenderer {
             final AreaPolygon polygon,
             final boolean top,
             final int rgb) {
-        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final FootprintCache.Compiled footprint = FOOTPRINTS.of(polygon.corners());
         final float y = (float) (top ? AreaTargeting.wallTop(polygon) : AreaTargeting.wallBottom(polygon));
-        cap(matrix, faces, outline, PolygonFootprint.triangulate(outline), y, rgb, HIGHLIGHT_FACE_ALPHA, top);
+        cap(matrix, faces, footprint.outline(), footprint.triangles(), y, rgb, HIGHLIGHT_FACE_ALPHA, top);
     }
 
     private static void capOutline(
@@ -635,7 +646,8 @@ final class AreaRenderer {
             final AreaPolygon polygon,
             final boolean top,
             final int rgb) {
-        final List<PolygonFootprint.Point> outline = PolygonFootprint.outline(polygon.corners());
+        final List<PolygonFootprint.Point> outline =
+                FOOTPRINTS.of(polygon.corners()).outline();
         final float y = (float) (top ? AreaTargeting.wallTop(polygon) : AreaTargeting.wallBottom(polygon));
         for (int i = 0; i < outline.size(); i++) {
             final PolygonFootprint.Point a = outline.get(i);

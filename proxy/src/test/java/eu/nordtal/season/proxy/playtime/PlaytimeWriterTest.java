@@ -131,6 +131,54 @@ class PlaytimeWriterTest {
                 "the 60 seconds the failed flush could not write are still owed, so the next one " + "carries all 90");
     }
 
+    @Test
+    void aFailedDisconnectFlushRetainsOnlyTheOnlineSecondsForTheNextFlush() {
+        join(PLAYER, DiscordId.of(DISCORD_ID));
+        clock.advance(Duration.ofSeconds(90));
+
+        store.failing = true;
+        final com.velocitypowered.api.proxy.Player player =
+                (com.velocitypowered.api.proxy.Player) java.lang.reflect.Proxy.newProxyInstance(
+                        getClass().getClassLoader(),
+                        new Class<?>[] {com.velocitypowered.api.proxy.Player.class},
+                        (self, method, arguments) -> {
+                            if ("getUniqueId".equals(method.getName())) {
+                                return PLAYER;
+                            }
+                            throw new UnsupportedOperationException(method.getName());
+                        });
+        writer.onDisconnect(new com.velocitypowered.api.event.connection.DisconnectEvent(
+                player, com.velocitypowered.api.event.connection.DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        store.failing = false;
+
+        clock.advance(Duration.ofHours(2));
+        assertEquals(1, writer.flushAll());
+        assertEquals(
+                List.of(DISCORD_ID + "+90"),
+                store.writes,
+                "the 90 online seconds survive the failed disconnect flush without counting the two offline hours");
+    }
+
+    @Test
+    void aStalePeriodicFlushDoesNotDoubleCountAfterAFailedDisconnect() {
+        join(PLAYER, DiscordId.of(DISCORD_ID));
+        clock.advance(Duration.ofSeconds(90));
+
+        final PlaytimeWriter.Session stale = writer.sessionOf(PLAYER);
+        store.failing = true;
+        writer.end(PLAYER);
+        store.failing = false;
+
+        assertFalse(
+                writer.flushSession(PLAYER, stale, false),
+                "a periodic flush holding a pre-disconnect reference must not write after end transferred the slice");
+        assertEquals(1, writer.flushAll());
+        assertEquals(
+                List.of(DISCORD_ID + "+90"),
+                store.writes,
+                "the 90 online seconds must be written once through pending retry, never twice");
+    }
+
     // session lifecycle
 
     @Test
@@ -196,9 +244,8 @@ class PlaytimeWriterTest {
     }
 
     private void forget(final UUID mcUuid) {
-        // Stands in for the DisconnectEvent handler, which is one flush plus one removal.
-        writer.flush(mcUuid);
-        writer.forget(mcUuid);
+        // Stands in for the DisconnectEvent handler.
+        writer.end(mcUuid);
     }
 
     // the two paths racing

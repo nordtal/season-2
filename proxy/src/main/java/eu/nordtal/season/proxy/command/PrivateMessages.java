@@ -69,7 +69,17 @@ public final class PrivateMessages {
         final RequiredArgumentBuilder<CommandSource, ?> who =
                 BrigadierCommand.requiredArgumentBuilder(PLAYER, StringArgumentType.word());
         who.suggests((context, builder) -> {
-            proxy.getAllPlayers().forEach(online -> builder.suggest(online.getUsername()));
+            final UUID self = context.getSource() instanceof Player sender ? sender.getUniqueId() : null;
+            final String prefix = builder.getRemaining().toLowerCase(Locale.ROOT);
+            for (final Player online : proxy.getAllPlayers()) {
+                if (online.getUniqueId().equals(self)) {
+                    continue;
+                }
+                final String name = online.getUsername();
+                if (name.toLowerCase(Locale.ROOT).startsWith(prefix)) {
+                    builder.suggest(name);
+                }
+            }
             return builder.buildFuture();
         });
         who.executes(context -> usage(context, usage, describe));

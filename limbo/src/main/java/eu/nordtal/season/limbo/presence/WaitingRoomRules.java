@@ -13,7 +13,9 @@ import eu.nordtal.season.papercommon.time.PaperScheduler;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -26,6 +28,7 @@ import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.plugin.Plugin;
 
 /** The event handlers that hide, mute and protect the players in the waiting room. */
@@ -40,8 +43,13 @@ public final class WaitingRoomRules implements Listener {
     private final LimboChannel channel;
     private final MessageRenderer renderer;
     private final TabList tabList;
-
     private final Identities identities;
+    private final Scheduler mainScheduler;
+
+    /** Active {@code READY} repeat tasks until the proxy answers with {@code WAIT} or the player quits. */
+    private final ConcurrentHashMap<UUID, ReadyRepeat> readyTasks = new ConcurrentHashMap<>();
+
+    private record ReadyRepeat(Scheduler.Task task, AtomicBoolean sent, AtomicBoolean waitSeen) {}
 
     public WaitingRoomRules(
             final Plugin plugin,
@@ -50,6 +58,24 @@ public final class WaitingRoomRules implements Listener {
             final LimboChannel channel,
             final MessageRenderer renderer,
             final Identities identities) {
+        this(
+                plugin,
+                world,
+                room,
+                channel,
+                renderer,
+                identities,
+                PaperScheduler.of(plugin).mainThread());
+    }
+
+    WaitingRoomRules(
+            final Plugin plugin,
+            final WaitingWorld world,
+            final WaitingRoom room,
+            final LimboChannel channel,
+            final MessageRenderer renderer,
+            final Identities identities,
+            final Scheduler mainScheduler) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.world = Objects.requireNonNull(world, "world");
         this.room = Objects.requireNonNull(room, "room");
@@ -57,6 +83,7 @@ public final class WaitingRoomRules implements Listener {
         this.identities = Objects.requireNonNull(identities, "identities");
         this.renderer = renderer;
         this.tabList = new TabList(renderer);
+        this.mainScheduler = Objects.requireNonNull(mainScheduler, "mainScheduler");
     }
 
     /** Sends the tab list to the player. */
@@ -80,24 +107,65 @@ public final class WaitingRoomRules implements Listener {
         room.receive(player);
         hideEverybodyFromEachOther(player);
         sendTabList(player);
+        startReady(player);
+    }
 
-        final AtomicReference<Scheduler.Task> repeat = new AtomicReference<>();
-        repeat.set(PaperScheduler.of(plugin).onMainEvery(PaperScheduler.TICK, LimboChannel.READY_REPEAT, () -> {
-            if (player.isOnline()) {
-                channel.sendReady(player);
-            } else {
-                final Scheduler.Task running = repeat.get();
-                if (running != null) {
-                    running.cancel();
-                }
+    /** Repeats {@code READY} for the player until the proxy answers with {@code WAIT} or the player leaves. */
+    void startReady(final Player player) {
+        final UUID uuid = player.getUniqueId();
+        stopReady(uuid);
+        final AtomicBoolean sent = new AtomicBoolean();
+        final AtomicBoolean waitSeen = new AtomicBoolean();
+        final Scheduler.Task task = mainScheduler.every(PaperScheduler.TICK, LimboChannel.READY_REPEAT, () -> {
+            if (!player.isOnline()) {
+                stopReady(uuid);
+                return;
             }
-        }));
+            channel.sendReady(player);
+            sent.set(true);
+            if (waitSeen.get()) {
+                stopReady(uuid);
+            }
+        });
+        final ReadyRepeat previous = readyTasks.put(uuid, new ReadyRepeat(task, sent, waitSeen));
+        if (previous != null) {
+            previous.task().cancel();
+        }
+    }
+
+    /** Stops repeating {@code READY} once at least one {@code READY} has gone out and {@code WAIT} arrived. */
+    public void onWait(final UUID uuid) {
+        final ReadyRepeat active = readyTasks.get(uuid);
+        if (active == null) {
+            return;
+        }
+        active.waitSeen().set(true);
+        if (active.sent().get()) {
+            stopReady(uuid);
+        }
+    }
+
+    /** Stops repeating {@code READY} for the player immediately. */
+    public void stopReady(final UUID uuid) {
+        final ReadyRepeat running = readyTasks.remove(uuid);
+        if (running != null) {
+            running.task().cancel();
+        }
     }
 
     @EventHandler
     public void onQuit(final PlayerQuitEvent event) {
         event.quitMessage(null);
-        room.forget(event.getPlayer().getUniqueId());
+        final UUID uuid = event.getPlayer().getUniqueId();
+        stopReady(uuid);
+        room.forget(uuid);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onToggleFlight(final PlayerToggleFlightEvent event) {
+        if (!event.isFlying()) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(ignoreCancelled = true)

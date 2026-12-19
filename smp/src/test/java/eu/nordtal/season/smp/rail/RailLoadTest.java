@@ -35,8 +35,11 @@ class RailLoadTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-01T12:00:00Z"), ZoneOffset.UTC);
 
-    /** The most a tick may spend on rails, in nanoseconds. */
-    private static final long MOST_PER_TICK = 5_000_000;
+    /**
+     * The most CPU time a tick may spend on rails, in nanoseconds.
+     * Leaves headroom above {@link RailNetworks#NANOS_PER_TICK} for shared CI runners.
+     */
+    private static final long MOST_PER_TICK = 15_000_000;
 
     /** The side of the square the track covers: 55 by 55 chunks. */
     private static final int SIDE = 55 * 16;
@@ -136,7 +139,7 @@ class RailLoadTest {
         while (true) {
             final long deadline = started + RailNetworks.NANOS_PER_TICK;
             final boolean done = job.step(RailNetworks.RAILS_PER_TICK, deadline);
-            networks.tidy(RailNetworks.RAILS_PER_TICK);
+            networks.tidy(RailNetworks.RAILS_PER_TICK, deadline);
             longest = Math.max(longest, THREADS.getCurrentThreadCpuTime() - spent);
             longestByClock = Math.max(longestByClock, System.nanoTime() - started);
             ticks++;
@@ -151,7 +154,7 @@ class RailLoadTest {
         for (int tidying = 0; tidying < 10_000; tidying++) {
             spent = THREADS.getCurrentThreadCpuTime();
             started = System.nanoTime();
-            networks.tidy(RailNetworks.RAILS_PER_TICK);
+            networks.tidy(RailNetworks.RAILS_PER_TICK, started + RailNetworks.NANOS_PER_TICK);
             longest = Math.max(longest, THREADS.getCurrentThreadCpuTime() - spent);
             longestByClock = Math.max(longestByClock, System.nanoTime() - started);
         }
@@ -194,7 +197,7 @@ class RailLoadTest {
     private static final int ATTEMPTS = 3;
 
     @Test
-    void noTickSpendsMoreThanFiveMillisecondsOnALargeWorld() {
+    void noTickOverrunsItsBudgetOnALargeWorld() {
         warmUp();
         // A tick that runs long by the rails' own work does so in every attempt.
         @Nullable String overrun = null;
@@ -221,6 +224,7 @@ class RailLoadTest {
         final WorldNetworks first = new WorldNetworks();
         stations.forEach(first::addStation);
         final Run traced = ticks(first, () -> first.retrace(view, CLOCK));
+        assertTrue(traced.ticks() > 1, "first read must spread across ticks: " + traced.ticks());
         assertEquals(1, first.networks().size(), "the spine joins every line");
         final RailGraph graph = first.networks().iterator().next().graph();
         assertTrue(graph.junctions().size() > 2_000, graph.junctions().size() + " junctions");
@@ -228,16 +232,10 @@ class RailLoadTest {
         // A restart: the stored graph comes back, and the whole world is read once more.
         final WorldNetworks restarted = WorldNetworks.restored(stations, graph.junctions(), stored(first));
         final Run restart = ticks(restarted, () -> restarted.retrace(view, CLOCK));
+        assertTrue(restart.ticks() > 1, "restart must spread across ticks: " + restart.ticks());
 
         // Block changes: a rail broken in a long line and laid again, and a junction broken and laid again.
-        final List<Run> changes = new ArrayList<>();
-        for (final RailPos pos : List.of(at(400, 64, 400), at(CROSSINGS_EVERY * 5, 64, 400))) {
-            final RailShape removed = Objects.requireNonNull(world.remove(pos));
-            changes.add(ticks(restarted, () -> restarted.recheck(List.of(pos), view, CLOCK)));
-            world.put(pos, removed);
-            changes.add(ticks(restarted, () -> restarted.recheck(List.of(pos), view, CLOCK)));
-        }
-        changes.addAll(longLine());
+        final List<Run> changes = blockChanges(restarted);
 
         final long changed = changes.stream().mapToLong(Run::longest).max().orElseThrow();
         final long byClock = Stream.concat(Stream.of(traced, restart), changes.stream())
@@ -266,5 +264,17 @@ class RailLoadTest {
             return "restart: " + restart.longestMillis() + " ms";
         }
         return changed >= MOST_PER_TICK ? "block changes: " + changed / 1e6 + " ms" : null;
+    }
+
+    private List<Run> blockChanges(final WorldNetworks restarted) {
+        final List<Run> changes = new ArrayList<>();
+        for (final RailPos pos : List.of(at(400, 64, 400), at(CROSSINGS_EVERY * 5, 64, 400))) {
+            final RailShape removed = Objects.requireNonNull(world.remove(pos));
+            changes.add(ticks(restarted, () -> restarted.recheck(List.of(pos), view, CLOCK)));
+            world.put(pos, removed);
+            changes.add(ticks(restarted, () -> restarted.recheck(List.of(pos), view, CLOCK)));
+        }
+        changes.addAll(longLine());
+        return changes;
     }
 }

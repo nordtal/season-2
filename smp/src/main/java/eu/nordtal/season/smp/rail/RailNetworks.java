@@ -491,7 +491,7 @@ public final class RailNetworks {
             }
         }
         for (final WorldNetworks networks : worlds.values()) {
-            networks.tidy(RAILS_PER_TICK);
+            networks.tidy(RAILS_PER_TICK, deadline);
         }
     }
 

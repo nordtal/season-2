@@ -18,6 +18,7 @@ import io.javalin.http.InternalServerErrorResponse;
 import io.javalin.http.NotFoundResponse;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -505,14 +506,7 @@ public final class PluginsApi {
         }
 
         if (folder != null) {
-            final Path directory = pluginsDirectory(service.name()).resolve(folder);
-            // A name from a jar somebody else wrote is checked, since "../../world" is one.
-            if (!directory
-                    .normalize()
-                    .startsWith(pluginsDirectory(service.name()).normalize())) {
-                throw new ConflictResponse(
-                        folder + " is not a name a data folder may have." + " Nothing was deleted beyond the jar.");
-            }
+            final Path directory = resolveDataFolder(pluginsDirectory(service.name()), folder);
             try {
                 deleteTree(directory);
                 deleted.add(folder + "/");
@@ -564,6 +558,43 @@ public final class PluginsApi {
             log.warn("volume unreadable: service={} cause={}", service, failed.getMessage());
             return Installation.absent(service, volumesRoot.resolve(service));
         }
+    }
+
+    /**
+     * Resolves a plugin data folder as a single non-symlink child under {@code pluginsRoot}, refusing Nordtal folders.
+     */
+    static Path resolveDataFolder(final Path pluginsRoot, final String folder) {
+        if (folder.isBlank()
+                || ".".equals(folder)
+                || "..".equals(folder)
+                || folder.contains("/")
+                || folder.contains("\\")
+                || folder.indexOf('\0') >= 0
+                || isProtectedDataFolder(folder)) {
+            throw new ConflictResponse(
+                    folder + " is not a name a data folder may have. Nothing was deleted beyond the jar.");
+        }
+        final Path root = pluginsRoot.toAbsolutePath().normalize();
+        final Path directory;
+        try {
+            directory = root.resolve(folder).normalize();
+        } catch (final InvalidPathException invalid) {
+            throw new ConflictResponse(
+                    folder + " is not a name a data folder may have. Nothing was deleted beyond the jar.");
+        }
+        final Path parent = directory.getParent();
+        if (parent == null || !parent.equals(root) || Files.isSymbolicLink(directory)) {
+            throw new ConflictResponse(
+                    folder + " is not a name a data folder may have. Nothing was deleted beyond the jar.");
+        }
+        return directory;
+    }
+
+    private static boolean isProtectedDataFolder(final String folder) {
+        if (PluginFiles.NAME_TAGS_FOLDER.equalsIgnoreCase(folder)) {
+            return true;
+        }
+        return Topology.NORDTAL_DATA_FOLDERS.keySet().stream().anyMatch(name -> name.equalsIgnoreCase(folder));
     }
 
     /** Deletes a file or a folder depth first, because {@link Files#delete} refuses a non-empty directory. */

@@ -111,6 +111,63 @@ class LogStreamsTest {
                 TestScheduler.SHARED)) {
             assertEquals(2, streams.capacity("hunger-games", 100));
             assertEquals(0, streams.capacity("missing", 100));
+            assertEquals(0, streams.capacity("hunger-games", -1));
+        }
+    }
+
+    @Test
+    void followClampsNegativeAndOversizedTailBeforeAskingDocker() throws Exception {
+        final List<String> logRequests = new CopyOnWriteArrayList<>();
+        final String containersJson = "[" + container("running-smp", "smp", "running") + "]";
+        final String inspectJson = "{\"Id\":\"running-smp\",\"Image\":\"sha256:1\","
+                + "\"State\":{\"Status\":\"running\",\"StartedAt\":\"2026-09-14T04:00:00Z\"},"
+                + "\"Config\":{\"Image\":\"nordtal/smp\",\"Tty\":true}}";
+        final Docker docker = new Docker(new DockerSocket(
+                listening(request -> {
+                    final String line = request.lines().findFirst().orElse("");
+                    if (line.startsWith("GET /containers/json")) {
+                        return containersJson;
+                    }
+                    if (line.contains("/logs?")) {
+                        logRequests.add(line);
+                        return "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 0\r\n\r\n";
+                    }
+                    return inspectJson;
+                }),
+                Duration.ofSeconds(5),
+                TestScheduler.SHARED));
+
+        try (LogStreams streams = new LogStreams(
+                docker,
+                "nordtal-s2",
+                null,
+                Clock.fixed(Instant.parse("2026-09-14T04:20:00Z"), ZoneOffset.UTC),
+                TestScheduler.SHARED)) {
+            final Javalin app = Javalin.create(cfg -> {
+                        cfg.startup.showJavalinBanner = false;
+                        cfg.routes.sse("/logs/{service}", streams::follow);
+                    })
+                    .start("127.0.0.1", 0);
+            try {
+                fetchSse(app.port(), "/logs/smp?tail=500000");
+                assertTrue(
+                        logRequests.stream().anyMatch(req -> req.contains("tail=10000")),
+                        "expected oversized tail clamped to 10000, saw: " + logRequests);
+                assertFalse(
+                        logRequests.stream().anyMatch(req -> req.contains("tail=500000")),
+                        "oversized tail must never reach Docker: " + logRequests);
+
+                logRequests.clear();
+                fetchSse(app.port(), "/logs/smp?tail=-5");
+                assertFalse(
+                        logRequests.stream().anyMatch(req -> req.contains("tail=-5")),
+                        "negative tail must never reach Docker: " + logRequests);
+                assertFalse(
+                        logRequests.stream().anyMatch(req -> req.contains("follow=0")),
+                        "negative tail clamped to 0 skips Docker history tail query: " + logRequests);
+            } finally {
+                app.stop();
+            }
         }
     }
 

@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongSupplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +42,9 @@ public final class OffsiteCopy {
 
     /** The directory inside the backups that holds one mark per verified offsite archive. */
     public static final String MARKS = "offsite";
+
+    /** The directory inside the backups volume where encrypted archives are staged before upload. */
+    public static final String STAGING = ".staging";
 
     /** The rclone remote that the backup folder lives on. */
     static final String REMOTE = "gdrive";
@@ -84,16 +89,47 @@ public final class OffsiteCopy {
     private final Destination destination;
     private final Clock clock;
     private final ToolRunner runner;
+    private final @Nullable LongSupplier usableSpace;
 
     public OffsiteCopy(final Path backups, final Destination destination, final Clock clock) {
-        this(backups, destination, clock, (env, stdout, cmd) -> Pipeline.run(PATIENCE, stdout, env, List.of(cmd)));
+        this(
+                backups,
+                destination,
+                clock,
+                (env, stdout, cmd) -> Pipeline.run(PATIENCE, stdout, env, List.of(cmd)),
+                null);
     }
 
     OffsiteCopy(final Path backups, final Destination destination, final Clock clock, final ToolRunner runner) {
+        this(backups, destination, clock, runner, null);
+    }
+
+    OffsiteCopy(
+            final Path backups,
+            final Destination destination,
+            final Clock clock,
+            final ToolRunner runner,
+            final @Nullable LongSupplier usableSpace) {
         this.backups = Objects.requireNonNull(backups, "backups");
         this.destination = Objects.requireNonNull(destination, "destination");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.runner = Objects.requireNonNull(runner, "runner");
+        this.usableSpace = usableSpace;
+    }
+
+    /** Removes leftover staging directories inside {@code backups/.staging} from interrupted runs. */
+    public static void cleanStaleStaging(final Path backups) {
+        final Path stagingRoot = backups.resolve(STAGING);
+        if (!Files.isDirectory(stagingRoot)) {
+            return;
+        }
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(stagingRoot)) {
+            for (final Path entry : entries) {
+                deleteRecursively(entry);
+            }
+        } catch (final IOException unreadable) {
+            log.warn("stale offsite staging not cleaned: dir={}", stagingRoot, unreadable);
+        }
     }
 
     /**
@@ -139,8 +175,12 @@ public final class OffsiteCopy {
         }
         Path staging = null;
         try {
+            cleanStaleStaging(backups);
+            final Path stagingRoot = Files.createDirectories(backups.resolve(STAGING));
             staging = Files.createTempDirectory(
-                    "age-upload-", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+                    stagingRoot,
+                    "age-upload-",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
             return executeCopy(credentials, config, staging, newest, policy, startedAt);
         } catch (final IOException failure) {
             return failedOutcome(credentials, startedAt, failure.toString());
@@ -229,6 +269,15 @@ public final class OffsiteCopy {
     private record VerifiedRun(
             String folderId, List<BackupDestinationWire.VerifiedFile> files, List<DriveEntry> stackDirs) {}
 
+    /** Upper bound for the encrypted staging size of an archive of {@code archiveBytes}, including age framing. */
+    static long stagedBytes(final long archiveBytes) {
+        if (archiveBytes <= 0) {
+            return 0;
+        }
+        final long chunks = (archiveBytes + 65_535L) / 65_536L;
+        return archiveBytes + 4096L + chunks * 16L;
+    }
+
     private Optional<String> uploadArchives(
             final String recipient,
             final Map<String, String> env,
@@ -238,6 +287,14 @@ public final class OffsiteCopy {
             final Map<String, Long> expectedSizes)
             throws IOException, InterruptedException {
         for (final Path archive : newest) {
+            final long archiveBytes = Files.size(archive);
+            final long neededBytes = Math.max(4096L, stagedBytes(archiveBytes));
+            final long availableBytes = usableStagingBytes(staging);
+            if (availableBytes >= 0 && availableBytes < neededBytes) {
+                return Optional.of("not enough free space in " + backups.resolve(STAGING) + " to stage "
+                        + archive.getFileName() + " (" + neededBytes + " bytes needed, " + availableBytes
+                        + " bytes usable)");
+            }
             final String encryptedName = archive.getFileName().toString() + ".age";
             final Path staged = staging.resolve(encryptedName);
             try {
@@ -527,6 +584,28 @@ public final class OffsiteCopy {
                     Files.deleteIfExists(mark);
                 }
             }
+        }
+    }
+
+    private long usableStagingBytes(final Path staging) {
+        if (usableSpace != null) {
+            return usableSpace.getAsLong();
+        }
+        try {
+            return Files.getFileStore(staging).getUsableSpace();
+        } catch (final IOException unreadable) {
+            log.warn("staging free space unreadable: dir={}", staging, unreadable);
+            return -1L;
+        }
+    }
+
+    private static void deleteRecursively(final Path root) {
+        try (Stream<Path> walk = Files.walk(root)) {
+            for (final Path entry : walk.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(entry);
+            }
+        } catch (final IOException left) {
+            log.warn("stale staging entry not deleted: path={}", root, left);
         }
     }
 

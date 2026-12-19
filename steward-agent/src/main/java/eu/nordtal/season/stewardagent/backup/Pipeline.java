@@ -1,6 +1,9 @@
 package eu.nordtal.season.stewardagent.backup;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +21,9 @@ import org.jspecify.annotations.Nullable;
  * Each stage's stderr goes to its own temporary file, since merging it would splice warnings into an archive.
  */
 final class Pipeline {
+
+    /** Maximum stderr bytes read per stage so a noisy subprocess never exhausts heap. */
+    static final int MAX_STDERR_BYTES = 64 * 1024;
 
     private Pipeline() {}
 
@@ -53,31 +59,32 @@ final class Pipeline {
             throws IOException, InterruptedException {
         final List<ProcessBuilder> builders = new ArrayList<>();
         final List<Path> errors = new ArrayList<>();
-        for (final List<String> stage : stages) {
-            final Path error = Files.createTempFile("pipeline-stderr-", ".log");
-            errors.add(error);
-            final ProcessBuilder builder = new ProcessBuilder(stage).redirectError(error.toFile());
-            builder.environment().putAll(environment);
-            builders.add(builder);
-        }
-        builders.getLast()
-                .redirectOutput(
-                        stdout == null ? ProcessBuilder.Redirect.DISCARD : ProcessBuilder.Redirect.to(stdout.toFile()));
-
         List<Process> running = List.of();
         try {
+            for (final List<String> stage : stages) {
+                final Path error = Files.createTempFile("pipeline-stderr-", ".log");
+                errors.add(error);
+                final ProcessBuilder builder = new ProcessBuilder(stage).redirectError(error.toFile());
+                builder.environment().putAll(environment);
+                builders.add(builder);
+            }
+            builders.getLast()
+                    .redirectOutput(
+                            stdout == null
+                                    ? ProcessBuilder.Redirect.DISCARD
+                                    : ProcessBuilder.Redirect.to(stdout.toFile()));
+
             running = ProcessBuilder.startPipeline(builders);
             final Optional<List<Integer>> codes = awaitAll(running, wall);
             if (codes.isEmpty()) {
                 return new Result(
                         List.of(-1),
-                        "gave up after " + wall.toMinutes() + " minutes - " + String.join(" ", stages.getFirst())
+                        "gave up after " + wall.toMinutes() + " minutes: " + String.join(" ", stages.getFirst())
                                 + " did not finish");
             }
             final StringBuilder said = new StringBuilder();
             for (final Path error : errors) {
-                final String text =
-                        Files.readString(error, StandardCharsets.UTF_8).strip();
+                final String text = readStderr(error);
                 if (!text.isBlank()) {
                     said.append(said.isEmpty() ? "" : "; ").append(text);
                 }
@@ -92,6 +99,27 @@ final class Pipeline {
                 Files.deleteIfExists(error);
             }
         }
+    }
+
+    /** Reads at most {@link #MAX_STDERR_BYTES} from {@code error}, replacing malformed UTF-8 sequences. */
+    static String readStderr(final Path error) throws IOException {
+        final byte[] raw;
+        try (InputStream in = Files.newInputStream(error)) {
+            raw = in.readNBytes(MAX_STDERR_BYTES + 1);
+        }
+        final boolean truncated = raw.length > MAX_STDERR_BYTES;
+        final int length = Math.min(raw.length, MAX_STDERR_BYTES);
+        final String text = StandardCharsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE)
+                .decode(ByteBuffer.wrap(raw, 0, length))
+                .toString()
+                .strip();
+        if (!truncated) {
+            return text;
+        }
+        return text.isEmpty() ? "(truncated)" : text + " (truncated)";
     }
 
     /**

@@ -17,6 +17,12 @@ public interface BlueMapRenderer {
     /** Default pinned BlueMap CLI version for terrain renders. */
     String PINNED_VERSION = "5.30";
 
+    /** Child JVM heap ceiling in MiB, sized to fit inside steward-agent's 2g container alongside its own JVM. */
+    int CHILD_HEAP_MB = 768;
+
+    /** Child JVM metaspace ceiling in MiB so native class metadata stays bounded inside the 2g container. */
+    int CHILD_METASPACE_MB = 192;
+
     /** Timeout for a full world render before killing the child and its descendants. */
     Duration RENDER_TIMEOUT = Duration.ofHours(3);
 
@@ -99,21 +105,26 @@ public interface BlueMapRenderer {
         Files.writeString(mapsDir.resolve(TerrainManifest.BLUEMAP_MAP_ID + ".conf"), map, StandardCharsets.UTF_8);
     }
 
-    private static void runCli(
-            final Path cliJar, final Path workDir, final Path configDir, final Path logFile, final Duration timeout)
-            throws IOException, InterruptedException {
-        final List<String> command = List.of(
+    /** Builds the bounded BlueMap CLI command for one low-resolution world render. */
+    static List<String> cliCommand(final Path cliJar, final Path configDir) {
+        return List.of(
                 "nice",
                 "-n",
                 "19",
                 ProcessHandle.current().info().command().orElse("java"),
-                "-Xmx1536m",
+                "-Xmx" + CHILD_HEAP_MB + "m",
+                "-XX:MaxMetaspaceSize=" + CHILD_METASPACE_MB + "m",
                 "-jar",
                 cliJar.toAbsolutePath().toString(),
                 "-c",
                 configDir.toAbsolutePath().toString(),
                 "-r");
-        runProcess(command, workDir, logFile, timeout);
+    }
+
+    private static void runCli(
+            final Path cliJar, final Path workDir, final Path configDir, final Path logFile, final Duration timeout)
+            throws IOException, InterruptedException {
+        runProcess(cliCommand(cliJar, configDir), workDir, logFile, timeout);
     }
 
     /** Runs a render subprocess inside {@code workDir} with output redirected to {@code logFile}. */

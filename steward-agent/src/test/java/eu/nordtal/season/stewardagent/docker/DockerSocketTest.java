@@ -102,6 +102,53 @@ class DockerSocketTest {
                 "the stop answers after three times the socket's timeout, which is still a stop and not a timeout");
     }
 
+    @Test
+    void execHonorsCustomDeadlineAndRejectsNonPositiveDeadline() throws Exception {
+        final Path socket = directory.resolve("exec-deadline.sock");
+        final ServerSocketChannel serverSocket = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
+        serverSocket.bind(UnixDomainSocketAddress.of(socket));
+        open.add(serverSocket);
+        final var _ = server.submit(() -> {
+            while (!Thread.currentThread().isInterrupted()) {
+                try (SocketChannel client = serverSocket.accept()) {
+                    open.add(client);
+                    final ByteBuffer buf = ByteBuffer.allocate(4096);
+                    client.read(buf);
+                    final String req = new String(buf.flip().array(), 0, buf.limit(), StandardCharsets.UTF_8);
+                    final String first = req.lines().findFirst().orElse("");
+                    if (first.startsWith("POST /containers/c0ffee/exec")) {
+                        write(
+                                client,
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"Id\":\"e1\"}");
+                    } else if (first.startsWith("POST /exec/e1/start")) {
+                        Thread.sleep(600);
+                        write(
+                                client,
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.docker.raw-stream\r\nContent-Length: 0\r\n\r\n");
+                    } else if (first.startsWith("GET /exec/e1/json")) {
+                        final String json = "{\"Running\":false,\"ExitCode\":0}";
+                        write(
+                                client,
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                                        + json.length()
+                                        + "\r\n\r\n"
+                                        + json);
+                    }
+                    client.shutdownOutput();
+                } catch (final Exception ended) {
+                    return null;
+                }
+            }
+            return null;
+        });
+
+        final Docker docker = new Docker(new DockerSocket(socket, Duration.ofMillis(250), TestScheduler.SHARED));
+
+        assertThrows(IllegalArgumentException.class, () -> docker.exec("c0ffee", List.of("true"), null, Duration.ZERO));
+        final Docker.ExecResult result = docker.exec("c0ffee", List.of("true"), null, Duration.ofSeconds(3));
+        assertTrue(result.ok(), "exec with 3s deadline must survive 600ms delay past 250ms socket timeout");
+    }
+
     /** A unix socket that accepts one connection and hands it to {@code answer}. */
     private Path listening(final Answer answer) throws IOException {
         final Path path = directory.resolve("docker.sock");

@@ -292,24 +292,27 @@ public final class LogStreams implements AutoCloseable {
 
     /** {@link AgentWire#LOG_CAPACITY}: lines the console can offer, Docker's and then the archive's. */
     public void capacity(final Context ctx) {
-        final int max = Math.min(
-                CAPACITY_MAX, ctx.queryParamAsClass("max", Integer.class).getOrDefault(CAPACITY_MAX));
-        ctx.json(new AgentWire.LogCapacity(capacity(ctx.pathParam("service"), max)));
+        final int requested = ctx.queryParamAsClass("max", Integer.class).getOrDefault(CAPACITY_MAX);
+        ctx.json(new AgentWire.LogCapacity(capacity(ctx.pathParam("service"), clampTail(requested))));
     }
 
     int capacity(final String service, final int max) {
+        final int bounded = clampTail(max);
+        if (bounded <= 0) {
+            return 0;
+        }
         final Docker.Container container = docker.latest(project, service).orElse(null);
         if (container == null) {
             return 0;
         }
         final String containerId = container.id();
         final boolean multiplexed = !docker.inspect(containerId).tty();
-        final List<String> lines = docker.recentLines(containerId, max, multiplexed);
-        if (lines.size() >= max) {
-            return max;
+        final List<String> lines = docker.recentLines(containerId, bounded, multiplexed);
+        if (lines.size() >= bounded) {
+            return bounded;
         }
         return lines.size()
-                + archive.before(service, oldest(lines, clock.instant()), max - lines.size())
+                + archive.before(service, oldest(lines, clock.instant()), bounded - lines.size())
                         .lineCount();
     }
 
@@ -380,10 +383,14 @@ public final class LogStreams implements AutoCloseable {
 
     private static int parseTail(final String tail) {
         try {
-            return Math.max(0, Integer.parseInt(tail));
+            return clampTail(Integer.parseInt(tail.trim()));
         } catch (final NumberFormatException notNumber) {
             return 0;
         }
+    }
+
+    private static int clampTail(final int value) {
+        return Math.max(0, Math.min(CAPACITY_MAX, value));
     }
 
     private static @Nullable String blankToNull(final @Nullable String value) {

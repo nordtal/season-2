@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import eu.nordtal.season.internalapi.agent.Retention;
 import eu.nordtal.season.internalapi.agent.SnapshotResult;
 import eu.nordtal.season.stewardagent.run.Snapshots;
@@ -26,6 +29,7 @@ import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 /**
  * Real directories, a real {@code tar} and a real {@code zstd}, checked by extracting the archive again.
@@ -278,6 +282,27 @@ class TarSnapshotsTest {
     }
 
     @Test
+    void pruneLogsDecrementingRemainingCountAcrossMultipleDeletionsInOneSeries() throws IOException {
+        archive("nordtal-s2_mc-smp", "20260910T044500Z", "20260911T044500Z", "20260912T044500Z", "20260913T044500Z");
+        final Logger logger = (Logger) LoggerFactory.getLogger(TarSnapshots.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            snapshots(NIGHT).prune(days(2), IN_BACKUP, 100);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        final List<String> messages = appender.list.stream()
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(message -> message.startsWith("archive pruned:"))
+                .toList();
+        assertEquals(2, messages.size(), String.valueOf(messages));
+        assertTrue(messages.get(0).contains("remaining=3"), messages.get(0));
+        assertTrue(messages.get(1).contains("remaining=2"), messages.get(1));
+    }
+
+    @Test
     void aVolumeOutsideTheBackupAgesOutInsteadOfKeepingItsNewestArchives() throws IOException {
         archive("nordtal-s2_mc-smp", "20260912T044500Z", "20260913T044500Z");
         archive("nordtal-s2_mc-proxy", "20260901T044500Z", "20260902T044500Z");
@@ -436,6 +461,25 @@ class TarSnapshotsTest {
                 .room(List.of(VOLUME), 10);
         assertEquals(450, roomy.expectedBytes());
         assertTrue(roomy.fits());
+    }
+
+    @Test
+    void roomWithOffsiteStagingAccountsForLargestArchiveEncryptedCopy() throws IOException {
+        sized("nordtal-s2_mc-smp-20260913T044500Z.tar.zst", 10_000);
+        Files.writeString(outputRoot().resolve("nordtal-20260913T044500Z.dump"), "x".repeat(2_000));
+
+        final long expectedWithStaging = 12_000L + OffsiteCopy.stagedBytes(10_000L);
+        final Snapshots.Room withoutStaging = new TarSnapshots(
+                        sourcesRoot(), outputRoot(), Clock.fixed(NIGHT, ZoneOffset.UTC), disk(100_000, 25_000))
+                .room(List.of(VOLUME), 10, false);
+        assertEquals(12_000L, withoutStaging.expectedBytes());
+        assertTrue(withoutStaging.fits(), "12000 expected + 10000 reserve fits in 25000 free");
+
+        final Snapshots.Room withStaging = new TarSnapshots(
+                        sourcesRoot(), outputRoot(), Clock.fixed(NIGHT, ZoneOffset.UTC), disk(100_000, 25_000))
+                .room(List.of(VOLUME), 10, true);
+        assertEquals(expectedWithStaging, withStaging.expectedBytes());
+        assertFalse(withStaging.fits(), "adding encrypted staging for the largest archive exceeds 25000 free");
     }
 
     @Test

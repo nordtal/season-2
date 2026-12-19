@@ -2,13 +2,14 @@ package eu.nordtal.season.common.time;
 
 import java.time.Duration;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /** {@link Scheduler#every}: arms the next run when a run has ended. */
 final class Repeating implements Scheduler.Task {
 
     private final Scheduler scheduler;
-    private final long period;
+    private final Supplier<Duration> period;
     private final Runnable work;
 
     private long due;
@@ -16,9 +17,9 @@ final class Repeating implements Scheduler.Task {
     private volatile boolean cancelled;
     private volatile Scheduler.@Nullable Task next;
 
-    Repeating(final Scheduler scheduler, final Duration delay, final Duration period, final Runnable work) {
+    Repeating(final Scheduler scheduler, final Duration delay, final Supplier<Duration> period, final Runnable work) {
         this.scheduler = scheduler;
-        this.period = period.toNanos();
+        this.period = period;
         this.work = work;
         this.due = System.nanoTime() + delay.toNanos();
     }
@@ -41,7 +42,7 @@ final class Repeating implements Scheduler.Task {
         try {
             work.run();
         } finally {
-            due = Math.max(due + period, System.nanoTime());
+            due = Math.max(due + Math.max(0L, period.get().toNanos()), System.nanoTime());
             arm();
         }
     }

@@ -46,6 +46,7 @@ public final class LocalSnapshots implements Snapshots {
             final OffsiteCopy.Destination offsite) {
         this.tars = new TarSnapshots(sourcesRoot, backups, clock);
         this.offsite = new OffsiteCopy(backups, offsite, clock);
+        OffsiteCopy.cleanStaleStaging(backups);
         this.dump = new DatabaseDump(docker, project, backups.toString(), clock);
         this.config = config;
         this.afterDatabaseRestore = afterDatabaseRestore;
@@ -61,7 +62,7 @@ public final class LocalSnapshots implements Snapshots {
                     "database-service is empty, so no database dump was taken. Nothing is wrong with the"
                             + " database; nothing was saved of it either.");
         }
-        return dump.save(service, DatabaseRole.BACKUP.roleName());
+        return dump.save(service, DatabaseRole.BACKUP.roleName(), patience());
     }
 
     @Override
@@ -101,7 +102,7 @@ public final class LocalSnapshots implements Snapshots {
 
     @Override
     public SnapshotResult restoreDatabase(final String dump) {
-        final SnapshotResult restored = this.dump.restore(config.get().databaseService(), dump);
+        final SnapshotResult restored = this.dump.restore(config.get().databaseService(), dump, patience());
         if (!restored.ok()) {
             return restored;
         }

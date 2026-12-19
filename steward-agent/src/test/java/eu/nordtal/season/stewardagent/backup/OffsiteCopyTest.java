@@ -218,6 +218,15 @@ class OffsiteCopyTest {
         final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
 
         assertTrue(result.ok(), String.valueOf(result));
+        assertFalse(drive.stagedPaths.isEmpty());
+        for (final Path staged : drive.stagedPaths) {
+            assertTrue(
+                    staged.toAbsolutePath()
+                            .normalize()
+                            .startsWith(
+                                    backups.resolve(".staging").toAbsolutePath().normalize()),
+                    "staged .age file must live under backups/.staging, was: " + staged);
+        }
         assertEquals(FIXED_RUN_FOLDER, result.file());
         assertTrue(OffsiteCopy.isCopied(backups, "nordtal-20261215T020000Z.dump"));
         assertTrue(OffsiteCopy.isCopied(backups, "nordtal-s2_mc-smp-20261215T020100Z.tar.zst"));
@@ -301,6 +310,32 @@ class OffsiteCopyTest {
     }
 
     @Test
+    void cleanStaleStagingRemovesLeftoverDirectoriesUnderBackupsStaging() throws IOException {
+        final Path leftover =
+                Files.createDirectories(backups.resolve(OffsiteCopy.STAGING).resolve("age-upload-old"));
+        Files.writeString(leftover.resolve("half.dump.age"), "partial", StandardCharsets.UTF_8);
+
+        OffsiteCopy.cleanStaleStaging(backups);
+
+        assertFalse(Files.exists(leftover));
+    }
+
+    @Test
+    void insufficientStagingSpaceFailsFastBeforeRunningAge() throws IOException {
+        touch("nordtal-20261215T020000Z.dump");
+        final FakeDrive drive = new FakeDrive();
+        final Recording destination = new Recording(true, credentials("folder-1", null));
+        final OffsiteCopy offsite =
+                new OffsiteCopy(backups, destination, Clock.fixed(FIXED_NOW, ZoneOffset.UTC), drive, () -> 4L);
+
+        final SnapshotResult result = offsite.copy(POLICY).orElseThrow();
+
+        assertFalse(result.ok());
+        assertTrue(String.valueOf(result.message()).contains("not enough free space"), result.message());
+        assertTrue(drive.stagedPaths.isEmpty(), "age must not run when staging volume lacks room");
+    }
+
+    @Test
     void retentionKeepsDailyNewestPerUtcDayWeeklySundaysMonthlyFirstsAndIgnoresOtherNames() {
         final List<String> folders = List.of(
                 "not-a-timestamp",
@@ -337,6 +372,7 @@ class OffsiteCopyTest {
         final List<String> stackDirs = new ArrayList<>();
         final List<String> rootDirs = new ArrayList<>();
         final List<String> purgedTargets = new ArrayList<>();
+        final List<Path> stagedPaths = new ArrayList<>();
         boolean tamperSize;
 
         @Nullable
@@ -350,6 +386,7 @@ class OffsiteCopyTest {
             if ("age".equals(tool)) {
                 final Path out = Path.of(command.get(4));
                 final Path in = Path.of(command.get(5));
+                stagedPaths.add(out);
                 Files.writeString(out, "AGE:" + Files.readString(in), StandardCharsets.UTF_8);
                 return new Pipeline.Result(List.of(0), "");
             }

@@ -517,7 +517,7 @@ describe("AreaEditorPanel (SMP 6 and 6.1)", () => {
               },
             })
           }
-          return askRun({ status: "DONE", answer: { status: "none", draftId: "d-live" } })
+          return askRun({ status: "DONE", answer: { status: "closed", draftId: "d-live" } })
         }
         if (url.startsWith("/api/commands/")) return json(runs.get(url.slice("/api/commands/".length)))
         return json({ error: "unexpected" }, 404)
@@ -541,5 +541,64 @@ describe("AreaEditorPanel (SMP 6 and 6.1)", () => {
 
     await waitFor(() => expect(onDraftChange).toHaveBeenCalledWith(null), { timeout: 4000 })
     expect(screen.getByText("The game draft closed. Changes in the game were not applied.")).toBeTruthy()
+  })
+
+  it("resets cleanly without applying when READ or ADD answers closed after an in-game cancel", async () => {
+    const activeDraft: LiveDraft = {
+      draftId: "d-closed",
+      purpose: "smp/spawn/protected-areas",
+      mode: "edit",
+      world: "nordtal",
+      revision: 1,
+      shapes: [TRIANGLE],
+    }
+    writeSeedRecord({
+      draftId: "d-closed",
+      purpose: "smp/spawn/protected-areas",
+      mode: "edit",
+      world: "nordtal",
+      seedFingerprint: areaSeedFingerprint([TRIANGLE]),
+      slots: [0],
+    })
+    mockFetch({
+      readAnswer: { status: "closed", draftId: "d-closed", world: "" },
+    })
+    const { onDraftChange, onApply } = renderPanel({ liveDraft: activeDraft })
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply to draft" }))
+    expect(await screen.findByText("The game draft closed. Changes in the game were not applied.")).toBeTruthy()
+    expect(onDraftChange).toHaveBeenCalledWith(null)
+    expect(onApply).not.toHaveBeenCalled()
+
+    cleanup()
+    window.sessionStorage.clear()
+    writeSeedRecord({
+      draftId: "d-closed-add",
+      purpose: "smp/spawn/protected-areas",
+      mode: "edit",
+      world: "nordtal",
+      seedFingerprint: areaSeedFingerprint([TRIANGLE]),
+      slots: [0],
+    })
+    mockFetch({
+      readAnswer: {
+        status: "ok",
+        draftId: "d-closed-add",
+        purpose: "smp/spawn/protected-areas",
+        mode: "edit",
+        world: "nordtal",
+        revision: 1,
+        shapes: [TRIANGLE],
+      },
+      addAnswer: { status: "closed", draftId: "d-closed-add", world: "" },
+    })
+    const addView = renderPanel({ liveDraft: { ...activeDraft, draftId: "d-closed-add" } })
+
+    fireEvent.click(screen.getByRole("button", { name: "New area" }))
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "North" } })
+    fireEvent.click(screen.getByRole("button", { name: "Start in the game" }))
+
+    expect(await screen.findByText("The game draft closed. Changes in the game were not applied.")).toBeTruthy()
+    expect(addView.onDraftChange).toHaveBeenCalledWith(null)
   })
 })

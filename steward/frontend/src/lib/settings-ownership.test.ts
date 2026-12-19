@@ -59,4 +59,34 @@ describe("settings ownership and permission metadata", () => {
     expect(topicOwner(topicOfGroups(["steward/steward"])!)).toBe("steward")
     expect(topicOwner(topicOfGroups(["network/prices", "steward/steward"])!)).toBe("steward")
   })
+
+  it("preserves the canonical TOPICS order across domain registry modules", () => {
+    expect(TOPICS.map((topic) => topic.id)).toEqual([
+      "season",
+      "languages",
+      "appearance",
+      "prestige",
+      "proxy-gate",
+      "worlds",
+      "border",
+      "spawn",
+      "gameplay",
+      "duels",
+      "milestones",
+      "awards",
+      "wheel",
+      "nametags",
+      "hunger-games",
+      "limbo",
+      "discord-access",
+      "discord-onboarding",
+      "steward-web",
+      "steward-agent",
+      "payments",
+      "backup-policy",
+      "updates",
+      "alerts",
+      "npc-dialogue",
+    ])
+  })
 })

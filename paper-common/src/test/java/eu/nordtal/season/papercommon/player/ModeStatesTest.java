@@ -173,6 +173,26 @@ class ModeStatesTest {
     }
 
     @Test
+    void supersededPreLoginCloseDoesNotAbortReplacementLogin() {
+        final FakeStore store = new FakeStore();
+        store.away.put(PlayerId.of(ALEX), new Held(Mode.SURVIVAL, new State(4, 0f, List.of())));
+        final ModeStates states = modeStates(store, List.of(), Runnable::run);
+
+        states.beginPreLogin(ALEX);
+        states.beginPreLogin(ALEX);
+        assertEquals(List.of(PlayerId.of(ALEX)), store.releasedPlayers);
+        assertTrue(states.isArriving(ALEX));
+        assertTrue(store.held.containsKey(PlayerId.of(ALEX)));
+
+        // Delayed close from the superseded attempt must not abort the replacement login.
+        states.onConnectionClose(connectionClose(ALEX));
+
+        assertTrue(states.isArriving(ALEX));
+        assertTrue(store.held.containsKey(PlayerId.of(ALEX)));
+        assertEquals(1, store.releasedPlayers.size());
+    }
+
+    @Test
     void preLoginTimeoutKeepsStateHeldWhenPlayerProceedsToJoin() throws Exception {
         final CountDownLatch arriveEntered = new CountDownLatch(1);
         final CountDownLatch allowFinish = new CountDownLatch(1);

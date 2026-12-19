@@ -188,6 +188,7 @@ public final class ModeStates implements Listener {
         final Arrival attempt = new Arrival();
         final Arrival previous = arriving.put(id, attempt);
         if (previous != null) {
+            quitCloses.record(id);
             releaseAttempt(id, previous);
         }
         try {

@@ -122,8 +122,10 @@ public final class DatabaseDump {
         final String appName = "nordtal-restore-" + shortToken();
         final String pidFile = "/tmp/" + appName + ".pid";
         try {
-            final Docker.ExecResult listed =
-                    run(containerId, "pg_restore --list " + quote(path) + " > /dev/null", deadline);
+            final Docker.ExecResult listed = run(
+                    containerId,
+                    "echo $$ > " + quote(pidFile) + "; exec pg_restore --list " + quote(path) + " > /dev/null",
+                    deadline);
             if (!listed.ok()) {
                 return SnapshotResult.failed(
                         Snapshots.DATABASE,
@@ -132,20 +134,7 @@ public final class DatabaseDump {
                                 + firstLine(listed.output()));
             }
             // The owner over the trusted socket; a lock held elsewhere fails it. Prism's schema goes too.
-            final Docker.ExecResult restored = run(
-                    containerId,
-                    "set -o pipefail; echo $$ > "
-                            + quote(pidFile)
-                            + "; { printf '%s\\n' 'DROP SCHEMA IF EXISTS prism CASCADE;'"
-                            + " 'DROP SCHEMA public CASCADE;' 'CREATE SCHEMA public AUTHORIZATION pg_database_owner;';"
-                            + " pg_restore --file=- "
-                            + quote(path)
-                            + "; } | PGAPPNAME="
-                            + quote(appName)
-                            + " PGOPTIONS='-c lock_timeout=60s -c client_min_messages=warning'"
-                            + " psql -X -q -o /dev/null -v ON_ERROR_STOP=1"
-                            + " --single-transaction -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" 2>&1",
-                    deadline);
+            final Docker.ExecResult restored = run(containerId, restoreScript(path, appName, pidFile), deadline);
             if (!restored.ok()) {
                 return SnapshotResult.failed(
                         Snapshots.DATABASE,
@@ -153,17 +142,29 @@ public final class DatabaseDump {
                         "the restore was rolled back, so the database is as it was: " + errorLine(restored.output()));
             }
             log.info("database restored: file={}", dump);
-            return SnapshotResult.saved(
-                    Snapshots.DATABASE, Math.max(0, sizeOf(containerId, path)), took(started), path);
         } catch (final DockerException failure) {
             cancelOperation(containerId, appName, pidFile);
             return SnapshotResult.failed(
-                    Snapshots.DATABASE,
-                    took(started),
-                    "the restore did not finish within " + deadline + ": " + failure.getMessage());
+                    Snapshots.DATABASE, took(started), "database restore failed: " + failure.getMessage());
         } finally {
             removeQuietly(containerId, pidFile);
         }
+        return SnapshotResult.saved(
+                Snapshots.DATABASE, Math.max(0, sizeOfQuietly(containerId, path)), took(started), path);
+    }
+
+    private static String restoreScript(final String path, final String appName, final String pidFile) {
+        return "set -o pipefail; echo $$ > "
+                + quote(pidFile)
+                + "; { printf '%s\\n' 'DROP SCHEMA IF EXISTS prism CASCADE;'"
+                + " 'DROP SCHEMA public CASCADE;' 'CREATE SCHEMA public AUTHORIZATION pg_database_owner;';"
+                + " pg_restore --file=- "
+                + quote(path)
+                + "; } | PGAPPNAME="
+                + quote(appName)
+                + " PGOPTIONS='-c lock_timeout=60s -c client_min_messages=warning'"
+                + " psql -X -q -o /dev/null -v ON_ERROR_STOP=1"
+                + " --single-transaction -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" 2>&1";
     }
 
     // As root, before the dump: pg_dump runs as `postgres` and the volume's root belongs to root.
@@ -220,15 +221,14 @@ public final class DatabaseDump {
                         took(started),
                         "pg_dump exited " + dumped.exitCode() + ": " + firstLine(dumped.output()));
             }
-            final SnapshotResult result = verifyAndRename(containerId, finalPath, partialPath, started, deadline);
+            final SnapshotResult result =
+                    verifyAndRename(containerId, finalPath, partialPath, pidFile, started, deadline);
             completed = result.ok();
             return result;
         } catch (final DockerException failure) {
             cancelOperation(containerId, appName, pidFile);
             return SnapshotResult.failed(
-                    Snapshots.DATABASE,
-                    took(started),
-                    "pg_dump did not finish within " + deadline + ": " + failure.getMessage());
+                    Snapshots.DATABASE, took(started), "database dump failed: " + failure.getMessage());
         } finally {
             removeQuietly(containerId, pidFile);
             if (!completed) {
@@ -241,11 +241,14 @@ public final class DatabaseDump {
             final String containerId,
             final String finalPath,
             final String partialPath,
+            final String pidFile,
             final Instant started,
             final Duration deadline) {
         // Reading the table of contents back catches a truncated file.
-        final Docker.ExecResult listed =
-                run(containerId, "pg_restore --list " + quote(partialPath) + " > /dev/null", deadline);
+        final Docker.ExecResult listed = run(
+                containerId,
+                "echo $$ > " + quote(pidFile) + "; exec pg_restore --list " + quote(partialPath) + " > /dev/null",
+                deadline);
         if (!listed.ok()) {
             return SnapshotResult.failed(
                     Snapshots.DATABASE,
@@ -302,9 +305,20 @@ public final class DatabaseDump {
                             + quote(pidFile)
                             + " ]; then pid=$(cat "
                             + quote(pidFile)
-                            + "); kill -TERM \"$pid\" 2>/dev/null || true; fi");
+                            + "); kill -TERM -\"$pid\" 2>/dev/null || true;"
+                            + " pkill -TERM -P \"$pid\" 2>/dev/null || true;"
+                            + " kill -TERM \"$pid\" 2>/dev/null || true; fi");
         } catch (final DockerException failed) {
             log.warn("postgres exec process cancel failed: pidFile={} cause={}", pidFile, failed.getMessage());
+        }
+    }
+
+    private long sizeOfQuietly(final String containerId, final String path) {
+        try {
+            return sizeOf(containerId, path);
+        } catch (final DockerException failed) {
+            log.warn("could not read restored dump size: file={} cause={}", path, failed.getMessage());
+            return 0;
         }
     }
 

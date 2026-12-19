@@ -131,11 +131,53 @@ class DatabaseDumpTest {
                         .anyMatch(s -> s.contains("pg_terminate_backend") && s.contains("nordtal-restore-")),
                 "expected pg_terminate_backend call, saw: " + daemon.scripts);
         assertTrue(
-                daemon.scripts.stream().anyMatch(s -> s.contains("kill -TERM")),
-                "expected pidfile kill call, saw: " + daemon.scripts);
+                daemon.scripts.stream()
+                        .anyMatch(s -> s.contains("kill -TERM -\"$pid\"") && s.contains("pkill -TERM -P \"$pid\"")),
+                "expected process group and child kill call, saw: " + daemon.scripts);
         assertTrue(
                 daemon.scripts.stream().anyMatch(s -> s.contains("rm -f '/tmp/nordtal-restore-")),
                 "expected pidfile cleanup, saw: " + daemon.scripts);
+    }
+
+    @Test
+    void restoreStillSucceedsWhenPostCommitStatExecFails() throws Exception {
+        final FakeExecDaemon daemon = startDaemon(script -> {
+            if (script.contains("stat -c %s")) {
+                throw new IOException("simulated daemon drop on stat");
+            }
+            return new ScriptReply(0, "");
+        });
+
+        final Docker docker = new Docker(new DockerSocket(daemon.socket, Duration.ofSeconds(5), TestScheduler.SHARED));
+        final DatabaseDump dump = new DatabaseDump(docker, "nordtal-s2", "/backups", Clock.fixed(NOW, ZoneOffset.UTC));
+
+        final SnapshotResult result = dump.restore("postgres", "nordtal-20261219T030000Z.dump", Duration.ofSeconds(3));
+
+        assertTrue(result.ok(), String.valueOf(result));
+        assertEquals(0L, result.bytes());
+        assertFalse(
+                daemon.scripts.stream().anyMatch(s -> s.contains("pg_terminate_backend")),
+                "post-commit stat failure must not cancel or roll back committed restore: " + daemon.scripts);
+    }
+
+    @Test
+    void nonTimeoutDockerFailureDoesNotClaimDeadlineExceeded() throws Exception {
+        final FakeExecDaemon daemon = startDaemon(script -> {
+            if (script.contains("pg_dump ")) {
+                throw new IOException("daemon closed stream");
+            }
+            return new ScriptReply(0, "");
+        });
+
+        final Docker docker = new Docker(new DockerSocket(daemon.socket, Duration.ofSeconds(5), TestScheduler.SHARED));
+        final DatabaseDump dump = new DatabaseDump(docker, "nordtal-s2", "/backups", Clock.fixed(NOW, ZoneOffset.UTC));
+
+        final SnapshotResult result = dump.save("postgres", "nordtal_backup", Duration.ofSeconds(3));
+
+        assertFalse(result.ok(), String.valueOf(result));
+        assertFalse(
+                String.valueOf(result.message()).contains("did not finish within"),
+                "non-timeout socket drop should not report a deadline timeout: " + result.message());
     }
 
     private record ScriptReply(int exitCode, String output) {}
@@ -211,10 +253,14 @@ class DatabaseDumpTest {
             if (line.startsWith("POST /exec/") && line.contains("/start ")) {
                 final String execId = extractExecId(line);
                 running.put(execId, true);
-                final ScriptReply reply = handler.run(execScripts.getOrDefault(execId, ""));
-                running.put(execId, false);
-                exitCodes.put(execId, reply.exitCode());
-                writeFrames(client, reply.output());
+                try {
+                    final ScriptReply reply = handler.run(execScripts.getOrDefault(execId, ""));
+                    running.put(execId, false);
+                    exitCodes.put(execId, reply.exitCode());
+                    writeFrames(client, reply.output());
+                } finally {
+                    running.put(execId, false);
+                }
                 return;
             }
             if (line.startsWith("GET /exec/") && line.contains("/json ")) {

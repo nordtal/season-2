@@ -12,7 +12,10 @@ import eu.nordtal.season.internalapi.agent.AgentClient;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.stewardagent.AgentStandIn;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.WritableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -249,5 +252,53 @@ class PluginFilesTest {
                                 "{\"text\":\"a: 2\\n\",\"revision\":\"" + Sha256.hex("a: 1\n") + "\"}"));
 
         assertEquals(400, failure.status());
+    }
+
+    @Test
+    void writeFullyLoopsUntilEveryByteIsWrittenAcrossPartialWrites() throws IOException {
+        final byte[] expected = "abcdefghijklmnopqrstuvwxyz0123456789".getBytes(StandardCharsets.UTF_8);
+        final ByteArrayOutputStream written = new ByteArrayOutputStream();
+        final WritableByteChannel partial = new WritableByteChannel() {
+            @Override
+            public int write(final ByteBuffer src) {
+                final int chunk = Math.min(5, src.remaining());
+                final byte[] bytes = new byte[chunk];
+                src.get(bytes);
+                written.writeBytes(bytes);
+                return chunk;
+            }
+
+            @Override
+            public boolean isOpen() {
+                return true;
+            }
+
+            @Override
+            public void close() {}
+        };
+
+        PluginFiles.writeFully(partial, ByteBuffer.wrap(expected));
+
+        assertEquals(new String(expected, StandardCharsets.UTF_8), written.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void writeFullyFailsWhenChannelAcceptsZeroBytes() {
+        final WritableByteChannel stalled = new WritableByteChannel() {
+            @Override
+            public int write(final ByteBuffer src) {
+                return 0;
+            }
+
+            @Override
+            public boolean isOpen() {
+                return true;
+            }
+
+            @Override
+            public void close() {}
+        };
+
+        assertThrows(IOException.class, () -> PluginFiles.writeFully(stalled, ByteBuffer.wrap(new byte[] {1, 2})));
     }
 }

@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.WritableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -360,7 +361,7 @@ public final class PluginFiles {
             keepTheOwnerAndMode(file, temp);
             try (FileChannel channel =
                     FileChannel.open(temp, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
-                channel.write(ByteBuffer.wrap(content.getBytes(StandardCharsets.UTF_8)));
+                writeFully(channel, ByteBuffer.wrap(content.getBytes(StandardCharsets.UTF_8)));
                 // Without force() a power loss can leave an empty file where the config was.
                 channel.force(true);
             }
@@ -378,6 +379,15 @@ public final class PluginFiles {
                 } catch (final IOException ignored) {
                     // A leftover temporary file is not worth hiding the real failure behind.
                 }
+            }
+        }
+    }
+
+    /** Loops until every byte in {@code buffer} is written, so a partial write never truncates a config. */
+    static void writeFully(final WritableByteChannel channel, final ByteBuffer buffer) throws IOException {
+        while (buffer.hasRemaining()) {
+            if (channel.write(buffer) == 0) {
+                throw new IOException("channel accepted zero bytes");
             }
         }
     }

@@ -118,8 +118,8 @@ final class RunRoutes {
         this.pluginsApi = new PluginsApi(
                 () -> topology.get().servers(),
                 plugins,
-                new Modrinth(SourceHttp.over(SourceHttp.client(
-                        Duration.ofSeconds(now.httpTimeoutSeconds()), environment.githubToken(), Waiting.on(clock)))),
+                new Modrinth(SourceHttp.over(
+                        SourceHttp.client(Duration.ofSeconds(now.httpTimeoutSeconds()), Waiting.on(clock)))),
                 Path.of(environment.volumesRoot()),
                 Platform.MINECRAFT,
                 Map.of(

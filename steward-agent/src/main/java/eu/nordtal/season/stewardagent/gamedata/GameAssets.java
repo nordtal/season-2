@@ -57,8 +57,8 @@ public final class GameAssets implements AutoCloseable {
             final Clock clock) {
         final Waiting waiting = Waiting.on(clock);
         final ClientJars jars = new MojangClient(
-                SourceHttp.over(SourceHttp.client(httpTimeout, "", waiting)),
-                new Downloads(SourceHttp.client(downloadTimeout, "", waiting)),
+                SourceHttp.over(SourceHttp.client(httpTimeout, waiting)),
+                new Downloads(SourceHttp.client(downloadTimeout, waiting)),
                 scratch);
         return new GameAssets(store, jars, consented, clock);
     }

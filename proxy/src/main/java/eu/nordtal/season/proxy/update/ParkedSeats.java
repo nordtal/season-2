@@ -1,6 +1,8 @@
 package eu.nordtal.season.proxy.update;
 
 import eu.nordtal.season.proxy.NetworkServers;
+import eu.nordtal.season.proxy.ProxyRole;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -10,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
 
 /**
  * Holds the server of each player from before a proxy swap.
@@ -34,6 +37,24 @@ public final class ParkedSeats {
             }
         }
         seats.putAll(fresh);
+    }
+
+    /** Reads the servers of the players before the last proxy swap, skipped on a standby. */
+    public static ParkedSeats take(
+            final SwapStore swaps, final ProxyRole role, final Clock clock, final Logger logger) {
+        if (role.isStandby()) {
+            return new ParkedSeats(List.of(), clock.instant());
+        }
+        try {
+            final ParkedSeats parked = new ParkedSeats(swaps.takeAllSeats(), clock.instant());
+            if (parked.size() > 0) {
+                logger.info("proxy swap records loaded: count={}", parked.size());
+            }
+            return parked;
+        } catch (final RuntimeException failure) {
+            logger.warn("proxy swap records unreadable, season routing used", failure);
+            return new ParkedSeats(List.of(), clock.instant());
+        }
     }
 
     /** Returns whether the player has a seat. */

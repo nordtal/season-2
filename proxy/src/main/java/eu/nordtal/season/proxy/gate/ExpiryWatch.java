@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.kyori.adventure.text.Component;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
@@ -41,6 +42,9 @@ public final class ExpiryWatch {
     /** The scheduled look at the access of each player. */
     private final ConcurrentHashMap<UUID, Scheduler.Task> looks = new ConcurrentHashMap<>();
 
+    /** Synchronizes {@link #warned} and {@link #looks} against concurrent disconnects. */
+    private final Object stateLock = new Object();
+
     private final Clock clock;
 
     public ExpiryWatch(
@@ -65,8 +69,10 @@ public final class ExpiryWatch {
     @Subscribe
     public void onDisconnect(final DisconnectEvent event) {
         final UUID uuid = event.getPlayer().getUniqueId();
-        warned.remove(uuid);
-        cancelLook(uuid);
+        synchronized (stateLock) {
+            warned.remove(uuid);
+            cancelLook(uuid);
+        }
     }
 
     /** Starts watching the player. */
@@ -84,6 +90,9 @@ public final class ExpiryWatch {
     }
 
     private void checkOne(final Player player) {
+        if (!player.isActive()) {
+            return;
+        }
         final UUID uuid = player.getUniqueId();
 
         final AccessState state;
@@ -94,31 +103,52 @@ public final class ExpiryWatch {
             return;
         }
         fallback.remember(uuid, state);
+        if (!player.isActive()) {
+            return;
+        }
 
         final Instant now = clock.instant();
         if (!state.mayJoin(now)) {
             player.disconnect(reasonFor(state, now));
-            warned.remove(uuid);
-            cancelLook(uuid);
-            return;
-        }
-
-        final Instant validUntil = state.validUntil().orElse(null);
-        if (validUntil == null) {
-            cancelLook(uuid);
-            return;
-        }
-
-        final Duration remaining = Duration.between(now, validUntil);
-        if (remaining.compareTo(warningLead) <= 0) {
-            if (warned.add(uuid)) {
-                final long minutes = Math.max(1, remaining.toMinutes());
-                player.sendMessage(messages.expiryWarning(state.locale(), minutes));
+            synchronized (stateLock) {
+                warned.remove(uuid);
+                cancelLook(uuid);
             }
-        } else {
-            warned.remove(uuid);
+            return;
         }
-        lookAgainWhenItMatters(player, state);
+
+        final Component warning = updateState(player, uuid, state, now);
+        if (warning != null) {
+            player.sendMessage(warning);
+        }
+    }
+
+    private @Nullable Component updateState(
+            final Player player, final UUID uuid, final AccessState state, final Instant now) {
+        synchronized (stateLock) {
+            if (!player.isActive()) {
+                warned.remove(uuid);
+                cancelLook(uuid);
+                return null;
+            }
+            final Instant validUntil = state.validUntil().orElse(null);
+            if (validUntil == null) {
+                cancelLook(uuid);
+                return null;
+            }
+            Component warning = null;
+            final Duration remaining = Duration.between(now, validUntil);
+            if (remaining.compareTo(warningLead) <= 0) {
+                if (warned.add(uuid)) {
+                    final long minutes = Math.max(1, remaining.toMinutes());
+                    warning = messages.expiryWarning(state.locale(), minutes);
+                }
+            } else {
+                warned.remove(uuid);
+            }
+            lookAgainWhenItMatters(player, state);
+            return warning;
+        }
     }
 
     /** Schedules the next look at the player for the time of the warning, then for the end of the period. */

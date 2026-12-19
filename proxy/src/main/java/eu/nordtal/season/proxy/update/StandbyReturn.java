@@ -54,13 +54,13 @@ public final class StandbyReturn {
     private long notices;
 
     /** Whether a return is planned. */
-    private boolean returning;
+    private volatile boolean returning;
 
     /** Whether the live proxy refused a connection since the players arrived. */
-    private boolean outageSeen;
+    private volatile boolean outageSeen;
 
     /** The time since which the live proxy answers, {@code null} while it does not. */
-    private @Nullable Instant answeringSince;
+    private volatile @Nullable Instant answeringSince;
 
     public StandbyReturn(
             final Scheduler scheduler,
@@ -159,9 +159,13 @@ public final class StandbyReturn {
 
     /** Announces the return, counts the last ten seconds and transfers the players at zero. */
     private void announceThenSendHome(final Collection<Player> players) {
-        returning = true;
         final List<CountdownPlan.Beat<Announcement>> beats =
                 notice.beats(++notices, Homecoming.NOTICE).orElseGet(List::of);
+        if (beats.stream().noneMatch(beat -> beat.said().kind() == Announcement.Kind.NOW)) {
+            logger.warn("return countdown produced no final beat, players held: address={}", live);
+            return;
+        }
+        returning = true;
         logger.info(
                 "live proxy answering again, players returning: address={} count={} to={} seconds={}",
                 live,
@@ -169,18 +173,33 @@ public final class StandbyReturn {
                 home,
                 Homecoming.NOTICE.toSeconds());
 
-        for (final CountdownPlan.Beat<Announcement> beat : beats) {
-            final var _ = scheduler.after(beat.delay(), () -> {
-                final Collection<Player> here = proxy.getAllPlayers();
-                voice.say(here, beat.said());
-                if (beat.said().kind() != Announcement.Kind.NOW) {
-                    return;
+        boolean scheduledNow = false;
+        try {
+            for (final CountdownPlan.Beat<Announcement> beat : beats) {
+                final boolean isNow = beat.said().kind() == Announcement.Kind.NOW;
+                final var _ = scheduler.after(beat.delay(), () -> {
+                    try {
+                        final Collection<Player> here = proxy.getAllPlayers();
+                        voice.say(here, beat.said());
+                        if (isNow) {
+                            sendHome(here);
+                        }
+                    } finally {
+                        if (isNow) {
+                            outageSeen = false;
+                            answeringSince = null;
+                            returning = false;
+                        }
+                    }
+                });
+                if (isNow) {
+                    scheduledNow = true;
                 }
-                sendHome(here);
+            }
+        } finally {
+            if (!scheduledNow) {
                 returning = false;
-                outageSeen = false;
-                answeringSince = null;
-            });
+            }
         }
     }
 

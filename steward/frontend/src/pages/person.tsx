@@ -1,6 +1,7 @@
 import { PAGE_GAP } from "@/app/frames"
 import { useState, type ReactNode } from "react"
 import { useListBack } from "@/lib/list-return"
+import { PERSON_TABS, personSearch } from "@/lib/route-search"
 import { Link, useParams, useSearch } from "@tanstack/react-router"
 import { ArrowLeftIcon, ArrowRightIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
@@ -57,25 +58,7 @@ export function PersonPage() {
   )
 }
 
-type PersonTab = "periods" | "inventories" | "payments" | "journal"
-
-const PERSON_TABS: readonly PersonTab[] = ["periods", "inventories", "payments", "journal"]
-
-function isPersonTab(value: unknown): value is PersonTab {
-  return PERSON_TABS.some((tab) => tab === value)
-}
-
-/** What `/users/$id` keeps in its URL. Periods is the default and is never written. */
-export function personSearch(raw: Record<string, unknown>): { tab?: PersonTab; entry?: string } {
-  const tab = isPersonTab(raw.tab) && raw.tab !== "periods" ? raw.tab : undefined
-  const entry =
-    tab === "journal" &&
-    typeof raw.entry === "string" &&
-    /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(raw.entry)
-      ? raw.entry
-      : undefined
-  return { tab, entry }
-}
+export { personSearch }
 
 function PersonView({ detail }: { detail: PersonDetail }) {
   const { person } = detail

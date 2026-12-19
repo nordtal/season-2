@@ -16,6 +16,7 @@ import { LOCALE, dateTime } from "@/lib/format"
 import { useListReturn } from "@/lib/list-return"
 import { useCursorRecovery, useListState } from "@/lib/list-state"
 import { useRunsPage, useServices } from "@/lib/queries"
+import { RUN_FILTERS, RUN_STATUSES } from "@/lib/route-search"
 import { runPath } from "@/lib/run-path"
 import { servicePlace } from "@/lib/services"
 import { span, t } from "@/lib/texts"
@@ -24,8 +25,7 @@ import { CancelButton, ENDINGS, cancellable, runSeconds, useDeadlineTick, useLiv
 
 const RUNS_PAGE_SIZE = 20
 
-export const RUN_FILTERS = ["kind", "status", "service"] as const
-export const RUN_STATUSES = ["PENDING", "RUNNING", "DONE", "FAILED", "CANCELLED"] as const
+export { RUN_FILTERS, RUN_STATUSES }
 
 const DEFAULT_SORT = { key: "when", descending: true }
 const SORT_KEYS = new Set(["when", "id", "kind", "status", "duration"])

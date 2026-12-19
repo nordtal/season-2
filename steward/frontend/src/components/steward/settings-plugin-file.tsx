@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { lazy, Suspense, useRef, useState } from "react"
 
 import { errorMessage, type PluginFile, type PluginFileView } from "@/lib/api"
 import { announceSave } from "@/lib/announce-save"
@@ -10,9 +10,13 @@ import { serviceTitle } from "@/lib/words"
 import { QueryState } from "@/components/steward/query-state"
 import { SaveBar } from "@/components/steward/save-bar"
 import { BackToTop, PinnedRow } from "@/components/steward/settings-view"
-import { CodeEditor } from "@/components/steward/code-editor"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { t } from "@/lib/texts"
+
+const LazyCodeEditor = lazy(() =>
+  import("@/components/steward/code-editor").then((mod) => ({ default: mod.CodeEditor })),
+)
 
 /**
  * A third-party plugin's config file always opens in the comment-preserving code editor. The server reads it at its
@@ -90,15 +94,17 @@ function PluginText({ id, label, view }: { id: string; label: string; view: Plug
       <div className="flex min-w-0 flex-col gap-3 px-4 py-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
         {/* The anchor BackToTop watches: the editor below is too tall to leave the view. */}
         <div ref={top} aria-hidden className="-mb-3" />
-        <CodeEditor
-          path={file.path}
-          label={label}
-          value={draft ?? view.text}
-          readOnly={!file.writable}
-          lineWrap={wrapping}
-          onErrors={setSyntaxErrors}
-          onChange={(text) => setDraftValue(id, "text", text === view.text ? undefined : text)}
-        />
+        <Suspense fallback={<Skeleton className="h-96 w-full rounded-md" />}>
+          <LazyCodeEditor
+            path={file.path}
+            label={label}
+            value={draft ?? view.text}
+            readOnly={!file.writable}
+            lineWrap={wrapping}
+            onErrors={setSyntaxErrors}
+            onChange={(text) => setDraftValue(id, "text", text === view.text ? undefined : text)}
+          />
+        </Suspense>
         <PinnedRow>
           <BackToTop at={top} />
           {file.writable ? (

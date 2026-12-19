@@ -6,7 +6,8 @@ import type { Me, Person } from "@/lib/api"
 import { count, dateTime } from "@/lib/format"
 import { Hint, StatusBadge, Tip } from "@/components/steward/status"
 import { span, t } from "@/lib/texts"
-import { listSearch, useCursorRecovery, useListState } from "@/lib/list-state"
+import { useCursorRecovery, useListState } from "@/lib/list-state"
+import { accessSearch, PEOPLE_FILTERS, PEOPLE_SWITCHES as SWITCHES } from "@/lib/route-search"
 import { useListReturn } from "@/lib/list-return"
 import { useNow } from "@/lib/use-now"
 import { cutOff } from "@/lib/utils"
@@ -21,13 +22,7 @@ import { AccessBadge, LinkBadge, MemberBadge, PersonActions, RoleBadges, hasRole
 
 const PEOPLE_PAGE_SIZE = 20
 
-/** The roster's switches, each a filter key in the URL beside `link`. */
-const SWITCHES = ["admin", "supporter"] as const
-const PEOPLE_FILTERS = ["access", ...SWITCHES, "link"] as const
-
-export function accessSearch(raw: Record<string, unknown>) {
-  return listSearch(raw, PEOPLE_FILTERS)
-}
+export { accessSearch }
 
 const BY_SEEN: Sort = { key: "seen", descending: true }
 

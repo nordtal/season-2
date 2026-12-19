@@ -33,7 +33,9 @@ import { EmptyState } from "@/components/steward/empty-state"
 import { touches, useRunLock } from "@/lib/run-lock"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { RowActions, type RowAction } from "@/components/steward/row-actions"
-import { MetricChart, type MetricReading, RangeSelect, type Range } from "@/components/steward/metric-chart"
+import { MetricChart } from "@/components/steward/lazy-metric-chart"
+import { RangeSelect, type MetricReading, type Range } from "@/components/steward/metric-range"
+import { networkSearch, serviceSearch, type NetworkSearch, type ServiceSearch } from "@/lib/route-search"
 import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteTab } from "@/components/steward/page-tabs"
@@ -42,54 +44,7 @@ import { useTier } from "@/lib/viewport"
 import { serviceTitle } from "@/lib/words"
 import { IncidentBanner } from "@/components/steward/incident-banner"
 
-/**
- * What `/services/$name` keeps in its URL. Console is the default and is never written.
- */
-export type ServiceSearch = {
-  tab?: "router" | "settings" | "plugins" | "announcements"
-  file?: string
-  /** The control of an open settings topic that a link leads to. */
-  field?: string
-  /** The announcement open on the Announcements tab. */
-  announcement?: number
-}
-
-export function serviceSearch(search: Record<string, unknown>): ServiceSearch {
-  const answer: ServiceSearch = {}
-  if (
-    search.tab === "router" ||
-    search.tab === "settings" ||
-    search.tab === "plugins" ||
-    search.tab === "announcements"
-  )
-    answer.tab = search.tab
-  if (typeof search.file === "string" && search.file !== "") answer.file = search.file
-  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
-  if (typeof search.announcement === "number" && Number.isInteger(search.announcement) && search.announcement > 0) {
-    answer.announcement = search.announcement
-  } else if (typeof search.announcement === "string" && /^\d+$/.test(search.announcement)) {
-    const parsed = Number(search.announcement)
-    if (Number.isSafeInteger(parsed) && parsed > 0) answer.announcement = parsed
-  }
-  return answer
-}
-
-/** What `/network` keeps in its URL. Gate (`router`) is the default and is never written. */
-export type NetworkSearch = {
-  tab?: "console" | "router" | "settings" | "plugins"
-  file?: string
-  /** The control of an open settings topic that a link leads to. */
-  field?: string
-}
-
-export function networkSearch(search: Record<string, unknown>): NetworkSearch {
-  const answer: NetworkSearch = {}
-  if (search.tab === "console" || search.tab === "router" || search.tab === "settings" || search.tab === "plugins")
-    answer.tab = search.tab
-  if (typeof search.file === "string" && search.file !== "") answer.file = search.file
-  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
-  return answer
-}
+export { networkSearch, serviceSearch, type NetworkSearch, type ServiceSearch }
 
 type Tab = "console" | "router" | "settings" | "plugins"
 

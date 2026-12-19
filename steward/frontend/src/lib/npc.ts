@@ -9,6 +9,12 @@ import {
   type Words,
 } from "@/lib/api"
 import { measureKey } from "@/lib/queries-npcs"
+import { t } from "@/lib/texts"
+
+/** The NPC's name as the page calls it: the English one, as Steward is English. */
+export function npcTitle(npc: Npc): string {
+  return npc.name.en.trim() || npc.name.de.trim() || t("steward.npcs.unnamed")
+}
 
 /** Extracts all structured problem messages from a 400 NPC_REFUSED error body, if present. */
 export function serverProblemsOf(error: unknown): string[] {

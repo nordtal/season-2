@@ -53,6 +53,46 @@ export default defineConfig({
     outDir: process.env.VITE_OUT_DIR ?? path.resolve(here, "../build/frontend-dist"),
     emptyOutDir: true,
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Priorities keep transitive vendor deps out of app chunks to avoid ESM init cycles and isolate shared d3 helpers.
+          groups: [
+            {
+              name: "vendor-react",
+              priority: 40,
+              test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler|@tanstack[\\/]react-router|@tanstack[\\/]react-query)[\\/]/,
+            },
+            {
+              name: "vendor-ui",
+              priority: 30,
+              test: /[\\/]node_modules[\\/](?:radix-ui|@radix-ui|cmdk|vaul|sonner|class-variance-authority)[\\/]/,
+            },
+            {
+              name: "vendor-d3",
+              priority: 25,
+              test: /[\\/]node_modules[\\/]d3-[^\\/]+[\\/]/,
+              minShareCount: 2,
+            },
+            {
+              name: "vendor-xyflow",
+              priority: 20,
+              test: /[\\/]node_modules[\\/]@xyflow[\\/]/,
+            },
+            {
+              name: "vendor-codemirror",
+              priority: 20,
+              test: /[\\/]node_modules[\\/](?:@codemirror|@lezer)[\\/]/,
+            },
+            {
+              name: "vendor-recharts",
+              priority: 20,
+              test: /[\\/]node_modules[\\/](?:recharts|victory-vendor)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
   },
   server: {
     port: 5173,

@@ -1,12 +1,17 @@
 import type { UseNavigateResult } from "@tanstack/react-router"
 
-import { NETWORK, NETWORK_PAGE } from "@/components/steward/settings"
 import type { ConfigLocation } from "@/lib/api"
 import { requestFieldJump } from "@/lib/field-jump"
 import { fieldId } from "@/lib/setting-groups"
 import { topicFile, topicOfField, topicOfGroup, type SettingPage } from "@/lib/settings-registry"
 import { t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
+
+/** The service under which the network's own settings are published. Every process reads them. */
+export const NETWORK = "network"
+
+/** The service whose Settings tab lists the network's settings too. */
+export const NETWORK_PAGE = "proxy"
 
 type Field = { field?: string }
 
@@ -101,10 +106,4 @@ export function openSettingHome(navigate: UseNavigateResult<string>, target: Set
   }
 }
 
-/** Reads the `?tab=` and `?field=` of a page that is the home of a settings topic on its `tab`. */
-export function homeSearch<T extends string>(search: Record<string, unknown>, tab: T): { tab?: T; field?: string } {
-  const answer: { tab?: T; field?: string } = {}
-  if (search.tab === tab) answer.tab = tab
-  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
-  return answer
-}
+export { homeSearch } from "@/lib/route-search"

@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/icons"
 import type { Icon } from "@/components/ui/icons"
 import { TERM_ICON } from "@/components/steward/term-icons"
-import { useId, useState } from "react"
+import { Suspense, useId, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils"
 import type { Payment, PaymentSummary } from "@/lib/api"
 import { count, date, dateTime, euros, time, NO_VALUE } from "@/lib/format"
 import { choice, t } from "@/lib/texts"
-import { listSearch, useCursorRecovery, useListState, type ListSearch } from "@/lib/list-state"
+import { useCursorRecovery, useListState } from "@/lib/list-state"
+import { PAYMENT_FILTERS, paymentsSearch } from "@/lib/route-search"
 import { useNow } from "@/lib/use-now"
 import { useCancelPayment, usePaymentsPage, useSettle } from "@/lib/queries"
 import { PAGE_WIDTH } from "@/app/frames"
@@ -36,10 +37,11 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { TabsContent } from "@/components/ui/tabs"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
-import { PaymentSettings } from "@/components/steward/settings-topics/payments"
+import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { CurrencyInput } from "@/components/steward/settings-kit/fields"
 import { fieldId } from "@/lib/setting-groups"
-import { homeSearch } from "@/lib/setting-home"
+
+const PaymentSettings = lazyTopic(() => import("@/components/steward/settings-topics/payments"), "PaymentSettings")
 
 const PAYMENTS_PAGE_SIZE = 50
 
@@ -472,7 +474,9 @@ export function PaymentsPage() {
         <PaymentRequests view="history" />
       </TabsContent>
       <TabsContent value="settings" className={PAGE_WIDTH.reading}>
-        <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
+        <Suspense fallback={<TopicSkeleton embedded />}>
+          <PaymentSettings title={t("steward.payments.prices-and-bunq")} focus={field} embedded hideHeader />
+        </Suspense>
       </TabsContent>
     </PageTabs>
   )
@@ -492,17 +496,7 @@ const LEGACY_SETTINGS_HASHES: Readonly<Record<string, PaymentsTab | typeof BUNQ_
   "bunq-polling": BUNQ_POLLING,
 }
 
-/** The requests list's one filter in the URL: a status or `OVERDUE`. */
-const PAYMENT_FILTERS = ["status"] as const
-
-/** What `/payments` keeps in its URL: the open tab, the list search/filter/sort/page and the setting a link leads to. */
-export function paymentsSearch(
-  search: Record<string, unknown>,
-): { tab?: "paid" | "history" | "settings"; field?: string } & ListSearch<(typeof PAYMENT_FILTERS)[number]> {
-  const listing = listSearch(search, PAYMENT_FILTERS)
-  if (search.tab === "paid" || search.tab === "history") return { ...listing, tab: search.tab }
-  return { ...listing, ...homeSearch(search, "settings") }
-}
+export { paymentsSearch }
 
 function PaymentRequests({ view }: { view: "active" | "paid" | "history" }) {
   const list = useListState({ filters: PAYMENT_FILTERS, sort: BY_DEADLINE })

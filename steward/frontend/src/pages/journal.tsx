@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react"
+import { Fragment, Suspense, useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon } from "@/components/ui/icons"
@@ -13,7 +13,8 @@ import { useAlerts, useJournal, useRemovalReceipt, type JournalFilter } from "@/
 import { useListReturn } from "@/lib/list-return"
 import { runPath } from "@/lib/run-path"
 import { choice, runs, t, type MessageRef, type Typed } from "@/lib/texts"
-import { listSearch, useListState } from "@/lib/list-state"
+import { useListState } from "@/lib/list-state"
+import { JOURNAL_FILTERS, journalSearch } from "@/lib/route-search"
 import { useNow } from "@/lib/use-now"
 import { PAGE_GAP, PAGE_WIDTH } from "@/app/frames"
 import { actionIcon } from "@/components/steward/actions"
@@ -27,9 +28,8 @@ import { RunResult } from "@/components/steward/run-result"
 import { ENDINGS } from "@/pages/operations"
 import { Panel } from "@/components/steward/panel"
 import { QueryState, Skeleton, SkeletonText } from "@/components/steward/query-state"
-import { AlertsSettings } from "@/components/steward/settings-topics/alerts"
+import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/steward/page-tabs"
-import { homeSearch } from "@/lib/setting-home"
 import { Status, StatusBadge, runKind, runStatus } from "@/components/steward/status"
 import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import { serviceGlyph } from "@/components/steward/service-name"
@@ -694,7 +694,7 @@ const WINDOW_OPTIONS = [
   { value: "30d", label: t("steward.journal.window", { window: "month" }) },
 ] as const
 
-const JOURNAL_FILTERS = ["kind", "window"] as const
+const AlertsSettings = lazyTopic(() => import("@/components/steward/settings-topics/alerts"), "AlertsSettings")
 
 /** The journal: what is open now, structured filters and search, and the stream of entries, alerts and runs by day. */
 export function JournalPage() {
@@ -720,7 +720,9 @@ export function JournalPage() {
         <JournalStreamTab />
       </TabsContent>
       <TabsContent value="alerts" className={PAGE_WIDTH.reading}>
-        <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded hideHeader />
+        <Suspense fallback={<TopicSkeleton embedded />}>
+          <AlertsSettings title={t("steward.settings-kit.alerts-thresholds")} focus={field} embedded hideHeader />
+        </Suspense>
       </TabsContent>
     </PageTabs>
   )
@@ -730,10 +732,7 @@ type JournalTab = "stream" | "alerts"
 
 const JOURNAL_TABS: readonly JournalTab[] = ["stream", "alerts"]
 
-/** Keeps the Journal tab, setting anchor, search and facets in the URL. */
-export function journalSearch(search: Record<string, unknown>) {
-  return { ...homeSearch(search, "alerts"), ...listSearch(search, JOURNAL_FILTERS) }
-}
+export { journalSearch }
 
 function JournalStreamTab() {
   const list = useListState({ filters: JOURNAL_FILTERS })

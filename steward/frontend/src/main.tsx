@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { RouterProvider } from "@tanstack/react-router"
 
 import { trackAppFrame } from "@/lib/app-frame"
+import { installChunkReloadGuard } from "@/lib/chunk-reload"
 import { registerServiceWorker } from "@/lib/push"
 import { loadTexts } from "@/lib/texts"
 import { router } from "@/router"
@@ -19,6 +20,8 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+installChunkReloadGuard()
 
 /** A throw here would be a black screen, so it is guarded. */
 try {

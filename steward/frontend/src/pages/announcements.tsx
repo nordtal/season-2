@@ -6,44 +6,9 @@ import { PAGE_GAP } from "@/app/frames"
 import { Announcements, type AnnouncementSelection } from "@/components/steward/announcements"
 import { PageHead } from "@/components/steward/page-head"
 
-/** What `/announcements` keeps in its URL: either an announcement id or a template id (`base` for `discord/announcement`). */
-export type AnnouncementsSearch = {
-  announcement?: number
-  template?: number | "base"
-  field?: string
-  lang?: string
-}
+import { announcementsSearch, type AnnouncementsSearch } from "@/lib/route-search"
 
-function parsePositiveId(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return value
-  if (typeof value === "string" && /^\d+$/.test(value)) {
-    const parsed = Number(value)
-    if (Number.isSafeInteger(parsed) && parsed > 0) return parsed
-  }
-  return undefined
-}
-
-export function announcementsSearch(search: Record<string, unknown>): AnnouncementsSearch {
-  const answer: AnnouncementsSearch = {}
-  if (typeof search.field === "string" && /^(?:parts\/\d+)+(?:\/[a-z-]+(?:\/\d+)?)*/.test(search.field)) {
-    answer.field = search.field
-  }
-  if (typeof search.lang === "string" && /^[a-z]{2,3}(?:-[a-z0-9]+)*$/.test(search.lang)) answer.lang = search.lang
-  const announcement = parsePositiveId(search.announcement)
-  if (announcement !== undefined) {
-    answer.announcement = announcement
-    return answer
-  }
-  if (search.template === "base") {
-    answer.template = "base"
-    return answer
-  }
-  const template = parsePositiveId(search.template)
-  if (template !== undefined) {
-    answer.template = template
-  }
-  return answer
-}
+export { announcementsSearch, type AnnouncementsSearch }
 
 function selectionOf(search: AnnouncementsSearch): AnnouncementSelection | undefined {
   if (search.announcement !== undefined) return { kind: "announcement", id: search.announcement }

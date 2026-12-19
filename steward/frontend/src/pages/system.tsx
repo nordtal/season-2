@@ -17,20 +17,9 @@ import { t } from "@/lib/texts"
 import { cn } from "@/lib/utils"
 import { useTier } from "@/lib/viewport"
 
-export type SystemSearch = {
-  tab?: "settings"
-  file?: string
-  /** The control of an open settings topic that a link leads to. */
-  field?: string
-}
+import { systemSearch, type SystemSearch } from "@/lib/route-search"
 
-export function systemSearch(search: Record<string, unknown>): SystemSearch {
-  const answer: SystemSearch = {}
-  if (search.tab === "settings") answer.tab = search.tab
-  if (typeof search.file === "string" && search.file !== "") answer.file = search.file
-  if (typeof search.field === "string" && search.field !== "") answer.field = search.field
-  return answer
-}
+export { systemSearch, type SystemSearch }
 
 type SystemTab = "services" | "settings"
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { PluginDescriptor } from "@/lib/api"
@@ -112,7 +112,11 @@ describe("the settings sidebar", () => {
     expect(web.querySelector("[tabindex]")).toBeNull()
     expect(agent.querySelector("[tabindex]")).toBeNull()
 
-    const pane = document.querySelector('[data-slot="settings-workspace"]')?.parentElement
+    const pane = await waitFor(() => {
+      const workspace = document.querySelector('[data-slot="settings-workspace"]')
+      expect(workspace).not.toBeNull()
+      return workspace?.parentElement
+    })
     expect(pane?.className).toContain("xl:flex")
     expect(pane?.className).toContain("xl:min-h-0")
 

@@ -59,9 +59,11 @@ public final class TextPages {
     private static final Pattern IMPORT =
             Pattern.compile("^import\\s+(type\\s+)?([^;]*?)\\s+from\\s+\"([^\"]+)\"", Pattern.MULTILINE);
 
-    /** An import for its effect or a lazy import, each taking the whole module. */
-    private static final Pattern WHOLE =
-            Pattern.compile("^import\\s+\"([^\"]+)\"|import\\(\\s*\"([^\"]+)\"\\s*\\)", Pattern.MULTILINE);
+    /** An import for its effect, taking the whole module. */
+    private static final Pattern WHOLE = Pattern.compile("^import\\s+\"([^\"]+)\"", Pattern.MULTILINE);
+
+    /** A dynamic import inside a declaration or module body. */
+    private static final Pattern DYNAMIC = Pattern.compile("import\\(\\s*\"([^\"]+)\"\\s*\\)");
 
     /** A re-export: the names it passes on, none for all of them, and the specifier. */
     private static final Pattern REEXPORT =
@@ -77,7 +79,7 @@ public final class TextPages {
     private static final Pattern ROUTE_PATH = Pattern.compile("path:\\s*\"([^\"]+)\"");
 
     private static final Pattern COMPONENT = Pattern.compile(
-            "(?:component|notFoundComponent):\\s*(?:lazyRouteComponent\\(\\(\\) => import\\(\"([^\"]+)\"\\)|(\\w+))");
+            "(?:component|notFoundComponent):\\s*(?:lazyRouteComponent\\(\\(\\) => import\\(\"([^\"]+)\"\\)(?:,\\s*\"(\\w+)\")?|(\\w+))");
 
     private static final Set<String> REGISTERS = Set.of("get", "post", "put", "patch", "delete", "head", "sse");
 
@@ -255,9 +257,11 @@ public final class TextPages {
                 final String page =
                         route.startsWith("RootRoute(") ? EVERY : renders && path.find() ? pageOf(path.group(1)) : null;
                 while (page != null && component.find()) {
-                    final List<String> start = component.group(2) != null
-                            ? router.imports().get(component.group(2))
-                            : List.of(Objects.requireNonNull(resolve("router.tsx", component.group(1)), route), "*");
+                    final List<String> start = component.group(3) != null
+                            ? router.imports().get(component.group(3))
+                            : List.of(
+                                    Objects.requireNonNull(resolve("router.tsx", component.group(1)), route),
+                                    component.group(2) != null ? component.group(2) : "*");
                     if (start == null) {
                         throw new IllegalStateException("router.tsx names a component it does not import: " + route);
                     }
@@ -329,12 +333,7 @@ public final class TextPages {
             final Set<String> whole = new HashSet<>();
             final Matcher bare = WHOLE.matcher(source);
             while (bare.find()) {
-                final String module = resolve(
-                        name,
-                        Stream.of(bare.group(1), bare.group(2))
-                                .filter(Objects::nonNull)
-                                .findFirst()
-                                .orElseThrow());
+                final String module = resolve(name, bare.group(1));
                 if (module != null) {
                     whole.add(module);
                 }
@@ -408,6 +407,13 @@ public final class TextPages {
                 }
                 for (final String part : parts) {
                     code.append(part).append('\n');
+                    final Matcher dynamic = DYNAMIC.matcher(part);
+                    while (dynamic.find()) {
+                        final String target = resolve(name, dynamic.group(1));
+                        if (target != null) {
+                            left.push(List.of(target, "*"));
+                        }
+                    }
                     final Matcher word = Pattern.compile("[A-Za-z_$][\\w$]*").matcher(part);
                     while (word.find()) {
                         final String used = word.group();

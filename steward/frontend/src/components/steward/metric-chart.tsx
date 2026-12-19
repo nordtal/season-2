@@ -2,43 +2,12 @@ import { type ReactNode, useMemo, useState } from "react"
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 
 import type { MetricPoint } from "@/lib/api"
-import { span, t } from "@/lib/texts"
+import { t } from "@/lib/texts"
+import type { MetricReading } from "@/components/steward/metric-range"
 import { Stat } from "@/components/steward/stat"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 
-export const RANGES = [2, 10, 60, 360, 720] as const
-export type Range = (typeof RANGES)[number]
-
-export type MetricReading = { at: number; value: number }
-
 type Reading = MetricReading
-
-export function RangeSelect({ minutes, onChange }: { minutes: Range; onChange: (minutes: Range) => void }) {
-  return (
-    <Select
-      value={String(minutes)}
-      onValueChange={(next) => {
-        const range = RANGES.find((option) => String(option) === next)
-        if (range !== undefined) onChange(range)
-      }}
-    >
-      <SelectTrigger
-        aria-label={t("steward.service-page.range")}
-        className="-ml-1.5 h-6 border-transparent bg-transparent px-1.5 text-caption text-muted-foreground tnum hover:text-foreground dark:bg-transparent dark:hover:bg-transparent"
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper" align="start" className="min-w-20">
-        {RANGES.map((option) => (
-          <SelectItem key={option} value={String(option)} className="tnum">
-            {span(option * 60)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
 
 /**
  * Touching or hovering the curve moves the reading at that moment into the number. Without `label` only the curve shows, for a tile that already draws its number.

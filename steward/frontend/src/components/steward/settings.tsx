@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, CaretRightIcon, FolderIcon, GearSixIcon, ListIcon, LockIcon } from "@/components/ui/icons"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
@@ -45,18 +45,16 @@ import { NodeList, type Target } from "@/components/steward/settings-view"
 import { DraftDot } from "@/components/steward/draft-dot"
 import { ListRow } from "@/components/steward/list-row"
 import { atMost, useTier } from "@/lib/viewport"
-import { TOPIC_VIEWS } from "@/components/steward/settings-topics/topic-views"
+import { TOPIC_VIEWS, TopicSkeleton } from "@/components/steward/settings-topics/topic-views"
 import { PluginFileEditor } from "@/components/steward/settings-plugin-file"
 import { SettingsService, SettingsVersion } from "@/components/steward/reference-picker"
 import { Thumbnail } from "@/components/steward/plugins"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { t } from "@/lib/texts"
 
-/** The service under which the network's own settings are published. Every process reads them. */
-export const NETWORK = "network"
+import { NETWORK, NETWORK_PAGE } from "@/lib/setting-home"
 
-/** The service whose Settings tab lists the network's settings too. */
-export const NETWORK_PAGE = "proxy"
+export { NETWORK, NETWORK_PAGE }
 
 /** The network's NPC dialogue settings. They live in the NPCs tab, so no Settings tab lists them. */
 export const DIALOGUE_FILE = `${NETWORK}/npc-dialogue`
@@ -143,7 +141,9 @@ export function ServiceSettings({
           <SettingsVersion value={expectedVersion}>
             <SettingsService value={service}>
               <div className="flex min-w-0 flex-1 flex-col xl:min-h-0">
-                <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                <Suspense fallback={<TopicSkeleton />}>
+                  <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                </Suspense>
               </div>
             </SettingsService>
           </SettingsVersion>
@@ -283,7 +283,9 @@ export function ServiceSettings({
                 {topic && TopicView ? (
                   <>
                     {showInlineBack ? <BackRow label={t(topic.title)} onFile={onFile} /> : null}
-                    <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                    <Suspense fallback={<TopicSkeleton />}>
+                      <TopicView key={topic.id} title={t(topic.title)} focus={field ?? target?.id} />
+                    </Suspense>
                   </>
                 ) : selectedPlugin ? (
                   <>

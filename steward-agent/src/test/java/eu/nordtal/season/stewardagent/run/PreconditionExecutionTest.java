@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
+import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.internalapi.agent.ImageResult;
@@ -320,6 +321,97 @@ class PreconditionExecutionTest {
                 List.of(),
                 evaluatedAt.plusSeconds(11),
                 bound));
+    }
+
+    @Test
+    void oneShotHandoverAcceptsLegacyBoundJsonWithoutInvariantsWhenHoldsAndMissingSecretsExist() throws IOException {
+        final Path volumes = temp.resolve("volumes-oneshot-legacy");
+        final Path storeDir = temp.resolve("preconditions-legacy");
+        final Path localJar = volumes.resolve("smp/plugins/smp-0.17.0.jar");
+        PluginJars.write(localJar, "{\"id\": \"smp\", \"local\": true}", Map.of("build.txt", "build-A"));
+        final String digestA = new LocalJars(volumes).freshDigestsOf("smp").get("smp-0.17.0.jar");
+
+        final Instant evaluatedAt = Instant.parse("2026-12-06T09:01:00Z");
+        final UpdatePlan releasePlan = smpReleasePlan("v0.18.0");
+        final PreconditionStore.Bound current = reserveReleaseHandover(releasePlan, digestA, evaluatedAt, 53L);
+
+        // Simulate a run-<id>.json persisted by an older resident agent without seasonTag, holds or missingSecrets.
+        final var legacyJson = Json.tree(Json.encode(current)).getAsJsonObject();
+        legacyJson.remove("seasonTag");
+        legacyJson.remove("holds");
+        legacyJson.remove("missingSecrets");
+        Files.createDirectories(storeDir);
+        Files.writeString(storeDir.resolve("run-53.json"), legacyJson.toString());
+
+        final PreconditionStore.Bound legacyBound = PreconditionStore.inDirectory(
+                        storeDir, () -> evaluatedAt.plusSeconds(10))
+                .findForRun(53L)
+                .orElseThrow();
+        final AgentWire.Topology newTopology = smpTopology("ghcr.io/nordtal/smp:0.18.0");
+        final ImageResult newImages =
+                smpLocalImageAndJar(ImageResult.State.OUTDATED, digestA, "sha256:localimage1", "sha256:remote2");
+        final List<Work.Finding> missingSecrets = List.of(
+                new Work.Finding("smp", RunStep.Outcome.WARNING, RunStep.Reason.MISSING_SECRET, List.of("KEY")));
+
+        assertNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of("hunger-games"),
+                missingSecrets,
+                evaluatedAt,
+                legacyBound));
+
+        // Pinned local targets remain enforced for legacy handovers.
+        final ImageResult driftedImage =
+                smpLocalImageAndJar(ImageResult.State.OUTDATED, digestA, "sha256:localimage2", "sha256:remote2");
+        assertNotNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                driftedImage,
+                newTopology,
+                List.of("hunger-games"),
+                missingSecrets,
+                evaluatedAt,
+                legacyBound));
+    }
+
+    @Test
+    void oneShotHandoverRoundTrippedEmptyInvariantsStillRefuseNewHoldOrMissingSecret() throws IOException {
+        final Path volumes = temp.resolve("volumes-oneshot-roundtrip");
+        final Path storeDir = temp.resolve("preconditions-roundtrip");
+        final Path localJar = volumes.resolve("smp/plugins/smp-0.17.0.jar");
+        PluginJars.write(localJar, "{\"id\": \"smp\", \"local\": true}", Map.of("build.txt", "build-A"));
+        final String digestA = new LocalJars(volumes).freshDigestsOf("smp").get("smp-0.17.0.jar");
+
+        final Instant evaluatedAt = Instant.parse("2026-12-06T09:01:00Z");
+        final UpdatePlan releasePlan = smpReleasePlan("v0.18.0");
+        final PreconditionStore.Bound current = reserveReleaseHandover(releasePlan, digestA, evaluatedAt, 54L);
+        Files.createDirectories(storeDir);
+        Files.writeString(storeDir.resolve("run-54.json"), Json.encode(current));
+
+        final PreconditionStore.Bound fromDisk = PreconditionStore.inDirectory(
+                        storeDir, () -> evaluatedAt.plusSeconds(10))
+                .findForRun(54L)
+                .orElseThrow();
+        final AgentWire.Topology newTopology = smpTopology("ghcr.io/nordtal/smp:0.18.0");
+        final ImageResult newImages =
+                smpLocalImageAndJar(ImageResult.State.OUTDATED, digestA, "sha256:localimage1", "sha256:remote2");
+        final List<Work.Finding> missingSecrets = List.of(
+                new Work.Finding("smp", RunStep.Outcome.WARNING, RunStep.Reason.MISSING_SECRET, List.of("KEY")));
+
+        assertNotNull(verifyOneShot(
+                volumes,
+                releasePlan,
+                newImages,
+                newTopology,
+                List.of("hunger-games"),
+                List.of(),
+                evaluatedAt,
+                fromDisk));
+        assertNotNull(verifyOneShot(
+                volumes, releasePlan, newImages, newTopology, List.of(), missingSecrets, evaluatedAt, fromDisk));
     }
 
     private static PreconditionStore.Bound reserveReleaseHandover(

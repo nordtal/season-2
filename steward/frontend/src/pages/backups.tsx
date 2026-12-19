@@ -39,7 +39,7 @@ import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/t
 import { FilterBar, FilterChip, FilterChoice, FilterMenu } from "@/components/steward/filter-bar"
 import { useListReturn } from "@/lib/list-return"
 import { useListState } from "@/lib/list-state"
-import { ARCHIVE_FILTERS, backupsSearch } from "@/lib/route-search"
+import { ARCHIVE_FILTERS } from "@/lib/route-search"
 
 const BackupPolicySettings = lazyTopic(
   () => import("@/components/steward/settings-topics/backup-policy"),
@@ -53,7 +53,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-export { ARCHIVE_FILTERS, backupsSearch }
+export { ARCHIVE_FILTERS }
 
 /** Alerts unavailable badge for non-Available tabs of OperationsHub, hoisted into PageHead. */
 export function OperationsAlertsState() {

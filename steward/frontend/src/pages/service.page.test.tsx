@@ -201,7 +201,6 @@ describe("ServicePage - the head and the tabs", () => {
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       switch (urlOf(input)) {
         case "/api/updates/preview?service=smp":
-        case "/api/updates/available":
           return Promise.resolve(
             json(200, {
               scope: ["smp"],
@@ -255,7 +254,6 @@ describe("ServicePage - the head and the tabs", () => {
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       switch (urlOf(input)) {
         case "/api/updates/preview?service=smp":
-        case "/api/updates/available":
           return Promise.resolve(
             json(200, {
               scope: ["smp"],
@@ -306,7 +304,6 @@ describe("ServicePage - the head and the tabs", () => {
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
       switch (urlOf(input)) {
         case "/api/updates/preview?service=smp":
-        case "/api/updates/available":
           return Promise.resolve(
             json(200, {
               scope: ["smp"],

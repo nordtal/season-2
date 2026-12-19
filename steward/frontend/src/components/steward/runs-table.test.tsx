@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { asElement } from "@/lib/test-elements"
-import { OperationsHub, leaveLegacyTab, operationsSearch } from "@/pages/operations-hub"
+import { OperationsHub, operationsSearch } from "@/pages/operations-hub"
 import { json, run } from "@/pages/backups.fixtures"
 
 afterEach(() => {
@@ -22,7 +22,6 @@ function drawRuns(search = "?tab=runs") {
     getParentRoute: () => root,
     path: "/operations",
     validateSearch: operationsSearch,
-    beforeLoad: leaveLegacyTab,
     component: OperationsHub,
   })
   const detail = createRoute({

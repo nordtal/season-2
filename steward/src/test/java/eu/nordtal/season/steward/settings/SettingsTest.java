@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import eu.nordtal.season.steward.config.ConnectionSpec;
 import eu.nordtal.season.steward.config.StewardEnvironmentSpec;
 import eu.nordtal.season.steward.config.WebEnvironmentSpec;
-import eu.nordtal.season.steward.config.WebSpec;
 import io.javalin.Javalin;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,7 +21,7 @@ class SettingsTest {
     void systemEnvironmentReportsConfiguredFlagsWithoutLeakingSecrets() throws Exception {
         final Settings.SystemEnvironment env =
                 Settings.SystemEnvironment.of(webEnvironment(), stewardEnvironment(), connections());
-        final Settings settings = new Settings(webSpec(), env);
+        final Settings settings = new Settings(env);
 
         final Javalin app = Javalin.create(cfg -> {
                     cfg.startup.showJavalinBanner = false;
@@ -116,35 +115,6 @@ class SettingsTest {
             @Override
             public String bunqUrl() {
                 return "http://steward-bunq:8082";
-            }
-        };
-    }
-
-    private static WebSpec webSpec() {
-        return new WebSpec() {
-            @Override
-            public DiscordSpec discord() {
-                return new DiscordSpec() {};
-            }
-
-            @Override
-            public AvatarSpec avatars() {
-                return new AvatarSpec() {};
-            }
-
-            @Override
-            public WebAuthnSpec webauthn() {
-                return new WebAuthnSpec() {};
-            }
-
-            @Override
-            public WebPushSpec webPush() {
-                return new WebPushSpec() {};
-            }
-
-            @Override
-            public GoogleDriveSpec googleDrive() {
-                return new GoogleDriveSpec() {};
             }
         };
     }

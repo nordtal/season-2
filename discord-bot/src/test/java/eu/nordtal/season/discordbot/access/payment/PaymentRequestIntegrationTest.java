@@ -304,11 +304,11 @@ class PaymentRequestIntegrationTest {
     @Test
     void theFirstStartStampsTheWatermarkAndNoLaterStartMovesIt() throws Exception {
         final Instant before = Instant.now();
-        final Instant first = Watermark.resolve(database.jdbi(), "", Instant.now());
+        final Instant first = Watermark.resolve(database.jdbi(), Instant.now());
 
         // 50 ms makes a second Instant.now() a different instant.
         Thread.sleep(50);
-        final Instant second = Watermark.resolve(database.jdbi(), "", Instant.now());
+        final Instant second = Watermark.resolve(database.jdbi(), Instant.now());
 
         assertAll(
                 () -> assertFalse(first.isBefore(before.minusSeconds(1))),
@@ -318,24 +318,6 @@ class PaymentRequestIntegrationTest {
                         "a restart must not move the cut-off forward - everything between the two "
                                 + "would be ignored forever"),
                 () -> assertTrue(Watermark.stored(database.jdbi()).isPresent()));
-    }
-
-    @Test
-    void anOverrideWinsButDoesNotReplaceTheStoredValue() {
-        final Instant stored = Watermark.resolve(database.jdbi(), "", Instant.now());
-
-        final Instant overridden = Watermark.resolve(database.jdbi(), "2020-01-01T00:00:00Z", Instant.now());
-        assertEquals(Instant.parse("2020-01-01T00:00:00Z"), overridden);
-
-        // An empty override falls back to the first-start instant, not to the restart.
-        assertEquals(stored, Watermark.resolve(database.jdbi(), "", Instant.now()));
-    }
-
-    @Test
-    void theWatermarkExistsBeforeTheFirstPollEvenWhenAnOverrideIsSet() {
-        Watermark.resolve(database.jdbi(), "2020-01-01T00:00:00Z", Instant.now());
-
-        assertTrue(Watermark.stored(database.jdbi()).isPresent());
     }
 
     @Test

@@ -7,13 +7,7 @@ import { PageTabList, PageTabs, useRouteField, useRouteTab } from "@/components/
 import { RunsTable } from "@/components/steward/runs-table"
 import { lazyTopic, TopicSkeleton } from "@/components/steward/settings-topics/topic-loader"
 import { TabsContent } from "@/components/ui/tabs"
-import {
-  ARCHIVE_FILTERS,
-  leaveLegacyTab,
-  OPERATION_KINDS as KINDS,
-  OPERATION_TABS as TABS,
-  operationsSearch,
-} from "@/lib/route-search"
+import { ARCHIVE_FILTERS, OPERATION_KINDS as KINDS, OPERATION_TABS as TABS, operationsSearch } from "@/lib/route-search"
 import { t } from "@/lib/texts"
 import {
   BackupArchives,
@@ -25,7 +19,7 @@ import {
 import { RunPage } from "@/pages/operations"
 import { AvailableOperations, AvailableOperationsActions, AvailableOperationsState } from "@/pages/updates"
 
-export { leaveLegacyTab, operationsSearch }
+export { operationsSearch }
 
 const UpdateScheduleSettings = lazyTopic(
   () => import("@/components/steward/settings-topics/update-schedule"),
@@ -47,10 +41,6 @@ export function OperationsHub() {
       runs: ["kind", "status", "service", "q", "sort", "after", "page"],
       backups: ARCHIVE_FILTERS,
       storage: ["google"],
-    },
-    legacyHashes: {
-      "backup-settings": { tab: "storage", keepHash: true },
-      "update-schedule": { tab: "storage", keepHash: true },
     },
   })
   // A settings field or an OAuth result without a tab can only belong to Schedule & Storage.

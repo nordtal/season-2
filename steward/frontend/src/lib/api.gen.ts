@@ -744,10 +744,6 @@ export type Exempted = {
   outcome: ExemptionOutcome
 }
 
-export type PageSettings = {
-  minecraftHeadBaseUrl: string
-}
-
 export type SystemEnvironment = {
   port: number
   agentUrl: string
@@ -846,16 +842,6 @@ export type PluginSearch = {
   gameVersion: string
   query: string
   hits: PluginHit[]
-}
-
-export type Available = {
-  resolvedAt: string
-  seasonTag?: string
-  seasonPrerelease: boolean
-  hasWork: boolean
-  hasFailures: boolean
-  changes: AvailableChange[]
-  steps: PlannedStep[]
 }
 
 export type RestoreAsked = {
@@ -980,12 +966,6 @@ export type ConfigRefused = {
   group?: string
   generatedKeys?: Record<string, string>
   issues?: ConfigBreach[]
-}
-
-export type PluginDescriptor = {
-  service: string
-  id: string
-  editors: Record<string, string>
 }
 
 export type MessageTexts = {

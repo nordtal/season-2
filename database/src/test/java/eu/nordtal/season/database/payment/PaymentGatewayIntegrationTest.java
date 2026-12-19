@@ -37,10 +37,10 @@ class PaymentGatewayIntegrationTest {
     @Test
     void anAnnouncementLeavesTheWatermarkAndTheWatermarkLeavesTheState() {
         final Instant first = Instant.parse("2026-09-01T10:00:00Z");
-        Watermark.resolve(jdbi, "", first);
+        Watermark.resolve(jdbi, first);
         PaymentGateway.announce(jdbi, true);
 
-        assertEquals(first, Watermark.resolve(jdbi, "", first.plusSeconds(3600)));
+        assertEquals(first, Watermark.resolve(jdbi, first.plusSeconds(3600)));
         assertEquals(Optional.of(first), Watermark.stored(jdbi));
         assertEquals(PaymentGateway.State.ON, PaymentGateway.state(jdbi));
     }

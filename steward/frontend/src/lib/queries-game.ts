@@ -5,14 +5,6 @@ import { live } from "@/lib/live"
 import { askUntilDone } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
 
-export function useSmpTrack() {
-  return useQuery({
-    queryKey: keys.smpTrack,
-    queryFn: () => api<SmpTrack>("/api/smp/track"),
-    ...live("GAMES"),
-  })
-}
-
 export function useMilestonesEditor() {
   return useQuery({
     queryKey: keys.milestonesEditor,
@@ -34,8 +26,7 @@ export function useResetTrack() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (reason: string) => api<SmpTrack>("/api/smp/track/reset", { method: "POST", body: { reason } }),
-    onSuccess: (track) => {
-      client.setQueryData(keys.smpTrack, track)
+    onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.milestonesEditor })
       void client.invalidateQueries({ queryKey: ["journal"] })
     },

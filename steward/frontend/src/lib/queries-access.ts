@@ -21,7 +21,6 @@ import {
   type RemovalReceipt,
   type Window,
   type JournalPage,
-  type Payment,
   type PaymentSummary,
   type PaymentsSlice,
   type PeopleView,
@@ -123,18 +122,6 @@ export function usePaymentsPage(params: PaymentsPageParams, enabled = true) {
       return api<PaymentsSlice>(qs ? `/api/payments?${qs}` : "/api/payments")
     },
     placeholderData: keepPreviousData,
-    ...live("PEOPLE"),
-    enabled,
-  })
-}
-
-/**
- * Returns the payment requests that still wait to be paid. It is not a filter over `usePayments`, which is a page with a limit.
- */
-export function useOpenPayments(enabled = true) {
-  return useQuery({
-    queryKey: keys.openPayments,
-    queryFn: () => api<Payment[]>("/api/payments/open"),
     ...live("PEOPLE"),
     enabled,
   })

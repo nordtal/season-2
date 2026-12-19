@@ -2,8 +2,6 @@ package eu.nordtal.season.stewardagent.descriptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import eu.nordtal.season.common.json.Json;
-import eu.nordtal.season.internalapi.agent.AgentWire;
 import eu.nordtal.season.stewardagent.bundles.ImageJars;
 import eu.nordtal.season.stewardagent.bundles.MessageBundleLocation;
 import eu.nordtal.season.stewardagent.bundles.MessageBundles;
@@ -46,14 +44,12 @@ class PluginDescriptorsTest {
                 configs.resolve("smp/Chunky-1.4.jar"),
                 Map.of("plugin.yml", "name: Chunky\n".getBytes(StandardCharsets.UTF_8)));
 
-        final List<AgentWire.Descriptor> found =
-                new PluginDescriptors(configs, imageJars(), () -> services("smp")).read();
+        final List<ServiceJar> found = new PluginDescriptors(configs, imageJars(), () -> services("smp")).jars();
 
         assertEquals(1, found.size(), found.toString());
-        final AgentWire.Descriptor smp = found.getFirst();
+        final ServiceJar smp = found.getFirst();
         assertEquals("smp", smp.service());
-        assertEquals("smp", smp.id());
-        assertEquals(Map.of("milestones", "milestones"), smp.editors());
+        assertEquals(configs.resolve("smp/smp-0.11.0.jar"), smp.path());
     }
 
     @Test
@@ -61,12 +57,11 @@ class PluginDescriptorsTest {
         Files.createDirectories(configs.resolve("discord-bot"));
         writeJar(images.resolve("discord-bot.jar"), descriptor("discord-bot", "{}"));
 
-        final List<AgentWire.Descriptor> found =
-                new PluginDescriptors(configs, imageJars(), () -> services("discord-bot", "postgres")).read();
+        final List<ServiceJar> found =
+                new PluginDescriptors(configs, imageJars(), () -> services("discord-bot", "postgres")).jars();
 
         assertEquals(
-                List.of("discord-bot"),
-                found.stream().map(AgentWire.Descriptor::id).toList());
+                List.of("discord-bot"), found.stream().map(ServiceJar::service).toList());
     }
 
     /**
@@ -99,8 +94,8 @@ class PluginDescriptorsTest {
     void anImageThatCarriesNoDescriptorIsAskedOnce() throws IOException {
         final PluginDescriptors descriptors = new PluginDescriptors(configs, imageJars(), () -> services("postgres"));
 
-        descriptors.read();
-        descriptors.read();
+        descriptors.jars();
+        descriptors.jars();
 
         assertEquals(List.of("postgres"), asked);
     }
@@ -110,27 +105,14 @@ class PluginDescriptorsTest {
         final List<PluginDescriptors.Service> running =
                 new ArrayList<>(List.of(new PluginDescriptors.Service("steward", "ghcr.io/nordtal/steward:0.10.3")));
         final PluginDescriptors descriptors = new PluginDescriptors(configs, imageJars(), () -> running);
-        descriptors.read();
+        descriptors.jars();
 
         writeJar(images.resolve("steward.jar"), descriptor("steward", "{}"));
         running.set(0, new PluginDescriptors.Service("steward", "ghcr.io/nordtal/steward:0.11.0"));
 
         assertEquals(
                 List.of("steward"),
-                descriptors.read().stream().map(AgentWire.Descriptor::id).toList());
-    }
-
-    @Test
-    void oneJarOnTwoServicesIsOneDescriptorUnderItsOwnService() throws IOException {
-        // migrate runs steward-agent's image, so both carry the same descriptor.
-        writeJar(images.resolve("migrate.jar"), descriptor("steward-agent", "{}"));
-        writeJar(images.resolve("steward-agent.jar"), descriptor("steward-agent", "{}"));
-
-        final List<AgentWire.Descriptor> found =
-                new PluginDescriptors(configs, imageJars(), () -> services("migrate", "steward-agent")).read();
-
-        assertEquals(1, found.size(), found.toString());
-        assertEquals("steward-agent", found.getFirst().service());
+                descriptors.jars().stream().map(ServiceJar::service).toList());
     }
 
     /**
@@ -150,9 +132,6 @@ class PluginDescriptorsTest {
 
         final PluginDescriptors descriptors = new PluginDescriptors(configs, imageJars(), () -> services("smp"));
 
-        assertEquals(
-                "[{\"service\":\"smp\",\"id\":\"smp\",\"editors\":{\"milestones\":\"milestones\"}}]",
-                Json.encode(descriptors.read()));
         assertEquals(
                 List.of(true),
                 descriptors.jars().stream().map(ServiceJar::followsMessages).toList());

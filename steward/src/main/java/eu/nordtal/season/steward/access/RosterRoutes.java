@@ -250,11 +250,6 @@ public final class RosterRoutes {
         }
     }
 
-    /** Answers every open payment request, oldest first, without a limit. */
-    public void openPayments(final Context ctx) {
-        ctx.json(data.payments().allOpen());
-    }
-
     /**
      * Answers a page of the journal's stream, narrowed by {@code q}, {@code kind}, {@code since} and {@code until}.
      * Action words are read against the labels in the default language.

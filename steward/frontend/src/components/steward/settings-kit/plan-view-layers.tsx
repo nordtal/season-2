@@ -10,7 +10,6 @@ import {
   widthOf,
   withinSafeBounds,
   type PlacedBox,
-  type PlanCircle,
   type PlanMarker,
   type PlanPoint,
   type PlanPolygon,
@@ -122,7 +121,7 @@ export function computeXLabels(
   return result
 }
 
-/** Static SVG backdrop layers: grid lines, axis labels, Start border squares, circles and read-only context shapes. */
+/** Static SVG backdrop layers: grid lines, axis labels, Start border squares and read-only context shapes. */
 export function PlanBackdropLayers({
   lines,
   xLabels,
@@ -130,7 +129,6 @@ export function PlanBackdropLayers({
   view,
   hasBackdrop,
   squares,
-  circles,
   contextPolygons,
   contextMarkers,
   toScreen,
@@ -141,7 +139,6 @@ export function PlanBackdropLayers({
   view: View
   hasBackdrop: boolean
   squares: PlanSquare[]
-  circles: PlanCircle[]
   contextPolygons: PlanPolygon[]
   contextMarkers: PlanMarker[]
   toScreen: (point: PlanPoint) => { x: number; y: number }
@@ -230,29 +227,6 @@ export function PlanBackdropLayers({
                 className="fill-muted-foreground stroke-card text-caption"
               >
                 {square.label}
-              </text>
-            ) : null}
-          </g>
-        )
-      })}
-
-      {/* Legacy circles retained for any direct PlanView caller. */}
-      {circles.map((circle) => {
-        const centre = toScreen(circle.centre)
-        const radius = (circle.diameter / 2) * view.scale
-        return (
-          <g key={circle.id} aria-label={circle.label} className="pointer-events-none">
-            <circle
-              cx={centre.x}
-              cy={centre.y}
-              r={radius}
-              className="fill-none stroke-muted-foreground"
-              strokeDasharray="6 4"
-            />
-            <circle cx={centre.x} cy={centre.y} r={3} className="fill-muted-foreground" />
-            {2 * radius >= LABEL_ROOM ? (
-              <text x={centre.x + 8} y={centre.y - radius - 6} className="fill-muted-foreground text-caption">
-                {circle.label}
               </text>
             ) : null}
           </g>

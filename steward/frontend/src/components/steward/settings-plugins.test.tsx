@@ -58,7 +58,7 @@ function navRows(): string[] {
 
 describe("the plugins' files on the settings page", () => {
   it("lists them as their own restart-only group below Nordtal's groups, sorted by plugin, a plugin with several files as a closed tree", async () => {
-    vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, [], PLUGINS))
+    vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, PLUGINS))
 
     draw(<Settings service="smp" />)
 
@@ -102,10 +102,13 @@ describe("the plugins' files on the settings page", () => {
     let arrive: (() => void) | undefined
     const groups = new Promise<void>((resolve) => (arrive = resolve))
     // bStats first, so its config.yml is the first readable plugin file.
-    const served = backend({ "smp/wheel": WHEEL }, [], {
-      "bStats/config.yml": PLUGINS["bStats/config.yml"],
-      ...PLUGINS,
-    })
+    const served = backend(
+      { "smp/wheel": WHEEL },
+      {
+        "bStats/config.yml": PLUGINS["bStats/config.yml"],
+        ...PLUGINS,
+      },
+    )
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       if (url === "/api/setting-groups") await groups
       return served(url, init)
@@ -120,7 +123,7 @@ describe("the plugins' files on the settings page", () => {
   })
 
   it("opens every plugin file in the comment-preserving code editor with a draft", async () => {
-    vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, [], PLUGINS))
+    vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, PLUGINS))
 
     draw(<Settings service="smp" />)
     fireEvent.click(await screen.findByRole("button", { name: "CoreProtect" }))
@@ -149,7 +152,7 @@ describe("the plugins' files on the settings page", () => {
   })
 
   it("colours a YAML file's text by its syntax, marks where it stops parsing and blocks saving", async () => {
-    vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, [], PLUGINS))
+    vi.stubGlobal("fetch", backend({ "smp/wheel": WHEEL }, PLUGINS))
 
     draw(<Settings service="smp" />)
     fireEvent.click(await screen.findByRole("button", { name: "Chunky" }))

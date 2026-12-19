@@ -132,7 +132,6 @@ public final class AgentApi implements AutoCloseable {
         config.routes.get(AgentWire.LOG_CAPACITY, logs::capacity);
         config.routes.get(AgentWire.DISK, sizes::route);
         bundles.register(config);
-        config.routes.get(AgentWire.DESCRIPTORS, ctx -> ctx.json(descriptors.read()));
     }
 
     /** Ends the follows first, or Jetty spins on a stream it cannot close, then the sampler. */

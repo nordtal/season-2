@@ -2,7 +2,14 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { CommandPalette } from "@/app/command-palette"
-import { useConfigs, usePluginFilesOf, useRuns, useServices, useTopology, useTranslationSearch } from "@/lib/queries"
+import {
+  useConfigs,
+  usePluginFilesOf,
+  useRunsPage,
+  useServices,
+  useTopology,
+  useTranslationSearch,
+} from "@/lib/queries"
 import { usePaymentsPage, usePeoplePage } from "@/lib/queries-access"
 import { useAnnouncements } from "@/lib/queries-announcements"
 import { useNpcs } from "@/lib/queries-npcs"
@@ -13,7 +20,7 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateSpy }))
 vi.mock("@/app/translation-hits", () => ({ TranslationHits: () => null }))
 
 vi.mock("@/lib/queries", () => ({
-  useRuns: vi.fn<typeof useRuns>(),
+  useRunsPage: vi.fn<typeof useRunsPage>(),
   useConfigs: vi.fn<typeof useConfigs>(),
   useTopology: vi.fn<typeof useTopology>(),
   useServices: vi.fn<typeof useServices>(),
@@ -30,7 +37,7 @@ vi.mock("@/lib/queries-announcements", () => ({ useAnnouncements: vi.fn<typeof u
 
 beforeEach(() => {
   navigateSpy.mockReset()
-  vi.mocked(useRuns).mockReturnValue(queryResult([]))
+  vi.mocked(useRunsPage).mockReturnValue(queryResult({ items: [], next: undefined, offset: 0 }))
   vi.mocked(usePeoplePage).mockReturnValue(
     queryResult({ items: [], total: 0, adminNames: {}, revocableBranchSizes: {}, openPaymentDeadlines: {} }),
   )

@@ -91,10 +91,6 @@ public final class AgentClient {
         return Json.decode(http.get(AgentWire.BUNDLES), new TypeToken<List<AgentWire.BundleRef>>() {});
     }
 
-    public List<AgentWire.Descriptor> descriptors() {
-        return Json.decode(http.get(AgentWire.DESCRIPTORS), new TypeToken<List<AgentWire.Descriptor>>() {});
-    }
-
     public MessageBundle bundle(final String service, final String module) {
         return Json.decode(http.get(bundlePath(service, module)), MessageBundle.class);
     }

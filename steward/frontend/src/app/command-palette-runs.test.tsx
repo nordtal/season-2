@@ -10,7 +10,7 @@ import {
   useMessageSyntax,
   useMessageTexts,
   usePluginFilesOf,
-  useRuns,
+  useRunsPage,
   useServices,
   useTopology,
   useTranslationBlocks,
@@ -25,7 +25,7 @@ const navigateSpy = vi.fn<(options: Record<string, unknown>) => void>()
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateSpy }))
 
 vi.mock("@/lib/queries", () => ({
-  useRuns: vi.fn<typeof useRuns>(),
+  useRunsPage: vi.fn<typeof useRunsPage>(),
   useConfigs: vi.fn<typeof useConfigs>(),
   useMessageTexts: vi.fn<typeof useMessageTexts>(),
   useTopology: vi.fn<typeof useTopology>(),
@@ -52,7 +52,7 @@ vi.mock("@/lib/queries-announcements", () => ({
 }))
 
 beforeEach(() => {
-  vi.mocked(useRuns).mockReturnValue(queryResult([]))
+  vi.mocked(useRunsPage).mockReturnValue(queryResult({ items: [], next: undefined, offset: 0 }))
   vi.mocked(usePeoplePage).mockReturnValue(
     queryResult({ items: [], total: 0, adminNames: {}, revocableBranchSizes: {}, openPaymentDeadlines: {} }),
   )
@@ -131,7 +131,9 @@ async function search(query: string) {
 
 describe("CommandPalette - run search enum parity", () => {
   it("finds a pending run by its PENDING status enum name and LIVE_SWAP kind enum name", async () => {
-    vi.mocked(useRuns).mockReturnValue(queryResult([run({ id: 18, kind: "LIVE_SWAP", status: "PENDING" })]))
+    vi.mocked(useRunsPage).mockReturnValue(
+      queryResult({ items: [run({ id: 18, kind: "LIVE_SWAP", status: "PENDING" })], next: undefined, offset: 0 }),
+    )
 
     await search("pending")
     expect(screen.queryByText(/Run #18/)).not.toBeNull()

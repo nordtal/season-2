@@ -147,8 +147,6 @@ function draw(component = OverviewPage) {
   const root = createRootRoute()
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: "/", component, validateSearch: overviewSearch }),
-    createRoute({ getParentRoute: () => root, path: "/backups", component: nothing }),
-    createRoute({ getParentRoute: () => root, path: "/backups/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/operations", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/runs/$id", component: nothing }),
     createRoute({ getParentRoute: () => root, path: "/network", component: nothing }),
@@ -508,7 +506,7 @@ describe("OverviewPage - four uniform stat cards with failure states", () => {
     }
   })
 
-  it("links Latest backup to /backups and displays total bytes and archive count from /api/backups/summary", async () => {
+  it("links Latest backup to /operations?tab=backups and displays total bytes and archive count from /api/backups/summary", async () => {
     const sameTime = new Date(Date.now() - 2 * HOUR).toISOString()
     const small = backup(2, {
       name: "nordtal-s2_mc-hunger-games-plugins-20260912T044500Z.tar.zst",
@@ -635,7 +633,7 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
                 title: { key: "alert.no-offsite", args: {} },
                 detail: [{ key: "alert.missing", args: { subject: { kind: "text", value: "offsite copy" } } }],
                 measured: [],
-                path: "/backups",
+                path: "/operations?tab=backups",
               },
             ]),
           ),
@@ -715,7 +713,7 @@ describe("OverviewPage - full-width Services table with problem cues and shownDr
                   title: { key: "alert.no-offsite", args: {} },
                   detail: [],
                   measured: [],
-                  path: "/backups",
+                  path: "/operations?tab=backups",
                 },
               ],
               "docker socket refused",

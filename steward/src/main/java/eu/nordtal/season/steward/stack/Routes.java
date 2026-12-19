@@ -107,9 +107,8 @@ public final class Routes {
                 Journaled.as(JournalAction.CONSOLE));
     }
 
-    /** Registers the routes for the setting groups, their descriptors and their save. */
+    /** Registers the routes for the setting groups and their save. */
     private static void settingRoutes(final StackApi api, final JavalinConfig config, final Caller caller) {
-        config.routes.get("/api/descriptors", ctx -> ctx.json(api.agent.descriptors()), Gate.KEY_HELD);
         config.routes.get("/api/setting-groups", ctx -> api.settings.list(ctx), Gate.KEY_HELD);
         config.routes.put(
                 "/api/setting-groups",
@@ -278,23 +277,9 @@ public final class Routes {
                 Journaled.as(JournalAction.REMOVE_PLUGIN));
     }
 
-    /** Registers the update preview, check attempt and legacy available routes before /api/updates/{id}. */
+    /** Registers the update preview and check attempt routes before /api/updates/{id}. */
     private static void availableRoute(final StackApi api, final JavalinConfig config) {
         // Javalin matches in registration order, so these precede /api/updates/{id}, which Updates registers.
-        config.routes.get(
-                "/api/updates/available",
-                ctx -> {
-                    final Refreshed<AgentWire.Resolve> available = api.available;
-                    if (available == null) {
-                        throw new RequestRefused(
-                                503, StewardTexts.TEXTS.steward().answer().noSources());
-                    }
-                    if (ctx.queryParam("refresh") != null) {
-                        available.invalidate();
-                    }
-                    ctx.json(available.get());
-                },
-                Gate.KEY_HELD);
         config.routes.get(
                 "/api/updates/preview",
                 ctx -> {

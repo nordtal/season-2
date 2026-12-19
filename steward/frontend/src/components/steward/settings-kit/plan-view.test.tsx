@@ -152,14 +152,7 @@ function draw(handlers: Partial<Parameters<typeof PlanView>[0]> = {}) {
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <PlanView
-          label="Plan of nordtal"
-          circles={[]}
-          polygons={[SQUARE]}
-          selection={{ polygon: "0" }}
-          {...props}
-          {...handlers}
-        />
+        <PlanView label="Plan of nordtal" polygons={[SQUARE]} selection={{ polygon: "0" }} {...props} {...handlers} />
       </TooltipProvider>
     </QueryClientProvider>,
   )

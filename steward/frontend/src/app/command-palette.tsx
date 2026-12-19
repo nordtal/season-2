@@ -27,7 +27,7 @@ import { npcPath } from "@/lib/npc-paths"
 import { useNpcs } from "@/lib/queries-npcs"
 import { runPath } from "@/lib/run-path"
 import { dateTime, euros } from "@/lib/format"
-import { useConfigs, usePluginFilesOf, useRuns, useServices, useTranslationSearch } from "@/lib/queries"
+import { useConfigs, usePluginFilesOf, useRunsPage, useServices, useTranslationSearch } from "@/lib/queries"
 import { OwnerBadge } from "@/components/steward/settings-kit/owner-badge"
 import { Skeleton, SkeletonText } from "@/components/steward/query-state"
 import { topicOfField } from "@/lib/settings-registry"
@@ -128,7 +128,9 @@ export function CommandPalette() {
   const [search, setSearch] = React.useState("")
   const navigate = useNavigate()
   const groups = useNavigation()
-  const runs = useRuns(20, open).data ?? []
+  const runs =
+    useRunsPage({ kind: "", status: "", service: "", q: "", sort: "when", dir: "desc", limit: 20 }, open).data?.items ??
+    []
   const npcs = useNpcs(open).data ?? []
   const lookup = useDebounced(search.trim(), 180)
   const paymentQuery = /^NT-[A-Z0-9]*$/i.test(lookup)

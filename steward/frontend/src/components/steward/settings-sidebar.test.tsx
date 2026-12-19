@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { PluginDescriptor } from "@/lib/api"
 import { resetDrafts, setDraftValue } from "@/lib/drafts"
 import { t } from "@/lib/texts"
 import { documentOf } from "@/lib/setting-fixtures"
@@ -13,10 +12,6 @@ afterEach(() => {
   resetDrafts()
 })
 
-function smp(editors: Record<string, string> = {}): PluginDescriptor {
-  return { service: "smp", id: "smp", editors }
-}
-
 function navLines(): string[] {
   const nav = screen.getByRole("navigation", { name: "Files" })
   return Array.from(nav.querySelectorAll("button")).map((node) => node.textContent?.trim() ?? "")
@@ -26,14 +21,11 @@ describe("the settings sidebar", () => {
   it("lists every group directly by name without repeating Nordtal's mark", async () => {
     vi.stubGlobal(
       "fetch",
-      backend(
-        {
-          "smp/wheel": documentOf("smp/wheel"),
-          "smp/milestones": documentOf("smp/milestones"),
-          "smp/border": documentOf("smp/border"),
-        },
-        [smp()],
-      ),
+      backend({
+        "smp/wheel": documentOf("smp/wheel"),
+        "smp/milestones": documentOf("smp/milestones"),
+        "smp/border": documentOf("smp/border"),
+      }),
     )
 
     draw(<Settings service="smp" />)

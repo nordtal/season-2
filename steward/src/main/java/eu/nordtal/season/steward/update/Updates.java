@@ -45,7 +45,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -166,58 +165,13 @@ public final class Updates {
     public void list(final Context ctx) {
         final @Nullable String paginate = RunParams.blankToNull(ctx.queryParam("paginate"));
         final @Nullable String rawBefore = RunParams.blankToNull(ctx.queryParam("before"));
-        if (paginate != null) {
-            if (!"keyset".equals(paginate)) {
-                throw new BadRequestResponse("paginate must be keyset.");
-            }
-            if (rawBefore != null) {
-                throw new BadRequestResponse("before cannot be combined with paginate=keyset.");
-            }
-            listKeyset(ctx);
-            return;
+        if (paginate != null && !"keyset".equals(paginate)) {
+            throw new BadRequestResponse("paginate must be keyset.");
         }
-        if (rawBefore != null && RunParams.hasKeysetParams(ctx)) {
-            throw new BadRequestResponse(
-                    "before cannot be combined with keyset pagination, sorting, search or filters.");
+        if (rawBefore != null) {
+            throw new BadRequestResponse("before is not supported. Use keyset pagination with after.");
         }
-        listLegacy(ctx, rawBefore);
-    }
-
-    private void listLegacy(final Context ctx, final @Nullable String rawBefore) {
-        final int limit = QueryLimit.of(ctx, 20, 200);
-        final Set<UpdateKind> kinds = RunParams.parseKinds(ctx.queryParams("kind"));
-        final @Nullable Long before = RunParams.parseBefore(rawBefore);
-        final String search = ctx.queryParamAsClass("q", String.class).getOrDefault("");
-        final boolean ascending = "asc".equals(ctx.queryParam("dir"));
-        final List<UpdateRequest> fetched = data.updates().searchRuns(kinds, before, search, ascending, limit + 1);
-        final boolean hasMore = fetched.size() > limit;
-        final List<UpdateRequest> page = hasMore ? fetched.subList(0, limit) : fetched;
-        if (hasMore && !page.isEmpty()) {
-            ctx.header("X-Next-Cursor", String.valueOf(page.getLast().id()));
-        }
-        if (page.isEmpty()) {
-            ctx.json(List.of());
-            return;
-        }
-        final List<Long> ids = page.stream().map(UpdateRequest::id).toList();
-        final Map<Long, List<String>> scopes = data.updates().scopesOf(ids);
-        final Map<Long, List<String>> recorded = data.updates().recordedServicesOf(ids);
-        final Map<Long, List<RunStep.Row>> steps = data.updates().stepSummariesOf(ids);
-        final List<Long> swapIds = page.stream()
-                .filter(run -> run.kind() == UpdateKind.LIVE_SWAP)
-                .map(UpdateRequest::id)
-                .toList();
-        final Map<Long, PackOfferView> packOffers = PackOfferView.forRuns(swapIds, data.updates(), data.packOffers());
-        final Function<Actor, ActorRef> resolveActor = actors.forPage();
-        ctx.json(page.stream()
-                .map(run -> describeSummary(
-                        run,
-                        resolveActor.apply(run.actor()),
-                        scopes.getOrDefault(run.id(), List.of()),
-                        recorded.getOrDefault(run.id(), List.of()),
-                        steps.getOrDefault(run.id(), List.of()),
-                        packOffers.get(run.id())))
-                .toList());
+        listKeyset(ctx);
     }
 
     private void listKeyset(final Context ctx) {
@@ -745,7 +699,7 @@ public final class Updates {
 
     record Cancel(@Nullable Long runId) {}
 
-    /** Registers the update runs. Steward's own /api/updates/available comes first, before /api/updates/{id}. */
+    /** Registers the update runs routes. */
     public void register(final JavalinConfig cfg) {
         cfg.routes.get("/api/updates", this::list, Gate.KEY_HELD);
         cfg.routes.get("/api/updates/active", this::active, Gate.KEY_HELD);

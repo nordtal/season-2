@@ -184,10 +184,8 @@ function alertKey(alert: Alert): string {
   return `${alert.type}:${alert.subject}:${alert.title.key}`
 }
 
-/** Returns a router destination for a page path, the older `/backups` and `/updates` pages as their hub tabs. */
+/** Returns a router destination for a page path with optional query parameters. */
 function hubLink(path: string): { to: string; search?: Record<string, string> } {
-  if (path === "/backups") return { to: "/operations", search: { tab: "backups" } }
-  if (path === "/updates") return { to: "/operations" }
   const [to, query] = path.split("?", 2)
   if (query === undefined) return { to }
   return { to, search: Object.fromEntries(new URLSearchParams(query)) }
@@ -195,7 +193,7 @@ function hubLink(path: string): { to: string; search?: Record<string, string> } 
 
 const PAGE_ALERT_TARGETS = new Set(["backups", "updates", "system", "network", "payments", "users", "overview"])
 
-/** Resolves the route and action label for an open alert, mapping legacy `/backups` and `/updates` paths to Operations. */
+/** Resolves the route and action label for an open alert. */
 function alertTargetLink(alert: Alert): { to: string; search?: Record<string, string>; label: string } {
   const rawPath = alert.path || "/"
   // A failed run's alert names the hub tab as its target but links its own run, which says more.
@@ -701,7 +699,6 @@ export function JournalPage() {
   const field = useRouteField()
   const [tab, setTab] = useRouteTab(JOURNAL_TABS, {
     fallback: "stream",
-    legacyHashes: { "alert-thresholds": "alerts" },
   })
   return (
     <PageTabs value={tab} onValueChange={setTab} className={PAGE_GAP.standard}>

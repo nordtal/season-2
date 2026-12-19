@@ -268,29 +268,6 @@ class NpcApiTest extends WebTestSupport {
     }
 
     @Test
-    void duplicatingAnNpcPublishesACopyUnderANewId() throws Exception {
-        final UUID sourceId = UUID.randomUUID();
-        assertEquals(
-                200,
-                put(npcs(sourceId), publication(sourceId, "Hello there.", 0)).statusCode());
-
-        final HttpResponse<String> created = post(npcs(sourceId) + "/duplicate", "");
-        assertEquals(201, created.statusCode(), created.body());
-        final JsonObject copy = GSON.fromJson(created.body(), JsonObject.class);
-        assertEquals(1, copy.get("version").getAsInt());
-        final JsonObject npc = copy.getAsJsonObject("npc");
-        final String copyId = npc.get("id").getAsString();
-        assertFalse(sourceId.toString().equals(copyId));
-        assertEquals("Ida (Copy)", npc.getAsJsonObject("name").get("en").getAsString());
-        assertEquals("Ida (Kopie)", npc.getAsJsonObject("name").get("de").getAsString());
-        assertEquals("Hello there.", greeting(npc));
-
-        assertEquals(404, post(npcs(UUID.randomUUID()) + "/duplicate", "").statusCode());
-        assertEquals(204, removeEditorial(npcs(sourceId)).statusCode());
-        assertEquals(204, removeEditorial("/api/npcs/" + copyId).statusCode());
-    }
-
-    @Test
     void theMenusAreThoseTheGameRegistered() throws Exception {
         final JsonArray menus = GSON.fromJson(get("/api/npc-menus").body(), JsonArray.class);
         final JsonObject objectives = menus.asList().stream()

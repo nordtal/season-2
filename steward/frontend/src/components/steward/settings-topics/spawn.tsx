@@ -498,7 +498,7 @@ function SpawnWorkspaceBody({
                 world: activeWorld,
                 "min-y": -64,
                 "max-y": 320,
-                corners: starterCorners({ x: spot.x, z: spot.z }, extentOf([], polygons, markers)),
+                corners: starterCorners({ x: spot.x, z: spot.z }, extentOf(polygons, markers)),
               },
             ])
             select({ polygon: String(areas.length) })
@@ -565,7 +565,7 @@ function SpawnWorkspaceBody({
                 onCornerProblem: (idx, axis, problem) => spawn.unread(`${cornersPath}.${idx}.${axis}`, problem),
                 onChange: (corners) => writeCorners(areaIndex, corners),
                 onStart: () =>
-                  writeCorners(areaIndex, starterCorners({ x: spot.x, z: spot.z }, extentOf([], polygons, markers))),
+                  writeCorners(areaIndex, starterCorners({ x: spot.x, z: spot.z }, extentOf(polygons, markers))),
               },
             }
           : null

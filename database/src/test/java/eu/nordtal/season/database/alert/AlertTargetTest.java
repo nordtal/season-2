@@ -57,8 +57,25 @@ class AlertTargetTest {
         assertEquals(new Alert.Target(Alert.Target.Kind.SERVICE, "smp"), smp.target());
         assertEquals("/network", proxy.path());
         assertEquals(new Alert.Target(Alert.Target.Kind.SERVICE, "proxy"), proxy.target());
-        assertEquals("/updates", empty.path());
+        assertEquals("/operations", empty.path());
         assertEquals(new Alert.Target(Alert.Target.Kind.UPDATES, null), empty.target());
+    }
+
+    @Test
+    void backupStaleAndImageDriftRouteToOperationsTabs() {
+        final Alert staleBackup = new Alert(
+                JournalAction.BACKUP_STALE,
+                Alert.Level.DOWN,
+                List.of(new Measure(Measure.Gauge.BACKUP_AGE_HOURS, Alert.DUMP, null, 26.0, null)));
+        final Alert drift = new Alert(
+                JournalAction.IMAGE_DRIFT,
+                Alert.Level.WARN,
+                List.of(Measure.state(Measure.Gauge.OLDER_IMAGE, "smp", null)));
+
+        assertEquals("/operations?tab=backups", staleBackup.path());
+        assertEquals(new Alert.Target(Alert.Target.Kind.BACKUPS, Alert.DUMP), staleBackup.target());
+        assertEquals("/operations", drift.path());
+        assertEquals(new Alert.Target(Alert.Target.Kind.UPDATES, null), drift.target());
     }
 
     @Test

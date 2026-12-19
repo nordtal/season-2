@@ -315,7 +315,7 @@ public final class Web {
         this.access = new AccessApi(data, signedIn);
         this.roster = new RosterRoutes(data, admins, texts.messages(), signedIn, actors);
         this.consoleCommands = new ConsoleCommands(CommandTreeStore.using(data.dataSource()));
-        this.settings = new Settings(config, systemEnvironment);
+        this.settings = new Settings(systemEnvironment);
         this.adminApi = new AdminApi(admins, this.sessions, signedIn);
         this.packExemptionApi = new PackExemptionApi(PackExemptions.using(data.dataSource()), signedIn);
         this.authFlow = new AuthFlow(
@@ -552,7 +552,7 @@ public final class Web {
             AuthRoutes.register(cfg, authFlow, secondFactor, authenticatorApp, profile, adminApi);
             registerLiveRoute(cfg);
             alerts.register(cfg, push);
-            // Registers before the update routes: /api/updates/available must precede /api/updates/{id}.
+            // Registers before updates: /api/updates/preview and /api/updates/checks precede /api/updates/{id}.
             stack.register(cfg, caller(), editorial);
             deployments.register(cfg);
             backupDestinations.register(cfg);

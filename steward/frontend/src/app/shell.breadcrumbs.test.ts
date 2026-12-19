@@ -19,13 +19,6 @@ describe("breadcrumbsFor", () => {
     ])
   })
 
-  it.each([
-    ["/backups/12", "Run #12"],
-    ["/updates/249", "Run #249"],
-  ])("names the run %s by its kind and number", (path, label) => {
-    expect(breadcrumbsFor(path).at(-1)?.label).toBe(label)
-  })
-
   it("names an NPC editor route under NPCs", () => {
     expect(breadcrumbsFor("/npcs/n1", undefined, "Runa")).toEqual([
       { label: "Overview", href: "/" },
@@ -100,9 +93,9 @@ describe("useDocumentTitle", () => {
   it("names the tab after the deepest crumb, and the overview after the brand", () => {
     const brand = document.title
     const { rerender } = renderHook(({ path }) => useDocumentTitle(breadcrumbsFor(path)), {
-      initialProps: { path: "/backups" },
+      initialProps: { path: "/operations" },
     })
-    expect(document.title).toBe("Backups")
+    expect(document.title).toBe("Updates & Backups")
     rerender({ path: "/" })
     expect(document.title).toBe(brand)
   })

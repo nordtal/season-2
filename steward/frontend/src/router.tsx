@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from "@tanstack/react-router"
 
 import { NotFoundPage } from "@/app/not-found"
 import { RouteChunkError, RoutePending } from "@/app/route-boundary"
@@ -6,9 +6,7 @@ import { Shell } from "@/app/shell"
 import {
   accessSearch,
   announcementsSearch,
-  backupsSearch,
   journalSearch,
-  leaveLegacyTab,
   networkSearch,
   npcsSearch,
   operationsSearch,
@@ -97,56 +95,12 @@ const routes = [
     path: "/operations",
     component: lazyRouteComponent(() => import("@/pages/operations-hub"), "OperationsHub"),
     validateSearch: operationsSearch,
-    beforeLoad: leaveLegacyTab,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/runs/$id",
     component: lazyRouteComponent(() => import("@/pages/operations-hub"), "RunDetailPage"),
   }),
-  createRoute({
-    getParentRoute: () => rootRoute,
-    path: "/updates",
-    beforeLoad: ({ location }) => {
-      const search = location.search as Record<string, unknown>
-      const field = typeof search.field === "string" && search.field !== "" ? search.field : undefined
-      const storage = location.hash === "update-schedule" || field !== undefined
-      throw redirect({
-        to: "/operations",
-        search: { tab: storage ? "storage" : undefined, field },
-        hash: location.hash,
-        replace: true,
-      })
-    },
-  }),
-  createRoute({
-    getParentRoute: () => rootRoute,
-    path: "/backups",
-    validateSearch: backupsSearch,
-    beforeLoad: ({ search, location }) => {
-      const storage = search.tab === "storage" || search.google || search.field || location.hash === "backup-settings"
-      throw redirect({
-        to: "/operations",
-        search: {
-          tab: storage ? "storage" : search.tab === "runs" ? "runs" : "backups",
-          kind: search.tab === "runs" ? "BACKUP" : undefined,
-          google: search.google,
-          field: search.field,
-        },
-        hash: location.hash,
-        replace: true,
-      })
-    },
-  }),
-  ...(["/updates/$id", "/backups/$id"] as const).map((path) =>
-    createRoute({
-      getParentRoute: () => rootRoute,
-      path,
-      beforeLoad: ({ params }) => {
-        throw redirect({ to: "/runs/$id", params, replace: true })
-      },
-    }),
-  ),
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/system",

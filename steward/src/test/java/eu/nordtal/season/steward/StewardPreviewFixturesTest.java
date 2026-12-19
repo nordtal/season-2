@@ -124,13 +124,13 @@ class StewardPreviewFixturesTest {
 
     private static void assertRunsAndUpdates(final HttpClient http, final StewardPreview.Running preview)
             throws Exception {
-        final JsonObject available =
-                get(http, preview, "/api/updates/available").getAsJsonObject();
+        final JsonObject updatePreview =
+                get(http, preview, "/api/updates/preview").getAsJsonObject();
         assertTrue(
-                available.getAsJsonArray("changes").asList().stream()
+                updatePreview.getAsJsonArray("changes").asList().stream()
                         .anyMatch(c -> "OUTDATED"
                                 .equals(c.getAsJsonObject().get("status").getAsString())),
-                "expected at least one outdated artefact in update plan");
+                "expected at least one outdated artefact in update preview");
 
         final JsonArray updates = get(http, preview, "/api/updates?limit=20").getAsJsonArray();
         assertTrue(updates.size() >= 4, "expected completed and failed update and backup runs");

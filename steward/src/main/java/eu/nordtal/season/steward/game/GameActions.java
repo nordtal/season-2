@@ -62,11 +62,6 @@ public final class GameActions {
         this.resets = new TrackResets(dataSource);
     }
 
-    /** {@code GET /api/smp/track} answers every milestone with its state and objectives. */
-    public void track(final Context ctx) {
-        ctx.json(readTrack());
-    }
-
     /** {@code GET /api/smp/milestones-editor} answers saved settings, border regions, names and live track status. */
     public void milestonesEditor(final Context ctx) {
         ctx.json(readMilestonesEditor());

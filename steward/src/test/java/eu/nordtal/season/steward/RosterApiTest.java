@@ -270,7 +270,8 @@ class RosterApiTest extends WebTestSupport {
 
             sql("INSERT INTO smp_reset (id, applied) SELECT true, requested FROM smp_reset_request"
                     + " ON CONFLICT (id) DO UPDATE SET applied = EXCLUDED.applied");
-            assertFalse(GSON.fromJson(get("/api/smp/track").body(), JsonObject.class)
+            assertFalse(GSON.fromJson(get("/api/smp/milestones-editor").body(), JsonObject.class)
+                    .getAsJsonObject("live")
                     .get("resetPending")
                     .getAsBoolean());
 
@@ -467,7 +468,9 @@ class RosterApiTest extends WebTestSupport {
                     """);
         }
         try {
-            final JsonObject track = GSON.fromJson(get("/api/smp/track").body(), JsonObject.class);
+            final JsonObject track = GSON.fromJson(
+                            get("/api/smp/milestones-editor").body(), JsonObject.class)
+                    .getAsJsonObject("live");
             final JsonArray milestones = track.getAsJsonArray("milestones");
             final java.util.Map<String, JsonObject> byKey = new java.util.HashMap<>();
             milestones.forEach(

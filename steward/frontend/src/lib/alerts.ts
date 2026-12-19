@@ -158,8 +158,7 @@ export function navEntryIdForAlert(
         return "overview"
     }
   }
-  const path = alert.path || "/"
-  if (path === "/backups" || path === "/updates") return "operations"
+  const path = (alert.path || "/").split("?", 2)[0]
   let best: string | null = null
   let longest = -1
   for (const group of groups) {
@@ -207,10 +206,13 @@ export function alertsForService(serviceName: string, alerts: readonly Alert[] |
   })
 }
 
-/** Returns all deduplicated open alerts whose target path matches the given route prefix. */
-export function alertsForPath(pathPrefix: string, alerts: readonly Alert[] | undefined): Alert[] {
+/** Returns all deduplicated open alerts targeting the Updates tab of Operations. */
+export function alertsForUpdates(alerts: readonly Alert[] | undefined): Alert[] {
   if (!alerts || alerts.length === 0) return []
-  return deduplicateAlerts(alerts).filter((alert) => pathMatches(alert.path || "/", pathPrefix))
+  return deduplicateAlerts(alerts).filter((alert) => {
+    if (alert.target) return alert.target.kind === "updates" && !alert.path.startsWith("/runs/")
+    return alert.path === "/operations"
+  })
 }
 
 function isOffsiteBackupAlert(alert: Alert): boolean {

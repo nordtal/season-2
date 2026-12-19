@@ -18,12 +18,10 @@ export const keys = {
   backupSummary: ["backups", "summary"] as const,
   backupDestinations: ["backup-destinations"] as const,
   schedule: ["schedule"] as const,
-  runs: (limit: number) => ["runs", limit] as const,
   runsPage: (params: Record<string, unknown>) => ["runs", "page", params] as const,
   /** Under "runs", so asking for and cancelling a run refresh the list too. */
   activeRun: ["runs", "active"] as const,
   run: (id: string) => ["run", id] as const,
-  available: ["available"] as const,
   updatePreview: (service?: string) =>
     service ? (["update-preview", service] as const) : (["update-preview"] as const),
   updateCheck: (id: string) => ["update-check", id] as const,
@@ -37,7 +35,6 @@ export const keys = {
   personSearch: (q: string) => ["person-search", q] as const,
   payments: ["payments"] as const,
   paymentsPage: (params: Record<string, unknown>) => ["payments", "page", params] as const,
-  openPayments: ["payments", "open"] as const,
   personPayments: (discordId: string) => ["payments", "person", discordId] as const,
   inventories: (discordId: string) => ["inventories", discordId] as const,
   grants: (discordId: string) => ["grants", discordId] as const,
@@ -46,7 +43,6 @@ export const keys = {
   commandRun: (id: string) => ["command-run", id] as const,
   captureReadiness: ["capture-readiness"] as const,
   worldMap: ["world-map"] as const,
-  smpTrack: ["smp-track"] as const,
   milestonesEditor: ["milestones-editor"] as const,
   hungerGamesRound: ["hunger-games-round"] as const,
   configs: ["configs"] as const,

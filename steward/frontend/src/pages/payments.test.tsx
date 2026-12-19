@@ -449,7 +449,7 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     )
 
     setDraftValue("steward/steward", "http-timeout-seconds", 45)
-    draw(<PaymentsPage />, "/payments#prices-and-bunq")
+    draw(<PaymentsPage />, "/payments?tab=settings")
 
     const panel = within(await screen.findByRole("region", { name: "Prices & bunq" }))
     const pollInput = asInput(await panel.findByLabelText(/^Payment check interval/))
@@ -468,7 +468,7 @@ describe("PaymentsPage - scoped payment settings panel", () => {
     expect(draftValue("steward/steward", "http-timeout-seconds")).toBe(45)
   })
 
-  it("still leads an old #bunq-polling link to the poll interval after it rewrites the link to ?tab=settings", async () => {
+  it("highlights the poll interval when opened with ?tab=settings and field", async () => {
     const stewardDoc = documentOf(
       "steward/steward",
       { "http-timeout-seconds": 15, bunq: { "poll-interval-seconds": 60, "recent-payment-count": 50 } },
@@ -484,7 +484,10 @@ describe("PaymentsPage - scoped payment settings panel", () => {
         return base(url, init)
       }),
     )
-    const { router } = draw(<PaymentsPage />, "/payments#bunq-polling")
+    const { router } = draw(
+      <PaymentsPage />,
+      "/payments?tab=settings&field=steward%2Fsteward%3Abunq.poll-interval-seconds",
+    )
 
     const poll = asInput(await screen.findByLabelText(/^Payment check interval/))
     await waitFor(() => expect(router.state.location.search).toMatchObject({ tab: "settings" }))

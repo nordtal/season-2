@@ -611,7 +611,7 @@ describe("JournalPage - one search field", () => {
 
   it("omits the redundant Alert thresholds sub-header when embedded on the journal tab", async () => {
     vi.stubGlobal("fetch", backend({}))
-    draw(<JournalPage />, "/journal#alert-thresholds")
+    draw(<JournalPage />, "/journal?tab=alerts")
 
     expect(await screen.findByRole("region", { name: "Alert thresholds" })).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Alert thresholds" })).toBeNull()
@@ -619,7 +619,7 @@ describe("JournalPage - one search field", () => {
     expect(screen.queryByRole("searchbox")).toBeNull()
   })
 
-  it("links No offsite copy yet in Open now to /operations?tab=backups instead of legacy /backups", async () => {
+  it("links No offsite copy yet in Open now to /operations?tab=backups", async () => {
     const fetched = backend({})
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) =>
       url === "/api/alerts"
@@ -635,7 +635,7 @@ describe("JournalPage - one search field", () => {
                   title: { key: "alert.no-offsite", args: {} },
                   detail: [],
                   measured: [],
-                  path: "/backups",
+                  path: "/operations?tab=backups",
                   target: { kind: "backups" },
                   actor: { kind: "STEWARD", name: "Steward" },
                 },

@@ -221,7 +221,7 @@ class UpdatesPreviewIntegrationTest extends WebTestSupport {
                 WebFixture.data.updates(),
                 () -> new StackApi.Nightly("04:45", List.of("MONDAY"), "05:15", List.of(), ZoneId.of("Europe/Berlin")),
                 WebFixture.data.dataSource(),
-                client::plan);
+                true);
         return new Web(
                 WebFixture.config,
                 WebFixture.webEnvironment,

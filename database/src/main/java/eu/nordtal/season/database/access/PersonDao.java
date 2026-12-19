@@ -145,6 +145,7 @@ interface PersonDao {
                               OR coalesce(usr.discord_username, '') ILIKE :prefix ESCAPE '!'
                               OR coalesce(online.mc_name, known_name.mc_name, link.mc_name, '') ILIKE :prefix ESCAPE '!'
                               OR usr.discord_id ILIKE :prefix ESCAPE '!'
+                              OR link.mc_uuid::text ILIKE :prefix ESCAPE '!'
                              THEN 0
                          ELSE 1
                      END,

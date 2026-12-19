@@ -79,6 +79,8 @@ export function PickerOptions({
   }, [isDiscordUser, query])
   const effectiveQuery = query.trim() === "" ? "" : debouncedQuery
   const personSearch = usePersonSearch(effectiveQuery, isDiscordUser)
+  const discordSearchWaiting =
+    isDiscordUser && (query.trim() !== debouncedQuery || personSearch.isPending || personSearch.isFetching)
   const activeChoices = useMemo(
     () => (isDiscordUser ? peopleChoices(personSearch.data) : choices),
     [isDiscordUser, personSearch.data, choices],
@@ -93,7 +95,7 @@ export function PickerOptions({
   const namespaces = useMemo(() => namespacesOf(activeChoices.choices), [activeChoices.choices])
 
   const filtered = useMemo(() => {
-    if (isDiscordUser) return activeChoices.choices
+    if (isDiscordUser) return discordSearchWaiting ? [] : activeChoices.choices
     const members =
       tag === ALL ? null : new Set(activeChoices.tags.find((candidate) => candidate.id === tag)?.values ?? [])
     const inScope = activeChoices.choices.filter(
@@ -101,7 +103,7 @@ export function PickerOptions({
         (namespace === ALL || choice.id.startsWith(`${namespace}:`)) && (members === null || members.has(choice.id)),
     )
     return matching(inScope, query)
-  }, [isDiscordUser, activeChoices, namespace, tag, query])
+  }, [isDiscordUser, discordSearchWaiting, activeChoices, namespace, tag, query])
   const asTree = choices.tree && query.trim() === "" && tag === ALL
   const isGamePicker = choices.registry !== undefined
   const visible = filtered.slice(0, SHOWN)
@@ -146,7 +148,7 @@ export function PickerOptions({
               !multi &&
               filtered[0] !== undefined &&
               openDetailId === null &&
-              (!isDiscordUser || (query.trim() === debouncedQuery && !personSearch.isFetching))
+              !discordSearchWaiting
             ) {
               event.preventDefault()
               onPick(filtered[0])
@@ -408,7 +410,7 @@ export function PickerOptions({
               option
             )
           })}
-          {isDiscordUser && personSearch.isPending ? (
+          {discordSearchWaiting ? (
             <div className="px-2 py-3">
               <SkeletonText width="medium" />
             </div>

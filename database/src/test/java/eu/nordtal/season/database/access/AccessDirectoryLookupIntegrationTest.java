@@ -107,6 +107,21 @@ class AccessDirectoryLookupIntegrationTest {
                 all.stream().map(PersonIdentity::discordId).toList());
     }
 
+    @Test
+    void searchIdentitiesRanksMinecraftUuidPrefixBeforeNameSubstring() {
+        directory.ensureUser(ALICE);
+        directory.setDiscordProfile(ALICE, "a11111111", "A11111111", "");
+
+        directory.ensureUser(BOB);
+        directory.setDiscordProfile(BOB, "zulu", "Zulu", "");
+        directory.link(BOB, ALICE_MC);
+
+        final List<PersonIdentity> matches = directory.searchIdentities("11111111", 10);
+        assertEquals(
+                List.of(BOB, ALICE),
+                matches.stream().map(PersonIdentity::discordId).toList());
+    }
+
     private static void execute(final String sql) {
         try (Connection connection = dataSource.getConnection();
                 Statement statement = connection.createStatement()) {

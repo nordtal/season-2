@@ -91,7 +91,7 @@ export function Entity({
         </span>
       )
     }
-    const known = person ?? lookup.data ?? undefined
+    const known = person !== undefined ? person : (lookup.data ?? undefined)
     return (
       <PersonIdentity
         face={face ?? (resolved === "minecraft" ? "minecraft" : "discord")}

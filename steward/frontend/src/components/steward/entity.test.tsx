@@ -27,7 +27,7 @@ function json(status: number, body: unknown): Response {
   })
 }
 
-function draw(node: ReactNode) {
+function draw(node: ReactNode, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -52,7 +52,6 @@ function draw(node: ReactNode) {
       throw new Error(`the entity asked for ${url}, which this test did not expect`)
     }),
   )
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const root = createRootRoute({ component: () => <>{node}</> })
   const service = createRoute({ getParentRoute: () => root, path: "/services/$name" })
   const router = createRouter({
@@ -131,6 +130,19 @@ describe("Entity", () => {
     draw(<Entity id="smp" kind="discord" />)
 
     expect(await screen.findByText("Discord name unknown")).toBeTruthy()
+  })
+
+  it("keeps an explicit null person instead of falling back to a stale cached lookup", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const initial = draw(<Entity id={MC_UUID} />, queryClient)
+    expect(await screen.findByText("AliceMC")).toBeTruthy()
+    initial.unmount()
+
+    await queryClient.invalidateQueries({ queryKey: ["person-identity"] })
+    draw(<Entity id={MC_UUID} person={null} />, queryClient)
+
+    expect(await screen.findByText("no name yet")).toBeTruthy()
+    expect(screen.queryByText("AliceMC")).toBeNull()
   })
 })
 

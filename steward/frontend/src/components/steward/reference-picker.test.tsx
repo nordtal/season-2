@@ -57,6 +57,7 @@ let roles = ROLES
 let people: Person[] = []
 let personIdentityPending = false
 let personSearchPending = false
+let personSearchFetching = false
 const personSearchQueries: string[] = []
 
 vi.mock("@/lib/world-roles", async (original) => ({
@@ -84,7 +85,7 @@ vi.mock("@/lib/queries", () => ({
               .filter(Boolean)
               .some((value) => value!.toLowerCase().includes(needle)),
           )
-    return { ...queryResult(hits), isFetching: false }
+    return { ...queryResult(hits), isFetching: personSearchFetching }
   },
 }))
 
@@ -123,6 +124,7 @@ afterEach(() => {
   people = []
   personIdentityPending = false
   personSearchPending = false
+  personSearchFetching = false
   personSearchQueries.length = 0
 })
 
@@ -469,6 +471,77 @@ describe("ReferencePicker", () => {
     })
     expect(personSearchQueries).toContain("Ben")
     fireEvent.keyDown(search, { key: "Enter" })
+    expect(onChange).toHaveBeenLastCalledWith(["214906139328839682"])
+  })
+
+  it("blocks stale DISCORD_USER options until the debounced search settles", async () => {
+    vi.useFakeTimers()
+    people = [
+      {
+        discordId: "214906139328839681",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ada",
+        discordUsername: "ada",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+      {
+        discordId: "214906139328839682",
+        memberState: "ACTIVE",
+        donor: false,
+        admin: false,
+        locale: "en",
+        localeChosen: false,
+        accessStatus: "ACTIVE",
+        updated: "2026-12-01T00:00:00Z",
+        accessActive: true,
+        discordDisplayName: "Ben",
+        discordUsername: "ben",
+        aura: 0,
+        spins: 0,
+        online: false,
+      },
+    ]
+    const onChange = draw({ to: "DISCORD_USER", optional: true }, [], false)
+
+    fireEvent.click(screen.getByRole("button", { name: "Search Items" }))
+    expect(screen.getByRole("option", { name: /Ada/ })).toBeTruthy()
+
+    const search = screen.getByRole("searchbox", { name: "Search Items" })
+    search.focus()
+    fireEvent.change(search, { target: { value: "Ben" } })
+
+    // Before debounce settles, ArrowDown and click must not focus or pick the stale Ada option.
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    const staleAda = screen.queryByRole("option", { name: /Ada/ })
+    if (staleAda) fireEvent.click(staleAda)
+    expect(document.activeElement).toBe(search)
+    expect(onChange).not.toHaveBeenCalled()
+
+    // While the settled query is still fetching previous placeholder data, options stay blocked.
+    personSearchFetching = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    expect(screen.queryByRole("option", { name: /Ben/ })).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Once the query finishes fetching, current results become focusable and selectable.
+    personSearchFetching = false
+    fireEvent.change(search, { target: { value: "Ben " } })
+    fireEvent.keyDown(search, { key: "ArrowDown" })
+    const ben = screen.getByRole("option", { name: /Ben/ })
+    expect(document.activeElement).toBe(ben)
+    fireEvent.click(ben)
     expect(onChange).toHaveBeenLastCalledWith(["214906139328839682"])
   })
 

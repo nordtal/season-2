@@ -182,10 +182,11 @@ object GlyphEdits {
         return moves
     }
 
-    private fun moves(
+    internal fun moves(
         root: Map<*, *>,
         main: Map<*, *>,
         head: Map<*, *>?,
+        onlyNew: Boolean = false,
     ): List<String> {
         val moves = mutableListOf<String>()
         for (font in fonts(root)) {
@@ -234,7 +235,21 @@ object GlyphEdits {
                 val sheet = block["texture"] != null
                 val identity = { glyph: Map<*, *> -> if (sheet) glyph["code"] else glyph["code"] to glyph["texture"] }
                 val mainGlyphs = (mainBlock["glyphs"] as List<*>?).orEmpty().map { it as Map<*, *> }
-                val known = mainGlyphs.map(identity).toSet()
+                val headBlock =
+                    if (onlyNew) {
+                        head
+                            ?.let(::fonts)
+                            .orEmpty()
+                            .firstOrNull { it["font"] == id }
+                            ?.let { it["blocks"] as List<*>? }
+                            .orEmpty()
+                            .map { it as Map<*, *> }
+                            .firstOrNull { it["range"] == block["range"] }
+                    } else {
+                        null
+                    }
+                val committedGlyphs = (headBlock?.get("glyphs") as List<*>?).orEmpty().map { identity(it as Map<*, *>) }.toSet()
+                val known = mainGlyphs.map(identity).toSet() + committedGlyphs
                 val taken = (mainGlyphs + glyphs.filter { identity(it) in known }).map(::code).toMutableSet()
                 for (glyph in glyphs.filter { identity(it) !in known }) {
                     val code = code(glyph).takeIf { it !in taken } ?: (taken.max() + 1)

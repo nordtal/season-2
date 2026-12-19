@@ -71,7 +71,7 @@ local function floats(value)
   return copy
 end
 
-local function setUp(preferences, modelText, os)
+local function setUp(preferences, modelText, os, bootstrapExtra)
   local Dialog, dialogs = fake()
   local started, log, open, timers, sockets, instanceRuns = {}, {}, {}, {}, {}, {}
   local world = { active=nil }
@@ -175,6 +175,8 @@ local function setUp(preferences, modelText, os)
     listFiles=function(dir) return (world.dirs or {})[dir] or {} end,
     isDirectory=function(dir) return (world.dirs or {})[dir] ~= nil end,
   }
+  local bootstrap = { clone=clone, env={ JAVA_HOME="/jdk" }, git="/usr/bin/git", gh="/gh" }
+  for k, v in pairs(bootstrapExtra or {}) do bootstrap[k] = v end
   local ctl = tab.open{
     api=api,
     modules={ pack=require("pack"), tree=require("tree"), textures=require("textures"),
@@ -182,7 +184,7 @@ local function setUp(preferences, modelText, os)
                wizard=require("wizard"), drafts=require("drafts"), conflicts=require("conflicts"),
                minecraft=require("minecraft"), sounds=require("sounds"),
                reveal=require("reveal"), files=require("files") },
-    bootstrap={ clone=clone, env={ JAVA_HOME="/jdk" }, git="/usr/bin/git", gh="/gh" },
+    bootstrap=bootstrap,
     preferences=preferences or {},
     tr=function(id, ...) return table.concat({ id, ... }, " ") end,
   }
@@ -1998,6 +2000,51 @@ describe("the Nordtal tab", function()
     synced(t, "unanswered 42")
     assert.equal(2, #t.started)
     assert.equal("status.unanswered 42", status(t.dialogs[1]))
+  end)
+
+  it("syncs every five minutes even without drafts, reloads on moved and asks for a restart when designer changed", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    loaded(t)
+    assert.equal(1, #t.started)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    every.args.ontick()
+    synced(t, "moved")
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.is_nil(status(t.dialogs[1]))
+    every.args.ontick()
+    synced(t, "moved", "plugin")
+    assert.equal(":resource-pack:describePack", run(t.started[5]))
+    t.started[5].isRunning = false
+    t.started[5].args.onexit(0)
+    assert.equal("status.plugin_updated", status(t.dialogs[1]))
+  end)
+
+  it("shows a start-time bootstrap update failure in the status line without running a second sync at once", function()
+    local t = setUp(nil, draftModel, nil, { updated=false, updateError={ "* What went wrong:", "> origin could not be fetched: offline" } })
+    loaded(t)
+    assert.equal(1, #t.started)
+    assert.equal("status.sync_failed origin could not be fetched: offline", status(t.dialogs[1]))
+  end)
+
+  it("shows the restart notice when publishDrafts moved files under designer", function()
+    local t = setUp(nil, draftModel, nil, { updated=true })
+    loaded(t)
+    t.dialogs.answer = function(d) d.data = { title="feat(resource-pack): the star is white", publish=true } end
+    t.ctl.publish()
+    assert.equal(":resource-pack:publishDrafts -Pdrafts=nordtal:badges/star.png,src/assets/minecraft/lang/en_us.json -Pgh=/gh -Ptitle=feat(resource-pack): the star is white",
+      run(t.started[3]))
+    t.started[3].args.onstdout("plugin")
+    t.started[3].args.onstdout("https://github.com/nordtal/season-2/pull/42")
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    t.started[4].isRunning = false
+    t.started[4].args.onexit(0)
+    assert.equal("status.published https://github.com/nordtal/season-2/pull/42 status.plugin_updated", status(t.dialogs[1]))
   end)
 
   it("compares both versions of a conflict, resolves it as the designer chooses and opens the texture it kept", function()

@@ -55,27 +55,8 @@ public final class PlaytimeWriter {
     /** Ends the session of the player and retains unwritten seconds when the store fails. */
     void end(final UUID mcUuid) {
         final Session session = sessions.remove(mcUuid);
-        if (session == null) {
-            return;
-        }
-        synchronized (session) {
-            final long seconds =
-                    Duration.between(session.since, clock.instant()).toSeconds();
-            if (seconds <= 0) {
-                return;
-            }
-            try {
-                store.add(session.discordId, seconds);
-                session.since = session.since.plusSeconds(seconds);
-            } catch (final RuntimeException exception) {
-                pending.merge(session.discordId, seconds, Long::sum);
-                logger.warn(
-                        "playtime not written on disconnect, kept for retry: seconds={} uuid={} member={}",
-                        seconds,
-                        mcUuid,
-                        session.discordId,
-                        exception);
-            }
+        if (session != null) {
+            flushSession(mcUuid, session, true);
         }
     }
 
@@ -133,29 +114,37 @@ public final class PlaytimeWriter {
      */
     boolean flush(final UUID mcUuid) {
         final Session session = sessions.get(mcUuid);
-        if (session == null) {
-            return false;
-        }
+        return session != null && flushSession(mcUuid, session, false);
+    }
 
+    private boolean flushSession(final UUID mcUuid, final Session session, final boolean retainOnFailure) {
         synchronized (session) {
             final long seconds =
                     Duration.between(session.since, clock.instant()).toSeconds();
             if (seconds <= 0) {
                 return false;
             }
-
             try {
                 store.add(session.discordId, seconds);
             } catch (final RuntimeException exception) {
-                logger.warn(
-                        "playtime not written: seconds={} uuid={} member={}",
-                        seconds,
-                        mcUuid,
-                        session.discordId,
-                        exception);
+                if (retainOnFailure) {
+                    pending.merge(session.discordId, seconds, Long::sum);
+                    logger.warn(
+                            "playtime not written on disconnect, kept for retry: seconds={} uuid={} member={}",
+                            seconds,
+                            mcUuid,
+                            session.discordId,
+                            exception);
+                } else {
+                    logger.warn(
+                            "playtime not written: seconds={} uuid={} member={}",
+                            seconds,
+                            mcUuid,
+                            session.discordId,
+                            exception);
+                }
                 return false;
             }
-
             session.since = session.since.plusSeconds(seconds);
             return true;
         }

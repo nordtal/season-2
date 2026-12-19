@@ -61,7 +61,7 @@ public final class LimboPlugin extends NordtalPlugin {
         speaking.register();
         channel = speaking;
         presence = new WaitingRoomRules(this, world, room, speaking, renderer(), identities());
-        speaking.whenWait(presence::stopReady);
+        speaking.whenWait(presence::onWait);
         listen(presence);
         getLogger()
                 .info("limbo enabled: world=" + config.get().worldName() + " title_refresh_seconds="

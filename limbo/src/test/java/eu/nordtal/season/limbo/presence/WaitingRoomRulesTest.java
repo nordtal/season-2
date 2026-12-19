@@ -59,10 +59,30 @@ class WaitingRoomRulesTest {
         assertEquals(1, fixture.scheduled.get());
         assertEquals(0, fixture.cancelled.get());
 
+        fixture.lastTick.run();
+        assertEquals(1, fixture.readySent.get());
+        assertEquals(0, fixture.cancelled.get(), "READY keeps repeating until WAIT arrives");
+
         fixture.channel.onPluginMessageReceived(
                 LimboProtocol.CHANNEL, player, LimboProtocol.wait(WaitReason.UPDATE, 40));
 
-        assertEquals(1, fixture.cancelled.get(), "first WAIT must cancel the READY repeat task");
+        assertEquals(1, fixture.cancelled.get(), "first WAIT after READY must cancel the READY repeat task");
+    }
+
+    @Test
+    void waitArrivingBeforeFirstReadyStillSendsOneReadyThenStops() {
+        final Fixture fixture = new Fixture();
+        final Player player = fixture.player(UUID.randomUUID(), "waiting");
+
+        fixture.rules.startReady(player);
+        fixture.channel.onPluginMessageReceived(
+                LimboProtocol.CHANNEL, player, LimboProtocol.wait(WaitReason.UPDATE, 40));
+
+        assertEquals(0, fixture.cancelled.get(), "WAIT before first READY must not suppress the initial READY");
+
+        fixture.lastTick.run();
+        assertEquals(1, fixture.readySent.get(), "the initial READY must still be sent to the proxy");
+        assertEquals(1, fixture.cancelled.get(), "task must cancel right after sending the initial READY");
     }
 
     @Test
@@ -84,6 +104,8 @@ class WaitingRoomRulesTest {
 
         private final AtomicInteger scheduled = new AtomicInteger();
         private final AtomicInteger cancelled = new AtomicInteger();
+        private final AtomicInteger readySent = new AtomicInteger();
+        private Runnable lastTick = () -> {};
         private final LimboChannel channel;
         private final WaitingRoomRules rules;
 
@@ -126,11 +148,12 @@ class WaitingRoomRulesTest {
                 @Override
                 public Task every(final Duration delay, final Duration period, final Runnable work) {
                     scheduled.incrementAndGet();
+                    lastTick = work;
                     return cancelled::incrementAndGet;
                 }
             };
             this.rules = new WaitingRoomRules(plugin, waitingWorld, room, channel, renderer, identities, scheduler);
-            this.channel.whenWait(rules::stopReady);
+            this.channel.whenWait(rules::onWait);
         }
 
         private Player player(final UUID id, final String name) {
@@ -157,6 +180,10 @@ class WaitingRoomRulesTest {
                             case "getAttribute" -> maxHealth;
                             case "teleport" -> true;
                             case "addPotionEffect" -> true;
+                            case "sendPluginMessage" -> {
+                                readySent.incrementAndGet();
+                                yield null;
+                            }
                             case "equals" -> arguments[0] instanceof Player other && id.equals(other.getUniqueId());
                             case "hashCode" -> id.hashCode();
                             default -> null;

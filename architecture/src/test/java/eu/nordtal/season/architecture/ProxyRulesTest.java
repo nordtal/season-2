@@ -24,7 +24,6 @@ class ProxyRulesTest {
 
     private static final String PROXY = "eu.nordtal.season.proxy.ProxyPlugin";
     private static final String NETWORK_SERVERS = "eu.nordtal.season.proxy.NetworkServers";
-    private static final String SETTINGS = "eu.nordtal.season.proxy.config.ProxySettings";
     private static final String GATE = "eu.nordtal.season.proxy.config.GateSpec";
     private static final String WATCH = "eu.nordtal.season.proxy.update.RestartWatch";
     private static final String EVACUATION = "eu.nordtal.season.proxy.update.Evacuation";
@@ -63,7 +62,7 @@ class ProxyRulesTest {
                 .because("NetworkServers#isWaitingRoom knows both")
                 .check(classes);
         noClasses()
-                .that(DescribedPredicate.not(isListed(NETWORK_SERVERS, SETTINGS)))
+                .that(DescribedPredicate.not(isListed(NETWORK_SERVERS)))
                 .should()
                 .callMethodWhere(reaches(GATE, "serverLimbo"))
                 .because("a class handed one waiting room's name keeps it; take NetworkServers instead")

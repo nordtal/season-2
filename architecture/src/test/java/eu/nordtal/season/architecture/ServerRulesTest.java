@@ -79,7 +79,9 @@ class ServerRulesTest {
     @Test
     void thePassageIsSilentAndEverybodyIsHidden() {
         for (final String event : new String[] {
-            "io.papermc.paper.event.player.AsyncChatEvent", "org.bukkit.event.player.PlayerCommandPreprocessEvent"
+            "io.papermc.paper.event.player.AsyncChatEvent",
+            "org.bukkit.event.player.PlayerCommandPreprocessEvent",
+            "org.bukkit.event.player.PlayerToggleFlightEvent"
         }) {
             methods()
                     .that()

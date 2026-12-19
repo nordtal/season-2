@@ -2,6 +2,7 @@ package eu.nordtal.season.stewardbunq;
 
 import com.bunq.sdk.context.ApiEnvironmentType;
 import com.bunq.sdk.exception.ApiException;
+import com.bunq.sdk.exception.UncaughtExceptionError;
 import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.ProcessScheduler;
 import eu.nordtal.season.internalapi.BankWire;
@@ -73,18 +74,18 @@ public final class StewardBunq {
         return asked;
     }
 
-    private static void answer(final Context ctx, final Supplier<Object> question) {
+    static void answer(final Context ctx, final Supplier<Object> question) {
         try {
             ctx.json(question.get());
         } catch (final BunqGateway.NotConfigured off) {
             ctx.status(503).json(refused(off));
-        } catch (final RuntimeException refused) {
+        } catch (final RuntimeException | UncaughtExceptionError refused) {
             log.warn("bunq request refused: method={} path={} cause={}", ctx.method(), ctx.path(), refused.toString());
             ctx.status(502).json(refused(refused));
         }
     }
 
-    static BankWire.Refused refused(final RuntimeException failure) {
+    static BankWire.Refused refused(final Throwable failure) {
         final String message = failure.getMessage();
         return new BankWire.Refused(
                 failure instanceof ApiException answered ? answered.getResponseCode() : null,

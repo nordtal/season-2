@@ -80,7 +80,35 @@ public final class StatisticPoller implements Listener {
 
     @EventHandler
     public void onQuit(final PlayerQuitEvent event) {
-        forget(event.getPlayer().getUniqueId());
+        final Player player = event.getPlayer();
+        sampleBeforeQuit(player);
+        forget(player.getUniqueId());
+    }
+
+    private void sampleBeforeQuit(final Player player) {
+        if (!baselines.containsKey(player.getUniqueId())) {
+            return;
+        }
+        final TrackSnapshot snapshot = applied.get();
+        if (sampledUnder == null
+                || snapshot.track() != sampledUnder.track()
+                || snapshot.resetGeneration() != sampledUnder.resetGeneration()
+                || !snapshot.appliedRevision().equals(sampledUnder.appliedRevision())) {
+            return;
+        }
+        final Optional<String> activeKey = activeMilestone;
+        if (activeKey.isEmpty()) {
+            return;
+        }
+        final Milestone milestone = snapshot.track().milestone(activeKey.get()).orElse(null);
+        if (milestone == null) {
+            return;
+        }
+        for (final Objective objective : milestone.objectives()) {
+            if (objective.type() == ObjectiveType.STATISTIC) {
+                sample(player, milestone.key(), objective, snapshot);
+            }
+        }
     }
 
     public void forget(final UUID player) {

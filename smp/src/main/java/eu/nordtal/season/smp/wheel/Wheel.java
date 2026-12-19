@@ -456,7 +456,7 @@ public final class Wheel {
             final Runnable show,
             final Runnable rest) {
         final UUID id = player.getUniqueId();
-        final var _ = faces.turning(id, plan.after());
+        final WheelFaces.Before before = faces.turning(id, plan.after());
         final Scheduler.Task[] clicks = {null};
         turn.clicks(() -> {
             ending.remove(id);
@@ -467,7 +467,7 @@ public final class Wheel {
             if (player.isOnline()) {
                 faces.ended(id);
             } else {
-                faces.forget(id);
+                faces.back(id, before);
             }
         });
         final Runnable end = () -> {
@@ -574,12 +574,11 @@ public final class Wheel {
                 document.label("close"));
     }
 
-    /** Drops pending close state, idle pop-in animations and kept faces when {@code playerId} disconnects. */
+    /** Drops pending close callbacks and idle pop-in animations when {@code playerId} disconnects. */
     void onQuit(final UUID playerId) {
         onClose.remove(playerId);
         if (!turning.containsKey(playerId)) {
             stopPopping(playerId);
-            faces.forget(playerId);
         }
     }
 

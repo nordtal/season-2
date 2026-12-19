@@ -7,6 +7,7 @@ import eu.nordtal.season.common.json.Json;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -41,18 +42,16 @@ public final class Docker {
     private static final String LABEL_CONFIG_HASH = "com.docker.compose.config-hash";
 
     /** How long past the grace a stop is waited for: the kill and its answer. */
-    static final java.time.Duration KILL_MARGIN = java.time.Duration.ofSeconds(15);
+    static final Duration KILL_MARGIN = Duration.ofSeconds(15);
 
     /** Docker's grace for a container created without {@code stop_grace_period}. */
     static final int DEFAULT_STOP_TIMEOUT = 10;
 
-    /**
-     * The time an exec may take before the connection closes, so a hang becomes a {@link DockerException}.
-     */
-    private static final java.time.Duration EXEC_DEADLINE = java.time.Duration.ofSeconds(15);
+    /** The default time an exec may take before the connection closes, so a hang becomes a {@link DockerException}. */
+    static final Duration EXEC_DEADLINE = Duration.ofSeconds(15);
 
     /** The daemon answers a prune only when done. */
-    private static final java.time.Duration PRUNE_DEADLINE = java.time.Duration.ofMinutes(10);
+    private static final Duration PRUNE_DEADLINE = Duration.ofMinutes(10);
 
     /**
      * {@code {"dangling":["false"]}} URL-encoded: unused tagged images too, as {@code docker image prune -a}.
@@ -333,6 +332,9 @@ public final class Docker {
 
     /** Returns the last {@code tail} lines and never follows. */
     public List<String> recentLines(final String id, final int tail, final boolean multiplexed) {
+        if (tail <= 0) {
+            return List.of();
+        }
         final List<String> lines = new ArrayList<>();
         collect(id, tail, multiplexed, lines::add);
         return lines;
@@ -467,46 +469,35 @@ public final class Docker {
         }
     }
 
-    /**
-     * Runs a command from an argument list, never a shell, in a container and collects its output.
-     */
+    /** Runs a command from an argument list, never a shell, in a container and collects its output. */
     public ExecResult exec(final String id, final List<String> command) {
-        return exec(id, command, null);
+        return exec(id, command, null, EXEC_DEADLINE);
     }
 
-    /**
-     * Runs the command as the named user. {@code pg_dump} runs as {@code postgres}, whom the image trusts.
-     */
+    /** Runs the command as the named user with the default exec deadline. */
     public ExecResult exec(final String id, final List<String> command, final @Nullable String user) {
-        final JsonObject request = new JsonObject();
-        request.addProperty("AttachStdout", true);
-        request.addProperty("AttachStderr", true);
-        request.addProperty("Tty", false);
-        if (user != null && !user.isBlank()) {
-            request.addProperty("User", user);
-        }
-        final JsonArray argv = new JsonArray();
-        command.forEach(argv::add);
-        request.add("Cmd", argv);
+        return exec(id, command, user, EXEC_DEADLINE);
+    }
 
-        final JsonObject created =
-                Json.decode(socket.send("POST", "/containers/" + id + "/exec", Json.encode(request)), JsonObject.class);
-        final String execId = string(created, "Id");
-        if (execId == null) {
-            throw new DockerException("docker created no exec for " + id);
+    /** Runs the command as the named user, failing if it does not finish within {@code deadline}. */
+    public ExecResult exec(
+            final String id, final List<String> command, final @Nullable String user, final Duration deadline) {
+        Objects.requireNonNull(deadline, "deadline");
+        if (!deadline.isPositive()) {
+            throw new IllegalArgumentException("exec deadline must be positive: " + deadline);
         }
-
+        final String execId = createExec(id, command, user);
         final JsonObject start = new JsonObject();
         start.addProperty("Detach", false);
         start.addProperty("Tty", false);
 
         final StringBuilder output = new StringBuilder();
         try (DockerSocket.Stream stream =
-                socket.stream("POST", "/exec/" + execId + "/start", Json.encode(start), EXEC_DEADLINE)) {
+                socket.stream("POST", "/exec/" + execId + "/start", Json.encode(start), deadline)) {
             // Always multiplexed: Tty was false above.
             LogFrames.read(stream.body(), true, line -> output.append(line).append('\n'));
-        } catch (IOException e) {
-            throw new DockerException("reading the answer of exec in " + id, e);
+        } catch (final IOException | DockerException failure) {
+            throw execFailure(id, execId, deadline, failure);
         }
 
         // The exit code is a second request; without it a failed command looks like a quiet one.
@@ -517,6 +508,51 @@ public final class Docker {
                         ? finished.get("ExitCode").getAsInt()
                         : -1;
         return new ExecResult(exitCode, output.toString());
+    }
+
+    private String createExec(final String id, final List<String> command, final @Nullable String user) {
+        final JsonObject request = new JsonObject();
+        request.addProperty("AttachStdout", true);
+        request.addProperty("AttachStderr", true);
+        request.addProperty("Tty", false);
+        if (user != null && !user.isBlank()) {
+            request.addProperty("User", user);
+        }
+        final JsonArray argv = new JsonArray();
+        command.forEach(argv::add);
+        request.add("Cmd", argv);
+        final JsonObject created =
+                Json.decode(socket.send("POST", "/containers/" + id + "/exec", Json.encode(request)), JsonObject.class);
+        final String execId = string(created, "Id");
+        if (execId == null) {
+            throw new DockerException("docker created no exec for " + id);
+        }
+        return execId;
+    }
+
+    private DockerException execFailure(
+            final String containerId, final String execId, final Duration deadline, final Exception failure) {
+        try {
+            final JsonObject state =
+                    Json.decode(socket.send("GET", "/exec/" + execId + "/json", null), JsonObject.class);
+            if (state.has("Running") && state.get("Running").getAsBoolean()) {
+                final long pid = number(state, "Pid");
+                log.warn(
+                        "docker exec still running after failure: container={} exec={} pid={} deadline={}",
+                        containerId,
+                        execId,
+                        pid,
+                        deadline);
+                return new DockerException(
+                        "exec in " + containerId + " did not finish within " + deadline + " (pid " + pid + ")",
+                        failure);
+            }
+        } catch (final RuntimeException ignored) {
+            // Inspecting after a socket failure is best effort and must not hide the original cause.
+        }
+        return failure instanceof DockerException dockerFailure
+                ? dockerFailure
+                : new DockerException("reading the answer of exec in " + containerId, failure);
     }
 
     /** The result of a command. An empty {@code output} with code 0 is success. */

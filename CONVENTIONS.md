@@ -155,7 +155,7 @@ run `git config core.hooksPath .githooks` once per clone.
 - **Platform versions** have one source: the version catalog for Paper and Velocity, `Platform` for the
   constants. `PlatformTest` holds them against their mirrors, and a new mirror is declared through
   `repositoryRootTestInputs`, or the test cannot see it. _(checked)_ Minecraft versions read
-  `year.drop.hotfix`; Paper is an exact version, Velocity a family.
+  `year.drop.hotfix`; Paper and Velocity both pin an exact version.
 - **No pin of a platform build**, in any form. steward-agent installs the newest `STABLE` build and the
   entrypoint resolves the same one, each filtering the build list itself, since `/builds/latest` answers
   any channel.

@@ -23,8 +23,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -230,7 +232,7 @@ public final class Standbys {
                     Folder into = standbyRoot.child(directory, opening)) {
                 // plugins/ is its own bind mount on the volume's file system, and a rename out of it fails EXDEV.
                 final Folder workbench = Installation.PLUGINS.equals(directory) ? into : standbyRoot;
-                new Copy(workbench, opening, tally).into(from, into, 0);
+                new Copy(workbench, opening, tally, Installation.SERVER_CACHE.equals(directory)).into(from, into, 0);
             }
         }
         return tally;
@@ -341,13 +343,19 @@ public final class Standbys {
      *
      * @param workbench where new directories are made, a mount point holding the whole target tree
      */
-    private record Copy(Folder workbench, Consumer<Path> opening, Tally tally) {
+    private record Copy(Folder workbench, Consumer<Path> opening, Tally tally, boolean serverCache) {
 
         void into(final Folder source, final Folder target, final int depth) throws IOException {
             final Set<String> wanted = new LinkedHashSet<>();
+            final List<String> names = new ArrayList<>();
             for (final Path entry : source.entries()) {
                 abortIfInterrupted();
-                final String name = entry.getFileName().toString();
+                names.add(entry.getFileName().toString());
+            }
+            final Map<String, String> oldestServerJars =
+                    serverCache && depth == 0 ? oldestServerJars(source, names) : Map.of();
+            for (final String name : names) {
+                abortIfInterrupted();
                 final PosixFileAttributes attributes = source.find(name);
                 // A link, and anything else that is neither a file nor a directory, is skipped.
                 if (attributes == null || !(attributes.isDirectory() || attributes.isRegularFile())) {
@@ -357,6 +365,9 @@ public final class Standbys {
                 if (Applier.STAGING.equals(name)
                         || isScratch(name, attributes, depth)
                         || isMetrics(name, attributes, depth)) {
+                    continue;
+                }
+                if (isNewerStagedServerJar(name, attributes, oldestServerJars)) {
                     continue;
                 }
                 wanted.add(name);
@@ -389,6 +400,35 @@ public final class Standbys {
                 }
                 tally.removed += delete(target, name, attributes);
             }
+        }
+
+        private static Map<String, String> oldestServerJars(final Folder source, final List<String> names)
+                throws IOException {
+            final Map<String, String> oldest = new LinkedHashMap<>();
+            for (final String name : names) {
+                if (!Installation.isVersionedServerJar(name)) {
+                    continue;
+                }
+                final @Nullable String kind = Installation.serverKindOf(name);
+                if (kind == null) {
+                    continue;
+                }
+                final PosixFileAttributes attributes = source.find(name);
+                if (attributes == null || !attributes.isRegularFile()) {
+                    continue;
+                }
+                oldest.merge(kind, name, (a, b) -> Installation.compareServerJars(a, b) <= 0 ? a : b);
+            }
+            return oldest;
+        }
+
+        private static boolean isNewerStagedServerJar(
+                final String name, final PosixFileAttributes attributes, final Map<String, String> oldestServerJars) {
+            if (oldestServerJars.isEmpty() || !attributes.isRegularFile() || !Installation.isVersionedServerJar(name)) {
+                return false;
+            }
+            final @Nullable String kind = Installation.serverKindOf(name);
+            return kind != null && !name.equals(oldestServerJars.get(kind));
         }
 
         /**

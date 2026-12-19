@@ -310,7 +310,8 @@ public final class Applier {
                 movedIntoPlace = true;
                 afterMove.accept(destination);
                 verifyInstalledBytes(service, change.artifact(), destination, pinned);
-                final List<String> removed = removeSuperseded(destinationDirectory, wanted.fileName());
+                final List<String> removed =
+                        removeSuperseded(destinationDirectory, change.artifact(), wanted.fileName());
                 outcomes.add(new ApplyResult.Outcome(
                         service,
                         change.artifact(),
@@ -426,12 +427,17 @@ public final class Applier {
         return Topology.PAPER.equals(artifact) || Topology.VELOCITY.equals(artifact);
     }
 
-    private static List<String> removeSuperseded(final Path directory, final String installed) throws IOException {
+    private static List<String> removeSuperseded(final Path directory, final String artifact, final String installed)
+            throws IOException {
         final List<String> removed = new ArrayList<>();
+        final boolean serverJar = isServerJar(artifact);
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(directory)) {
             for (final Path entry : entries) {
                 final String name = entry.getFileName().toString();
-                if (Files.isRegularFile(entry) && JarName.looksSuperseded(name, installed)) {
+                final boolean superseded = serverJar
+                        ? Installation.looksSupersededServerJar(name, installed)
+                        : JarName.looksSuperseded(name, installed);
+                if (Files.isRegularFile(entry) && superseded) {
                     Files.delete(entry);
                     removed.add(name);
                 }

@@ -295,12 +295,13 @@ public final class FakeDaemon implements AutoCloseable {
                         one.service());
     }
 
-    private static String inspected(final Resident one) {
-        final Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        final Instant started = now.minus(one.startedAgo());
+    private String inspected(final Resident one) {
+        // Anchored to daemon start so container StartedAt stays stable across inspect polls like real Docker.
+        final Instant anchor = startedAt.truncatedTo(ChronoUnit.SECONDS);
+        final Instant started = anchor.minus(one.startedAgo());
         final String finished = one.running()
                 ? "0001-01-01T00:00:00Z"
-                : now.minus(one.endedAgo()).toString();
+                : anchor.minus(one.endedAgo()).toString();
         final String health = one.health().isEmpty() ? "" : ",\"Health\":{\"Status\":\"" + one.health() + "\"}";
         return """
                 {"Id":"%s","Name":"/%s-%s-1","Image":"%s","RestartCount":0,

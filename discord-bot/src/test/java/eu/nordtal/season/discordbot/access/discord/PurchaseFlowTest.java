@@ -14,17 +14,16 @@ import eu.nordtal.season.database.payment.PaymentRequestStatus;
 import eu.nordtal.season.database.payment.Tier;
 import eu.nordtal.season.database.payment.Tiers;
 import eu.nordtal.season.discordbot.Ids;
-import eu.nordtal.season.discordbot.PrivateReplies;
 import eu.nordtal.season.discordbot.StoredDocumentsStandIn;
 import eu.nordtal.season.discordbot.access.payment.Purchases;
 import eu.nordtal.season.discordrendering.DocumentRenderer;
 import java.lang.reflect.Proxy;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 import java.util.UUID;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.buttons.Button;
@@ -32,10 +31,9 @@ import net.dv8tion.jda.api.components.buttons.ButtonStyle;
 import net.dv8tion.jda.api.components.container.Container;
 import net.dv8tion.jda.api.components.selections.StringSelectMenu;
 import net.dv8tion.jda.api.components.tree.MessageComponentTree;
-import net.dv8tion.jda.api.entities.User;
-import net.dv8tion.jda.api.interactions.callbacks.IReplyCallback;
-import net.dv8tion.jda.api.requests.restaction.interactions.ReplyCallbackAction;
-import net.dv8tion.jda.api.utils.messages.MessageCreateData;
+import net.dv8tion.jda.api.interactions.InteractionHook;
+import net.dv8tion.jda.api.requests.restaction.WebhookMessageEditAction;
+import net.dv8tion.jda.api.utils.messages.MessageEditData;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -48,8 +46,6 @@ class PurchaseFlowTest {
     private static final UUID OFFER = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
     private static final Instant NOW = Instant.parse("2026-10-18T12:00:00Z");
-
-    private static final PrivateReplies REPLIES = new PrivateReplies(Clock.systemUTC());
 
     @Test
     void theChoiceAsksInOneBoxOverASelectOfEveryTier() {
@@ -136,66 +132,61 @@ class PurchaseFlowTest {
 
     @Test
     void everyStepOfAPurchaseIsRefusedWithoutALaunchDateInEitherLanguage() {
-        final List<String> replies = new ArrayList<>();
+        final List<String> edits = new ArrayList<>();
 
-        assertTrue(PurchaseFlow.refusedWhileClosed(callback(replies), Locale.ENGLISH, RENDERER, REPLIES, () -> false));
-        assertTrue(PurchaseFlow.refusedWhileClosed(callback(replies), Locale.GERMAN, RENDERER, REPLIES, () -> false));
+        assertTrue(PurchaseFlow.refusedWhileClosed(editHook(edits), Locale.ENGLISH, RENDERER, () -> false));
+        assertTrue(PurchaseFlow.refusedWhileClosed(editHook(edits), Locale.GERMAN, RENDERER, () -> false));
 
-        assertEquals(2, replies.size());
-        assertTrue(replies.getFirst().contains("once the season has a start date"), replies.getFirst());
-        assertTrue(replies.getLast().contains("sobald der Starttermin der Saison feststeht"), replies.getLast());
-        assertTrue(replies.stream().allMatch(reply -> reply.startsWith("ephemeral ")), replies.toString());
+        assertEquals(2, edits.size());
+        assertTrue(edits.getFirst().contains("once the season has a start date"), edits.getFirst());
+        assertTrue(edits.getLast().contains("sobald der Starttermin der Saison feststeht"), edits.getLast());
     }
 
     @Test
     void aSeasonWithALaunchDateLetsThePurchaseGoOnWithoutAWord() {
-        final List<String> replies = new ArrayList<>();
+        final List<String> edits = new ArrayList<>();
 
-        assertFalse(PurchaseFlow.refusedWhileClosed(callback(replies), Locale.ENGLISH, RENDERER, REPLIES, () -> true));
-        assertEquals(List.of(), replies);
+        assertFalse(PurchaseFlow.refusedWhileClosed(editHook(edits), Locale.ENGLISH, RENDERER, () -> true));
+        assertEquals(List.of(), edits);
     }
 
     @Test
     void aSeasonThatCannotBeReadRefusesThePurchaseAsFailedRatherThanSellingBlind() {
-        final List<String> replies = new ArrayList<>();
+        final List<String> edits = new ArrayList<>();
 
-        assertTrue(PurchaseFlow.refusedWhileClosed(callback(replies), Locale.ENGLISH, RENDERER, REPLIES, () -> {
+        assertTrue(PurchaseFlow.refusedWhileClosed(editHook(edits), Locale.ENGLISH, RENDERER, () -> {
             throw new IllegalStateException("the database is gone");
         }));
-        assertEquals(1, replies.size());
-        assertFalse(replies.getFirst().contains("launch date"), replies.getFirst());
+        assertEquals(1, edits.size());
+        assertFalse(edits.getFirst().contains("launch date"), edits.getFirst());
     }
 
-    /** A member's interaction that writes each reply it is given as its text, marked when it is ephemeral. */
-    private static IReplyCallback callback(final List<String> replies) {
+    @Test
+    void parseDaysRejectsEmptyAndNonNumericValues() {
+        assertEquals(OptionalInt.of(30), PurchaseFlow.parseDays(List.of("30")));
+        assertEquals(OptionalInt.empty(), PurchaseFlow.parseDays(List.of()));
+        assertEquals(OptionalInt.empty(), PurchaseFlow.parseDays(List.of("not-a-number")));
+    }
+
+    private static InteractionHook editHook(final List<String> edits) {
         final String[] sent = new String[1];
-        final ReplyCallbackAction action = (ReplyCallbackAction) Proxy.newProxyInstance(
-                ReplyCallbackAction.class.getClassLoader(),
-                new Class<?>[] {ReplyCallbackAction.class},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "setEphemeral" -> {
-                        sent[0] = ((Boolean) args[0] ? "ephemeral " : "") + sent[0];
-                        yield proxy;
+        final WebhookMessageEditAction<?> action = (WebhookMessageEditAction<?>) Proxy.newProxyInstance(
+                WebhookMessageEditAction.class.getClassLoader(),
+                new Class<?>[] {WebhookMessageEditAction.class},
+                (_, method, _) -> {
+                    if ("queue".equals(method.getName())) {
+                        edits.add(sent[0]);
+                        return null;
                     }
-                    case "queue" -> {
-                        replies.add(sent[0]);
-                        yield null;
-                    }
-                    default -> throw new UnsupportedOperationException(method.getName());
+                    throw new UnsupportedOperationException(method.getName());
                 });
-        return (IReplyCallback) Proxy.newProxyInstance(
-                IReplyCallback.class.getClassLoader(), new Class<?>[] {IReplyCallback.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("getUser")) {
-                        return Proxy.newProxyInstance(
-                                User.class.getClassLoader(),
-                                new Class<?>[] {User.class},
-                                (user, asked, none) -> "300000000000000003");
+        return (InteractionHook) Proxy.newProxyInstance(
+                InteractionHook.class.getClassLoader(), new Class<?>[] {InteractionHook.class}, (_, method, args) -> {
+                    if ("editOriginal".equals(method.getName()) && args[0] instanceof MessageEditData data) {
+                        sent[0] = data.toData().toString();
+                        return action;
                     }
-                    if (!method.getName().equals("reply") || !(args[0] instanceof MessageCreateData data)) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    sent[0] = data.toData().toString();
-                    return action;
+                    throw new UnsupportedOperationException(method.getName());
                 });
     }
 

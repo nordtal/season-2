@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.bukkit.Chunk;
@@ -81,7 +82,7 @@ public final class Rides implements Listener {
         private final Player rider;
         private final World world;
         private final Set<Long> held = new HashSet<>();
-        private final Set<Long> loading = new HashSet<>();
+        private final Set<Long> loading = ConcurrentHashMap.newKeySet();
         private final JunctionStops.Junctions junctions;
         private JunctionStops stops = new JunctionStops();
         private UUID destination;
@@ -273,8 +274,7 @@ public final class Rides implements Listener {
             final boolean riding =
                     ride.cart.isValid() && ride.rider.isOnline() && ride.cart.equals(ride.rider.getVehicle());
             if (!riding || !advance(ride, now)) {
-                rides.remove(cart, ride);
-                release(ride);
+                end(ride);
             }
         }
     }
@@ -510,8 +510,7 @@ public final class Rides implements Listener {
                 station.z() + 0.5,
                 (float) Math.toDegrees(Math.atan2(-direction[0], direction[1])),
                 ride.rider.getPitch());
-        rides.remove(ride.cart.getUniqueId());
-        release(ride);
+        end(ride);
         ride.cart.removePassenger(ride.rider);
         ride.rider.teleport(down);
         pocket(ride.cart, ride.rider);
@@ -525,7 +524,7 @@ public final class Rides implements Listener {
     }
 
     private void strand(final Ride ride) {
-        release(ride);
+        end(ride);
         final Player rider = ride.rider;
         // The menu opens a tick on, once the ride has ended.
         scheduler.onMainAfter(PaperScheduler.TICK, () -> {
@@ -549,6 +548,12 @@ public final class Rides implements Listener {
 
     private void unclaim(final Ride ride) {
         claims.values().removeIf(ride.cart.getUniqueId()::equals);
+    }
+
+    private void end(final Ride ride) {
+        if (rides.remove(ride.cart.getUniqueId(), ride)) {
+            release(ride);
+        }
     }
 
     private void release(final Ride ride) {

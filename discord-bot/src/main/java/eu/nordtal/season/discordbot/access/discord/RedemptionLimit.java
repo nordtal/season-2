@@ -8,6 +8,8 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.IntSupplier;
 
 /**
  * Caps how many wrong link codes one Discord account may try per hour.
@@ -18,7 +20,7 @@ public final class RedemptionLimit {
 
     private static final Duration WINDOW = Duration.ofHours(1);
 
-    private final int maxFailures;
+    private final IntSupplier maxFailures;
     private final Clock clock;
     private final Map<String, Deque<Instant>> failures = new HashMap<>();
 
@@ -27,8 +29,14 @@ public final class RedemptionLimit {
         if (maxFailures <= 0) {
             throw new IllegalArgumentException("maxFailures must be positive, got: " + maxFailures);
         }
-        this.maxFailures = maxFailures;
-        this.clock = clock;
+        this.maxFailures = () -> maxFailures;
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /** @param maxFailures supplier of the failures allowed per account and hour, positive */
+    public RedemptionLimit(final IntSupplier maxFailures, final Clock clock) {
+        this.maxFailures = Objects.requireNonNull(maxFailures, "maxFailures");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
@@ -37,19 +45,21 @@ public final class RedemptionLimit {
      * @return the attempts left after this one, or {@code -1} when none was left and the code must not be looked at
      */
     public synchronized int acquire(final DiscordId discordId) {
+        final int cap = Math.max(1, maxFailures.getAsInt());
         final Deque<Instant> recent = recent(discordId);
-        if (recent.size() >= maxFailures) {
+        if (recent.size() >= cap) {
             return -1;
         }
         recent.addLast(clock.instant());
         failures.put(discordId.value(), recent);
-        return maxFailures - recent.size();
+        return cap - recent.size();
     }
 
     /** Returns when the oldest failure in the window expires and frees an attempt, or now when one is free. */
     public synchronized Instant retryAt(final DiscordId discordId) {
+        final int cap = Math.max(1, maxFailures.getAsInt());
         final Deque<Instant> recent = recent(discordId);
-        if (recent.size() < maxFailures) {
+        if (recent.size() < cap) {
             return clock.instant();
         }
         return recent.peekFirst().plus(WINDOW);

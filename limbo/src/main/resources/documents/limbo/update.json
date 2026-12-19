@@ -7,20 +7,20 @@
           "when": "!counted",
           "text": {
             "en": "<accent>Update running</accent>",
-            "de": "<accent>Update läuft</accent>"
+            "de": "<accent>Aktualisierung läuft</accent>"
           }
         },
         {
           "when": "counted",
           "text": {
             "en": "<accent>Update running: {percent, number, plain}%</accent>",
-            "de": "<accent>Update läuft: {percent, number, plain} %</accent>"
+            "de": "<accent>Aktualisierung läuft: {percent, number, plain} %</accent>"
           }
         },
         {
           "text": {
             "en": "<muted>You will return when the update finishes.</muted>",
-            "de": "<muted>Du kommst zurück, sobald das Update fertig ist.</muted>"
+            "de": "<muted>Du kommst zurück, sobald die Aktualisierung fertig ist.</muted>"
           }
         }
       ]

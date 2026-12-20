@@ -223,21 +223,7 @@ class NpcStoreIntegrationTest {
         final PackBuildStore.Attempt attempt = builds.startAttempt(owner, lease.fencingEpoch(), "1:1:", now, null)
                 .orElseThrow();
         assertNull(shown(smp).skin(), "a pack still building is not offered");
-        assertTrue(builds.commitPublishedAttempt(
-                        attempt.id(),
-                        owner,
-                        lease.fencingEpoch(),
-                        now,
-                        now,
-                        "[]",
-                        "{\"" + smith("Hi").id() + "\":\"" + uploaded.id() + "\"}",
-                        "{}",
-                        "https://pack/0.zip",
-                        "0".repeat(40),
-                        1L,
-                        null,
-                        null)
-                .committed());
+        commitSkinPack(builds, lease, attempt.id(), now, uploaded.id(), 0);
         assertEquals(uploaded.id(), shown(smp).skin());
         assertEquals(NpcSkin.SkinModel.SLIM, shown(smp).skinModel());
         assertEquals(
@@ -251,9 +237,11 @@ class NpcStoreIntegrationTest {
         assertEquals(uploaded.id(), shown(smp).skin(), "the active pack still holds the first skin");
         assertEquals(NpcSkin.SkinModel.SLIM, shown(smp).skinModel(), "the active pack still uses the first arm shape");
 
-        final long secondBuild = builds.start(
-                Instant.now(), "[]", Map.of(), "{\"" + smith("Hi").id() + "\":\"" + replacement.id() + "\"}", "{}");
-        builds.succeed(secondBuild, Instant.now(), "1".repeat(40), 1);
+        final Instant secondNow = now.plusSeconds(1);
+        final PackBuildStore.Attempt secondAttempt = builds.startAttempt(
+                        owner, lease.fencingEpoch(), "2:2:", secondNow, null)
+                .orElseThrow();
+        commitSkinPack(builds, lease, secondAttempt.id(), secondNow, replacement.id(), 1);
         assertEquals(replacement.id(), shown(smp).skin());
         assertEquals(NpcSkin.SkinModel.CLASSIC, shown(smp).skinModel());
         assertEquals(
@@ -263,6 +251,30 @@ class NpcStoreIntegrationTest {
         store.save(smith("Hi").withSkin(null), ADMIN);
         assertNull(shown(smp).skin(), "a removed skin does not fall back to the active pack");
         assertEquals(NpcSkin.SkinModel.CLASSIC, shown(smp).skinModel());
+    }
+
+    private static void commitSkinPack(
+            final PackBuildStore builds,
+            final PackBuildStore.LaneLease lease,
+            final long attemptId,
+            final Instant at,
+            final UUID skinId,
+            final int sequence) {
+        assertTrue(builds.commitPublishedAttempt(
+                        attemptId,
+                        lease.ownerToken(),
+                        lease.fencingEpoch(),
+                        at,
+                        at,
+                        "[]",
+                        "{\"" + smith("Hi").id() + "\":\"" + skinId + "\"}",
+                        "{}",
+                        "https://pack/" + sequence + ".zip",
+                        String.valueOf(sequence).repeat(40),
+                        1L,
+                        null,
+                        null)
+                .committed());
     }
 
     @Test

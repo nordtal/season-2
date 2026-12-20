@@ -162,12 +162,6 @@ final class JdbiRunRecorder implements RunRecorder {
         return facts;
     }
 
-    /** Sets the stage of every failed run to {@code FAILED} and ends its open steps as interrupted. */
-    void failed() {
-        dao.failedStages();
-        when(dao::interrupted);
-    }
-
     /** Sets the stage of failed runs and ends their open steps inside the caller's transaction. */
     void failed(final org.jdbi.v3.core.Handle handle) {
         final RunStepDao stepDao = handle.attach(RunStepDao.class);

@@ -2,6 +2,7 @@ package eu.nordtal.season.database.update;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
@@ -74,5 +75,19 @@ class StartUpInstallIntegrationTest {
         assertEquals(UpdateStatus.FAILED, failed.status());
         assertEquals(RunStage.FAILED, failed.stage());
         assertEquals(open.id(), updates.open().orElseThrow().id(), "the open run is still the one open");
+    }
+
+    @Test
+    void aStartUpInstallRollsBackCompletelyWhenWritingItsServicesFails() {
+        assertThrows(
+                RuntimeException.class,
+                () -> updates.record(
+                        new StewardRequest.Install(),
+                        List.of("INVALID_SERVICE"),
+                        Actor.STEWARD,
+                        UpdateStatus.DONE,
+                        Duration.ofSeconds(1)));
+
+        assertTrue(updates.recent(10).isEmpty(), "failed service insert must not leave a half-written run");
     }
 }

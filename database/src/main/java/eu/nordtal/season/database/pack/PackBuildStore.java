@@ -20,21 +20,6 @@ public interface PackBuildStore {
         return new JdbiPackBuildStore(dataSource);
     }
 
-    /** Records a build that starts now and returns its id. */
-    long start(Instant started, String prizes, Map<String, String> label, String npcs, String artworks);
-
-    /** Makes the build the active pack and supersedes the one before it. */
-    void succeed(long id, Instant finished, String sha1, long sizeBytes);
-
-    /** Ends the build as failed, with the reason an admin reads. */
-    void fail(long id, Instant finished, String error);
-
-    /** Ends every build that still runs as failed, for a start after the agent stopped in the middle of one. */
-    void abandon(Instant finished, String error);
-
-    /** Asks steward-agent to build the pack now, unless the active pack is drawn from the same inputs. */
-    void askAgain();
-
     /** Returns when an admin last asked for a build, which steward-agent watches; empty before the first ask. */
     Optional<Instant> asked();
 

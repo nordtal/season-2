@@ -20,6 +20,7 @@ import eu.nordtal.season.messages.Refusal;
 import eu.nordtal.season.messages.RefusalReason;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.messages.spec.Display;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -39,6 +40,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -610,6 +615,63 @@ class InboxIntegrationTest {
         TimeUnit.MILLISECONDS.sleep(500);
         // Nothing wrote the row, yet it reads as expired from now on, so the version says so.
         assertFalse(waiting.equals(inbox.version()), "an expiry left the version alone");
+    }
+
+    @Test
+    void aConcurrentWakeupArrivingJustBeforeDrainEndsIsNotMissed() throws Exception {
+        final AtomicInteger closes = new AtomicInteger();
+        final AtomicBoolean injected = new AtomicBoolean();
+        final AtomicReference<Long> lateId = new AtomicReference<>();
+        final AtomicReference<Inbox<BotRequest>> draining = new AtomicReference<>();
+        final ExecutorService caller = Executors.newSingleThreadExecutor();
+        final Inbox.Handler<BotRequest> handler = request -> Outcome.done(new BotRequest.Revoke.Answer(1));
+        final DataSource observed = onConnectionClose(database.dataSource(), () -> {
+            if (closes.incrementAndGet() == 2 && injected.compareAndSet(false, true)) {
+                try {
+                    caller.submit(() -> {
+                                lateId.set(inbox.submit(new BotRequest.Revoke(SOMEONE), ADMIN)
+                                        .id());
+                                assertEquals(0, draining.get().drain(handler));
+                            })
+                            .get(10, TimeUnit.SECONDS);
+                } catch (final Exception failed) {
+                    throw new RuntimeException(failed);
+                }
+            }
+        });
+        try {
+            final Inbox<BotRequest> watched = Inbox.over(observed, BotRequest.TABLE);
+            draining.set(watched);
+
+            final int handled = watched.drain(handler);
+
+            assertTrue(injected.get(), "test hook did not fire");
+            assertEquals(1, handled, "the late request should be drained before drain returns");
+            assertEquals(
+                    InboxStatus.DONE, inbox.find(lateId.get()).orElseThrow().status());
+        } finally {
+            caller.shutdownNow();
+        }
+    }
+
+    private static DataSource onConnectionClose(final DataSource delegate, final Runnable afterClose) {
+        return (DataSource) Proxy.newProxyInstance(
+                DataSource.class.getClassLoader(), new Class<?>[] {DataSource.class}, (proxy, method, args) -> {
+                    final Object result = method.invoke(delegate, args);
+                    if (!"getConnection".equals(method.getName()) || !(result instanceof Connection connection)) {
+                        return result;
+                    }
+                    return Proxy.newProxyInstance(
+                            Connection.class.getClassLoader(),
+                            new Class<?>[] {Connection.class},
+                            (connProxy, connMethod, connArgs) -> {
+                                final Object value = connMethod.invoke(connection, connArgs);
+                                if ("close".equals(connMethod.getName())) {
+                                    afterClose.run();
+                                }
+                                return value;
+                            });
+                });
     }
 
     private static void assertThrowsDenied(final Runnable call) {

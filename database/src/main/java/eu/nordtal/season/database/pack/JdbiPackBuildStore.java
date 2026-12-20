@@ -15,13 +15,11 @@ import static eu.nordtal.season.database.pack.PackBuildRows.readAttempt;
 import static eu.nordtal.season.database.pack.PackBuildRows.readLaneForUpdate;
 import static eu.nordtal.season.database.pack.PackBuildRows.verifyOwner;
 
-import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.database.Jdbis;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,90 +35,6 @@ final class JdbiPackBuildStore implements PackBuildStore {
 
     JdbiPackBuildStore(final DataSource dataSource) {
         this.jdbi = Jdbis.over(Objects.requireNonNull(dataSource, "dataSource"));
-    }
-
-    @Override
-    public long start(
-            final Instant started,
-            final String prizes,
-            final Map<String, String> label,
-            final String npcs,
-            final String artworks) {
-        return jdbi.inTransaction(handle -> {
-            final long id = handle.createUpdate("""
-                            INSERT INTO pack_build (state, started, prizes, label, npcs, artworks)
-                            VALUES ('BUILDING', :started, CAST(:prizes AS jsonb), CAST(:label AS jsonb),
-                                CAST(:npcs AS jsonb), CAST(:artworks AS jsonb))""")
-                    .bind("started", at(started))
-                    .bind("prizes", prizes)
-                    .bind("label", Json.encode(label))
-                    .bind("npcs", npcs)
-                    .bind("artworks", artworks)
-                    .executeAndReturnGeneratedKeys("id")
-                    .mapTo(Long.class)
-                    .one();
-            announce(handle);
-            return id;
-        });
-    }
-
-    @Override
-    public void succeed(final long id, final Instant finished, final String sha1, final long sizeBytes) {
-        jdbi.useTransaction(handle -> {
-            handle.createUpdate("UPDATE pack_build SET state = 'SUPERSEDED' WHERE state = 'ACTIVE' AND id <> :id")
-                    .bind("id", id)
-                    .execute();
-            handle.createUpdate("""
-                            UPDATE pack_build SET state = 'ACTIVE', finished = :finished, sha1 = :sha1,
-                                size_bytes = :size, error = NULL,
-                                duration_ms = GREATEST(0, (EXTRACT(EPOCH FROM (CAST(:finished AS timestamptz) - started)) * 1000)::bigint)
-                            WHERE id = :id""")
-                    .bind("id", id)
-                    .bind("finished", at(finished))
-                    .bind("sha1", sha1)
-                    .bind("size", sizeBytes)
-                    .execute();
-            announce(handle);
-        });
-    }
-
-    @Override
-    public void fail(final long id, final Instant finished, final String error) {
-        jdbi.useTransaction(handle -> {
-            handle.createUpdate("""
-                            UPDATE pack_build SET state = 'FAILED', finished = :finished, error = :error,
-                                duration_ms = GREATEST(0, (EXTRACT(EPOCH FROM (CAST(:finished AS timestamptz) - started)) * 1000)::bigint)
-                            WHERE id = :id AND state = 'BUILDING'""")
-                    .bind("id", id)
-                    .bind("finished", at(finished))
-                    .bind("error", error)
-                    .execute();
-            announce(handle);
-        });
-    }
-
-    @Override
-    public void abandon(final Instant finished, final String error) {
-        jdbi.useTransaction(handle -> {
-            handle.createUpdate("""
-                            UPDATE pack_build SET state = 'FAILED', finished = :finished, error = :error,
-                                duration_ms = GREATEST(0, (EXTRACT(EPOCH FROM (CAST(:finished AS timestamptz) - started)) * 1000)::bigint)
-                            WHERE state = 'BUILDING'""")
-                    .bind("finished", at(finished))
-                    .bind("error", error)
-                    .execute();
-            announce(handle);
-        });
-    }
-
-    @Override
-    public void askAgain() {
-        jdbi.useTransaction(handle -> {
-            handle.createUpdate("""
-                            INSERT INTO pack_build_ask (asked) VALUES (clock_timestamp())
-                            ON CONFLICT (one) DO UPDATE SET asked = clock_timestamp()""").execute();
-            notifyBuild(handle, "");
-        });
     }
 
     @Override
@@ -181,44 +95,44 @@ final class JdbiPackBuildStore implements PackBuildStore {
         Objects.requireNonNull(kind, "kind");
         final Instant expiresAt = now.plus(Objects.requireNonNull(ttl, "ttl"));
         return jdbi.inTransaction(handle -> {
-            final Optional<LaneLease> current = readLaneForUpdate(handle);
-            if (current.isEmpty()) {
-                insertInitialLane(handle, ownerToken, kind, runId, now, expiresAt);
-                if (strandedReason != null) {
-                    reconcileStranded(handle, ownerToken, 1L, now, strandedReason);
+            final Optional<LaneLease> existing = readLaneForUpdate(handle);
+            final LaneLease held;
+            if (existing.isEmpty()) {
+                if (insertInitialLane(handle, ownerToken, kind, runId, now, expiresAt)) {
+                    if (strandedReason != null) {
+                        reconcileStranded(handle, ownerToken, 1L, now, strandedReason);
+                    }
+                    return readLaneForUpdate(handle);
                 }
-                return readLaneForUpdate(handle);
+                held = readLaneForUpdate(handle)
+                        .orElseThrow(() -> new IllegalStateException("pack_build_lane vanished after conflict"));
+            } else {
+                held = existing.get();
             }
             return updateExistingLane(
-                    handle,
-                    current.get(),
-                    ownerToken,
-                    kind,
-                    runId,
-                    now,
-                    expiresAt,
-                    strandedReason,
-                    allowResidentTakeover);
+                    handle, held, ownerToken, kind, runId, now, expiresAt, strandedReason, allowResidentTakeover);
         });
     }
 
-    private static void insertInitialLane(
+    private static boolean insertInitialLane(
             final Handle handle,
             final UUID ownerToken,
             final OwnerKind kind,
             final @Nullable Long runId,
             final Instant now,
             final Instant expiresAt) {
-        handle.createUpdate("""
+        return handle.createUpdate("""
                         INSERT INTO pack_build_lane
                             (one, owner_token, owner_kind, run_id, claimed_at, expires_at, fencing_epoch)
-                        VALUES (true, :token, :kind, :runId, :now, :expires, 1)""")
-                .bind("token", ownerToken)
-                .bind("kind", kind.name())
-                .bind("runId", runId)
-                .bind("now", at(now))
-                .bind("expires", at(expiresAt))
-                .execute();
+                        VALUES (true, :token, :kind, :runId, :now, :expires, 1)
+                        ON CONFLICT (one) DO NOTHING""")
+                        .bind("token", ownerToken)
+                        .bind("kind", kind.name())
+                        .bind("runId", runId)
+                        .bind("now", at(now))
+                        .bind("expires", at(expiresAt))
+                        .execute()
+                > 0;
     }
 
     private static Optional<LaneLease> updateExistingLane(

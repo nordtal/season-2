@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.id.PlayerId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -72,7 +71,7 @@ class LoginRosterTest {
     void anUnlinkedStateIsNotRememberedAndEvictsAnyEarlierEntry() {
         roster.remember(PLAYER, state(true, Locale.ENGLISH));
 
-        roster.remember(PLAYER, AccessState.unlinked(PLAYER, new SeasonState(Instant.EPOCH, false, SeasonMode.SMP)));
+        roster.remember(PLAYER, AccessState.unlinked(PLAYER, new SeasonState(Instant.EPOCH, false)));
 
         assertEquals(0, roster.size(), "there is no Discord id to remember, so there is no entry");
         assertFalse(roster.isAdmin(PLAYER));
@@ -102,7 +101,7 @@ class LoginRosterTest {
                         0L,
                         Locale.ENGLISH,
                         null,
-                        new SeasonState(Instant.EPOCH, false, SeasonMode.SMP)));
+                        new SeasonState(Instant.EPOCH, false)));
         assertTrue(roster.isPackExempt(PLAYER));
         roster.refreshAdmins(java.util.Set.of(DISCORD_ID));
         assertTrue(roster.isPackExempt(PLAYER), "refreshing the admin flag dropped the exemption");
@@ -126,7 +125,7 @@ class LoginRosterTest {
                         7200L,
                         Locale.ENGLISH,
                         null,
-                        new SeasonState(Instant.EPOCH, false, SeasonMode.SMP)));
+                        new SeasonState(Instant.EPOCH, false)));
         final DisplayName name = new DisplayName(PlayerId.of(PLAYER), "Alex");
 
         assertEquals(PlayerCard.of(name, false, true, 7200L, prestige), cards.card(name));
@@ -153,7 +152,7 @@ class LoginRosterTest {
                 0L,
                 locale,
                 null,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                new SeasonState(Instant.EPOCH, false));
     }
 
     // revocation reaches a live session
@@ -261,6 +260,6 @@ class LoginRosterTest {
                 0L,
                 language,
                 flag,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                new SeasonState(Instant.EPOCH, false));
     }
 }

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -125,7 +124,7 @@ class RestartGateTest {
                 0L,
                 Locale.GERMAN,
                 null,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                new SeasonState(Instant.EPOCH, false));
     }
 
     /** The packaged screen as a player reads it. */

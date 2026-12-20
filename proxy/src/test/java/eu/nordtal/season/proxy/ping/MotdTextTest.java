@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.proxy.launch.LaunchCountdown;
 import java.time.Duration;
@@ -92,9 +91,9 @@ class MotdTextTest {
     }
 
     @Test
-    void theStateFollowsTheOpeningThenMaintenanceThenTheMode() {
+    void theStateFollowsTheOpeningThenMaintenance() {
         final Instant now = Instant.parse("2026-11-05T12:00:00Z");
-        final SeasonState open = new SeasonState(now.minus(Duration.ofDays(1)), false, SeasonMode.SMP);
+        final SeasonState open = new SeasonState(now.minus(Duration.ofDays(1)), false);
 
         assertEquals(
                 NetworkPing.State.CLOSED,

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.network.NetworkSnapshot;
 import eu.nordtal.season.discordbot.StoredDocumentsStandIn;
@@ -23,7 +22,7 @@ class StatusNameTest {
 
     private static final NetworkSnapshot RUNNING = new NetworkSnapshot("NETHER", 40, 3, 8, 12_400L, 31);
 
-    private static final SeasonState CLOSED = new SeasonState(null, false, SeasonMode.SMP);
+    private static final SeasonState CLOSED = new SeasonState(null, false);
     private static final SeasonState LAUNCHED = CLOSED.withLaunch(NOW.minus(Duration.ofDays(1)));
 
     /** Every state the gate tells apart, the countdown two days out. */
@@ -85,24 +84,25 @@ class StatusNameTest {
     @Test
     void theSmpShowsRegisteredPlayersDeliberatelyNotTheMilestone() {
         // Chosen over the milestone percentage, which moves faster than the rename budget.
-        final SeasonState smp = LAUNCHED.withMode(SeasonMode.SMP);
-        assertEquals("Joined so far: 31 players", render(smp));
+        assertEquals("Joined so far: 31 players", render(LAUNCHED));
         assertEquals(
                 "Joined so far: 1,200 players",
                 StatusName.render(
-                        MESSAGES, Locale.ENGLISH, smp, new NetworkSnapshot("NETHER", 40, 3, 8, 12_400L, 1200), NOW));
+                        MESSAGES,
+                        Locale.ENGLISH,
+                        LAUNCHED,
+                        new NetworkSnapshot("NETHER", 40, 3, 8, 12_400L, 1200),
+                        NOW));
     }
 
     @Test
-    void maintenanceOfALaunchedSeasonSaysSoInEitherMode() {
+    void maintenanceOfALaunchedSeasonSaysSo() {
         assertEquals("Maintenance", render(LAUNCHED.withMaintenance(true)));
-        assertEquals("Maintenance", render(LAUNCHED.withMaintenance(true).withMode(SeasonMode.SMP)));
     }
 
     @Test
-    void onlyAnOpenModeReadsTheCounts() {
+    void onlyAnOpenSeasonReadsTheCounts() {
         assertTrue(StatusName.needsCounts(LAUNCHED, NOW));
-        assertTrue(StatusName.needsCounts(LAUNCHED.withMode(SeasonMode.SMP), NOW));
         assertFalse(StatusName.needsCounts(LAUNCHED.withMaintenance(true), NOW));
         assertFalse(StatusName.needsCounts(CLOSED, NOW));
         assertFalse(StatusName.needsCounts(CLOSED.withLaunch(NOW.plus(Duration.ofHours(1))), NOW));

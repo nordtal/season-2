@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
-import eu.nordtal.season.common.season.SeasonMode;
-import eu.nordtal.season.database.inbox.StewardRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
@@ -19,7 +17,6 @@ class SeasonApiTest extends WebTestSupport {
     void theRouterIsReadable() throws Exception {
         final JsonObject season = GSON.fromJson(get("/api/season").body(), JsonObject.class);
         assertFalse(season.get("opening").getAsString().isBlank(), season.toString());
-        assertFalse(season.get("mode").getAsString().isBlank(), season.toString());
         assertTrue(season.has("maintenance"), season.toString());
 
         final JsonObject players = GSON.fromJson(get("/api/season/players").body(), JsonObject.class);
@@ -82,90 +79,8 @@ class SeasonApiTest extends WebTestSupport {
     }
 
     @Test
-    void aSwitchIsARunWithItsReason() throws Exception {
-        final SeasonMode active = data.season().state().mode();
-        assertEquals(400, post("/api/season/switch", "{}").statusCode());
-        assertEquals(
-                400, post("/api/season/switch", "{\"target\":\"CREATIVE\"}").statusCode());
-        assertRefused(post("/api/season/switch", target(active, "")), "SWITCH_TO_ACTIVE");
-        try {
-            final HttpResponse<String> asked = post("/api/season/switch", target(active.other(), "the round is over"));
-            assertEquals(202, asked.statusCode(), asked.body());
-            final JsonObject run = GSON.fromJson(asked.body(), JsonObject.class).getAsJsonObject("run");
-            assertEquals("SWITCH_MODE", run.get("kind").getAsString());
-            assertEquals(
-                    new StewardRequest.SwitchMode(active.other(), "the round is over"),
-                    data.updates().requestOf(run.get("id").getAsLong()).orElseThrow());
-
-            assertRefused(post("/api/season/switch", target(active, "")), "SWITCH_OPEN");
-            final JsonObject season = GSON.fromJson(get("/api/season").body(), JsonObject.class);
-            assertEquals(
-                    "the round is over",
-                    season.getAsJsonObject("lastSwitch").get("reason").getAsString());
-        } finally {
-            settleOpenRuns();
-        }
-    }
-
-    /** Try again is a switch to the active mode, and only a failed switch makes room for it. */
-    @Test
-    void tryAgainFollowsAFailedSwitchOnly() throws Exception {
-        final SeasonMode active = data.season().state().mode();
-        try {
-            final HttpResponse<String> asked = post("/api/season/switch", target(active.other(), ""));
-            assertEquals(202, asked.statusCode(), asked.body());
-            final long id = GSON.fromJson(asked.body(), JsonObject.class)
-                    .getAsJsonObject("run")
-                    .get("id")
-                    .getAsLong();
-            sql("UPDATE steward_inbox SET status = 'FAILED', started = now(), finished = now() WHERE id = " + id);
-
-            final HttpResponse<String> again = post("/api/season/switch", target(active, ""));
-            assertEquals(202, again.statusCode(), again.body());
-        } finally {
-            settleOpenRuns();
-        }
-        assertRefused(post("/api/season/switch", target(active, "")), "SWITCH_TO_ACTIVE");
-    }
-
-    @Test
     void aSwitchIsNoOrdinaryRun() throws Exception {
         assertEquals(400, post("/api/updates", "{\"kind\":\"SWITCH_MODE\"}").statusCode());
-    }
-
-    @Test
-    void handStartIncludesResolvedActorName() throws Exception {
-        final String starter = "710000000000000301";
-        final String resting = data.season().state().mode().other().server();
-        sql("INSERT INTO discord_user (discord_id, discord_username, discord_display_name)" + " VALUES ('" + starter
-                + "', 'hand_u', 'HandStarter')");
-        sql("INSERT INTO steward_inbox (kind, status, actor_kind, actor_id, requested, started, finished)"
-                + " VALUES ('START', 'DONE', 'PERSON', '" + starter
-                + "', now() + interval '1 minute', now() + interval '1 minute', now() + interval '2 minutes')");
-        sql("INSERT INTO run_service (run, service, moving, named)"
-                + " SELECT max(id), '" + resting + "', false, true FROM steward_inbox WHERE actor_id = '" + starter
-                + "'");
-        try {
-            final JsonObject season = GSON.fromJson(get("/api/season").body(), JsonObject.class);
-            final JsonObject handStart = season.getAsJsonObject("handStart");
-            assertEquals(starter, handStart.get("byId").getAsString());
-            assertEquals("HandStarter", handStart.get("byName").getAsString());
-        } finally {
-            sql("DELETE FROM run_service WHERE run IN (SELECT id FROM steward_inbox WHERE actor_id = '" + starter
-                    + "')");
-            sql("DELETE FROM steward_inbox WHERE actor_id = '" + starter + "'");
-            sql("DELETE FROM discord_user WHERE discord_id = '" + starter + "'");
-        }
-    }
-
-    private static String target(final SeasonMode mode, final String reason) {
-        return "{\"target\":\"" + mode.name() + "\",\"reason\":\"" + reason + "\"}";
-    }
-
-    private static void assertRefused(final HttpResponse<String> answer, final String code) {
-        assertEquals(409, answer.statusCode(), answer.body());
-        assertEquals(
-                code, GSON.fromJson(answer.body(), JsonObject.class).get("code").getAsString());
     }
 
     @Test

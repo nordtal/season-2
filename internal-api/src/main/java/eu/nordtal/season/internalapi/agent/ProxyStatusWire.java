@@ -29,7 +29,6 @@ public final class ProxyStatusWire {
      * @param service compose service name ({@code proxy} or {@code proxy-standby})
      * @param observedAt when the proxy wrote this snapshot
      * @param seasonObservedAt when the proxy last read {@code season_state}, kept across failed reads
-     * @param switchObservedAt when the proxy last read switch/update state, kept across failed reads
      */
     public record ProxyStatus(
             String instanceId,
@@ -46,15 +45,9 @@ public final class ProxyStatusWire {
             String appliedOpening,
             @Nullable Instant appliedLaunch,
             boolean appliedMaintenance,
-            String appliedMode,
             boolean seasonEverRead,
             @Nullable Instant seasonObservedAt,
             boolean seasonReadFailed,
-            boolean switchHoldActive,
-            @Nullable Long switchRunId,
-            @Nullable String switchTargetServer,
-            @Nullable Instant switchObservedAt,
-            boolean switchReadFailed,
             List<String> movingServers,
             List<String> heldServers,
             List<RouteStatus> routes,

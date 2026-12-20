@@ -323,7 +323,7 @@ public final class Web {
         final PackEligibility packEligibility = WebWiring.packEligibilityOf(data, stack);
         this.updates = WebWiring.updatesOf(data, signedIn, secondFactor, actors, clock, packEligibility, agent, stack);
         this.pack = new PackApi(data.packBuilds(), data.packOffers(), packEligibility, clock);
-        this.season = seasonRoutesOf(data, stack, agent, secondFactor, actors, clock);
+        this.season = seasonRoutesOf(data, stack, agent, secondFactor, clock);
         this.deployments = new AgentApi(agent, !agentToken.isBlank());
         this.backupDestinations = backupDestinationsOf(config, webEnvironment, agentToken, data, clock);
         final PushSubscriptions localPushSubscriptions = new PushSubscriptions(data.dataSource());
@@ -344,7 +344,6 @@ public final class Web {
             final StackApi stack,
             final AgentClient agent,
             final SecondFactor secondFactor,
-            final ActorRef.Resolver actors,
             final Clock clock) {
         return new SeasonRoutes(
                 data,
@@ -352,7 +351,6 @@ public final class Web {
                 stack::online,
                 agent::proxyStatuses,
                 secondFactor::requireStepUp,
-                actors,
                 clock);
     }
 

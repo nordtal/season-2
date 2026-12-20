@@ -6,26 +6,8 @@ import { t } from "@/lib/texts"
 import { Hint } from "@/components/steward/status"
 import { TERM_ICON } from "@/components/steward/term-icons"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-
-/** A row of facts on a card, each a heading above its value. */
-export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="flex flex-wrap gap-x-8 gap-y-3">{children}</dl>
-}
-
-export function Fact({ term, hint, children }: { term: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-caption font-medium text-muted-foreground">{term}</dt>
-      <dd className="flex flex-col text-body">
-        <span>{children}</span>
-        {hint ? <span className="text-caption text-muted-foreground">{hint}</span> : null}
-      </dd>
-    </div>
-  )
-}
 
 /** The facts of a dialog, a heading beside each value. */
 export function DFacts({ children }: { children: ReactNode }) {
@@ -138,32 +120,4 @@ export function KeyedButton({
 /** Parts of a line set apart by space, never by a dot. */
 export function Parts({ className, children }: { className?: string; children: ReactNode }) {
   return <span className={cn("flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5", className)}>{children}</span>
-}
-
-/** A card of the tab: its icon and title, the badges on the right, and its content with the action at the bottom. */
-export function RouterCard({
-  icon: Icon,
-  title,
-  badges,
-  className,
-  children,
-}: {
-  icon: typeof TERM_ICON.warning
-  title: string
-  badges?: ReactNode
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <Card className={className}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Icon className="size-3 text-muted-foreground" aria-hidden />
-          {title}
-        </CardTitle>
-        {badges ? <CardAction className="flex flex-wrap items-center justify-end gap-1.5">{badges}</CardAction> : null}
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-4">{children}</CardContent>
-    </Card>
-  )
 }

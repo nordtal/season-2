@@ -11,7 +11,6 @@ import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -311,7 +310,7 @@ class PrivateMessagesTest {
                 0L,
                 locale,
                 flag,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                new SeasonState(Instant.EPOCH, false));
     }
 
     private void deliver(final Player sender, final Player recipient, final String text)

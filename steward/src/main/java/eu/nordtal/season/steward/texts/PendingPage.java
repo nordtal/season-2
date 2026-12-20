@@ -51,9 +51,6 @@ public interface PendingPage {
     @Name("Steward agent restart note")
     MessageRef skipAgent();
 
-    @Name("Resting game mode restart note")
-    MessageRef skipResting();
-
     @Name("Pending indicator label")
     MessageRef indicatorLabel();
 

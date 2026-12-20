@@ -233,7 +233,7 @@ describe("RestartPendingCue and BatchRecreateButton", () => {
     expect(screen.getByRole("button", { name: "Apply and restart" })).toBeTruthy()
   })
 
-  it("submits one combined RECREATE run excluding steward-agent and resting services", async () => {
+  it("submits one combined RECREATE run excluding steward-agent", async () => {
     const pending = {
       since: "2026-08-01T10:00:00Z",
       reasons: [{ kind: "SETTING" as const, key: "network/shared", markedAt: "2026-08-01T10:00:00Z" }],
@@ -242,7 +242,6 @@ describe("RestartPendingCue and BatchRecreateButton", () => {
       serviceRow("smp", { restartPending: pending }),
       serviceRow("proxy", { restartPending: pending }),
       serviceRow("steward-agent", { restartPending: pending }),
-      serviceRow("hunger-games", { state: "exited", inactiveMode: true, restartPending: pending }),
     ]
 
     draw(<BatchRecreateButton services={services} />)
@@ -283,14 +282,8 @@ describe("RestartPendingCue and BatchRecreateButton", () => {
     const dialog = await screen.findByRole("alertdialog")
     expect(dialog.textContent).toContain("Recreate SMP, Proxy?")
 
-    // While open, pending services change: smp and proxy rest while steward gains a new mark.
-    rerender(
-      wrap([
-        serviceRow("smp", { state: "exited", inactiveMode: true, restartPending: pending }),
-        serviceRow("proxy", { state: "exited", inactiveMode: true, restartPending: pending }),
-        serviceRow("steward", { restartPending: pending }),
-      ]),
-    )
+    // While open, pending services change: smp and proxy clear while steward gains a new mark.
+    rerender(wrap([serviceRow("smp"), serviceRow("proxy"), serviceRow("steward", { restartPending: pending })]))
 
     expect(dialog.textContent).toContain("Recreate SMP, Proxy?")
     expect(dialog.textContent).not.toContain("Steward")

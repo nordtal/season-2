@@ -47,9 +47,8 @@ import {
   type Tone,
 } from "@/components/steward/status"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { SERVICE_ICON, TERM_ICON, type Glyph } from "@/components/steward/term-icons"
+import { TERM_ICON, type Glyph } from "@/components/steward/term-icons"
 import {
-  LIMBO,
   gateUnavailableText,
   gateWord,
   observedHoldText,
@@ -140,7 +139,6 @@ const GATE_TONE: Record<GateWord, Tone> = {
   closed: "idle",
   countdown: "idle",
   maintenance: "warn",
-  waiting: "warn",
   live: "idle",
   updating: "warn",
   unavailable: "idle",
@@ -200,7 +198,6 @@ const GATE_ICON: Record<Exclude<GateWord, "live">, Glyph> = {
   closed: TERM_ICON.closed,
   countdown: TERM_ICON.countdown,
   maintenance: TERM_ICON.maintenance,
-  waiting: SERVICE_ICON[LIMBO],
   updating: TERM_ICON.warning,
   unavailable: TERM_ICON.warning,
 }

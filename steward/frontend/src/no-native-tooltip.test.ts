@@ -26,7 +26,6 @@ const OWN_TITLE = new Map<string, string>([
   ["PageHead", "the page's heading"],
   ["PaymentSettings", "the topic's heading"],
   ["Panel", "the panel's heading"],
-  ["RouterCard", "the card's heading"],
   ["SettingsWorkspace", "the topic's heading"],
   ["TopicView", "the topic's heading"],
   ["UpdateScheduleSettings", "the topic's heading"],

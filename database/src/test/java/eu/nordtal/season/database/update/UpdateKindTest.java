@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.inbox.StewardRequest;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
@@ -22,7 +21,7 @@ class UpdateKindTest {
                 case ROLLBACK -> new eu.nordtal.season.database.inbox.StewardRequest.Rollback(1L);
                 case RESTORE -> new StewardRequest.Restore("db-20261002T030000Z.dump");
                 case REMOVE_PLUGIN -> new StewardRequest.RemovePlugin("chunky");
-                case SWITCH_MODE -> new StewardRequest.SwitchMode(SeasonMode.SMP, null);
+                case SWITCH_MODE -> new StewardRequest.SwitchMode("SMP", null);
                 case INSTALL -> new StewardRequest.Install();
                 default -> kind.request();
             };

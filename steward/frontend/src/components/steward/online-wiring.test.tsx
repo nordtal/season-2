@@ -130,8 +130,6 @@ describe("ServicePlayers - scoped transfer state and 30s client expiry on Networ
         effectiveGate: "LIVE",
         configuredGate: "LIVE",
         maintenanceApplied: false,
-        switchHoldActive: false,
-        switchFailed: false,
         cachedPolicy: false,
         evaluatedAt: new Date(base).toISOString(),
         expiresAt: exp,

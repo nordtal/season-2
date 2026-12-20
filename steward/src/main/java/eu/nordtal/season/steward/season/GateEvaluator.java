@@ -1,12 +1,7 @@
 package eu.nordtal.season.steward.season;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonOpening;
 import eu.nordtal.season.common.season.SeasonState;
-import eu.nordtal.season.database.update.RunProgress;
-import eu.nordtal.season.database.update.RunStep;
-import eu.nordtal.season.database.update.UpdateRequest;
-import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.internalapi.agent.ProxyStatusWire;
 import eu.nordtal.season.steward.stack.ServiceRows;
 import java.time.Duration;
@@ -36,7 +31,6 @@ public final class GateEvaluator {
         CLOSED,
         COUNTDOWN,
         MAINTENANCE,
-        SWITCH_HOLD,
         LIVE
     }
 
@@ -113,10 +107,6 @@ public final class GateEvaluator {
             @Nullable EffectiveGate observedHold,
             EffectiveGate configuredGate,
             boolean maintenanceApplied,
-            boolean switchHoldActive,
-            @Nullable String switchTarget,
-            boolean switchFailed,
-            @Nullable Long failedSwitchRunId,
             boolean cachedPolicy,
             @Nullable String detail,
             Instant evaluatedAt,
@@ -125,28 +115,21 @@ public final class GateEvaluator {
             NetworkPresence presence,
             WaitingRoomPresence waitingRoom) {}
 
-    public record SwitchContext(
-            @Nullable UpdateRequest lastSwitch,
-            @Nullable UpdateRequest lastStartedSwitch,
-            List<RunProgress.Step> startedSteps,
-            @Nullable SeasonMode startedTarget) {}
-
     private GateEvaluator() {}
 
     /** Evaluates proxy-applied gate proof, separated path proofs, scoped transfer counts and waiting rooms. */
     public static GateStatus evaluate(
             final SeasonState configured,
-            final SwitchContext switchContext,
             final ProxyStatusWire.@Nullable ProxyStatuses proxyStatuses,
             final Instant now) {
-        final ConfiguredContext ctx = configuredContext(configured, switchContext, now);
+        final EffectiveGate gate = configuredGate(configured, now);
         if (proxyStatuses == null) {
-            return unavailable(ctx, false, "proxy_unreported", now, emptyPresence(List.of()), emptyWaiting(List.of()));
+            return unavailable(gate, false, "proxy_unreported", now, emptyPresence(List.of()), emptyWaiting(List.of()));
         }
         final List<ProxyPresence> proxyList = toProxyPresences(proxyStatuses.proxies(), now);
         if (!proxyStatuses.dockerReachable()) {
             final String detail = Objects.requireNonNullElse(proxyStatuses.ingressDetail(), "docker_unreadable");
-            return unavailable(ctx, false, detail, now, emptyPresence(proxyList), emptyWaiting(List.of()));
+            return unavailable(gate, false, detail, now, emptyPresence(proxyList), emptyWaiting(List.of()));
         }
 
         final Map<String, ProxyStatusWire.ProxyStatus> byService = indexByService(proxyStatuses.proxies());
@@ -157,7 +140,7 @@ public final class GateEvaluator {
                 evaluateWaitingRoom(proxyStatuses.runningWaitingRooms(), requiredProxies, byService, presence, now);
 
         if (requiredProxies.isEmpty()) {
-            return unavailable(ctx, false, "proxy_unreported", now, presence, waitingRoom);
+            return unavailable(gate, false, "proxy_unreported", now, presence, waitingRoom);
         }
 
         final List<ProxyStatusWire.ProxyStatus> freshRequired = new ArrayList<>();
@@ -165,43 +148,19 @@ public final class GateEvaluator {
             final ProxyStatusWire.@Nullable ProxyStatus snapshot = byService.get(service);
             if (snapshot == null || !isFresh(snapshot.observedAt(), now)) {
                 final String detail = snapshot == null ? "proxy_unreported" : "proxy_stale";
-                return unavailable(ctx, false, detail, now, presence, waitingRoom);
+                return unavailable(gate, false, detail, now, presence, waitingRoom);
             }
             freshRequired.add(snapshot);
         }
 
-        return evaluateFreshProxies(ctx, proxyStatuses, freshRequired, presence, waitingRoom, now);
-    }
-
-    private record ConfiguredContext(
-            EffectiveGate gate,
-            EffectiveGate serverListGate,
-            boolean hold,
-            @Nullable String target,
-            boolean failed,
-            @Nullable Long failedRunId) {}
-
-    private static ConfiguredContext configuredContext(
-            final SeasonState configured, final SwitchContext switchContext, final Instant now) {
-        final boolean hold = configuredSwitchHolds(switchContext, now);
-        final EffectiveGate gate = configuredGate(configured, hold, now);
-        final EffectiveGate serverListGate = configuredGate(configured, false, now);
-        final UpdateRequest lastSwitch = switchContext.lastSwitch();
-        final boolean failed = lastSwitch != null && lastSwitch.status() == UpdateStatus.FAILED;
-        final @Nullable Long failedRunId =
-                lastSwitch != null && lastSwitch.status() == UpdateStatus.FAILED ? lastSwitch.id() : null;
-        final @Nullable String target = switchContext.startedTarget() == null
-                ? null
-                : switchContext.startedTarget().server();
-        return new ConfiguredContext(gate, serverListGate, hold, target, failed, failedRunId);
+        return evaluateFreshProxies(gate, proxyStatuses, freshRequired, presence, waitingRoom, now);
     }
 
     private record EvalInputs(
-            ConfiguredContext ctx,
+            EffectiveGate configuredGate,
             ProxyStatusWire.ProxyStatuses statuses,
             @Nullable EffectiveGate agreed,
             @Nullable EffectiveGate observedHold,
-            boolean proxySwitchHold,
             boolean cachedPolicy,
             boolean staleCachedPolicy,
             boolean unknownBlocked,
@@ -212,7 +171,7 @@ public final class GateEvaluator {
             Instant now) {}
 
     private static GateStatus evaluateFreshProxies(
-            final ConfiguredContext ctx,
+            final EffectiveGate configuredGate,
             final ProxyStatusWire.ProxyStatuses statuses,
             final List<ProxyStatusWire.ProxyStatus> freshRequired,
             final NetworkPresence presence,
@@ -220,25 +179,23 @@ public final class GateEvaluator {
             final Instant now) {
         for (final ProxyStatusWire.ProxyStatus snapshot : freshRequired) {
             if (!snapshot.seasonEverRead()) {
-                return unavailable(ctx, false, "proxy_unread", now, presence, waitingRoom);
+                return unavailable(configuredGate, false, "proxy_unread", now, presence, waitingRoom);
             }
         }
-        final Instant clampedExpiry = clampedPolicyExpiry(freshRequired);
-        final boolean cachedPolicy = freshRequired.stream()
-                .anyMatch(p -> p.seasonReadFailed() || p.switchReadFailed() || p.loginDbReadFailed());
-        final boolean staleCachedPolicy = freshRequired.stream().anyMatch(p -> isPolicyReadStale(p, now));
+        final Instant clampedExpiry = clampedSeasonExpiry(freshRequired);
+        final boolean cachedPolicy =
+                freshRequired.stream().anyMatch(p -> p.seasonReadFailed() || p.loginDbReadFailed());
+        final boolean staleCachedPolicy = freshRequired.stream().anyMatch(p -> isSeasonReadStale(p, now));
         final boolean unknownBlocked =
                 freshRequired.stream().anyMatch(p -> p.loginDbReadFailed() || p.unknownLoginBlocked());
-        final boolean proxySwitchHold = freshRequired.stream().anyMatch(ProxyStatusWire.ProxyStatus::switchHoldActive);
         final @Nullable EffectiveGate agreed = agreedGate(freshRequired);
         final @Nullable EffectiveGate observedHold = staleCachedPolicy ? null : observedHoldOf(freshRequired, agreed);
-        final GatePaths paths = evaluatePaths(ctx, freshRequired, agreed, clampedExpiry, now);
+        final GatePaths paths = evaluatePaths(configuredGate, freshRequired, agreed, clampedExpiry, now);
         return resolveGateStatus(new EvalInputs(
-                ctx,
+                configuredGate,
                 statuses,
                 agreed,
                 observedHold,
-                proxySwitchHold,
                 cachedPolicy,
                 staleCachedPolicy,
                 unknownBlocked,
@@ -252,38 +209,25 @@ public final class GateEvaluator {
     private static GateStatus resolveGateStatus(final EvalInputs in) {
         final boolean releaseConfirmed = in.paths().release().state() == PathState.CONFIRMED;
         final boolean holdMaint = releaseConfirmed && in.observedHold() == EffectiveGate.MAINTENANCE;
-        final boolean holdSwitch =
-                releaseConfirmed ? in.proxySwitchHold() : in.ctx().hold();
         if (!in.statuses().ingressAuthoritative()) {
             final String detail = Objects.requireNonNullElse(in.statuses().ingressDetail(), "ingress_unverified");
-            return gateResult(in, ProofState.UNAVAILABLE, null, holdMaint, holdSwitch, in.cachedPolicy(), detail, null);
+            return gateResult(in, ProofState.UNAVAILABLE, null, holdMaint, in.cachedPolicy(), detail, null);
         }
         if (in.staleCachedPolicy()) {
-            return gateResult(
-                    in, ProofState.UNAVAILABLE, null, false, in.ctx().hold(), true, "proxy_cached_policy", null);
+            return gateResult(in, ProofState.UNAVAILABLE, null, false, true, "proxy_cached_policy", null);
         }
         if (in.agreed() == null) {
             return gateResult(
-                    in,
-                    ProofState.UPDATING,
-                    null,
-                    false,
-                    in.ctx().hold(),
-                    in.cachedPolicy(),
-                    "proxy_disagreement",
-                    in.clampedExpiry());
+                    in, ProofState.UPDATING, null, false, in.cachedPolicy(), "proxy_disagreement", in.clampedExpiry());
         }
         if (in.unknownBlocked()) {
-            return gateResult(
-                    in, ProofState.UNAVAILABLE, in.agreed(), holdMaint, holdSwitch, true, "login_db_unreachable", null);
+            return gateResult(in, ProofState.UNAVAILABLE, in.agreed(), holdMaint, true, "login_db_unreachable", null);
         }
-        final boolean matches = in.agreed() == in.ctx().gate();
+        final boolean matches = in.agreed() == in.configuredGate();
         final ProofState proof = matches ? ProofState.CONFIRMED : ProofState.UPDATING;
         final boolean maint = proof == ProofState.CONFIRMED && in.agreed() == EffectiveGate.MAINTENANCE;
-        final boolean swHold =
-                proof == ProofState.CONFIRMED ? in.proxySwitchHold() : in.ctx().hold();
         final @Nullable String detail = matches ? null : (in.cachedPolicy() ? "proxy_cached_policy" : "pending_apply");
-        return gateResult(in, proof, in.agreed(), maint, swHold, in.cachedPolicy(), detail, in.clampedExpiry());
+        return gateResult(in, proof, in.agreed(), maint, in.cachedPolicy(), detail, in.clampedExpiry());
     }
 
     private static GateStatus gateResult(
@@ -291,7 +235,6 @@ public final class GateEvaluator {
             final ProofState proof,
             final @Nullable EffectiveGate effectiveGate,
             final boolean maintenanceApplied,
-            final boolean switchHoldActive,
             final boolean cachedPolicy,
             final @Nullable String detail,
             final @Nullable Instant expiresAt) {
@@ -299,12 +242,8 @@ public final class GateEvaluator {
                 proof,
                 effectiveGate,
                 in.observedHold(),
-                in.ctx().gate(),
+                in.configuredGate(),
                 maintenanceApplied,
-                switchHoldActive,
-                in.ctx().target(),
-                in.ctx().failed(),
-                in.ctx().failedRunId(),
                 cachedPolicy,
                 detail,
                 in.now(),
@@ -315,7 +254,7 @@ public final class GateEvaluator {
     }
 
     private static GatePaths evaluatePaths(
-            final ConfiguredContext ctx,
+            final EffectiveGate configuredGate,
             final List<ProxyStatusWire.ProxyStatus> freshRequired,
             final @Nullable EffectiveGate agreedRelease,
             final Instant clampedExpiry,
@@ -325,19 +264,20 @@ public final class GateEvaluator {
         final Instant snapExpiry = minSnap.plus(FRESH_WINDOW);
         final Instant seasonExpiry = clampedSeasonExpiry(freshRequired);
         final boolean staleSeason = freshRequired.stream().anyMatch(p -> isSeasonReadStale(p, now));
-        final boolean stalePolicy = freshRequired.stream().anyMatch(p -> isPolicyReadStale(p, now));
 
-        final PathProof serverList = evaluateServerListPath(ctx, freshRequired, staleSeason, seasonExpiry, scope);
+        final PathProof serverList =
+                evaluateServerListPath(configuredGate, freshRequired, staleSeason, seasonExpiry, scope);
         final PathProof knownLogin =
                 evaluateKnownLoginPath(freshRequired, staleSeason, snapExpiry, seasonExpiry, scope);
         final PathProof unknownLogin = evaluateUnknownLoginPath(freshRequired, staleSeason, seasonExpiry, scope);
-        final PathProof release = evaluateReleasePath(ctx, agreedRelease, stalePolicy, minSnap, clampedExpiry, scope);
+        final PathProof release =
+                evaluateReleasePath(configuredGate, agreedRelease, staleSeason, minSnap, clampedExpiry, scope);
         final FallbackScope fallback = evaluateFallbackScope(freshRequired);
         return new GatePaths(serverList, knownLogin, unknownLogin, release, fallback);
     }
 
     private static PathProof evaluateServerListPath(
-            final ConfiguredContext ctx,
+            final EffectiveGate configuredGate,
             final List<ProxyStatusWire.ProxyStatus> freshRequired,
             final boolean staleSeason,
             final Instant seasonExpiry,
@@ -346,11 +286,11 @@ public final class GateEvaluator {
         if (staleSeason) {
             return new PathProof(PathState.UNAVAILABLE, "proxy_cached_policy", seasonObs, null, scope);
         }
-        final @Nullable EffectiveGate agreedServerList = agreedServerListGate(freshRequired);
+        final @Nullable EffectiveGate agreedServerList = agreedGate(freshRequired);
         if (agreedServerList == null) {
             return new PathProof(PathState.UPDATING, "proxy_disagreement", seasonObs, seasonExpiry, scope);
         }
-        if (agreedServerList != ctx.serverListGate()) {
+        if (agreedServerList != configuredGate) {
             return new PathProof(PathState.UPDATING, "pending_apply", seasonObs, seasonExpiry, scope);
         }
         return new PathProof(PathState.CONFIRMED, null, seasonObs, seasonExpiry, scope);
@@ -393,19 +333,19 @@ public final class GateEvaluator {
     }
 
     private static PathProof evaluateReleasePath(
-            final ConfiguredContext ctx,
+            final EffectiveGate configuredGate,
             final @Nullable EffectiveGate agreedRelease,
-            final boolean stalePolicy,
+            final boolean staleSeason,
             final Instant minSnap,
             final Instant clampedExpiry,
             final int scope) {
-        if (stalePolicy) {
+        if (staleSeason) {
             return new PathProof(PathState.UNAVAILABLE, "proxy_cached_policy", minSnap, null, scope);
         }
         if (agreedRelease == null) {
             return new PathProof(PathState.UPDATING, "proxy_disagreement", minSnap, clampedExpiry, scope);
         }
-        if (agreedRelease != ctx.gate()) {
+        if (agreedRelease != configuredGate) {
             return new PathProof(PathState.UPDATING, "pending_apply", minSnap, clampedExpiry, scope);
         }
         return new PathProof(PathState.CONFIRMED, null, minSnap, clampedExpiry, scope);
@@ -428,7 +368,7 @@ public final class GateEvaluator {
     }
 
     private static GateStatus unavailable(
-            final ConfiguredContext ctx,
+            final EffectiveGate configuredGate,
             final boolean cachedPolicy,
             final String detail,
             final Instant now,
@@ -440,12 +380,8 @@ public final class GateEvaluator {
                 ProofState.UNAVAILABLE,
                 null,
                 null,
-                ctx.gate(),
+                configuredGate,
                 false,
-                ctx.hold(),
-                ctx.target(),
-                ctx.failed(),
-                ctx.failedRunId(),
                 cachedPolicy,
                 detail,
                 now,
@@ -455,44 +391,12 @@ public final class GateEvaluator {
                 waitingRoom);
     }
 
-    /** Matches proxy {@code ModeSwitch#holds}: running, past countdown, target VERIFY not DONE/WARNING/SKIPPED. */
-    public static boolean configuredSwitchHolds(final SwitchContext context, final Instant now) {
-        final UpdateRequest run = context.lastStartedSwitch();
-        if (run == null || run.status() != UpdateStatus.RUNNING) {
-            return false;
-        }
-        final Instant end = run.countdownEnd();
-        if (end == null || now.isBefore(end)) {
-            return false;
-        }
-        final SeasonMode target = context.startedTarget();
-        if (target == null) {
-            return true;
-        }
-        final String targetServer = target.server();
-        for (final RunProgress.Step step : context.startedSteps()) {
-            if (step.kind() == RunStep.Kind.VERIFY
-                    && targetServer.equals(step.service())
-                    && (step.outcome() == RunStep.Outcome.DONE
-                            || step.outcome() == RunStep.Outcome.WARNING
-                            || step.outcome() == RunStep.Outcome.SKIPPED)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static EffectiveGate configuredGate(final SeasonState state, final boolean switchHold, final Instant now) {
+    private static EffectiveGate configuredGate(final SeasonState state, final Instant now) {
         final SeasonOpening opening = state.opening(now);
         return switch (opening) {
             case CLOSED -> EffectiveGate.CLOSED;
             case COUNTDOWN -> EffectiveGate.COUNTDOWN;
-            case LAUNCHED -> {
-                if (state.maintenance()) {
-                    yield EffectiveGate.MAINTENANCE;
-                }
-                yield switchHold ? EffectiveGate.SWITCH_HOLD : EffectiveGate.LIVE;
-            }
+            case LAUNCHED -> state.maintenance() ? EffectiveGate.MAINTENANCE : EffectiveGate.LIVE;
         };
     }
 
@@ -500,22 +404,6 @@ public final class GateEvaluator {
         EffectiveGate agreed = null;
         for (final ProxyStatusWire.ProxyStatus snapshot : snapshots) {
             final @Nullable EffectiveGate applied = appliedGate(snapshot);
-            if (applied == null) {
-                return null;
-            }
-            if (agreed == null) {
-                agreed = applied;
-            } else if (agreed != applied) {
-                return null;
-            }
-        }
-        return agreed;
-    }
-
-    private static @Nullable EffectiveGate agreedServerListGate(final List<ProxyStatusWire.ProxyStatus> snapshots) {
-        EffectiveGate agreed = null;
-        for (final ProxyStatusWire.ProxyStatus snapshot : snapshots) {
-            final @Nullable EffectiveGate applied = appliedServerListGate(snapshot);
             if (applied == null) {
                 return null;
             }
@@ -537,24 +425,10 @@ public final class GateEvaluator {
                 .allMatch(p -> "LAUNCHED".equalsIgnoreCase(p.appliedOpening()) && p.appliedMaintenance())) {
             return EffectiveGate.MAINTENANCE;
         }
-        if (snapshots.stream().allMatch(ProxyStatusWire.ProxyStatus::switchHoldActive)) {
-            return EffectiveGate.SWITCH_HOLD;
-        }
         return null;
     }
 
     private static @Nullable EffectiveGate appliedGate(final ProxyStatusWire.ProxyStatus proxy) {
-        final @Nullable EffectiveGate serverList = appliedServerListGate(proxy);
-        if (serverList == null) {
-            return null;
-        }
-        if (serverList != EffectiveGate.LIVE) {
-            return serverList;
-        }
-        return proxy.switchHoldActive() ? EffectiveGate.SWITCH_HOLD : EffectiveGate.LIVE;
-    }
-
-    private static @Nullable EffectiveGate appliedServerListGate(final ProxyStatusWire.ProxyStatus proxy) {
         if (!proxy.seasonEverRead()) {
             return null;
         }
@@ -700,29 +574,11 @@ public final class GateEvaluator {
                 && (proxy.seasonObservedAt() == null || !isFresh(proxy.seasonObservedAt(), now));
     }
 
-    private static boolean isPolicyReadStale(final ProxyStatusWire.ProxyStatus proxy, final Instant now) {
-        if (isSeasonReadStale(proxy, now)) {
-            return true;
-        }
-        return proxy.switchReadFailed()
-                && (proxy.switchObservedAt() == null || !isFresh(proxy.switchObservedAt(), now));
-    }
-
     private static Instant clampedSeasonExpiry(final List<ProxyStatusWire.ProxyStatus> snapshots) {
         Instant min = minObservedAt(snapshots).plus(FRESH_WINDOW);
         for (final ProxyStatusWire.ProxyStatus p : snapshots) {
             if (p.seasonReadFailed() && p.seasonObservedAt() != null) {
                 min = earlier(min, p.seasonObservedAt().plus(FRESH_WINDOW));
-            }
-        }
-        return min;
-    }
-
-    private static Instant clampedPolicyExpiry(final List<ProxyStatusWire.ProxyStatus> snapshots) {
-        Instant min = clampedSeasonExpiry(snapshots);
-        for (final ProxyStatusWire.ProxyStatus p : snapshots) {
-            if (p.switchReadFailed() && p.switchObservedAt() != null) {
-                min = earlier(min, p.switchObservedAt().plus(FRESH_WINDOW));
             }
         }
         return min;

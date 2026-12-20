@@ -1,6 +1,5 @@
 package eu.nordtal.season.database;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.alert.AlertChannel;
 import eu.nordtal.season.database.alert.AlertType;
@@ -159,13 +158,12 @@ public interface AdminTexts {
                 @Arg("on") boolean on, @Arg("reason") @Example("The world is being backed up by hand.") String reason);
 
         @Name("Game mode switched")
-        MessageRef switchMode(
-                @Arg("from") @Example("hunger-games") SeasonMode from, @Arg("to") @Example("smp") SeasonMode to);
+        MessageRef switchMode(@Arg("from") @Example("Hunger Games") String from, @Arg("to") @Example("SMP") String to);
 
         @Name("Game mode switched, with a reason")
         MessageRef switchModeBecause(
-                @Arg("from") @Example("hunger-games") SeasonMode from,
-                @Arg("to") @Example("smp") SeasonMode to,
+                @Arg("from") @Example("Hunger Games") String from,
+                @Arg("to") @Example("SMP") String to,
                 @Arg("reason") @Example("The start event is over.") String reason);
 
         @Name("Security key added")

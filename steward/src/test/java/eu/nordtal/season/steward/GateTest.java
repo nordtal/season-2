@@ -83,7 +83,6 @@ class GateTest extends WebFixture {
             Map.entry("POST /api/season/launch", Gate.KEY_FRESH),
             Map.entry("POST /api/season/launch-now", Gate.KEY_FRESH),
             Map.entry("POST /api/season/close", Gate.KEY_FRESH),
-            Map.entry("POST /api/season/switch", Gate.KEY_FRESH),
             Map.entry("POST /api/smp/objective", Gate.KEY_FRESH),
             Map.entry("POST /api/smp/milestone", Gate.KEY_FRESH),
             Map.entry("POST /api/smp/track/reset", Gate.KEY_FRESH),

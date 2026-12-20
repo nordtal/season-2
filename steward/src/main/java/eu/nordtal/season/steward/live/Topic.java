@@ -21,7 +21,7 @@ public enum Topic {
     /** The roster, the access periods and the payments. */
     PEOPLE(false),
 
-    /** The launch date, maintenance, the game mode and the last mode switch. */
+    /** The launch date and maintenance. */
     SEASON(false),
 
     /** The proxy-applied effective gate and scoped presence counts. */

@@ -95,7 +95,6 @@ public final class StackServer {
                 null,
                 eu.nordtal.season.database.npc.NpcStore.using(database)::npcs,
                 ServerTrial.NONE,
-                java.util.Optional::empty,
                 clock,
                 TestScheduler.SHARED);
     }

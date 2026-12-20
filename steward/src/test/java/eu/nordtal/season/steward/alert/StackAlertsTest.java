@@ -87,7 +87,7 @@ class StackAlertsTest {
                 List.of("smp is not running"),
                 titles(withServices(
                         service("smp", "exited"),
-                        new StackReading.Service("hunger-games", "exited", null, StackReading.Purpose.RESTS, false))));
+                        new StackReading.Service("proxy-standby", "exited", null, StackReading.Purpose.RESTS, false))));
         final Alert down = withServices(service("smp", "exited")).getFirst();
         assertEquals(AlertType.SERVICE, down.type());
         assertEquals(Alert.Level.DOWN, down.level());

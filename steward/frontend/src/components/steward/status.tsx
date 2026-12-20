@@ -235,12 +235,7 @@ export function Hint({
 }
 
 export type ServiceHealth = Pick<Service, "state" | "health" | "hold" | "alert"> &
-  Partial<Pick<Service, "oneShot" | "lastRun" | "inactiveMode" | "healthProof">>
-
-/** Returns whether the service is the inactive mode's server and stopped, held or not. */
-export function restingMode(service: ServiceHealth): boolean {
-  return service.inactiveMode === true && service.state !== "running"
-}
+  Partial<Pick<Service, "oneShot" | "lastRun" | "healthProof">>
 
 /**
  * Red is the alert rule's word alone. A stop that the rule raises nothing about is intended, as for a standby or a hold, so it is `idle`. A one-shot that exited cleanly did its job, so it is `ok`.
@@ -319,17 +314,6 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
         </StatusBadge>
       )
     }
-    if (restingMode(service)) {
-      return (
-        <StatusBadge
-          tone="idle"
-          icon={<TERM_ICON.resting aria-hidden />}
-          tipContent={t("steward.service.docker-state", { state })}
-        >
-          {t("steward.service.state", { state: "resting" })}
-        </StatusBadge>
-      )
-    }
     /** One badge. Docker's own word moves to the title and does not become a second, red badge. */
     return (
       <StatusBadge
@@ -358,7 +342,7 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
       </StatusBadge>
     )
   }
-  const runningBadge = verifiedHealthy(service, now) ? (
+  return verifiedHealthy(service, now) ? (
     <StatusBadge tone="healthy" tipContent={t("steward.service.healthy-tip")}>
       {t("steward.service.state", { state: "healthy" })}
     </StatusBadge>
@@ -367,17 +351,6 @@ export function ServiceState({ service, alerts }: { service: ServiceHealth; aler
       {t("steward.service.state", { state: "running" })}
     </StatusBadge>
   )
-  if (service.inactiveMode) {
-    return (
-      <span className="inline-flex flex-wrap items-center gap-2">
-        {runningBadge}
-        <StatusBadge tone="idle" icon={<TERM_ICON.byHand aria-hidden />} tipContent={t("steward.service.by-hand")}>
-          {t("steward.service.state", { state: "by-hand" })}
-        </StatusBadge>
-      </span>
-    )
-  }
-  return runningBadge
 }
 
 const DOT_TONE: Record<Tone, string> = {
@@ -430,13 +403,7 @@ export function HealthDot({
   const tone = base === "ok" && verifiedHealthy(service, now) ? "healthy" : base
   if ((tone === "ok" || tone === "healthy") && quiet) return null
   const word = t("steward.service.state", {
-    state: completed(service)
-      ? "completed"
-      : restingMode(service)
-        ? "resting"
-        : tone === "idle" && !held(service)
-          ? "standby"
-          : DOT_STATE[tone],
+    state: completed(service) ? "completed" : tone === "idle" && !held(service) ? "standby" : DOT_STATE[tone],
   })
 
   const dot = (

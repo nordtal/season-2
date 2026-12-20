@@ -7,7 +7,7 @@ plugin, the proxy, the bot and Steward use it without a database, Adventure or t
 | Package    | Contents                                                                              |
 | ---------- | ------------------------------------------------------------------------------------- |
 | root       | `Platform`                                                                            |
-| `season`   | `SeasonState`, `SeasonMode`, `SeasonOpening`: the launch date, maintenance and mode   |
+| `season`   | `SeasonState`, `SeasonOpening`: the launch date and maintenance                       |
 | `time`     | `NetworkTime`, `Scheduler`, `ProcessScheduler`, `Waiting`, `Backoff`, `CountdownPlan` |
 | `http`     | `WebClient`                                                                           |
 | `json`     | `Json`                                                                                |

@@ -546,12 +546,12 @@ export type TextArgs = {
   }
   "journal.start-game": Record<string, never>
   "journal.switch-mode": {
-    from: Arg["choice"]
-    to: Arg["choice"]
+    from: Arg["text"]
+    to: Arg["text"]
   }
   "journal.switch-mode-because": {
-    from: Arg["choice"]
-    to: Arg["choice"]
+    from: Arg["text"]
+    to: Arg["text"]
     reason: Arg["text"]
   }
   "journal.unlink": {
@@ -1150,10 +1150,6 @@ export type TextArgs = {
   }
   "steward.answer.stale-runs-cursor": Record<string, never>
   "steward.answer.subscription-gone": Record<string, never>
-  "steward.answer.switch-open": Record<string, never>
-  "steward.answer.switch-to-active": {
-    mode: Arg["choice"]
-  }
   "steward.answer.take-in-offline": Record<string, never>
   "steward.answer.too-late": Record<string, never>
   "steward.answer.too-many-codes": {
@@ -2741,7 +2737,6 @@ export type TextArgs = {
   "steward.pending.restarts-heading": Record<string, never>
   "steward.pending.saved-column": Record<string, never>
   "steward.pending.skip-agent": Record<string, never>
-  "steward.pending.skip-resting": Record<string, never>
   "steward.pending.waiting-since": {
     when: Arg["text"]
   }
@@ -3019,37 +3014,13 @@ export type TextArgs = {
   "steward.people.unlink-title": Record<string, never>
   "steward.people.unlinked": Record<string, never>
   "steward.people.window": Record<string, never>
-  "steward.router.access-needed": Record<string, never>
-  "steward.router.active": Record<string, never>
   "steward.router.admins": Record<string, never>
-  "steward.router.admins-on-it": {
-    count: Arg["number"]
-  }
   "steward.router.admins-stay": {
     count: Arg["number"]
   }
-  "steward.router.admins-to": {
-    server: Arg["text"]
-  }
-  "steward.router.admins-wait": Record<string, never>
-  "steward.router.after-switch": Record<string, never>
-  "steward.router.arrived": {
-    arrived: Arg["number"]
-    total: Arg["number"]
-  }
   "steward.router.at-launch": Record<string, never>
-  "steward.router.at-time": {
-    at: Arg["instant"]
-  }
   "steward.router.back": Record<string, never>
-  "steward.router.back-to": {
-    mode: Arg["text"]
-  }
   "steward.router.bought-in-advance": Record<string, never>
-  "steward.router.by-hand-tip": {
-    by: Arg["text"]
-    at: Arg["instant"]
-  }
   "steward.router.change": Record<string, never>
   "steward.router.change-to": {
     at: Arg["instant"]
@@ -3073,17 +3044,11 @@ export type TextArgs = {
   }
   "steward.router.end-maintenance": Record<string, never>
   "steward.router.end-maintenance-title": Record<string, never>
-  "steward.router.every-member": Record<string, never>
-  "steward.router.failed-after": {
-    length: Arg["duration"]
-  }
   "steward.router.fallback-scope": {
     count: Arg["number"]
     minutes: Arg["number"]
   }
-  "steward.router.finished": Record<string, never>
   "steward.router.from-now": Record<string, never>
-  "steward.router.game-mode": Record<string, never>
   "steward.router.gate": {
     gate: Arg["choice"]
   }
@@ -3100,7 +3065,6 @@ export type TextArgs = {
   "steward.router.key-tip": Record<string, never>
   "steward.router.land-in": Record<string, never>
   "steward.router.last-on": Record<string, never>
-  "steward.router.last-switch": Record<string, never>
   "steward.router.launch-date": Record<string, never>
   "steward.router.launch-now": Record<string, never>
   "steward.router.launch-now-title": Record<string, never>
@@ -3118,16 +3082,8 @@ export type TextArgs = {
     state: Arg["choice"]
   }
   "steward.router.maintenance-title": Record<string, never>
-  "steward.router.mode": Record<string, never>
-  "steward.router.mode-switch": Record<string, never>
-  "steward.router.moved": Record<string, never>
-  "steward.router.moved-to": {
-    count: Arg["number"]
-    server: Arg["text"]
-  }
   "steward.router.next": Record<string, never>
   "steward.router.no-access": Record<string, never>
-  "steward.router.no-access-after": Record<string, never>
   "steward.router.no-launch-date": Record<string, never>
   "steward.router.nobody": Record<string, never>
   "steward.router.none": Record<string, never>
@@ -3142,12 +3098,10 @@ export type TextArgs = {
   "steward.router.now-at": {
     at: Arg["instant"]
   }
-  "steward.router.now-heading": Record<string, never>
   "steward.router.observed-hold": {
     hold: Arg["choice"]
   }
   "steward.router.open-again": Record<string, never>
-  "steward.router.open-log": Record<string, never>
   "steward.router.open-on": {
     at: Arg["instant"]
   }
@@ -3180,72 +3134,19 @@ export type TextArgs = {
   "steward.router.periods-start-then": {
     count: Arg["number"]
   }
-  "steward.router.players-heading": Record<string, never>
-  "steward.router.players-on": {
-    count: Arg["number"]
-  }
   "steward.router.proxy-scope": {
     count: Arg["number"]
   }
   "steward.router.reason": Record<string, never>
   "steward.router.reason-placeholder": Record<string, never>
-  "steward.router.released": {
-    released: Arg["number"]
-    total: Arg["number"]
-  }
-  "steward.router.requested-by": Record<string, never>
-  "steward.router.run": {
-    state: Arg["choice"]
-  }
-  "steward.router.running-for": {
-    length: Arg["duration"]
-  }
-  "steward.router.server": {
-    state: Arg["choice"]
-  }
-  "steward.router.server-works": Record<string, never>
   "steward.router.set-date-title": Record<string, never>
   "steward.router.set-launch-date": Record<string, never>
   "steward.router.since-at": {
     at: Arg["instant"]
   }
-  "steward.router.start": Record<string, never>
   "steward.router.start-maintenance": Record<string, never>
-  "steward.router.start-tip": {
-    server: Arg["text"]
-    mode: Arg["text"]
-  }
-  "steward.router.stay-maintenance": {
-    count: Arg["number"]
-  }
   "steward.router.step": {
     step: Arg["number"]
-  }
-  "steward.router.step-start": {
-    server: Arg["text"]
-  }
-  "steward.router.step-stop": {
-    server: Arg["text"]
-  }
-  "steward.router.step-to-server": {
-    server: Arg["text"]
-  }
-  "steward.router.step-to-waiting-room": Record<string, never>
-  "steward.router.stop": Record<string, never>
-  "steward.router.stop-tip": {
-    server: Arg["text"]
-    mode: Arg["text"]
-  }
-  "steward.router.switch-busy": Record<string, never>
-  "steward.router.switch-failed": {
-    server: Arg["text"]
-  }
-  "steward.router.switch-mode": Record<string, never>
-  "steward.router.switch-title": {
-    mode: Arg["text"]
-  }
-  "steward.router.switch-waiting": {
-    server: Arg["text"]
   }
   "steward.router.tab": Record<string, never>
   "steward.router.to-closed-screen": {
@@ -3257,25 +3158,9 @@ export type TextArgs = {
   "steward.router.to-waiting-room": {
     count: Arg["number"]
   }
-  "steward.router.took": {
-    length: Arg["duration"]
-  }
-  "steward.router.try-again": Record<string, never>
-  "steward.router.until-runs": {
-    server: Arg["text"]
-  }
   "steward.router.until-then": Record<string, never>
-  "steward.router.waiting-room": Record<string, never>
   "steward.router.waiting-room-tip": Record<string, never>
   "steward.router.waiting-room-unavailable": Record<string, never>
-  "steward.router.waiting-switch": {
-    count: Arg["number"]
-  }
-  "steward.router.waiting-switch-uncounted": Record<string, never>
-  "steward.router.without-access": Record<string, never>
-  "steward.router.without-access-count": {
-    count: Arg["number"]
-  }
   "steward.said.announcement-deleted": {
     language: Arg["text"]
   }
@@ -3434,7 +3319,6 @@ export type TextArgs = {
   "steward.service-page.restart-pending-detail": {
     service: Arg["text"]
   }
-  "steward.service-page.resting-first": Record<string, never>
   "steward.service-page.rollback": Record<string, never>
   "steward.service-page.rollback-warning": {
     service: Arg["text"]
@@ -3452,7 +3336,6 @@ export type TextArgs = {
   }
   "steward.service-page.update-available": Record<string, never>
   "steward.service-page.waiting-for-log": Record<string, never>
-  "steward.service.by-hand": Record<string, never>
   "steward.service.docker-state": {
     state: Arg["text"]
   }

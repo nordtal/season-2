@@ -308,7 +308,6 @@ class WebAuthnKeyTest extends WebTestSupport {
             {"/api/updates", "{\"kind\":\"UPDATE\"}"},
             {"/api/access/grant", "{\"discordId\":\"1\",\"days\":1}"},
             {"/api/season/close", "{}"},
-            {"/api/season/switch", "{\"target\":\"SMP\"}"},
             {"/api/smp/milestone", "{\"key\":\"aufbruch\"}"},
             {"/api/smp/track/reset", "{}"},
         };

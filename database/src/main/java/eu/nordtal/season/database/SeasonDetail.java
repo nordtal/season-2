@@ -3,9 +3,9 @@ package eu.nordtal.season.database;
 import static eu.nordtal.season.database.AdminTexts.TEXTS;
 import static eu.nordtal.season.database.JournalRows.row;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.messages.MessageRef;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import org.jdbi.v3.core.Handle;
@@ -107,7 +107,7 @@ public final class SeasonDetail {
     }
 
     public record ModeSwitched(
-            SeasonMode from, SeasonMode to, @Nullable String reason) implements JournalDetail.Season {
+            String from, String to, @Nullable String reason) implements JournalDetail.Season {
         public ModeSwitched {
             Objects.requireNonNull(from, "from");
             Objects.requireNonNull(to, "to");
@@ -116,14 +116,24 @@ public final class SeasonDetail {
 
         @Override
         public MessageRef line() {
+            final String fromName = displayName(from);
+            final String toName = displayName(to);
             return reason == null
-                    ? TEXTS.journal().switchMode(from, to)
-                    : TEXTS.journal().switchModeBecause(from, to, reason);
+                    ? TEXTS.journal().switchMode(fromName, toName)
+                    : TEXTS.journal().switchModeBecause(fromName, toName, reason);
         }
 
         @Override
         public void insert(final Handle handle, final UUID entry) {
-            row(handle, "journal_season_mode", entry, "from_mode", from.name(), "to_mode", to.name(), "reason", reason);
+            row(handle, "journal_season_mode", entry, "from_mode", from, "to_mode", to, "reason", reason);
+        }
+
+        private static String displayName(final String mode) {
+            return switch (mode.toLowerCase(Locale.ROOT).replace('_', '-')) {
+                case "smp" -> "SMP";
+                case "hunger-games" -> "Hunger Games";
+                default -> mode;
+            };
         }
     }
 

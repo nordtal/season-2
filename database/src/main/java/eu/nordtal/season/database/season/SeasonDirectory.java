@@ -1,7 +1,6 @@
 package eu.nordtal.season.database.season;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.messages.Refused;
 import java.time.Clock;
@@ -11,7 +10,7 @@ import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reads the launch date, maintenance and the game mode from their one row and is the only writer of that row.
+ * Reads the launch date and maintenance from their one row and is the only writer of that row.
  * Each write, its journal entry and its {@code NOTIFY} are one transaction.
  */
 public interface SeasonDirectory {
@@ -53,7 +52,4 @@ public interface SeasonDirectory {
 
     /** Turns maintenance on or off. Asking for the current value changes and journals nothing. */
     SeasonChange setMaintenance(boolean on, Actor actor, @Nullable String reason);
-
-    /** Makes {@code mode} the active game mode. Asking for the current one changes and journals nothing. */
-    SeasonChange setMode(SeasonMode mode, Actor actor, @Nullable String reason);
 }

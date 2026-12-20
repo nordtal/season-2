@@ -198,11 +198,8 @@ export type Router = {
   launch?: string
   opening: SeasonOpening
   maintenance: boolean
-  mode: SeasonMode
   anchoredGrants: number
   lastMaintenance?: Maintenance
-  lastSwitch?: Switch
-  handStart?: HandStart
 }
 
 export type GateStatus = {
@@ -211,10 +208,6 @@ export type GateStatus = {
   observedHold?: EffectiveGate
   configuredGate: EffectiveGate
   maintenanceApplied: boolean
-  switchHoldActive: boolean
-  switchTarget?: string
-  switchFailed: boolean
-  failedSwitchRunId?: number
   cachedPolicy: boolean
   detail?: string
   evaluatedAt: string
@@ -230,16 +223,9 @@ export type Players = {
   withoutAccess: number
 }
 
-export type Switch = {
-  target: SeasonMode
-  reason?: string
-  run: Run
-}
-
 export type SeasonChangeRequest = {
   at?: string
   on?: boolean
-  target?: string
   reason?: string
 }
 
@@ -1423,8 +1409,6 @@ export type PackWatchResolution = {
 
 export type SeasonOpening = "CLOSED" | "COUNTDOWN" | "LAUNCHED"
 
-export type SeasonMode = "SMP" | "HUNGER_GAMES"
-
 export type Maintenance = {
   on: string
   off?: string
@@ -1432,17 +1416,9 @@ export type Maintenance = {
   byId: string
 }
 
-export type HandStart = {
-  service: string
-  byKind: ActorKind
-  byId: string
-  byName?: string
-  at: string
-}
-
 export type ProofState = "CONFIRMED" | "UPDATING" | "UNAVAILABLE"
 
-export type EffectiveGate = "CLOSED" | "COUNTDOWN" | "MAINTENANCE" | "SWITCH_HOLD" | "LIVE"
+export type EffectiveGate = "CLOSED" | "COUNTDOWN" | "MAINTENANCE" | "LIVE"
 
 export type GatePaths = {
   serverList: PathProof
@@ -1474,7 +1450,6 @@ export type WaitingRoomPresence = {
 export type SeasonState = {
   launch?: string
   maintenance: boolean
-  mode: SeasonMode
 }
 
 export type SmpMilestone = {
@@ -1953,7 +1928,6 @@ export type Service = {
   playersExpiresAt?: string
   roster?: Connected[]
   standby?: boolean
-  inactiveMode?: boolean
   hold?: Hold
   oneShot?: boolean
   lastRun?: LastRun

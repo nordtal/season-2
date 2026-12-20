@@ -1,7 +1,6 @@
 package eu.nordtal.season.steward.stack;
 
 import eu.nordtal.season.common.http.WebClient;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.JournalDetail;
@@ -149,7 +148,6 @@ public final class StackApi implements AutoCloseable {
      * @param nightly the current schedule
      * @param settings every process's settings
      * @param trial asks a server whether it takes a settings change before it is saved
-     * @param mode the active game mode, empty while it cannot be read, whose other server rests
      */
     public StackApi(
             final AgentClient agent,
@@ -164,7 +162,6 @@ public final class StackApi implements AutoCloseable {
             final AnnouncementBook announcements,
             final SettingStore settings,
             final ServerTrial trial,
-            final Supplier<Optional<SeasonMode>> mode,
             final Clock clock,
             final Scheduler scheduler) {
         this(
@@ -183,7 +180,6 @@ public final class StackApi implements AutoCloseable {
                 null,
                 List::of,
                 trial,
-                mode,
                 clock,
                 scheduler);
     }
@@ -204,7 +200,6 @@ public final class StackApi implements AutoCloseable {
             final eu.nordtal.season.database.pack.@Nullable PublishedPackStore publishedPacks,
             final Supplier<List<Npc>> npcs,
             final ServerTrial trial,
-            final Supplier<Optional<SeasonMode>> mode,
             final Clock clock,
             final Scheduler scheduler) {
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
@@ -226,7 +221,7 @@ public final class StackApi implements AutoCloseable {
         this.translationSearch = new TranslationSearch(messages, documents);
         this.disk = new DiskUsage(agent, scheduler, clock::instant);
         this.logFollows = new LogFollows(agent, scheduler);
-        this.serviceRows = new ServiceRows(agent, this.topology::get, updates, online, mode, restartMarks, clock);
+        this.serviceRows = new ServiceRows(agent, this.topology::get, updates, online, restartMarks, clock);
         this.drift = new Refreshed<>(
                 () -> new Drift(agent.images(), clock.instant()), DRIFT_TTL, driftRefresh, clock::instant);
         final Executor availableRefresh = scheduler.serial();
@@ -440,7 +435,6 @@ public final class StackApi implements AutoCloseable {
                             serviceRows.holds(),
                             serviceRows.moving(),
                             topology,
-                            serviceRows.inactiveServer(),
                             serviceRows.observeHealth(container),
                             serviceRows.restartPending(container))
                     .detailed(

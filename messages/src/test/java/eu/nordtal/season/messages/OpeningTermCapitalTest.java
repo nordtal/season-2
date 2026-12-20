@@ -26,8 +26,6 @@ class OpeningTermCapitalTest {
 
     /** Keys whose text continues a figure or embeds inside a sentence, rather than opening one. */
     private static final Set<String> CONTINUATIONS = Set.of(
-            "messages/src/main/resources/messages/values/en.properties values.mode",
-            "messages/src/main/resources/messages/values/de.properties values.mode",
             "steward/src/main/resources/messages/steward/en.properties steward.router.players",
             "steward/src/main/resources/messages/steward/en.properties steward.network.players-online");
 
@@ -86,7 +84,7 @@ class OpeningTermCapitalTest {
         assertFalse(opensWithUncapitalisedTerm("{@terms.season, capital=first} launched", true));
         assertFalse(opensWithUncapitalisedTerm("<warn>{@terms.access, capital=first} expired {since}.</warn>", true));
         assertFalse(opensWithUncapitalisedTerm("Launched the {@terms.season} now.", true));
-        assertFalse(opensWithUncapitalisedTerm("Switch {@terms.game-mode}", true));
+        assertFalse(opensWithUncapitalisedTerm("Open the {@terms.waiting-room}", true));
         assertFalse(opensWithUncapitalisedTerm(
                 "{prefix, select, named {Hello } other {Hi }}{@terms.season} launched", true));
         assertFalse(opensWithUncapitalisedTerm(

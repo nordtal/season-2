@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -239,7 +238,7 @@ class PlaytimeWriterTest {
                         0L,
                         Locale.ENGLISH,
                         null,
-                        new SeasonState(Instant.EPOCH, false, SeasonMode.SMP)));
+                        new SeasonState(Instant.EPOCH, false)));
         writer.begin(mcUuid, "player-" + discordId);
     }
 

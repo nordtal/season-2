@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.time.TestScheduler;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
@@ -17,6 +18,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
@@ -34,7 +37,7 @@ class DockerSocketTest {
     private Path directory;
 
     private final ExecutorService server = Executors.newCachedThreadPool();
-    private final List<AutoCloseable> open = new ArrayList<>();
+    private final List<AutoCloseable> open = new CopyOnWriteArrayList<>();
 
     @AfterEach
     void closeEverything() {
@@ -112,9 +115,7 @@ class DockerSocketTest {
             while (!Thread.currentThread().isInterrupted()) {
                 try (SocketChannel client = serverSocket.accept()) {
                     open.add(client);
-                    final ByteBuffer buf = ByteBuffer.allocate(4096);
-                    client.read(buf);
-                    final String req = new String(buf.flip().array(), 0, buf.limit(), StandardCharsets.UTF_8);
+                    final String req = readHttpRequest(client);
                     final String first = req.lines().findFirst().orElse("");
                     if (first.startsWith("POST /containers/c0ffee/exec")) {
                         write(
@@ -130,11 +131,12 @@ class DockerSocketTest {
                         write(
                                 client,
                                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
-                                        + json.length()
+                                        + json.getBytes(StandardCharsets.UTF_8).length
                                         + "\r\n\r\n"
                                         + json);
                     }
                     client.shutdownOutput();
+                    awaitClose(client);
                 } catch (final Exception ended) {
                     return null;
                 }
@@ -158,11 +160,10 @@ class DockerSocketTest {
         final var _ = server.submit(() -> {
             try (SocketChannel client = socket.accept()) {
                 open.add(client);
-                // Read the request before answering: a channel closed with unread bytes sends RST, losing the reply.
-                client.read(ByteBuffer.allocate(4096));
+                // Read the full request before answering: closing with unread bytes causes EPIPE or RST.
+                readHttpRequest(client);
                 answer.answer(client);
-                // Held open until the test is over, because closing it early is another failure.
-                Thread.sleep(30_000);
+                awaitClose(client);
             } catch (Exception ended) {
                 // The test shut the pool down.
             }
@@ -171,8 +172,58 @@ class DockerSocketTest {
         return path;
     }
 
+    private static String readHttpRequest(final SocketChannel client) throws IOException {
+        final ByteBuffer buffer = ByteBuffer.allocate(4096);
+        final ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        int read;
+        while ((read = client.read(buffer)) != -1) {
+            if (read == 0) {
+                continue;
+            }
+            buffer.flip();
+            raw.write(buffer.array(), 0, buffer.limit());
+            buffer.clear();
+            final byte[] bytes = raw.toByteArray();
+            final int sep = headerEnd(bytes);
+            if (sep >= 0 && bytes.length >= sep + 4 + contentLength(bytes, sep)) {
+                return new String(bytes, StandardCharsets.UTF_8);
+            }
+        }
+        return raw.toString(StandardCharsets.UTF_8);
+    }
+
+    private static int headerEnd(final byte[] bytes) {
+        for (int i = 0; i <= bytes.length - 4; i++) {
+            if (bytes[i] == '\r' && bytes[i + 1] == '\n' && bytes[i + 2] == '\r' && bytes[i + 3] == '\n') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int contentLength(final byte[] bytes, final int headerEnd) {
+        final String headers = new String(bytes, 0, headerEnd, StandardCharsets.US_ASCII);
+        for (final String header : headers.split("\r\n", -1)) {
+            if (header.toLowerCase(Locale.ROOT).startsWith("content-length:")) {
+                return Integer.parseInt(
+                        header.substring("content-length:".length()).trim());
+            }
+        }
+        return 0;
+    }
+
+    private static void awaitClose(final SocketChannel client) throws IOException {
+        final ByteBuffer drain = ByteBuffer.allocate(256);
+        while (client.read(drain) != -1) {
+            drain.clear();
+        }
+    }
+
     private static void write(final SocketChannel client, final String text) throws IOException {
-        client.write(ByteBuffer.wrap(text.getBytes(StandardCharsets.UTF_8)));
+        final ByteBuffer buffer = ByteBuffer.wrap(text.getBytes(StandardCharsets.UTF_8));
+        while (buffer.hasRemaining()) {
+            client.write(buffer);
+        }
     }
 
     @FunctionalInterface

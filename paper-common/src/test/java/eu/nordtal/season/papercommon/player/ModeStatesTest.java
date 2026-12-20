@@ -193,6 +193,46 @@ class ModeStatesTest {
     }
 
     @Test
+    void overlappingCloseAndReplacementPreLoginKeepRowHeldForReplacement() throws Exception {
+        final FakeStore store = new FakeStore();
+        store.away.put(PlayerId.of(ALEX), new Held(Mode.SURVIVAL, new State(4, 0f, List.of())));
+        final java.util.concurrent.ExecutorService fifo = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            final ModeStates states = modeStates(store, List.of(), fifo, 5_000L);
+            states.beginPreLogin(ALEX);
+            assertTrue(store.held.containsKey(PlayerId.of(ALEX)));
+
+            final CountDownLatch start = new CountDownLatch(1);
+            final java.util.concurrent.Future<?> close = java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try {
+                    assertTrue(start.await(5, TimeUnit.SECONDS));
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                states.onConnectionClose(connectionClose(ALEX));
+            });
+            final java.util.concurrent.Future<?> reconnect = java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try {
+                    assertTrue(start.await(5, TimeUnit.SECONDS));
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                states.beginPreLogin(ALEX);
+            });
+            start.countDown();
+            close.get(5, TimeUnit.SECONDS);
+            reconnect.get(5, TimeUnit.SECONDS);
+            fifo.submit(() -> {}).get(5, TimeUnit.SECONDS);
+
+            assertTrue(states.isArriving(ALEX));
+            assertTrue(store.held.containsKey(PlayerId.of(ALEX)));
+            assertFalse(store.away.containsKey(PlayerId.of(ALEX)));
+        } finally {
+            fifo.shutdownNow();
+        }
+    }
+
+    @Test
     void preLoginTimeoutKeepsStateHeldWhenPlayerProceedsToJoin() throws Exception {
         final CountDownLatch arriveEntered = new CountDownLatch(1);
         final CountDownLatch allowFinish = new CountDownLatch(1);
@@ -206,16 +246,20 @@ class ModeStatesTest {
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 }
-                try {
-                    return super.arrive(server, player);
-                } finally {
-                    arriveFinished.countDown();
-                }
+                return super.arrive(server, player);
             }
         };
         store.away.put(PlayerId.of(ALEX), new Held(Mode.SURVIVAL, new State(3, 0f, List.of())));
         final Executor threadLane = task -> {
-            final Thread worker = new Thread(task, "mode-states-timeout-join-lane");
+            final Thread worker = new Thread(
+                    () -> {
+                        try {
+                            task.run();
+                        } finally {
+                            arriveFinished.countDown();
+                        }
+                    },
+                    "mode-states-timeout-join-lane");
             worker.setDaemon(true);
             worker.start();
         };

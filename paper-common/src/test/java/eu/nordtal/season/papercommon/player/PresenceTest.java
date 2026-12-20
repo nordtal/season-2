@@ -102,6 +102,24 @@ class PresenceTest {
         assertTrue(identities.held(PlayerId.of(ALEX)).isPresent());
     }
 
+    @Test
+    void overlappingPreLoginsKeepIdentityUntilEveryPendingAttemptAborts() {
+        final Identities identities = identities();
+        final Presence presence = presence(identities);
+
+        presence.onPreLogin(ALEX, true, reason -> {});
+        presence.onPreLoginOutcome(ALEX, true);
+        presence.onPreLogin(ALEX, true, reason -> {});
+        presence.onPreLoginOutcome(ALEX, true);
+
+        presence.onConnectionClose(connectionClose(ALEX));
+        assertEquals(1, identities.size());
+        assertTrue(identities.held(PlayerId.of(ALEX)).isPresent());
+
+        presence.onConnectionClose(connectionClose(ALEX));
+        assertEquals(0, identities.size());
+    }
+
     private static Identities identities() {
         return new Identities(players -> players.contains(PlayerId.of(ALEX)) ? List.of(ALEX_ROW) : List.of());
     }

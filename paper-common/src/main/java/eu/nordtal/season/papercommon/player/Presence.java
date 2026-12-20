@@ -9,6 +9,7 @@ import eu.nordtal.season.messages.document.Sent;
 import eu.nordtal.season.papercommon.time.PaperScheduler;
 import io.papermc.paper.event.player.PlayerServerFullCheckEvent;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -42,7 +43,7 @@ public final class Presence implements Listener {
     private final Consumer<Player> languageKnown;
     private final Logger logger;
     private final Set<UUID> joined = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> awaitingJoin = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Integer> awaitingJoin = new ConcurrentHashMap<>();
     private final QuitCloses quitCloses = new QuitCloses();
 
     public Presence(
@@ -96,12 +97,12 @@ public final class Presence implements Listener {
         final PlayerId player = PlayerId.of(id);
         try {
             identities.load(player);
-            awaitingJoin.add(id);
+            awaitingJoin.merge(id, 1, Integer::sum);
         } catch (final RuntimeException failure) {
             if (!refusesWithoutIdentity) {
                 logger.warn("identity unreadable, player held as unknown: uuid={}", player, failure);
                 identities.holdUnknown(player);
-                awaitingJoin.add(id);
+                awaitingJoin.merge(id, 1, Integer::sum);
                 return;
             }
             logger.error("login refused, database unreachable: uuid={}", player, failure);
@@ -163,7 +164,15 @@ public final class Presence implements Listener {
     }
 
     private void forgetAborted(final UUID id) {
-        if (awaitingJoin.remove(id) && !joined.contains(id)) {
+        final boolean[] droppedLast = {false};
+        awaitingJoin.computeIfPresent(id, (ignored, count) -> {
+            if (count <= 1) {
+                droppedLast[0] = true;
+                return null;
+            }
+            return count - 1;
+        });
+        if (droppedLast[0] && !joined.contains(id)) {
             identities.forget(PlayerId.of(id));
         }
     }

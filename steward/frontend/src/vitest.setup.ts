@@ -4,10 +4,10 @@ import { configure } from "@testing-library/react"
 configure({ asyncUtilTimeout: 5_000 })
 
 /**
- * jsdom has no `matchMedia`, so this one answers a width query against `innerWidth`, which a test sets to draw a phone.
- * The window starts as a wide desktop.
+ * jsdom's `matchMedia` does not follow test writes to `innerWidth`, so tests override it to answer width queries
+ * against `innerWidth` and start as a wide desktop.
  */
-if (typeof window !== "undefined" && !window.matchMedia) {
+if (typeof window !== "undefined") {
   window.innerWidth = 1920
   window.matchMedia = (query: string): MediaQueryList =>
     ({
@@ -42,4 +42,10 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 /** cmdk calls it as its selection moves. */
 if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => undefined
+}
+
+/** jsdom throws NotFoundError on pointer capture for synthetic PointerEvents. */
+if (typeof Element !== "undefined") {
+  Element.prototype.setPointerCapture = () => undefined
+  Element.prototype.releasePointerCapture = () => undefined
 }

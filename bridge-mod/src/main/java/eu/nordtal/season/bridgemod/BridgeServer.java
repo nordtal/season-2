@@ -25,10 +25,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** A WebSocket server on the loopback address that hands each connection's frames to its own Session. */
 final class BridgeServer implements AutoCloseable {
 
+    private static final Logger LOG = LoggerFactory.getLogger("nordtal-bridge");
     private static final int MAX_FRAME = 1 << 20;
 
     private final EventLoopGroup group = new MultiThreadIoEventLoopGroup(
@@ -52,23 +55,30 @@ final class BridgeServer implements AutoCloseable {
                     @Override
                     protected void initChannel(final SocketChannel socket) {
                         final Session session = new Session(tokens, client);
-                        // Session.receive answers the hello on this event loop, so the check sees its outcome.
-                        final var _ = socket.eventLoop()
+                        final Frames frames = new Frames(session);
+                        // Session.receive and userEventTriggered run on this event loop, so the check sees their state.
+                        final var timeout = socket.eventLoop()
                                 .schedule(
                                         () -> {
-                                            if (!session.authenticated()) {
+                                            if (!socket.isActive() || session.authenticated()) {
+                                                return;
+                                            }
+                                            if (frames.handshakeComplete()) {
                                                 socket.writeAndFlush(new CloseWebSocketFrame(
                                                                 WebSocketCloseStatus.POLICY_VIOLATION))
                                                         .addListener(ChannelFutureListener.CLOSE);
+                                            } else {
+                                                final var _ = socket.close();
                                             }
                                         },
                                         hello.toMillis(),
                                         TimeUnit.MILLISECONDS);
+                        socket.closeFuture().addListener(_ -> timeout.cancel(false));
                         socket.pipeline()
                                 .addLast(new HttpServerCodec())
                                 .addLast(new HttpObjectAggregator(MAX_FRAME))
                                 .addLast(new WebSocketServerProtocolHandler("/", null, false, MAX_FRAME))
-                                .addLast(new Frames(session));
+                                .addLast(frames);
                     }
                 });
         try {
@@ -93,12 +103,25 @@ final class BridgeServer implements AutoCloseable {
         group.shutdownGracefully().syncUninterruptibly();
     }
 
-    private static final class Frames extends SimpleChannelInboundHandler<TextWebSocketFrame> {
+    static final class Frames extends SimpleChannelInboundHandler<TextWebSocketFrame> {
 
         private final Session session;
+        private boolean handshakeComplete;
 
         Frames(final Session session) {
             this.session = session;
+        }
+
+        boolean handshakeComplete() {
+            return handshakeComplete;
+        }
+
+        @Override
+        public void userEventTriggered(final ChannelHandlerContext context, final Object event) throws Exception {
+            if (event instanceof WebSocketServerProtocolHandler.HandshakeComplete) {
+                handshakeComplete = true;
+            }
+            super.userEventTriggered(context, event);
         }
 
         @Override
@@ -106,6 +129,9 @@ final class BridgeServer implements AutoCloseable {
             // Session.receive never fails, so the future carries nothing to look at.
             final var _ = session.receive(frame.text())
                     .thenAccept(reply -> context.executor().execute(() -> {
+                        if (!context.channel().isActive()) {
+                            return;
+                        }
                         final var written = context.writeAndFlush(new TextWebSocketFrame(reply.text()));
                         if (reply.close()) {
                             written.addListener(_ -> context.writeAndFlush(
@@ -113,6 +139,12 @@ final class BridgeServer implements AutoCloseable {
                                     .addListener(ChannelFutureListener.CLOSE));
                         }
                     }));
+        }
+
+        @Override
+        public void exceptionCaught(final ChannelHandlerContext context, final Throwable cause) {
+            LOG.debug("bridge connection failed: remote={}", context.channel().remoteAddress(), cause);
+            final var _ = context.close();
         }
     }
 }

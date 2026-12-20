@@ -6,8 +6,6 @@ import eu.nordtal.season.areaprotocol.AreaProtocol;
 import eu.nordtal.season.areaprotocol.AreaProtocol.OverlayCategory;
 import eu.nordtal.season.areaprotocol.AreaProtocol.SessionMode;
 import eu.nordtal.season.areaprotocol.Corner;
-import eu.nordtal.season.bridgemod.area.AreaEditor.Action;
-import eu.nordtal.season.bridgemod.area.AreaEditor.Button;
 import eu.nordtal.season.bridgemod.area.AreaEditor.Hint;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -81,6 +79,7 @@ public final class EditorClient {
             new ServerLink(EditorClient::send, OverlayPreferences.read(OVERLAY_PREFS), EditorClient::saveOverlayPrefs);
     private static @Nullable KeyMapping overlayKey;
     private static @Nullable ResourceKey<Level> lastDimension;
+    private static @Nullable BlockPos aimedExceptionBlock;
 
     private EditorClient() {}
 
@@ -93,6 +92,9 @@ public final class EditorClient {
                 (payload, context) -> context.client()
                         .execute(() -> AreaProtocol.decode(payload.data()).ifPresent(LINK::onMessage)));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            LINK.onJoin();
+            AreaRenderer.clearCache();
+            aimedExceptionBlock = null;
             lastDimension = client.level == null ? null : client.level.dimension();
             if (ClientPlayNetworking.canSend(AreaPayload.TYPE)) {
                 LINK.announce();
@@ -105,6 +107,8 @@ public final class EditorClient {
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             LINK.onDisconnect();
+            AreaRenderer.clearCache();
+            aimedExceptionBlock = null;
             lastDimension = null;
         });
         registerInputAndRendering();
@@ -156,12 +160,13 @@ public final class EditorClient {
 
     private static void registerInputAndRendering() {
         ClientTickEvents.START_CLIENT_TICK.register(EditorClient::tick);
-        ClientPreAttackCallback.EVENT.register((client, player, clicks) -> blocksInput(player));
-        AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> refuse(player, level));
-        AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuse(player, level));
-        UseBlockCallback.EVENT.register((player, level, hand, hit) -> refuse(player, level));
-        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuse(player, level));
-        UseItemCallback.EVENT.register((player, level, hand) -> refuse(player, level));
+        ClientPreAttackCallback.EVENT.register(
+                (client, player, clicks) -> EditorInput.blocksAttack(LINK.mode(), holdsBreezeRod(player)));
+        AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> refuseAttack(player, level));
+        AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuseAttack(player, level));
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> refuseUse(player, level));
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> refuseUse(player, level));
+        UseItemCallback.EVENT.register((player, level, hand) -> refuseUse(player, level));
         ClientHotbarScrollEvents.ALLOW.register((inventory, from, to, horizontal, vertical) -> {
             final AreaEditor editor = LINK.editor();
             return editor == null || !holdsPolygonTool(inventory.player) || !editor.scroll(vertical);
@@ -189,27 +194,36 @@ public final class EditorClient {
         }
     }
 
+    private static boolean holdsBreezeRod(final Player player) {
+        return player.getMainHandItem().is(Items.BREEZE_ROD);
+    }
+
     private static boolean holdsPolygonTool(final Player player) {
-        return LINK.mode() == SessionMode.POLYGON_EDITOR
-                && player.getMainHandItem().is(Items.BREEZE_ROD);
+        return LINK.mode() == SessionMode.POLYGON_EDITOR && holdsBreezeRod(player);
     }
 
-    private static boolean blocksInput(final Player player) {
-        return holdsPolygonTool(player) || LINK.mode() == SessionMode.SPAWN_EXCEPTIONS;
+    private static InteractionResult refuseAttack(final Player player, final Level level) {
+        return level.isClientSide() && EditorInput.blocksAttack(LINK.mode(), holdsBreezeRod(player))
+                ? InteractionResult.FAIL
+                : InteractionResult.PASS;
     }
 
-    private static InteractionResult refuse(final Player player, final Level level) {
-        return level.isClientSide() && blocksInput(player) ? InteractionResult.FAIL : InteractionResult.PASS;
+    private static InteractionResult refuseUse(final Player player, final Level level) {
+        return level.isClientSide() && EditorInput.blocksUse(LINK.mode(), holdsBreezeRod(player))
+                ? InteractionResult.FAIL
+                : InteractionResult.PASS;
     }
 
     private static void tick(final Minecraft client) {
         final ResourceKey<Level> currentDimension = client.level == null ? null : client.level.dimension();
         if (lastDimension != null && !lastDimension.equals(currentDimension)) {
             LINK.onDimensionChanged();
+            aimedExceptionBlock = null;
         }
         lastDimension = currentDimension;
         final LocalPlayer player = client.player;
         if (player == null || client.gui.screen() != null) {
+            aimedExceptionBlock = null;
             return;
         }
         if (overlayKey != null) {
@@ -221,9 +235,11 @@ public final class EditorClient {
             }
         }
         if (LINK.mode() == SessionMode.NONE) {
+            aimedExceptionBlock = null;
             return;
         }
         if (LINK.mode() == SessionMode.POLYGON_EDITOR) {
+            aimedExceptionBlock = null;
             tickPolygonEditor(client, player);
         } else if (LINK.mode() == SessionMode.SPAWN_EXCEPTIONS) {
             tickSpawnExceptions(client, player);
@@ -253,6 +269,10 @@ public final class EditorClient {
     }
 
     private static void tickSpawnExceptions(final Minecraft client, final LocalPlayer player) {
+        final HitResult hit = player.pick(5.0, 1.0f, false);
+        aimedExceptionBlock = hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block
+                ? block.getBlockPos()
+                : null;
         while (client.options.keyUse.consumeClick()) {
             final int hovered = LINK.hoveredBox();
             if (hovered >= 0 && hovered < LINK.boxes().size()) {
@@ -260,11 +280,8 @@ public final class EditorClient {
                 LINK.toggleBlock(box.minX(), box.minY(), box.minZ());
                 continue;
             }
-            final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
-            final HitResult hit = player.pick(5.0, partial, false);
-            if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block) {
-                final BlockPos pos = block.getBlockPos();
-                LINK.toggleBlock(pos.getX(), pos.getY(), pos.getZ());
+            if (aimedExceptionBlock != null) {
+                LINK.toggleBlock(aimedExceptionBlock.getX(), aimedExceptionBlock.getY(), aimedExceptionBlock.getZ());
             } else {
                 client.gui.setScreen(new EditorMenu(LINK, () -> notifyCancelled(player)));
                 return;
@@ -300,19 +317,14 @@ public final class EditorClient {
         editor.look(eye, direction, aimed);
     }
 
-    private static List<Hint> activeHints(final Minecraft client, final LocalPlayer player) {
+    private static List<Hint> activeHints(final LocalPlayer player) {
         if (LINK.mode() == SessionMode.POLYGON_EDITOR && LINK.editor() != null && holdsPolygonTool(player)) {
             return LINK.editor().hints();
         }
         if (LINK.mode() == SessionMode.SPAWN_EXCEPTIONS) {
-            if (LINK.hoveredBox() >= 0 && LINK.hoveredBox() < LINK.boxes().size()) {
-                return List.of(new Hint(Button.RIGHT, Action.TOGGLE_EXCEPTION));
-            }
-            final float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
-            final HitResult hit = player.pick(5.0, partial, false);
-            return hit.getType() == HitResult.Type.BLOCK
-                    ? List.of(new Hint(Button.RIGHT, Action.TOGGLE_EXCEPTION))
-                    : List.of(new Hint(Button.RIGHT, Action.OPEN_MENU));
+            final boolean hasHoveredBox =
+                    LINK.hoveredBox() >= 0 && LINK.hoveredBox() < LINK.boxes().size();
+            return EditorInput.spawnExceptionHints(hasHoveredBox, aimedExceptionBlock != null);
         }
         return List.of();
     }
@@ -322,7 +334,7 @@ public final class EditorClient {
         if (client.player == null || client.gui.screen() != null || LINK.mode() == SessionMode.NONE) {
             return;
         }
-        final List<Hint> hints = activeHints(client, client.player);
+        final List<Hint> hints = activeHints(client.player);
         if (hints.isEmpty()) {
             return;
         }

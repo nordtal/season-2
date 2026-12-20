@@ -13,8 +13,8 @@
         {
           "when": "!fighting",
           "text": {
-            "en": "<warn>Two players are choosing their duel kits here.</warn>",
-            "de": "<warn>Hier wählen zwei Spieler ihre Duell-Kits.</warn>"
+            "en": "<warn>Two {@terms.player, n=2} are choosing their duel kits here.</warn>",
+            "de": "<warn>Hier wählen zwei {@terms.player, n=2} ihre Duell-Kits.</warn>"
           }
         }
       ]

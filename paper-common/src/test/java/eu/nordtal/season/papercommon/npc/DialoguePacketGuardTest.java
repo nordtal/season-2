@@ -112,7 +112,7 @@ class DialoguePacketGuardTest {
 
         final Labels en = DialogueTexts.labels(renderer, new NpcMenus()).apply(Locale.ENGLISH);
         final Labels de = DialogueTexts.labels(renderer, new NpcMenus()).apply(Locale.GERMAN);
-        assertEquals("Don't show this dialog again", en.dontShowAgain());
+        assertEquals("Do not show this dialog again", en.dontShowAgain());
         assertEquals("Diesen Dialog nicht mehr zeigen", de.dontShowAgain());
 
         final String noticeEn = PlainTextComponentSerializer.plainText()

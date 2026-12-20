@@ -12,7 +12,7 @@
           "lines": [
             {
               "text": {
-                "en": "Access",
+                "en": "{@terms.access, capital=first}",
                 "de": "{@terms.access, capital=first}"
               },
               "style": "TITLE"

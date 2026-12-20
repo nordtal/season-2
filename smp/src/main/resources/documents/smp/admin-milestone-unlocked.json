@@ -5,7 +5,7 @@
       "lines": [
         {
           "text": {
-            "en": "<good>Milestone {key} is unlocked. All eligible players received their rewards.</good>",
+            "en": "<good>{@terms.milestone, n=1, capital=first} {key} is unlocked. All eligible {@terms.player, n=2} received their rewards.</good>",
             "de": "<good>{@terms.milestone, n=1, capital=first} {key} ist freigeschaltet. Alle Berechtigten haben ihre Belohnung erhalten.</good>"
           }
         }

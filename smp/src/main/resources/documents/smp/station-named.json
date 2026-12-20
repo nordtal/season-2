@@ -5,7 +5,7 @@
       "lines": [
         {
           "text": {
-            "en": "<good>Station</good> <emphasis>“{name}”</emphasis> <good>saved</good>",
+            "en": "<good>{@terms.station, n=1, capital=first}</good> <emphasis>“{name}”</emphasis> <good>saved</good>",
             "de": "<good>{@terms.station, n=1, capital=first}</good> <emphasis>„{name}“</emphasis> <good>gespeichert</good>"
           }
         }

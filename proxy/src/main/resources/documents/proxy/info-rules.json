@@ -5,14 +5,14 @@
       "lines": [
         {
           "text": {
-            "en": "<brand><bold>Network rules</bold></brand>",
+            "en": "<brand><bold>{@terms.network, capital=first} rules</bold></brand>",
             "de": "<brand><bold>Regeln des {@terms.network, case=genitive}</bold></brand>"
           }
         },
         {
           "text": {
-            "en": "<muted>Treat everyone decently and play fair. Use PvP on the {@terms.smp} only when both sides agree. Ask questions on Discord:</muted>",
-            "de": "<muted>Geh mit allen anständig um und spiel fair. Nutze PvP auf der {@terms.smp} nur, wenn beide Seiten zustimmen. Stell Fragen im Discord:</muted>"
+            "en": "<muted>Treat everyone decently and play fair. Fight other {@terms.player, n=2} on the {@terms.smp} only when both sides agree. Ask questions on Discord:</muted>",
+            "de": "<muted>Geh mit allen anständig um und spiel fair. Kämpfe auf der {@terms.smp} nur gegen andere {@terms.player, n=2}, wenn beide Seiten zustimmen. Stell Fragen im Discord:</muted>"
           }
         },
         {

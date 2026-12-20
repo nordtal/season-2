@@ -67,7 +67,7 @@
             {
               "slot": "donate",
               "label": {
-                "en": "Add a {amount} donation",
+                "en": "Donate {amount}",
                 "de": "{amount} spenden"
               }
             }

@@ -85,7 +85,7 @@ class PurchaseFlowTest {
                 () -> assertEquals(
                         List.of(ButtonStyle.SUCCESS, ButtonStyle.SECONDARY, ButtonStyle.SECONDARY),
                         buttons.stream().map(Button::getStyle).toList()),
-                () -> assertEquals("Add a €3.00 donation", buttons.getLast().getLabel()));
+                () -> assertEquals("Donate €3.00", buttons.getLast().getLabel()));
     }
 
     @Test

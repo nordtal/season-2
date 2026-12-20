@@ -407,4 +407,20 @@ class DocumentCheckTest {
                 errors(SUMMARY, SOUND.replace("\"when\": \"donating\"", "\"when\": \"viewer.self\""));
         assertTrue(problems.stream().anyMatch(error -> error.contains("{viewer.self}")), problems.toString());
     }
+
+    @Test
+    void aTermUsedInAnotherLanguageMustAlsoBeUsedInEnglish() {
+        final String asymmetric = SOUND.replace("\"Mit Spende\"", "\"Mit {@terms.access}\"");
+        assertEquals(
+                List.of("a text block in German uses {@terms.access}, which English does not"),
+                errors(SUMMARY, asymmetric));
+        final List<DocumentCheck.Problem> overrideProblems =
+                DocumentCheck.check(SUMMARY.declaration(), Document.decode(asymmetric), MessageCheck.Mode.OVERRIDE);
+        assertEquals(
+                List.of(false),
+                overrideProblems.stream().map(DocumentCheck.Problem::error).toList());
+        assertEquals(List.of(), errors(SUMMARY, asymmetric.replace("\"With a donation\"", "\"With {@terms.access}\"")));
+        // English may reference a term where German uses a compound word.
+        assertEquals(List.of(), errors(SUMMARY, SOUND.replace("\"With a donation\"", "\"With {@terms.access}\"")));
+    }
 }

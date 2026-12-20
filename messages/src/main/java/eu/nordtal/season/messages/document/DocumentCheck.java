@@ -1,6 +1,7 @@
 package eu.nordtal.season.messages.document;
 
 import eu.nordtal.season.common.language.Locales;
+import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.text.Declaration;
 import eu.nordtal.season.messages.text.Filling;
 import eu.nordtal.season.messages.text.MessageCheck;
@@ -523,6 +524,7 @@ public final class DocumentCheck {
         }
         final Declaration rules = declaration.text(item, limit, oneLine, markup);
         textRules.accept(text, rules);
+        final Map<String, Set<String>> termsByLanguage = new LinkedHashMap<>();
         text.languages().forEach((language, versions) -> {
             if (!Locales.isValidTag(language)) {
                 error(place + " is in " + language + ", which is no language tag", language);
@@ -539,6 +541,7 @@ public final class DocumentCheck {
                         at,
                         language));
             }
+            final Set<String> terms = termsByLanguage.computeIfAbsent(language, ignored -> new TreeSet<>());
             for (final String version : versions) {
                 final String where = place + " in " + nameOf(language);
                 MessageCheck.check(version, rules, mode, blocks.apply(language))
@@ -547,7 +550,29 @@ public final class DocumentCheck {
                 Typography.problems(version)
                         .forEach(rule -> problems.add(
                                 new Problem(mode == MessageCheck.Mode.PACKAGED, where + ": " + rule, at, language)));
-                names(version, markup, where, language);
+                names(version, markup, where, language, terms);
+            }
+        });
+        symmetricTerms(place, text, termsByLanguage);
+    }
+
+    private void symmetricTerms(final String place, final Text text, final Map<String, Set<String>> termsByLanguage) {
+        if (!text.languages().containsKey(Locales.DEFAULT_TAG)) {
+            return;
+        }
+        final Set<String> english = termsByLanguage.getOrDefault(Locales.DEFAULT_TAG, Set.of());
+        termsByLanguage.forEach((language, terms) -> {
+            if (language.equals(Locales.DEFAULT_TAG)) {
+                return;
+            }
+            for (final String term : terms) {
+                if (!english.contains(term)) {
+                    problems.add(new Problem(
+                            mode == MessageCheck.Mode.PACKAGED,
+                            place + " in " + nameOf(language) + " uses {@" + term + "}, which English does not",
+                            at,
+                            Locales.DEFAULT_TAG));
+                }
             }
         });
     }
@@ -557,16 +582,21 @@ public final class DocumentCheck {
         return Locales.parse(tag).getDisplayLanguage(Locale.ENGLISH);
     }
 
-    private void names(final String version, final boolean markup, final String where, final String language) {
+    private void names(
+            final String version,
+            final boolean markup,
+            final String where,
+            final String language,
+            final Set<String> terms) {
         try {
-            nodes(MessageText.parse(version, markup).nodes(), where, language);
+            nodes(MessageText.parse(version, markup).nodes(), where, language, terms);
         } catch (final MessageSyntaxException ignored) {
             // The message check reports it.
         }
     }
 
     /** A case between words is a building block, and one between sentences a line of its own with {@code when}. */
-    private void nodes(final List<Node> nodes, final String where, final String language) {
+    private void nodes(final List<Node> nodes, final String where, final String language, final Set<String> terms) {
         for (final Node node : nodes) {
             switch (node) {
                 case Node.Value value -> used.add(value.name());
@@ -579,10 +609,13 @@ public final class DocumentCheck {
                                     + ", which a building block or a line with when holds instead",
                             at,
                             language));
-                    choice.cases().values().forEach(cases -> nodes(cases, where, language));
+                    choice.cases().values().forEach(cases -> nodes(cases, where, language, terms));
                 }
-                case Node.Tag tag -> tag.args().forEach(arg -> nodes(arg.parts(), where, language));
+                case Node.Tag tag -> tag.args().forEach(arg -> nodes(arg.parts(), where, language, terms));
                 case Node.Block block -> {
+                    if (block.key().startsWith(Messages.TERMS + ".")) {
+                        terms.add(block.key());
+                    }
                     block.with().forEach((name, outer) -> {
                         if (!name.equals(Node.Block.CAPITAL)) {
                             used.add(outer);

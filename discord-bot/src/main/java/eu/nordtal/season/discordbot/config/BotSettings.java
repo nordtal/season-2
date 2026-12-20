@@ -132,7 +132,6 @@ public final class BotSettings {
                                 language.category(),
                                 language.rulesChannel(),
                                 language.linkChannel(),
-                                language.hungerGamesChannel(),
                                 language.statusChannel(),
                                 language.announcementChannel(),
                                 language.emoji()))

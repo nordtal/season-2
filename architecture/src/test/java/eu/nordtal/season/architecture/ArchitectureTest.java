@@ -50,7 +50,6 @@ class ArchitectureTest {
             "eu.nordtal.season.discordbot.config.AccessSpec",
             "eu.nordtal.season.discordbot.config.BotSpec",
             "eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec",
-            "eu.nordtal.season.hungergames.config.HungerGamesSpec",
             "eu.nordtal.season.limbo.config.LimboSpec",
             "eu.nordtal.season.settings.network.SoundsSpec",
             "eu.nordtal.season.proxy.config.GateSpec",
@@ -387,10 +386,7 @@ class ArchitectureTest {
         noClasses()
                 .that()
                 .resideInAnyPackage(
-                        "eu.nordtal.season.limbo..",
-                        "eu.nordtal.season.hungergames..",
-                        "eu.nordtal.season.smp..",
-                        "eu.nordtal.season.papercommon..")
+                        "eu.nordtal.season.limbo..", "eu.nordtal.season.smp..", "eu.nordtal.season.papercommon..")
                 .and()
                 .doNotHaveFullyQualifiedName("eu.nordtal.season.papercommon.player.Presence")
                 .should()
@@ -507,7 +503,6 @@ class ArchitectureTest {
                 .that()
                 .resideInAnyPackage(
                         "eu.nordtal.season.limbo..",
-                        "eu.nordtal.season.hungergames..",
                         "eu.nordtal.season.smp..",
                         "eu.nordtal.season.papercommon..",
                         "eu.nordtal.season.proxy..")

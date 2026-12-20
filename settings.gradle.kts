@@ -16,7 +16,6 @@ rootProject.name = "season-2"
 
 // Paper plugins, one per backend server.
 include("limbo")
-include("hunger-games")
 include("smp")
 
 // Velocity plugin on the proxy.
@@ -60,7 +59,7 @@ include("limbo-protocol")
 // The wire protocol and polygon geometry shared by smp and bridge-mod.
 include("area-protocol")
 
-// Shared code that needs a Paper type, shaded into the three Paper plugins.
+// Shared code that needs a Paper type, shaded into the two Paper plugins.
 include("paper-common")
 
 // Every player's name tag as a packet-only text display, shaded into smp.

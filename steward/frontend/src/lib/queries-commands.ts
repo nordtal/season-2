@@ -55,7 +55,6 @@ export class RunNotDone extends Error {
 /** The service that reads a request, by the prefix of its id. */
 const SERVICE: Record<string, string> = {
   smp: "smp",
-  hunger_games: "hunger-games",
   bot: "discord-bot",
   announce: "discord-bot",
 }

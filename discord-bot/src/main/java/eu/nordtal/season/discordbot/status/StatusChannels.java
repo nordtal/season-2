@@ -41,8 +41,8 @@ public final class StatusChannels {
     /** How long after the launch its tick runs, so a clock a little behind already reads it as passed. */
     static final Duration PAST_LAUNCH = Duration.ofSeconds(1);
 
-    /** The notification channels that change a name: the season and the hunger games. */
-    static final Set<Channel> CHANNELS = EnumSet.of(Channel.SEASON, Channel.HUNGER_GAMES);
+    /** The notification channels that change a name: the season. */
+    static final Set<Channel> CHANNELS = EnumSet.of(Channel.SEASON);
 
     private final JDA jda;
     private final java.util.function.Supplier<GuildLanguages> languages;

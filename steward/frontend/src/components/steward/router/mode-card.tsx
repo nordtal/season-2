@@ -48,7 +48,6 @@ export function ModeCard({
             router={router}
             mode={mode}
             service={services.find((row) => row.service === serverOf(mode))}
-            services={services}
             alerts={alerts}
           />
         ))}
@@ -61,13 +60,11 @@ function ModeRow({
   router,
   mode,
   service,
-  services,
   alerts,
 }: {
   router: Router
   mode: SeasonMode
   service: Service | undefined
-  services: Service[]
   alerts?: readonly Alert[]
 }) {
   const active = mode === router.mode
@@ -113,7 +110,7 @@ function ModeRow({
           {players}
         </span>
       ) : free ? (
-        <RowActions router={router} mode={mode} state={state} services={services} />
+        <RowActions router={router} mode={mode} state={state} />
       ) : null}
     </div>
   )
@@ -159,17 +156,7 @@ function ServerBadge({ router, state, alerts }: { router: Router; state: ServerS
  * The inactive mode's actions: its server started or stopped for admins alone, and the switch. Each waits for an
  * open run to finish.
  */
-function RowActions({
-  router,
-  mode,
-  state,
-  services,
-}: {
-  router: Router
-  mode: SeasonMode
-  state: ServerState
-  services: Service[]
-}) {
+function RowActions({ router, mode, state }: { router: Router; mode: SeasonMode; state: ServerState }) {
   const lock = useRunLock()
   const [ask, setAsk] = useState(false)
   const [switching, setSwitching] = useState(false)
@@ -206,7 +193,7 @@ function RowActions({
         <TERM_ICON.gameMode aria-hidden />
         {t("steward.router.switch-mode")}
       </KeyedButton>
-      <SwitchDialog router={router} target={mode} services={services} open={switching} onOpenChange={setSwitching} />
+      <SwitchDialog router={router} target={mode} open={switching} onOpenChange={setSwitching} />
     </div>
   )
 }

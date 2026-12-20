@@ -148,19 +148,19 @@ describe("NavList - health dots and open alert cues", () => {
               actor: { kind: "STEWARD" },
               type: "service",
               level: "down",
-              subject: "hunger-games",
-              title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+              subject: "discord-bot",
+              title: { key: "alert.not-running", args: { service: { kind: "text", value: "discord-bot" } } },
               detail: [
                 {
                   key: "alert.docker-state",
                   args: {
-                    service: { kind: "text", value: "hunger-games" },
+                    service: { kind: "text", value: "discord-bot" },
                     state: { kind: "text", value: "exited" },
                   },
                 },
               ],
               measured: [],
-              path: "/services/hunger-games",
+              path: "/services/discord-bot",
             },
           ],
         })
@@ -177,7 +177,7 @@ describe("NavList - health dots and open alert cues", () => {
     const overviewDot = await waitFor(() => within(row("Overview")).getByRole("img"))
     expect(overviewDot.getAttribute("data-alert-dot")).toBe("down")
     expect(overviewDot.className).toContain("bg-destructive-text")
-    expect(overviewDot.getAttribute("aria-label")).toContain("Hunger Games is not running")
+    expect(overviewDot.getAttribute("aria-label")).toContain("Discord bot is not running")
     expect(within(row("Network")).queryByRole("img")).toBeNull()
     expect(within(row("System")).queryByRole("img")).toBeNull()
   })

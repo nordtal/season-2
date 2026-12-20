@@ -74,8 +74,8 @@ class AnnouncementsTest {
 
     private final GuildLanguages languages = GuildLanguages.of(
             List.of(
-                    new GuildLanguages.Language("en", "", "", "", "", "111"),
-                    new GuildLanguages.Language("de", "", "", "", "", "222")),
+                    new GuildLanguages.Language("en", "", "", "", "111"),
+                    new GuildLanguages.Language("de", "", "", "", "222")),
             new eu.nordtal.season.common.language.Languages(List.of("en", "de")));
 
     private final Announcements subject = new Announcements(channels, languages, log);

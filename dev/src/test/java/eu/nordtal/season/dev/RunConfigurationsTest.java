@@ -51,7 +51,7 @@ class RunConfigurationsTest {
             final String command = parameters.group(1).replaceFirst(" .*", "");
             assertTrue(commands.contains(command), file.getFileName() + " runs '" + command + "', which dev has not");
         }
-        assertEquals(29, dev.size(), "the dev: folders hold twenty-nine configurations; .run/README.md says so");
+        assertEquals(25, dev.size(), "the dev: folders hold twenty-five configurations; .run/README.md says so");
     }
 
     @Test

@@ -12,7 +12,6 @@ import { ResourcePackSection } from "@/components/steward/resource-pack-section"
 import { NETWORK, NETWORK_PAGE, ServiceSettings, SettingsBackButton } from "@/components/steward/settings"
 import { RouterTab } from "@/components/steward/router/router-tab"
 import { ServicePlugins } from "@/components/steward/plugins"
-import { HungerGamesActions } from "@/components/steward/game-actions"
 import { PageHead } from "@/components/steward/page-head"
 import { Stat } from "@/components/steward/stat"
 import { RecreateButton, RestartPendingCue, useRecreateGate } from "@/components/steward/recreate"
@@ -300,8 +299,6 @@ function ServiceView({
             }
           />
         ) : null}
-        {/* Their own area under the console, because the header's actions are about the container. */}
-        {name === "hunger-games" ? <HungerGamesActions /> : null}
       </TabsContent>
 
       <TabsContent value="settings" className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">

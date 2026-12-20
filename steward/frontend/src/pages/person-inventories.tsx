@@ -46,7 +46,7 @@ export function PersonInventories({ person }: { person: Person }) {
 
 function firstRefresh(answer: PlayerInventories) {
   const { online: server, binding } = answer
-  if (!binding || (server !== "smp" && server !== "hunger-games")) return undefined
+  if (!binding || server !== "smp") return undefined
   if (answer.states.some((state) => state.server === server || state.status === "HELD")) return undefined
   return { binding, server }
 }

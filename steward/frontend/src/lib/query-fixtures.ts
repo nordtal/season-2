@@ -119,9 +119,8 @@ export const NETWORK_MAP: NetworkMap = {
   services: [
     { name: "postgres", section: "Database", entry: false, reaches: [], storesIn: [] },
     { name: "discord-bot", section: "Discord", entry: false, reaches: [], storesIn: ["postgres"] },
-    { name: "proxy", section: "Entry", entry: true, reaches: ["smp", "hunger-games", "limbo"], storesIn: ["postgres"] },
+    { name: "proxy", section: "Entry", entry: true, reaches: ["smp", "limbo"], storesIn: ["postgres"] },
     { name: "limbo", section: "Paper", entry: false, reaches: [], storesIn: ["postgres"] },
-    { name: "hunger-games", section: "Paper", entry: false, reaches: [], storesIn: ["postgres"] },
     { name: "smp", section: "Paper", entry: false, reaches: [], storesIn: ["postgres"] },
     {
       name: "steward",

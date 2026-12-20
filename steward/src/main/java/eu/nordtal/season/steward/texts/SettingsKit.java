@@ -42,9 +42,6 @@ public interface SettingsKit {
     @Name("Topic limbo")
     MessageRef topicLimbo();
 
-    @Name("Topic Hunger Games")
-    MessageRef topicHungerGames();
-
     @Name("Topic season")
     MessageRef topicSeason();
 
@@ -338,9 +335,6 @@ public interface SettingsKit {
     @Name("Unit blocks per second")
     MessageRef unitBlocksPerSecond();
 
-    @Name("Unit blocks per hour")
-    MessageRef unitBlocksPerHour();
-
     @Name("Unit blocks per second squared")
     MessageRef unitBlocksPerSecondSquared();
 
@@ -531,21 +525,6 @@ public interface SettingsKit {
     @Name("Duels items count")
     MessageRef duelsItemsCount(@Arg("count") @Example("4") int count);
 
-    @Name("Hunger Games round")
-    MessageRef hgRound();
-
-    @Name("Hunger Games no loot")
-    MessageRef hgNoLoot();
-
-    @Name("Hunger Games loot point")
-    MessageRef hgLootPoint();
-
-    @Name("Hunger Games tier numbered")
-    MessageRef hgTierNumbered(@Arg("index") @Example("1") int index);
-
-    @Name("Hunger Games distances")
-    MessageRef hgDistances();
-
     @Name("English default")
     MessageRef englishDefault();
 
@@ -560,6 +539,9 @@ public interface SettingsKit {
 
     @Name("Languages open access")
     MessageRef languagesOpenAccess();
+
+    @Name("Distances")
+    MessageRef distances();
 
     @Name("Limbo world")
     MessageRef limboWorld();

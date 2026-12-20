@@ -328,9 +328,6 @@ public interface RouterTab {
     @Name("Switch title")
     MessageRef switchTitle(@Arg("mode") @Example("SMP") String mode);
 
-    @Name("Round ends")
-    MessageRef roundEnds();
-
     @Name("Players")
     MessageRef playersHeading();
 

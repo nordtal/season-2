@@ -65,7 +65,7 @@ class DatabaseSettingsIntegrationTest {
                         current -> true);
 
         final Map<Tone, String> colours =
-                Colours.current(SettingStore.using(database.dataSourceAs(DatabaseRole.HUNGER_GAMES)), "smp");
+                Colours.current(SettingStore.using(database.dataSourceAs(DatabaseRole.SMP)), "smp");
 
         assertEquals("#123456", colours.get(Tone.GOOD));
         assertEquals(Tone.BAD.hex(), colours.get(Tone.BAD));

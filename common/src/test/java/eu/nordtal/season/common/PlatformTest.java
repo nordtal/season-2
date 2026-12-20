@@ -83,9 +83,9 @@ class PlatformTest {
     }
 
     @Test
-    void allThreePaperDescriptorsDeclareApiVersionAndItIsMinecraft() {
+    void bothPaperDescriptorsDeclareApiVersionAndItIsMinecraft() {
         // Paper accepts an older api-version silently and applies its compatibility behaviour.
-        for (final String module : new String[] {"smp", "limbo", "hunger-games"}) {
+        for (final String module : new String[] {"smp", "limbo"}) {
             final Matcher declared = Pattern.compile("(?m)^api-version:\\s*[\"']?([^\"'\\s]+)[\"']?$")
                     .matcher(RepositoryRoot.read(module + "/src/main/resources/paper-plugin.yml"));
             assertTrue(declared.find(), module + "'s paper-plugin.yml declares no api-version");

@@ -57,13 +57,11 @@ dependencies {
 
 messageSpec {
     documentClasses.add("eu.nordtal.season.discordbot.access.discord.ManagedMessages")
-    documentClasses.add("eu.nordtal.season.discordbot.registration.RegisterMessages")
     documentClasses.add("eu.nordtal.season.discordbot.onboarding.OnboardingMessage")
     documentClasses.add("eu.nordtal.season.discordbot.Replies")
     documentClasses.add("eu.nordtal.season.discordbot.access.discord.PurchaseFlow")
     documentClasses.add("eu.nordtal.season.discordbot.access.discord.LinkFlow")
     documentClasses.add("eu.nordtal.season.discordbot.onboarding.OnboardingFlow")
-    documentClasses.add("eu.nordtal.season.discordbot.registration.RegisterFlow")
     documentClasses.add("eu.nordtal.season.discordbot.AdminLog")
     documentClasses.add("eu.nordtal.season.discordbot.discord.UpdateFeed")
     documentClasses.add("eu.nordtal.season.discordbot.status.StatusName")

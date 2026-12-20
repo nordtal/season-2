@@ -78,8 +78,8 @@ final class StewardPreviewSettings {
                 "discord-bot",
                 "access",
                 Map.of("channels.admin", "\"100000000000000014\"", "languages", """
-                        [{"tag":"en","role-name":"English","link-channel":"100000000000000015","hunger-games-channel":"100000000000000012","status-channel":"","announcement-channel":"100000000000000010","category":"100000000000000009","rules-channel":"100000000000000013","emoji":""},
-                         {"tag":"de","role-name":"Deutsch","link-channel":"100000000000000015","hunger-games-channel":"100000000000000012","status-channel":"","announcement-channel":"100000000000000011","category":"100000000000000009","rules-channel":"100000000000000013","emoji":""}]
+                        [{"tag":"en","role-name":"English","link-channel":"100000000000000015","status-channel":"","announcement-channel":"100000000000000010","category":"100000000000000009","rules-channel":"100000000000000013","emoji":""},
+                         {"tag":"de","role-name":"Deutsch","link-channel":"100000000000000015","status-channel":"","announcement-channel":"100000000000000011","category":"100000000000000009","rules-channel":"100000000000000013","emoji":""}]
                         """),
                 admin,
                 current -> true);

@@ -38,7 +38,8 @@ import org.junit.jupiter.api.Test;
  */
 class ModeSwitchTest {
 
-    private final FakeContainers containers = new FakeContainers().running("proxy", "limbo", "hunger-games", "smp");
+    private final FakeContainers containers =
+            new FakeContainers().withGameServer("hunger-games").running("proxy", "limbo", "hunger-games", "smp");
     private final List<RunStage> progress = new ArrayList<>();
 
     /** Players a test leaves on a server: each driven sleep writes them into the online counts. */

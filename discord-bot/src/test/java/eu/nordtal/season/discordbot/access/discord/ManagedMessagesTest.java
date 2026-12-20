@@ -31,7 +31,7 @@ class ManagedMessagesTest {
     private static final DocumentRenderer RENDERER = StoredDocumentsStandIn.renderer();
     private static final Tiers TIERS = Tiers.of(List.of(new Tier(30, 500), new Tier(90, 1250)), 500);
     private static final GuildLanguages.Language GERMAN =
-            new GuildLanguages.Language("de", "Deutsch", "2", "3", "", "5", "", "4");
+            new GuildLanguages.Language("de", "Deutsch", "2", "", "5", "", "4");
 
     @Test
     void theJoinMessageCombinesAccessPricesAndAccountLinkInOneContainerWithBothButtons() {

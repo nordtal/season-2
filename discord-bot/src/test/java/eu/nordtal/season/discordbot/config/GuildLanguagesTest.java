@@ -16,9 +16,9 @@ import org.junit.jupiter.api.Test;
 class LanguagesTest {
 
     private static final Languages NETWORK = new Languages(List.of("en", "de"));
-    private static final GuildLanguages.Language EN = new GuildLanguages.Language("en", "English", "12", "13", "14");
-    private static final GuildLanguages.Language DE = new GuildLanguages.Language("de", "Deutsch", "22", "23", "24");
-    private static final GuildLanguages.Language FR = new GuildLanguages.Language("fr", "Français", "32", "33", "");
+    private static final GuildLanguages.Language EN = new GuildLanguages.Language("en", "English", "12", "14");
+    private static final GuildLanguages.Language DE = new GuildLanguages.Language("de", "Deutsch", "22", "24");
+    private static final GuildLanguages.Language FR = new GuildLanguages.Language("fr", "Français", "32", "");
 
     private static GuildLanguages today() {
         return GuildLanguages.of(List.of(EN, DE), NETWORK);
@@ -26,10 +26,9 @@ class LanguagesTest {
 
     @Test
     void theAnnouncementChannelIsTheSecondOptionalId() {
-        // The constructor with five ids has no announcement channel. The sixth id adds it.
+        // The constructor with four ids has no announcement channel. The fifth id adds it.
         assertFalse(EN.hasAnnouncementChannel());
-        final GuildLanguages.Language withChannel =
-                new GuildLanguages.Language("en", "English", "12", "13", "14", "15");
+        final GuildLanguages.Language withChannel = new GuildLanguages.Language("en", "English", "12", "14", "15");
         assertTrue(withChannel.hasAnnouncementChannel());
         assertEquals("15", withChannel.announcementChannelId());
         assertTrue(withChannel.hasStatusChannel());
@@ -119,7 +118,7 @@ class LanguagesTest {
         final IllegalArgumentException error = assertThrows(
                 IllegalArgumentException.class,
                 () -> GuildLanguages.of(
-                        List.of(EN, new GuildLanguages.Language("en", "English", "42", "43", "44"), DE), NETWORK));
+                        List.of(EN, new GuildLanguages.Language("en", "English", "42", "44"), DE), NETWORK));
         assertTrue(error.getMessage().contains("unique"), error.getMessage());
     }
 

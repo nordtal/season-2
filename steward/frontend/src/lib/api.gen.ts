@@ -270,11 +270,6 @@ export type MilestonesEditorView = {
   live: MilestonesLiveTrack
 }
 
-export type HungerGamesRound = {
-  state?: string
-  registered?: number
-}
-
 export type CommandAsked = {
   id: string
   status: string

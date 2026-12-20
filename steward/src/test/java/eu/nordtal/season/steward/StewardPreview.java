@@ -272,16 +272,7 @@ public final class StewardPreview {
         final OnlineDirectory counts = OnlineDirectory.using(proxy, Clock.systemUTC());
         final OnlineRoster roster = OnlineRoster.using(proxy, Clock.systemUTC());
         final java.util.Map<String, Integer> perSubject = java.util.Map.of(
-                Topology.PROXY,
-                admins.size(),
-                Topology.SMP,
-                admins.size(),
-                Topology.LIMBO,
-                0,
-                "limbo-standby",
-                0,
-                Topology.HUNGER_GAMES,
-                0);
+                Topology.PROXY, admins.size(), Topology.SMP, admins.size(), Topology.LIMBO, 0, "limbo-standby", 0);
         scheduler.every(Duration.ZERO, OnlineDirectory.WRITE_INTERVAL, () -> {
             roster.replace(admins);
             counts.write(perSubject);
@@ -370,11 +361,6 @@ public final class StewardPreview {
     }
 
     private static void furnishOtherServices(final Path volumes) throws IOException {
-        write(volumes.resolve("hunger-games/plugins/Chunky/config.yml"), """
-                version: 2
-                continue-on-restart: false
-                silent: true
-                """);
         write(volumes.resolve("proxy/plugins/voicechat/config.yml"), """
                 port: 24454
                 max-voice-distance: 48.0
@@ -434,7 +420,6 @@ public final class StewardPreview {
     private static AgentWire.Plugins pluginsOf(final String service) {
         final List<AgentWire.Plugin> own = switch (service) {
             case Topology.SMP -> PLUGINS;
-            case Topology.HUNGER_GAMES -> List.of(nordtal(service, "0.74.1"));
             case Topology.PROXY ->
                 List.of(
                         plugin(
@@ -467,8 +452,6 @@ public final class StewardPreview {
                     current(Topology.SMP, Topology.PACKETEVENTS, "2.10.1", "packetevents-spigot-2.10.1.jar"),
                     current(Topology.LIMBO, Topology.LIMBO, "0.80.0", "limbo-0.80.0.jar"),
                     current(Topology.LIMBO, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
-                    current(Topology.HUNGER_GAMES, Topology.HUNGER_GAMES, "0.74.1", "hunger-games-0.74.1.jar"),
-                    current(Topology.HUNGER_GAMES, Topology.PAPER, "26.3-41", "paper-26.3-41.jar"),
                     outdated(Topology.PROXY, Topology.PROXY, "proxy-0.80.0.jar", "0.81.0", "proxy-0.81.0.jar"),
                     current(Topology.PROXY, Topology.VELOCITY, "4.0.0-51", "velocity-4.0.0-51.jar"),
                     current(null, Topology.DISCORD_BOT, "0.80.0", "discord-bot-0.80.0.jar"),
@@ -519,7 +502,6 @@ public final class StewardPreview {
                 () -> List.of(
                         new Topology.Service(Topology.SMP, Topology.Kind.PAPER, List.of()),
                         new Topology.Service(Topology.LIMBO, Topology.Kind.PAPER, List.of()),
-                        new Topology.Service(Topology.HUNGER_GAMES, Topology.Kind.PAPER, List.of()),
                         new Topology.Service(Topology.PROXY, Topology.Kind.VELOCITY, List.of())),
                 StewardPreview::pluginsOf,
                 volumes);

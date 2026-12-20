@@ -125,7 +125,6 @@ final class GroupChecks {
                     stringOf(language, "category"),
                     stringOf(language, "rules-channel"),
                     stringOf(language, "link-channel"),
-                    stringOf(language, "hunger-games-channel"),
                     stringOf(language, "status-channel"),
                     stringOf(language, "announcement-channel"),
                     stringOf(language, "emoji")));

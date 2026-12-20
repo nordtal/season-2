@@ -25,7 +25,6 @@ class OomLightningRodTest {
             "limbo-standby", true,
             "proxy-standby", true,
             "smp", false,
-            "hunger-games", false,
             "postgres", false,
             "steward", false));
 

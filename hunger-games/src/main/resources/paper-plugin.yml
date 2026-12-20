@@ -1,7 +1,0 @@
-name: hunger-games
-version: "${version}"
-main: eu.nordtal.season.hungergames.HungerGamesPlugin
-description: The hunger games start event of season 2.
-author: nordtal
-website: https://nordtal.eu
-api-version: "26.3"

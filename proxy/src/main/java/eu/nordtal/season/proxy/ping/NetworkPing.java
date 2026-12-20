@@ -4,7 +4,6 @@ import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyPingEvent;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.ServerPing;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.messagerendering.MessageRenderer;
 import eu.nordtal.season.messages.document.DocumentSpec;
@@ -32,10 +31,7 @@ public final class NetworkPing {
         /** The season is launched and in maintenance. */
         MAINTENANCE,
 
-        /** The season is launched and the active mode is {@link SeasonMode#HUNGER_GAMES}. */
-        HUNGER_GAMES,
-
-        /** The season is launched and the active mode is {@link SeasonMode#SMP}. */
+        /** The season is launched and open. */
         SMP;
 
         /** Returns the line of the state at the instant. */
@@ -43,12 +39,7 @@ public final class NetworkPing {
             return switch (season.opening(now)) {
                 case CLOSED -> CLOSED;
                 case COUNTDOWN -> COUNTDOWN;
-                case LAUNCHED -> {
-                    if (season.maintenance()) {
-                        yield MAINTENANCE;
-                    }
-                    yield season.mode() == SeasonMode.HUNGER_GAMES ? HUNGER_GAMES : SMP;
-                }
+                case LAUNCHED -> season.maintenance() ? MAINTENANCE : SMP;
             };
         }
     }

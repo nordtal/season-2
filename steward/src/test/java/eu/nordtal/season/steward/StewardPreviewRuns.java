@@ -119,21 +119,21 @@ final class StewardPreviewRuns {
     private static long seedFailedUpdate(final UpdateDirectory runs, final RunRecorder recorder, final Actor admin) {
         final UpdateRequest run = runs.record(
                 new StewardRequest.Update(false),
-                List.of(Topology.HUNGER_GAMES),
+                List.of(Topology.LIMBO),
                 admin,
                 UpdateStatus.FAILED,
                 Duration.ofMinutes(1).plusSeconds(42));
         final long id = run.id();
 
         final long resolve = recorder.begin(id, RunStep.Kind.RESOLVE, null);
-        recorder.change(resolve, Topology.HUNGER_GAMES, "0.74.0", "0.74.1", RunStep.Image.PULLED);
+        recorder.change(resolve, Topology.LIMBO, "0.79.3", "0.79.4", RunStep.Image.PULLED);
         recorder.end(id, resolve, RunStep.Outcome.DONE, null);
 
-        final long install = recorder.begin(id, RunStep.Kind.INSTALL, Topology.HUNGER_GAMES);
-        recorder.change(install, Topology.HUNGER_GAMES, "0.74.0", "0.74.1", RunStep.Image.PULLED);
+        final long install = recorder.begin(id, RunStep.Kind.INSTALL, Topology.LIMBO);
+        recorder.change(install, Topology.LIMBO, "0.79.3", "0.79.4", RunStep.Image.PULLED);
         recorder.end(id, install, RunStep.Outcome.DONE, null);
 
-        final long verify = recorder.begin(id, RunStep.Kind.VERIFY, Topology.HUNGER_GAMES);
+        final long verify = recorder.begin(id, RunStep.Kind.VERIFY, Topology.LIMBO);
         recorder.refusal(verify, "container exited with status 137 during startup health check");
         recorder.end(id, verify, RunStep.Outcome.FAILED, RunStep.Reason.NOT_HEALTHY);
         return id;
@@ -180,31 +180,10 @@ final class StewardPreviewRuns {
                 true);
         recorder.end(id, saveSmp, RunStep.Outcome.DONE, null);
 
-        final long saveHg = recorder.begin(id, RunStep.Kind.SAVE_VOLUME, Topology.HUNGER_GAMES);
-        archiveVolume(recorder, saveHg, "s2_mc-hunger-games", dumpAt.plusSeconds(87), 379_662_880L, 3);
-        archiveVolume(recorder, saveHg, "s2_mc-hunger-games-plugins", dumpAt.plusSeconds(88), 5_055_659L, 1);
-        recorder.end(id, saveHg, RunStep.Outcome.DONE, null);
-
         final long offsite = recorder.begin(id, RunStep.Kind.OFFSITE_COPY, null);
         recorder.offsite(offsite, "9a4f2c1e", 184 * MIB);
         recorder.end(id, offsite, RunStep.Outcome.DONE, null);
         return id;
-    }
-
-    private static void archiveVolume(
-            final RunRecorder recorder,
-            final long step,
-            final String volume,
-            final Instant at,
-            final long bytes,
-            final long seconds) {
-        recorder.archive(
-                step,
-                volume,
-                "nordtal-" + volume + "-" + STAMP.format(at) + ".tar.zst",
-                bytes,
-                Duration.ofSeconds(seconds),
-                true);
     }
 
     private static long seedFailedBackup(final UpdateDirectory runs, final RunRecorder recorder) {

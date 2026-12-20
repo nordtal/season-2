@@ -88,10 +88,6 @@ public interface TermMessages {
         @Describe("The season's game mode played in teams, beside the SMP.")
         MessageRef hungerGames();
 
-        @Name("Kill")
-        @Describe("A player of another team who dies by a player's hand in the Hunger Games.")
-        MessageRef kill(@Arg("n") @Example("2") long n);
-
         @Name("Milestone")
         @Describe("A step on the SMP's milestone track.")
         MessageRef milestone(@Arg("n") @Example("2") long n, @Arg("case") @Example("nominative") Case grammaticalCase);
@@ -103,10 +99,6 @@ public interface TermMessages {
         @Name("Objective")
         @Describe("A task on the SMP that the players finish together.")
         MessageRef objective(@Arg("n") @Example("2") long n, @Arg("case") @Example("nominative") Case grammaticalCase);
-
-        @Name("Participant")
-        @Describe("A player who takes part in the Hunger Games.")
-        MessageRef participant(@Arg("n") @Example("2") long n);
 
         @Name("Period")
         @Describe("A span of days of access bought at once.")
@@ -135,10 +127,6 @@ public interface TermMessages {
         @Name("Station rail")
         @Describe("A rail a player places on the SMP, so a minecart on the rails it joins rides between them.")
         MessageRef stationRail(@Arg("n") @Example("2") long n);
-
-        @Name("Team")
-        @Describe("The players who play the Hunger Games together.")
-        MessageRef team(@Arg("n") @Example("2") long n);
 
         @Name("Waiting room")
         @Describe("The server every player joins first and waits on.")

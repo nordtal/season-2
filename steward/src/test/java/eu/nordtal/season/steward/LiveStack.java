@@ -34,7 +34,6 @@ final class LiveStack {
     private static final String CONTAINERS = """
             caddy         | ghcr.io/nordtal/caddy:3f8f98ea7eba      | healthy | P18DT12H | -     | 0   |   52 | 0.09 | caddy    |  2
             discord-bot   | ghcr.io/nordtal/discord-bot:0.80.0      | healthy | PT4H10M  | -     | 0   |  244 | 0.11 | jvm      |  4
-            hunger-games  | ghcr.io/nordtal/minecraft:0.80.0        | exited  | P4D      | PT46H | 143 |    0 | 0.00 | minecraft| 40
             limbo         | ghcr.io/nordtal/minecraft:0.80.0        | healthy | PT4H10M  | -     | 0   |  988 | 2.09 | limbo    | 24
             limbo-standby | ghcr.io/nordtal/minecraft:0.80.0        | exited  | P2D      | PT4H  | 143 |    0 | 0.00 | limbo    |  8
             migrate       | ghcr.io/nordtal/steward-agent:0.80.0    | exited  | PT4H12M  | PT4H  | 0   |    0 | 0.00 | migrate  |  1
@@ -59,10 +58,6 @@ final class LiveStack {
              "discord-bot": {"restart": "unless-stopped", "labels": {"eu.nordtal.renew": "run",
                "eu.nordtal.section": "Discord", "eu.nordtal.group": "game", "eu.nordtal.stores-in": "postgres",
                "eu.nordtal.secrets": "NORDTAL_BOT_TOKEN"}},
-             "hunger-games": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "paper",
-               "eu.nordtal.plugins": "hunger-games voicechat?", "eu.nordtal.renew": "run",
-               "eu.nordtal.console": "true", "eu.nordtal.backup": "stop", "eu.nordtal.section": "Paper",
-               "eu.nordtal.group": "game", "eu.nordtal.stores-in": "postgres"}},
              "limbo": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "paper",
                "eu.nordtal.plugins": "limbo", "eu.nordtal.renew": "run", "eu.nordtal.console": "true",
                "eu.nordtal.section": "Paper", "eu.nordtal.group": "game", "eu.nordtal.stores-in": "postgres"}},
@@ -73,7 +68,7 @@ final class LiveStack {
              "proxy": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "velocity",
                "eu.nordtal.plugins": "proxy voicechat-velocity?", "eu.nordtal.renew": "run",
                "eu.nordtal.console": "true", "eu.nordtal.section": "Entry", "eu.nordtal.group": "network",
-               "eu.nordtal.entry": "true", "eu.nordtal.reaches": "smp hunger-games limbo",
+               "eu.nordtal.entry": "true", "eu.nordtal.reaches": "smp limbo",
                "eu.nordtal.stores-in": "postgres"}},
              "proxy-standby": {"restart": "unless-stopped", "labels": {"eu.nordtal.standby-of": "proxy"}},
              "smp": {"restart": "unless-stopped", "labels": {"eu.nordtal.server": "paper",
@@ -91,11 +86,7 @@ final class LiveStack {
             """).getAsJsonObject();
 
     /** The volumes a backup saves, by the server that mounts each. */
-    private static final Map<String, List<String>> BACKED_UP = Map.of(
-            "smp",
-            List.of("mc-smp", "mc-smp-plugins"),
-            "hunger-games",
-            List.of("mc-hunger-games", "mc-hunger-games-plugins"));
+    private static final Map<String, List<String>> BACKED_UP = Map.of("smp", List.of("mc-smp", "mc-smp-plugins"));
 
     /** The memory limit Docker reports on every container, the whole host's. */
     static final long HOST_MEMORY = 25_199_894_528L;
@@ -241,11 +232,11 @@ final class LiveStack {
      *
      * Each is a name, a size and how long after the dump the file was last written.
      */
-    private record Run(long dump, long smp, long smpPlugins, long hungerGames, long hungerGamesPlugins) {}
+    private record Run(long dump, long smp, long smpPlugins) {}
 
-    private static final Run NEWEST = new Run(26_892_558L, 4_561_760_232L, 48_920_694L, 379_662_880L, 5_055_659L);
+    private static final Run NEWEST = new Run(26_892_558L, 4_561_760_232L, 48_920_694L);
 
-    private static final Run PREVIOUS = new Run(26_866_514L, 4_482_615_688L, 54_621_438L, 379_662_626L, 5_040_160L);
+    private static final Run PREVIOUS = new Run(26_866_514L, 4_482_615_688L, 54_621_438L);
 
     private static final DateTimeFormatter STAMP =
             DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
@@ -272,8 +263,6 @@ final class LiveStack {
                 dump.plusSeconds(6));
         archive(backups, "s2_mc-smp", dump.plusSeconds(74), 10, run.smp(), scale);
         archive(backups, "s2_mc-smp-plugins", dump.plusSeconds(87), 0, run.smpPlugins(), 1.0);
-        archive(backups, "s2_mc-hunger-games", dump.plusSeconds(87), 1, run.hungerGames(), 1.0);
-        archive(backups, "s2_mc-hunger-games-plugins", dump.plusSeconds(88), 0, run.hungerGamesPlugins(), 1.0);
     }
 
     private static void archive(

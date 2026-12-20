@@ -1,6 +1,5 @@
 package eu.nordtal.season.packrendering.hud;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,26 +15,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
-import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
- * Keeps the three servers' tab list frames alike, since the client carries one across servers.
+ * Keeps the servers' tab list frames alike, since the client carries one across servers.
  *
- * The header is paper-common's document, which every server shows. Each server has a footer document. The SMP's and
- * the Hunger Games' count the players and say the same. Only limbo's differs: everybody there is hidden, so a player
- * count would contradict the list.
+ * The header is paper-common's document, which every server shows. Each server has a footer document. The SMP's
+ * counts the players. Only limbo's differs: everybody there is hidden, so a player count would contradict the list.
  */
 class TabListTest {
 
     private static final String HEADER = "paper-common/src/main/resources/documents/paper-common/tab-header.json";
 
     /** The servers that list their players, each with a footer document. */
-    private static final List<String> COUNTED = List.of(
-            "smp/src/main/resources/documents/smp/tab-footer.json",
-            "hunger-games/src/main/resources/documents/hunger-games/tab-footer.json");
+    private static final List<String> COUNTED = List.of("smp/src/main/resources/documents/smp/tab-footer.json");
 
     private static final String LIMBO_FOOTER = "limbo/src/main/resources/documents/limbo/tab-footer.json";
 
@@ -57,17 +51,14 @@ class TabListTest {
     }
 
     @Test
-    void bothCountingFootersSayTheSame() {
+    void countedFootersCountPlayersOnlineAgainstTheLimit() {
         for (final String language : LANGUAGES) {
-            final Set<String> footers = new TreeSet<>();
             for (final String document : COUNTED) {
                 final String footer = text(document, language);
                 assertTrue(
                         footer.contains("{online}") && footer.contains("{max}"),
                         document + " counts the players online against the network's limit");
-                footers.add(footer);
             }
-            assertEquals(1, footers.size(), "the SMP and the Hunger Games count their players differently");
         }
     }
 

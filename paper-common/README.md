@@ -5,7 +5,7 @@ API that a facility wraps anywhere else.
 
 | facility          | purpose                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------- |
-| `NordtalPlugin`   | The start and stop of smp, hunger-games and limbo.                                 |
+| `NordtalPlugin`   | The start and stop of smp and limbo.                                               |
 | `PaperScheduler`  | A `Scheduler` for off-thread work, with `onMain`, `onMainAfter` and `onMainEvery`. |
 | `hud()`           | The boss bar `HudLine`s of each player, rendered four times a second.              |
 | `Menu`, `Menus`   | Chest inventory windows with a `MenuTitle`.                                        |
@@ -30,7 +30,7 @@ fails.
 A plugin adds settings, bundles and features in `prepare()`, `enable()` and `disable()`. It greets a
 player in `languageKnown`, one tick after the join.
 
-The base registers the plugin's root command (`/smp`, `/hg`) only if the plugin adds subcommands.
+The base registers the plugin's root command (`/smp`) only if the plugin adds subcommands.
 Admin subcommands answer the console only. The inbox runs the same actions. Both report through one
 `Answer`: done, refused or failed. A done or failed answer and the tab list's header are
 documents (`DocumentSpec.game`), sent with `reply`. A refusal stays a key, which `refuse` paints as a

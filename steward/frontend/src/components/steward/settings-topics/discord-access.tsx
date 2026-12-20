@@ -25,7 +25,6 @@ const BINDING_KEYS = [
   "link-channel",
   "status-channel",
   "announcement-channel",
-  "hunger-games-channel",
 ] as const
 
 const HIGHLIGHT_CLASS =
@@ -102,7 +101,6 @@ function DiscordAccessLanguages({
         tag,
         "role-name": "",
         "link-channel": "",
-        "hunger-games-channel": "",
         "status-channel": "",
         "announcement-channel": "",
         category: "",
@@ -255,12 +253,6 @@ function DiscordAccessLanguages({
                 <ReferenceSetting group={access} path={at("link-channel")} width="full" />
                 <ReferenceSetting group={access} path={at("status-channel")} width="full" />
                 <ReferenceSetting group={access} path={at("announcement-channel")} width="full" />
-                <ReferenceSetting
-                  group={access}
-                  path={at("hunger-games-channel")}
-                  width="full"
-                  className="@inspector-fields/inspector-fields:col-span-2"
-                />
               </div>
             )}
           </>

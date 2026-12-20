@@ -88,6 +88,10 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "useGameAction is a mutation and useTranslationBlocks enriches the already loaded texts with custom building blocks; the page waited for the texts.",
   ],
   [
+    "components/steward/game-actions.tsx",
+    "useGameAction is a mutation behind ActionDialog. Nothing here waits to draw.",
+  ],
+  [
     "components/steward/game-item.tsx",
     "The catalogue only names an item's enchantments and translated text, which show by their id until it arrives;" +
       " the tile or dialog that draws the item waited for its group.",

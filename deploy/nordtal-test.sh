@@ -449,7 +449,7 @@ done
 ok "the three finished statuses end it and nothing else does"
 
 # The scope shape matches the constraint of the database.
-for good in smp limbo smp,limbo hunger-games steward; do
+for good in smp limbo smp,limbo discord-bot steward; do
     update_scope_ok "$good" || bad "$good was refused"
 done
 for wrong in "" " " SMP "smp," ",smp" "smp,,limbo" "smp limbo" "../smp" "smp;"; do

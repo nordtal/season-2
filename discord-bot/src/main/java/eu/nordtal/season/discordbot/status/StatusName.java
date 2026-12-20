@@ -1,6 +1,5 @@
 package eu.nordtal.season.discordbot.status;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.network.NetworkSnapshot;
 import eu.nordtal.season.discordbot.StoredDocuments;
@@ -20,13 +19,12 @@ public final class StatusName {
 
     private static final int FINAL_HOUR_STEP_MINUTES = 10;
 
-    /** What the name shows, in the order of the gate: not launched, then maintenance, then the mode. */
+    /** What the name shows, in the order of the gate: not launched, then maintenance, then open. */
     enum Shown {
         CLOSED,
         COUNTDOWN,
         MAINTENANCE,
-        SMP,
-        HUNGER_GAMES
+        SMP
     }
 
     /** Which step of the countdown before the launch the name shows. */
@@ -38,19 +36,13 @@ public final class StatusName {
         NONE
     }
 
-    /**
-     * @param playing whether a game of the {@code hunger-games} has eliminated anyone yet
-     * @param teams the teams registered for the round, or left in its game
-     * @param players the players alive in the game, or the players the {@code smp} has seen
-     */
+    /** @param players the players the {@code smp} has seen */
     record Status(
             @Example("smp") Shown state,
             @Example("days") Countdown countdown,
             @Example("3") long days,
             @Example("5") long hours,
             @Example("40") long minutes,
-            boolean playing,
-            @Example("12") long teams,
             @Example("31") long players) {}
 
     static final DocumentSpec<Status> STATUS = DocumentSpec.channelName(
@@ -64,25 +56,19 @@ public final class StatusName {
         return switch (season.opening(now)) {
             case CLOSED -> Shown.CLOSED;
             case COUNTDOWN -> Shown.COUNTDOWN;
-            case LAUNCHED -> {
-                if (season.maintenance()) {
-                    yield Shown.MAINTENANCE;
-                }
-                yield season.mode() == SeasonMode.SMP ? Shown.SMP : Shown.HUNGER_GAMES;
-            }
+            case LAUNCHED -> season.maintenance() ? Shown.MAINTENANCE : Shown.SMP;
         };
     }
 
     /** Returns whether the name for {@code season} at {@code now} reads the counts. */
     static boolean needsCounts(final SeasonState season, final Instant now) {
-        final Shown shown = shown(season, now);
-        return shown == Shown.SMP || shown == Shown.HUNGER_GAMES;
+        return shown(season, now) == Shown.SMP;
     }
 
     /**
      * Returns the channel name, which is never empty and never longer than Discord allows.
      *
-     * @param snapshot the counts, which only an open {@code smp} or {@code hunger-games} reads
+     * @param snapshot the counts, which only an open {@code smp} reads
      */
     public static String render(
             final DocumentRenderer documents,
@@ -94,26 +80,17 @@ public final class StatusName {
         return documents.plain(
                 STATUS,
                 switch (shown(season, now)) {
-                    case CLOSED -> counts(Shown.CLOSED, false, 0, 0);
+                    case CLOSED -> counts(Shown.CLOSED, 0);
                     case COUNTDOWN ->
-                        launch == null ? counts(Shown.CLOSED, false, 0, 0) : countdown(Duration.between(now, launch));
-                    case MAINTENANCE -> counts(Shown.MAINTENANCE, false, 0, 0);
-                    case SMP -> counts(Shown.SMP, false, 0, snapshot.smpPlayers());
-                    case HUNGER_GAMES -> hungerGames(snapshot);
+                        launch == null ? counts(Shown.CLOSED, 0) : countdown(Duration.between(now, launch));
+                    case MAINTENANCE -> counts(Shown.MAINTENANCE, 0);
+                    case SMP -> counts(Shown.SMP, snapshot.smpPlayers());
                 },
                 locale);
     }
 
-    /** Before the first elimination the name counts the registered teams, after it those still in. */
-    private static Status hungerGames(final NetworkSnapshot snapshot) {
-        if (snapshot.hgEliminated() > 0) {
-            return counts(Shown.HUNGER_GAMES, true, snapshot.hgTeamsAlive(), snapshot.hgAlive());
-        }
-        return counts(Shown.HUNGER_GAMES, false, snapshot.hgTeams(), 0);
-    }
-
-    private static Status counts(final Shown shown, final boolean playing, final long teams, final long players) {
-        return new Status(shown, Countdown.NONE, 0, 0, 0, playing, teams, players);
+    private static Status counts(final Shown shown, final long players) {
+        return new Status(shown, Countdown.NONE, 0, 0, 0, players);
     }
 
     private static Status countdown(final Duration remaining) {
@@ -132,6 +109,6 @@ public final class StatusName {
     }
 
     private static Status step(final Countdown countdown, final long days, final long hours, final long minutes) {
-        return new Status(Shown.COUNTDOWN, countdown, days, hours, minutes, false, 0, 0);
+        return new Status(Shown.COUNTDOWN, countdown, days, hours, minutes, 0);
     }
 }

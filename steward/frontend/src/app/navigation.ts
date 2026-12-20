@@ -32,7 +32,6 @@ export type NavGroup = {
 
 /** The task sidebar: top, Network (plus configured game modes), Content, People, System. */
 export function navigation(services?: readonly Pick<Service, "service">[]): NavGroup[] {
-  const hasHungerGames = services?.some((row) => row.service === "hunger-games") ?? false
   const hasDiscordBot = services?.some((row) => row.service === "discord-bot") ?? false
   return [
     {
@@ -96,21 +95,6 @@ export function navigation(services?: readonly Pick<Service, "service">[]): NavG
           shortcut: "g m",
           keywords: ["smp", "survival", "console", "plugins", "settings"],
         },
-        ...(hasHungerGames
-          ? [
-              {
-                id: "service-hunger-games",
-                label: serviceTitle("hunger-games"),
-                to: "/services/$name" as const,
-                params: { name: "hunger-games" },
-                note: t("steward.shell.service-note", { name: serviceTitle("hunger-games") }),
-                icon: serviceGlyph("hunger-games"),
-                service: "hunger-games",
-                shortcut: "g h",
-                keywords: ["hunger games", "hunger-games", "hg", "event", "console", "plugins", "settings"],
-              },
-            ]
-          : []),
         {
           id: "service-limbo",
           label: serviceTitle("limbo"),

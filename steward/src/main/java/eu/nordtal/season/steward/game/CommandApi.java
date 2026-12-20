@@ -14,7 +14,6 @@ import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.inbox.AreaShape;
 import eu.nordtal.season.database.inbox.BotRequest;
 import eu.nordtal.season.database.inbox.DocumentPreview;
-import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.InboxStatus;
 import eu.nordtal.season.database.inbox.MessagePreview;
@@ -114,15 +113,6 @@ public final class CommandApi {
             @Nullable DiscordId subject,
             @Nullable JournalDetail detail) {}
 
-    /** Writes the request to the Hunger Games inbox with a journal line and returns its name. */
-    String submit(
-            final Context ctx,
-            final HungerGamesRequest request,
-            final JournalAction action,
-            final @Nullable JournalDetail detail) {
-        return "hunger_games:" + submit(ctx, data.hungerGames(), request, new Line(action, null, detail));
-    }
-
     private <P> long submit(final Context ctx, final Inbox<P> inbox, final P request, final Line line) {
         final DiscordAuth.Account who = accounts.apply(ctx);
         final Request<P> asked = inbox.submit(
@@ -144,8 +134,7 @@ public final class CommandApi {
                 ctx,
                 preview.shown(),
                 admin -> new BotRequest.PreviewMessage(admin, preview),
-                player -> new SmpRequest.PreviewMessage(player, preview),
-                player -> new HungerGamesRequest.PreviewMessage(player, preview));
+                player -> new SmpRequest.PreviewMessage(player, preview));
     }
 
     /** Writes the request for an admin's preview of a drafted document and returns its name. */
@@ -154,8 +143,7 @@ public final class CommandApi {
                 ctx,
                 preview.shown(),
                 admin -> new BotRequest.PreviewDocument(admin, preview),
-                player -> new SmpRequest.PreviewDocument(player, preview),
-                player -> new HungerGamesRequest.PreviewDocument(player, preview));
+                player -> new SmpRequest.PreviewDocument(player, preview));
     }
 
     /** Writes the request that sends the admin a rendered announcement test and returns its name. */
@@ -182,8 +170,7 @@ public final class CommandApi {
             final Context ctx,
             final Display shown,
             final Function<DiscordId, BotRequest> bot,
-            final Function<PlayerId, SmpRequest> smp,
-            final Function<PlayerId, HungerGamesRequest> games) {
+            final Function<PlayerId, SmpRequest> smp) {
         final DiscordAuth.Account who = accounts.apply(ctx);
         final DiscordId admin = DiscordId.of(who.id());
         if (MessagesApi.PreviewTarget.of(shown) == MessagesApi.PreviewTarget.DISCORD) {
@@ -192,7 +179,6 @@ public final class CommandApi {
         final PlayerId player = linked(admin);
         return switch (serverOf(player)) {
             case Topology.SMP -> "smp:" + ask(who, data.smp(), smp.apply(player));
-            case Topology.HUNGER_GAMES -> "hunger_games:" + ask(who, data.hungerGames(), games.apply(player));
             default -> throw new RequestRefused(409, ANSWER.previewOffline());
         };
     }
@@ -628,8 +614,6 @@ public final class CommandApi {
                 ctx.json(announced(id, Long.parseLong(name[1]), name[2]));
             } else if (name.length == 2 && name[0].equals("smp")) {
                 ctx.json(settled(data.smp(), id, Long.parseLong(name[1])));
-            } else if (name.length == 2 && name[0].equals("hunger_games")) {
-                ctx.json(settled(data.hungerGames(), id, Long.parseLong(name[1])));
             } else if (name.length == 2 && name[0].equals("bot")) {
                 ctx.json(sent(id, Long.parseLong(name[1])));
             } else {

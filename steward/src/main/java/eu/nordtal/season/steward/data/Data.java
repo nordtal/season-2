@@ -4,7 +4,6 @@ import eu.nordtal.season.database.access.AccessDirectory;
 import eu.nordtal.season.database.announce.AnnouncementBook;
 import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.inbox.BotRequest;
-import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.SmpRequest;
 import eu.nordtal.season.database.journal.JournalStream;
@@ -38,7 +37,6 @@ public final class Data {
     private final AccessDirectory access;
     private final OnlineRoster roster;
     private final Inbox<SmpRequest> smp;
-    private final Inbox<HungerGamesRequest> hungerGames;
     private final Inbox<BotRequest> bot;
     private final AnnouncementBook announcements;
     private final PublishedPackStore publishedPacks;
@@ -57,7 +55,6 @@ public final class Data {
         this.access = AccessDirectory.using(database.dataSource(), clock);
         this.roster = OnlineRoster.using(database.dataSource(), clock);
         this.smp = Inbox.over(database.dataSource(), SmpRequest.TABLE);
-        this.hungerGames = Inbox.over(database.dataSource(), HungerGamesRequest.TABLE);
         this.bot = Inbox.over(database.dataSource(), BotRequest.TABLE);
         this.announcements = AnnouncementBook.using(database.dataSource());
         this.publishedPacks = PublishedPackStore.using(database.dataSource());
@@ -117,10 +114,6 @@ public final class Data {
 
     public Inbox<SmpRequest> smp() {
         return smp;
-    }
-
-    public Inbox<HungerGamesRequest> hungerGames() {
-        return hungerGames;
     }
 
     public Inbox<BotRequest> bot() {

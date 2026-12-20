@@ -183,14 +183,14 @@ class TopologyTest {
     }
 
     @Test
-    void neitherBackendRefusesToStartOverAMissingVoiceChatJar() {
+    void theBackendDoesNotRefuseToStartOverAMissingVoiceChatJar() {
         // Voice chat needs a client mod, so a missing jar costs a quiet evening while a guard entry costs the server.
-        for (final String name : List.of(Topology.SMP, Topology.HUNGER_GAMES)) {
-            final Topology.Service service = server(name);
+        final Topology.Service service = server(Topology.SMP);
 
-            assertTrue(service.plugins().contains(Topology.VOICE_CHAT), name + " no longer runs voice chat at all");
-            assertTrue(service.optional().contains(Topology.VOICE_CHAT), name + " refuses to start without voice chat");
-        }
+        assertTrue(service.plugins().contains(Topology.VOICE_CHAT), Topology.SMP + " no longer runs voice chat at all");
+        assertTrue(
+                service.optional().contains(Topology.VOICE_CHAT),
+                Topology.SMP + " refuses to start without voice chat");
     }
 
     @Test
@@ -429,9 +429,9 @@ class TopologyTest {
     }
 
     @Test
-    void exactlyTheFourMinecraftServicesHavePluginsAndTwoOfThemAStandby() {
+    void exactlyTheThreeMinecraftServicesHavePluginsAndTwoOfThemAStandby() {
         assertEquals(
-                List.of(Topology.PROXY, Topology.LIMBO, Topology.HUNGER_GAMES, Topology.SMP),
+                List.of(Topology.PROXY, Topology.LIMBO, Topology.SMP),
                 SERVERS.stream().map(Topology.Service::name).toList(),
                 "the proxy comes first: a report reads best in that order");
         assertEquals(List.of("proxy-standby", "limbo-standby"), TOPOLOGY.standbys());

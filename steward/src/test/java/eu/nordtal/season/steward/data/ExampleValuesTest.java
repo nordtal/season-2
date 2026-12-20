@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
-import eu.nordtal.season.database.RoundSeed;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.setting.SettingStore;
 import java.sql.SQLException;
@@ -36,7 +35,7 @@ class ExampleValuesTest {
 
     @BeforeEach
     void emptyTables() {
-        sql("TRUNCATE account_link, discord_user, registration, hg_game, setting_override CASCADE");
+        sql("TRUNCATE account_link, discord_user, setting_override CASCADE");
     }
 
     @Test
@@ -45,7 +44,6 @@ class ExampleValuesTest {
 
         assertEquals(Map.of("name", "Steve"), examples.get("player"));
         assertEquals(Map.of("name", "@Ada"), examples.get("discord-member"));
-        assertEquals(Map.of("name", "Nordlichter"), examples.get("team"));
         assertEquals(Map.of("name", "smp"), examples.get("service"));
         assertFalse(
                 examples.containsKey("milestone"),
@@ -80,15 +78,6 @@ class ExampleValuesTest {
                 Map.of("name", "Other"),
                 new ExampleValues(dataSource).of(DiscordId.of("5"), "Ada").get("player"),
                 "an admin without a link gets a real player rather than the fallback");
-    }
-
-    @Test
-    void realTeam() {
-        final RoundSeed seed = new RoundSeed(owner);
-        seed.team(seed.round("OPEN"), "Eisbären");
-
-        final Map<String, Map<String, String>> examples = new ExampleValues(dataSource).of(DiscordId.of("1"), "Ada");
-        assertEquals(Map.of("name", "Eisbären"), examples.get("team"));
     }
 
     private static void sql(final String statement) {

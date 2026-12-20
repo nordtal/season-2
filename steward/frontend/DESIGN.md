@@ -191,7 +191,7 @@ the build. _(checked in `shortcuts-are-listed.test.ts`)_
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `Ctrl/Cmd + K`                          | Open command palette                                                                                                |
 | `Ctrl/Cmd + B`                          | Toggle sidebar and icon rail                                                                                        |
-| `G` then a letter                       | Go to a sidebar page, `G H` to the Hunger Games                                                                     |
+| `G` then a letter                       | Go to a sidebar page, `G O` to Overview                                                                             |
 | `Ctrl/Cmd + S`                          | Save the draft changed last, or jump to its first error                                                             |
 | `Ctrl/Cmd + F`                          | Find in the service console                                                                                         |
 | `Ctrl/Cmd + Enter`                      | Save and open the next filtered item on Translations                                                                |

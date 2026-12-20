@@ -69,26 +69,6 @@
           }
         }
       ]
-    },
-    {
-      "type": "TEXT",
-      "when": "state=hunger-games",
-      "lines": [
-        {
-          "text": {
-            "en": "{teams} {@terms.team, n=teams} registered",
-            "de": "{teams} {@terms.team, n=teams} angemeldet"
-          },
-          "when": "!playing"
-        },
-        {
-          "text": {
-            "en": "{teams} {@terms.team, n=teams} left, {players} {@terms.participant, n=players} alive",
-            "de": "{teams} {@terms.team, n=teams} übrig, {players} {@terms.participant, n=players} am Leben"
-          },
-          "when": "playing"
-        }
-      ]
     }
   ]
 }

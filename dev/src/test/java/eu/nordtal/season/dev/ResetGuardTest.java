@@ -10,7 +10,7 @@ class ResetGuardTest {
 
     @Test
     void everyServerThatRunsOneOfOurPluginsIsResettable() {
-        for (final String service : List.of("proxy", "limbo", "hunger-games", "smp")) {
+        for (final String service : List.of("proxy", "limbo", "smp")) {
             assertTrue(ResetGuard.known(service), service);
         }
     }

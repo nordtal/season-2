@@ -6,9 +6,7 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.language.Locales;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.DatabaseMessages;
-import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
-import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.InboxStatus;
 import eu.nordtal.season.database.inbox.Outcome;
@@ -17,7 +15,6 @@ import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.database.inbox.SettingsChange;
 import eu.nordtal.season.database.inbox.SmpRequest;
 import eu.nordtal.season.database.setting.SettingRule;
-import eu.nordtal.season.internalapi.agent.Topology;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.spec.MessageSchema;
 import java.time.Duration;
@@ -82,23 +79,6 @@ class InboxTrialIntegrationTest {
     }
 
     @Test
-    void aHungerGamesServerThatDoesNotAnswerHasItsQuestionWithdrawnByStewardsOwnRole() {
-        final DataSource steward = fresh.dataSourceAs(DatabaseRole.STEWARD);
-        final Inbox<HungerGamesRequest> hungerGames = Inbox.over(steward, HungerGamesRequest.TABLE);
-        final InboxTrial trial = new InboxTrial(Inbox.over(steward, SmpRequest.TABLE), hungerGames, clock(() -> {}));
-
-        final ServerTrial.Verdict verdict = trial.ask(Topology.HUNGER_GAMES, CHANGE, Actor.STEWARD);
-
-        assertEquals(ServerTrial.Verdict.Kind.UNANSWERED, verdict.kind());
-        assertEquals(
-                List.of(InboxStatus.CANCELLED),
-                hungerGames.recent(HungerGamesRequest.CheckSettings.class, 5).stream()
-                        .map(Request::status)
-                        .toList(),
-                "hunger-games finds no question to answer when it starts later");
-    }
-
-    @Test
     void aServiceWithoutAnInboxIsNotAsked() {
         assertEquals(
                 ServerTrial.Verdict.Kind.UNASKED,
@@ -107,7 +87,7 @@ class InboxTrialIntegrationTest {
 
     /** Builds the trial whose first pause lets the server claim the question and answer it with {@code answer}. */
     private InboxTrial trial(final @Nullable Consumer<Request<SmpRequest>> answer) {
-        return new InboxTrial(smp, Inbox.over(database, HungerGamesRequest.TABLE), clock(() -> {
+        return new InboxTrial(smp, clock(() -> {
             if (answer != null) {
                 server.claim().ifPresent(answer);
             }

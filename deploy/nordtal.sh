@@ -77,7 +77,6 @@ REQUIRED=(
     POSTGRES_DISCORD_BOT_PASSWORD
     POSTGRES_PROXY_PASSWORD
     POSTGRES_LIMBO_PASSWORD
-    POSTGRES_HUNGER_GAMES_PASSWORD
     POSTGRES_SMP_PASSWORD
     POSTGRES_STEWARD_PASSWORD
     VELOCITY_FORWARDING_SECRET
@@ -104,11 +103,9 @@ DATA_DIRS=(
     "bunq-context"
     "mc-proxy"
     "mc-limbo"
-    "mc-hunger-games"
     "mc-smp"
     "mc-proxy-plugins"
     "mc-limbo-plugins"
-    "mc-hunger-games-plugins"
     "mc-smp-plugins"
     "pack"
     "map-tiles"
@@ -594,7 +591,6 @@ GENERATED=(
     POSTGRES_DISCORD_BOT_PASSWORD
     POSTGRES_PROXY_PASSWORD
     POSTGRES_LIMBO_PASSWORD
-    POSTGRES_HUNGER_GAMES_PASSWORD
     POSTGRES_SMP_PASSWORD
     POSTGRES_STEWARD_PASSWORD
     VELOCITY_FORWARDING_SECRET
@@ -886,7 +882,6 @@ generate_secrets() {
     set_secret POSTGRES_DISCORD_BOT_PASSWORD 24
     set_secret POSTGRES_PROXY_PASSWORD 24
     set_secret POSTGRES_LIMBO_PASSWORD 24
-    set_secret POSTGRES_HUNGER_GAMES_PASSWORD 24
     set_secret POSTGRES_SMP_PASSWORD 24
     set_secret POSTGRES_STEWARD_PASSWORD 24
     set_secret VELOCITY_FORWARDING_SECRET 24

@@ -5,19 +5,12 @@ import java.sql.SQLException;
 import org.jdbi.v3.core.mapper.RowMapper;
 import org.jdbi.v3.core.statement.StatementContext;
 
-/** Maps the row of {@link SnapshotDao#snapshot(String)}, reading NULL as zero or empty, and computes Alive. */
+/** Maps the row of {@link SnapshotDao#snapshot()}, reading NULL as zero or empty. */
 public final class SnapshotMapper implements RowMapper<NetworkSnapshot> {
 
     @Override
     public NetworkSnapshot map(final ResultSet rs, final StatementContext ctx) throws SQLException {
-        final int participants = rs.getInt("hg_participants");
-        final int eliminated = rs.getInt("hg_eliminated");
         return new NetworkSnapshot(
-                rs.getInt("hg_teams"),
-                rs.getInt("hg_teams_alive"),
-                participants,
-                Math.max(0, participants - eliminated),
-                eliminated,
                 text(rs, "smp_milestone"),
                 rs.getInt("smp_progress"),
                 rs.getInt("smp_milestones_done"),

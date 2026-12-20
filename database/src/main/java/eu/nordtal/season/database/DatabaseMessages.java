@@ -94,19 +94,6 @@ public interface DatabaseMessages {
         MessageRef milestoneNotActive(
                 @Arg("key") @Example("the-end") String key, @Arg("active") @Example("the-nether") String active);
 
-        @Name("No game")
-        MessageRef noGame();
-
-        @Name("Wrong state")
-        MessageRef wrongState(@Arg("state") @Example("running") String state);
-
-        @Name("Below the hard minimum")
-        MessageRef belowHardMinimum(@Arg("minimum") @Example("4") long minimum, @Arg("count") @Example("3") long count);
-
-        @Name("Below the recommended minimum")
-        MessageRef belowSoftMinimum(
-                @Arg("count") @Example("10") long count, @Arg("minimum") @Example("16") long minimum);
-
         @Name("Player not here")
         @Shown(Display.STEWARD)
         MessageRef notHere();

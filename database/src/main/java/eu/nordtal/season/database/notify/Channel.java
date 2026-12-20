@@ -20,7 +20,7 @@ public enum Channel {
      */
     ADMIN("nordtal_admin"),
 
-    /** A request in the inbox of a Minecraft server changed. smp, hunger-games and steward listen. */
+    /** A request in the inbox of a Minecraft server changed. smp and steward listen. */
     SERVER("nordtal_server"),
 
     /**
@@ -37,12 +37,6 @@ public enum Channel {
 
     /** A request in the bot's inbox changed. discord-bot listens. */
     BOT("nordtal_bot"),
-
-    /**
-     * A Hunger Games round, team, member, game or event row was written. discord-bot and hunger-games emit.
-     * The proxy listens, for its server list.
-     */
-    HUNGER_GAMES("nordtal_hunger_games"),
 
     /** The SMP track, its progress or the aura board changed. smp emits and its surfaces listen. */
     SMP("nordtal_smp"),

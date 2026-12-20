@@ -17,7 +17,7 @@ import { serviceTitle } from "@/lib/words"
 
 export type OnlinePlayer = { uuid?: string; name?: string }
 
-const SERVERS = ["limbo", "limbo-standby", "hunger-games", "smp"] as const
+const SERVERS = ["limbo", "limbo-standby", "smp"] as const
 
 export type Online = {
   /** `undefined` means that nobody has reported a single authoritative total. */

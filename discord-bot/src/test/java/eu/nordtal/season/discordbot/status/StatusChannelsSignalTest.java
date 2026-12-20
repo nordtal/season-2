@@ -47,8 +47,7 @@ class StatusChannelsSignalTest {
         final JDA jda = (JDA) Proxy.newProxyInstance(
                 JDA.class.getClassLoader(), new Class<?>[] {JDA.class}, (proxy, method, args) -> null);
         final GuildLanguages languages = GuildLanguages.of(
-                List.of(new GuildLanguages.Language("en", "English", "", "", statusChannel)),
-                new Languages(List.of("en")));
+                List.of(new GuildLanguages.Language("en", "English", "", statusChannel)), new Languages(List.of("en")));
         return new StatusChannels(
                 jda,
                 languages,
@@ -83,12 +82,12 @@ class StatusChannelsSignalTest {
     }
 
     @Test
-    void followingWaitsOnTheSeasonAndOnTheRoundsTeamsAndGames() {
+    void followingWaitsOnTheSeason() {
         final SignalHub hub = hub();
 
         channels("100").follow(hub, scheduler, Runnable::run);
 
-        assertEquals(EnumSet.of(Channel.SEASON, Channel.HUNGER_GAMES), hub.channels());
+        assertEquals(EnumSet.of(Channel.SEASON), hub.channels());
     }
 
     @Test

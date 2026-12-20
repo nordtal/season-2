@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.inbox.BankRequest;
 import eu.nordtal.season.database.inbox.BotRequest;
-import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.InboxStatus;
 import eu.nordtal.season.database.inbox.Request;
@@ -72,7 +71,6 @@ class InboxAnswerUpgradeIntegrationTest {
 
         final Inbox<BotRequest> bot = Inbox.over(upgraded.dataSource(), BotRequest.TABLE);
         final Inbox<SmpRequest> smp = Inbox.over(upgraded.dataSource(), SmpRequest.TABLE);
-        final Inbox<HungerGamesRequest> games = Inbox.over(upgraded.dataSource(), HungerGamesRequest.TABLE);
         final Inbox<BankRequest> bank = Inbox.over(upgraded.dataSource(), BankRequest.TABLE);
         final Request<BotRequest> failed = bot.find(5).orElseThrow();
         assertAll(
@@ -104,9 +102,6 @@ class InboxAnswerUpgradeIntegrationTest {
                 () -> assertEquals(
                         Optional.of(ServerRefusal.MILESTONE_NOT_ACTIVE.with("wood", "stone")),
                         smp.find(1).orElseThrow().refusal()),
-                () -> assertEquals(
-                        Optional.of(ServerRefusal.BELOW_HARD_MINIMUM.with(4, 2)),
-                        games.find(1).orElseThrow().refusal()),
                 () -> assertEquals(
                         List.of(
                                 Optional.of(new BankRequest.OpenTab.Answer(4242L)),

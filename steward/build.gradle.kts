@@ -351,7 +351,7 @@ tasks.named<JavaExec>("run") {
 dependencies {
     "glyphManifest"(project(":resource-pack", "glyphManifest"))
 
-    listOf(":smp", ":hunger-games", ":limbo", ":proxy", ":discord-bot", ":paper-common", ":display-tags").forEach {
+    listOf(":smp", ":limbo", ":proxy", ":discord-bot", ":paper-common", ":display-tags").forEach {
         "settingSpecs"(project(it))
     }
     "settingSpecs"(libs.paper.api)

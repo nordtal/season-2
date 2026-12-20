@@ -48,7 +48,6 @@ public final class SystemLines implements Listener {
     static final DocumentSpec<Said> CHAT_LINE = line("chat-line", Said.class).titled("Chat line");
     static final DocumentSpec<Who> JOIN = line("join", Who.class).titled("Player joined");
     static final DocumentSpec<Who> LEAVE = line("leave", Who.class).titled("Player left");
-    /** Also the hunger games kill feed. */
     static final DocumentSpec<Died> DEATH = line("death", Died.class).titled("Death");
 
     static final DocumentSpec<Earned> ADVANCEMENT =
@@ -122,7 +121,7 @@ public final class SystemLines implements Listener {
                 viewer -> true);
     }
 
-    /** Announces a system line from outside a Bukkit event, for example an offline Hunger Games kill. */
+    /** Announces a system line from outside a Bukkit event. */
     public void announce(final Sent<?> line) {
         broadcast(line, viewer -> true);
     }

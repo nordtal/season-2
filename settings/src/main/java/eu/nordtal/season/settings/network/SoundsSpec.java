@@ -11,7 +11,7 @@ import eu.nordtal.season.spec.annotation.Order;
 @ConfigSpec
 public interface SoundsSpec {
 
-    /** Something small went right: an objective handed in, a kill, or a team marked ready. */
+    /** Something small went right: an objective handed in or aura earned. */
     @Order(1)
     @Name("Small success")
     @Key("small-success")
@@ -20,7 +20,7 @@ public interface SoundsSpec {
         return DefaultSounds.SMALL_SUCCESS;
     }
 
-    /** Something that took work: a milestone finished, a duel or a game won, or a wheel prize. */
+    /** Something that took work: a milestone finished, a duel won, or a wheel prize. */
     @Order(2)
     @Name("Big success")
     @Key("big-success")
@@ -29,7 +29,7 @@ public interface SoundsSpec {
         return DefaultSounds.BIG_SUCCESS;
     }
 
-    /** The server said no: spawn ground, not registered, or nothing to show. */
+    /** The server said no: spawn ground or nothing to show. */
     @Order(3)
     @Name("Refused")
     @Key("refused")
@@ -38,7 +38,7 @@ public interface SoundsSpec {
         return DefaultSounds.REFUSED;
     }
 
-    /** Something was taken: a duel lost, aura lost to a death, or eliminated from a game. */
+    /** Something was taken: a duel lost or aura lost to a death. */
     @Order(4)
     @Name("Loss")
     @Key("loss")
@@ -74,7 +74,7 @@ public interface SoundsSpec {
         return DefaultSounds.SELECT;
     }
 
-    /** Going somewhere: the duel arena, a spawn tower. */
+    /** Going somewhere: the duel arena or a station. */
     @Order(8)
     @Name("Travel")
     @Key("travel")
@@ -83,7 +83,7 @@ public interface SoundsSpec {
         return DefaultSounds.TRAVEL;
     }
 
-    /** One tick of a clock running out: a duel start, a game countdown, a border shrink. */
+    /** One tick of a clock running out: a duel start or a restart countdown. */
     @Order(9)
     @Name("Countdown tick")
     @Key("countdown-tick")
@@ -92,7 +92,7 @@ public interface SoundsSpec {
         return DefaultSounds.COUNTDOWN_TICK;
     }
 
-    /** Heard by everyone: a milestone finished or a game won by somebody else, or a loot refill. */
+    /** Heard by everyone: a milestone finished by somebody else. */
     @Order(10)
     @Name("Network event")
     @Key("network-event")

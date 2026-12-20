@@ -27,7 +27,7 @@ public enum Topic {
     /** The proxy-applied effective gate and scoped presence counts. */
     GATE(true),
 
-    /** The SMP track and the Hunger Games round. */
+    /** The SMP track. */
     GAMES(false),
 
     /** Every published group of settings and the stored overrides. */
@@ -102,14 +102,7 @@ public enum Topic {
             case PEOPLE -> Set.of(Channel.ADMIN, Channel.PAYMENT, Channel.IDENTITY, Channel.BOT, Channel.SEASON);
             case SEASON, GATE -> Set.of(Channel.SEASON, Channel.UPDATE);
             case SERVICES -> Set.of(Channel.SEASON, Channel.UPDATE, Channel.SETTINGS);
-            case GAMES ->
-                Set.of(
-                        Channel.SMP,
-                        Channel.HUNGER_GAMES,
-                        Channel.SERVER,
-                        Channel.SETTINGS,
-                        Channel.SETTING_META,
-                        Channel.MESSAGES);
+            case GAMES -> Set.of(Channel.SMP, Channel.SERVER, Channel.SETTINGS, Channel.SETTING_META, Channel.MESSAGES);
             case SETTINGS -> Set.of(Channel.SETTINGS, Channel.SETTING_META);
             case HOST, METRICS, BACKUP_DESTINATIONS -> Set.of();
             case ALERTS -> Set.of(Channel.ALERT, Channel.UPDATE);

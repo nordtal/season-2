@@ -53,7 +53,7 @@ describe("volumeLabel", () => {
     expect(volumeLabel("nordtal-s2_mc-smp")).toBe("SMP")
     expect(volumeLabel("s2_mc-smp")).toBe("SMP")
     expect(volumeLabel("s2_mc-smp-plugins")).toBe("SMP plugins")
-    expect(volumeLabel("nordtal-s2_mc-hunger-games-plugins")).toBe("Hunger Games plugins")
+    expect(volumeLabel("nordtal-s2_mc-limbo-plugins")).toBe("Limbo plugins")
     expect(volumeLabel("s2_mc-limbo")).toBe("Limbo")
   })
 })

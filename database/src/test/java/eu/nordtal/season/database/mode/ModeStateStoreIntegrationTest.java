@@ -81,9 +81,7 @@ class ModeStateStoreIntegrationTest {
                 List.of("minecraft:dirt"),
                 back.stacks().stream().map(Stack::item).toList());
 
-        final ModeStateStore hungerGames = ModeStateStore.using(database.dataSourceAs(DatabaseRole.HUNGER_GAMES));
-        assertTrue(hungerGames
-                .swap("hunger-games", PLAYER, Mode.CREATIVE, new State(0, 0f, List.of()), Mode.SURVIVAL)
+        assertTrue(smp.swap("other", PLAYER, Mode.CREATIVE, new State(0, 0f, List.of()), Mode.SURVIVAL)
                 .isEmpty());
     }
 
@@ -123,7 +121,7 @@ class ModeStateStoreIntegrationTest {
                 held.state().stacks().stream().map(Stack::item).toList());
         assertTrue(store.arrive("smp", PLAYER).isEmpty(), "the server holds the state once it arrived");
         assertEquals(Status.HELD, store.states(PLAYER).getFirst().status());
-        assertTrue(store.arrive("hunger-games", PLAYER).isEmpty());
+        assertTrue(store.arrive("other", PLAYER).isEmpty());
     }
 
     @Test

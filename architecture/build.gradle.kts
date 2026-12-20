@@ -18,7 +18,6 @@ val checkedModules =
         ":paper-common",
         ":display-tags",
         ":limbo",
-        ":hunger-games",
         ":smp",
         ":proxy",
         ":discord-bot",

@@ -14,11 +14,11 @@ public final class Dev {
     /** The text that {@code help} prints. {@code DevTest} checks that every command of {@link #run} has a line here. */
     static final String HELP = """
             Run the local season 2 network from source.
-            Plugin modules: proxy, limbo, hunger-games, smp. Run ps to see service names.
+            Plugin modules: proxy, limbo, smp. Run ps to see service names.
 
               init                 create deploy/dev.env, generate secrets and ask for missing settings
               up                   build images and start the stack
-              deploy [module...]   rebuild plugin modules and restart their services (default: all four)
+              deploy [module...]   rebuild plugin modules and restart their services (default: all three)
                                    Run up after editing deploy/dev.env to apply the new environment.
               ui                   start Steward and Vite at http://localhost:5173
                                    Containers keep running when Vite stops.

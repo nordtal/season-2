@@ -1,13 +1,13 @@
 # season-2
 
-Code and deployment of nordtal.eu season 2: four Minecraft plugins, a Discord bot, three Steward
+Code and deployment of nordtal.eu season 2: three Minecraft plugins, a Discord bot, three Steward
 services and the resource pack. One Gradle build, versioned in `gradle.properties`, deployed as one
 `docker compose` stack. [`CONVENTIONS.md`](CONVENTIONS.md) contains the rules for every change.
 
 ## Overview
 
-A Velocity proxy forwards players to three Paper servers. Every player joins `limbo` first,
-receives the resource pack and is then moved to the server of the active game mode. Access, language,
+A Velocity proxy forwards players to two Paper servers. Every player joins `limbo` first,
+receives the resource pack and is then moved to the active game server. Access, language,
 the launch date, maintenance, the game mode and event state are stored in one PostgreSQL database; Discord roles are derived
 from it. Steward is the admin web interface and runs every update, restart and backup.
 
@@ -26,7 +26,6 @@ flowchart TB
         NCS["<b>proxy-standby</b><br/>during proxy updates"]:::standby
 
         subgraph ppr["Paper servers"]
-            HG["<b>hunger-games</b><br/><i>:hunger-games</i><br/>game mode"]:::paper
             SMP["<b>smp</b><br/><i>:smp</i><br/>survival server"]:::paper
             LIMBO["<b>limbo</b><br/><i>:limbo</i><br/>resource pack"]:::paper
             LIMBOS["<b>limbo-standby</b><br/>during limbo updates"]:::standby
@@ -54,7 +53,6 @@ flowchart TB
     CADDY -.-> NCS
     CADDY --> UPD
     NC --> LIMBO
-    NC --> HG
     NC --> SMP
     NC -.-> LIMBOS
     NCS -.->  LIMBOS
@@ -106,9 +104,8 @@ jars of the services.
 | ------------------- | --------------- | ----------------------------------------------------------------------------------------- |
 | `proxy`             | Velocity        | Login check, launch date, maintenance, backend by game mode.                              |
 | `limbo`             | Paper           | Holding server that applies the resource pack.                                            |
-| `hunger-games`      | Paper           | Game mode: teams registered via the bot, border, loot, HUD, winner.                       |
 | `smp`               | Paper           | Nordtal, Nether, End, milestones, aura, prestige, wheel, duels, graves.                   |
-| `discord-bot`       | JVM app         | Access sales and grants, linking, roles, game registration, admin log. Books no payments. |
+| `discord-bot`       | JVM app         | Access sales and grants, linking, roles, admin log. Books no payments.                    |
 | `steward`           | JVM app + React | Web interface and API; books payments, sends alerts, schedules runs.                      |
 | `steward-agent`     | JVM app         | Schema, jar versions, all runs. The only service that creates containers.                 |
 | `steward-bunq`      | JVM app         | Holds the bunq API key; creates and cancels tabs, lists payments. Makes no decisions.     |
@@ -161,7 +158,7 @@ The build runs on JDK 25 from Eclipse Temurin, as `gradle/gradle-daemon-jvm.prop
 ```bash
 ./gradlew :smp:check                 # one module, with its tests and the convention checks
 ./gradlew releaseArtifacts           # exactly what a release ships
-./gradlew :hunger-games:runServer    # a local Paper test server
+./gradlew :smp:runServer             # a local Paper test server
 ./gradlew -q :dev:run --args="init"  # then --args="up": runs the network locally
 ```
 
@@ -177,7 +174,7 @@ git tag v0.1.0 && git push origin v0.1.0
 
 The `release` workflow refuses a tag whose commit has no successful build on `main` or that is already
 a release, and checks it against `gradle.properties`. It pushes every image tagged with the version
-alone and publishes the GitHub release last, with the four plugin jars and the pack, so a failed run
+alone and publishes the GitHub release last, with the three plugin jars and the pack, so a failed run
 publishes nothing. To rerun it: `gh workflow run release.yml -f tag=v0.1.0`.
 
 Every config file is commented YAML described by a `@ConfigSpec` interface. Credentials are passed

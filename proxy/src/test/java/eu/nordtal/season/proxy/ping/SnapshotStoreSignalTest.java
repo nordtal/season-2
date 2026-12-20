@@ -60,7 +60,7 @@ class SnapshotStoreSignalTest {
     }
 
     @Test
-    void followingWaitsOnTheRoundsTheGamesAndTheSmpAsWellAsTheSeason() {
+    void followingWaitsOnTheSmpAndTheSeason() {
         final SignalHub hub = new SignalHub(
                 channels -> {
                     throw new SQLException("never started");
@@ -70,6 +70,6 @@ class SnapshotStoreSignalTest {
 
         storeReading(() -> NetworkSnapshot.EMPTY).follow(hub, scheduler);
 
-        assertEquals(EnumSet.of(Channel.SEASON, Channel.HUNGER_GAMES, Channel.SMP), hub.channels());
+        assertEquals(EnumSet.of(Channel.SEASON, Channel.SMP), hub.channels());
     }
 }

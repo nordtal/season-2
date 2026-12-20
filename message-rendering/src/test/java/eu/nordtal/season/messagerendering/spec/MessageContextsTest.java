@@ -9,9 +9,9 @@ import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.Palette;
 import eu.nordtal.season.messages.context.MessageEnvironment;
+import eu.nordtal.season.messages.context.MilestoneContext;
 import eu.nordtal.season.messages.context.PlayerContext;
 import eu.nordtal.season.messages.context.SeasonContext;
-import eu.nordtal.season.messages.context.TeamContext;
 import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Display;
 import eu.nordtal.season.messages.spec.Format;
@@ -57,7 +57,7 @@ class MessageContextsTest {
             @Name("Button")
             @Shown(Display.DISCORD_BUTTON)
             @Format(TextFormat.PLAIN)
-            MessageRef button(@Arg("team") TeamContext team);
+            MessageRef button(@Arg("milestone") MilestoneContext milestone);
         }
     }
 
@@ -149,7 +149,7 @@ class MessageContextsTest {
             MessageRef progress(@Arg("percent") @Example("40") int percent);
 
             @Name("Button")
-            MessageRef button(@Arg("team") PlayerContext team);
+            MessageRef button(@Arg("milestone") PlayerContext milestone);
         }
     }
 

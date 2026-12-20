@@ -27,7 +27,6 @@ public final class DiscordSettingRules {
             @Nullable String category,
             @Nullable String rulesChannel,
             @Nullable String linkChannel,
-            @Nullable String hungerGamesChannel,
             @Nullable String statusChannel,
             @Nullable String announcementChannel,
             @Nullable String emoji) {}
@@ -92,7 +91,6 @@ public final class DiscordSettingRules {
             requireSnowflakeIfSet(path + ".category", language.category());
             requireSnowflakeIfSet(path + ".rules-channel", language.rulesChannel());
             requireSnowflakeIfSet(path + ".link-channel", language.linkChannel());
-            requireSnowflakeIfSet(path + ".hunger-games-channel", language.hungerGamesChannel());
             requireSnowflakeIfSet(path + ".status-channel", language.statusChannel());
             requireSnowflakeIfSet(path + ".announcement-channel", language.announcementChannel());
             if (language.emoji() != null && !language.emoji().isBlank()) {

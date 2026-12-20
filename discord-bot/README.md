@@ -1,7 +1,7 @@
 # discord-bot
 
-The season 2 Discord bot: access purchases and grants, account linking, roles, the Hunger Games
-registration, status channels and the admin log. It talks to PostgreSQL and the Discord gateway and to
+The season 2 Discord bot: access purchases and grants, account linking, roles,
+status channels and the admin log. It talks to PostgreSQL and the Discord gateway and to
 nothing else, so it runs without any Minecraft server.
 
 ```mermaid
@@ -47,7 +47,6 @@ COMPOSE_PROFILES=db,bot docker compose --env-file /etc/nordtal/season-2.env up -
 
 - `access/`: purchases, grants, linking, the reaction to a booked payment and the managed messages: in each
   language, the link and contribution messages, and the rules with the guide under them in its rules channel.
-- `registration/`: team registration for a game, named by its key. The Hunger Games is the only game.
 - `onboarding/`: the country and language roles, the lock and the start-channel message.
 - `roles/`: every role the bot uses (`GuildRoles`).
 - `announce/`, `discord/`: announcements, admin commands and the update feed.
@@ -78,14 +77,6 @@ start channel's `@everyone` overwrites and keeps the lock role's access. The bot
 on every other channel to the lock role and on each language's category and channels to the other
 languages. A changed category removes its former denials. The sweep reports explicit allows that
 expose a channel to protected members.
-
-## Registration
-
-The bot owns `registration`, `team` and `team_member`. Each round is named by its game's key from `Game` in
-`:database`. A second team mode needs a constant there and its own Register message. The game server
-creates a game from the round when it starts and is the only one that changes the round's state. A closed
-round refuses every change. It opens again with its teams when its game is aborted. It ends when its game
-is decided, and the next registration opens a new round.
 
 ## Texts
 

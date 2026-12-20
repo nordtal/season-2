@@ -703,7 +703,6 @@ public interface StewardTexts {
         LIMBO,
         LIMBO_STANDBY,
         SMP,
-        HUNGER_GAMES,
         DISCORD_BOT,
         STEWARD,
         STEWARD_AGENT,

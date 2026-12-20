@@ -23,7 +23,6 @@ final class Setup {
             new Secret("POSTGRES_DISCORD_BOT_PASSWORD", 24),
             new Secret("POSTGRES_PROXY_PASSWORD", 24),
             new Secret("POSTGRES_LIMBO_PASSWORD", 24),
-            new Secret("POSTGRES_HUNGER_GAMES_PASSWORD", 24),
             new Secret("POSTGRES_SMP_PASSWORD", 24),
             new Secret("POSTGRES_STEWARD_PASSWORD", 24),
             new Secret("VELOCITY_FORWARDING_SECRET", 24),

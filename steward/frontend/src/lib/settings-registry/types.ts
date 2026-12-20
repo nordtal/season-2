@@ -36,7 +36,6 @@ export type TopicId =
   | "worlds"
   | "nametags"
   | "limbo"
-  | "hunger-games"
   | "season"
   | "languages"
   | "payments"

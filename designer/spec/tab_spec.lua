@@ -43,7 +43,7 @@ local function fakeSprite(filename, log)
   sprite.events = { on=function(_, name, fn) table.insert(sprite.listeners, { name, fn }) end }
   function sprite:saveAs(fn) table.insert(log, { "saveAs", fn }) self.filename, self.isModified = fn, false end
   function sprite:resize(w, h) table.insert(log, { "resize", w, h }) self.width, self.height = w, h end
-  function sprite:close() table.insert(log, { "close", self.filename }) end
+  function sprite:close() self.closed = true table.insert(log, { "close", self.filename }) end
   return sprite
 end
 
@@ -149,7 +149,13 @@ local function setUp(preferences, modelText, os, bootstrapExtra)
     decode=function(text) return floats(dkjson.decode(text)) end,
     encode=dkjson.encode,
     launch=function(url) table.insert(log, { "launch", url }) end,
-    sprites=function() return open end,
+    sprites=function()
+      local live = {}
+      for _, sprite in ipairs(open) do
+        if not sprite.closed then table.insert(live, sprite) end
+      end
+      return live
+    end,
     isFile=function(fn) return fn == star or fn == "/c/resource-pack/src/slot.png" or (world.files or {})[fn] == true end,
     open=function(fn)
       local sprite = fakeSprite(fn, log)
@@ -2086,6 +2092,80 @@ describe("the Nordtal tab", function()
     every.args.ontick()
     assert.equal(4, #t.started)
     assert.equal(":resource-pack:syncReviews -Pgh=/gh", run(t.started[4]))
+  end)
+
+  it("closes clean open sprites when sync moves the pack and reopens the shown one from disk", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    local dlg = loaded(t)
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    local oldStar = dlg.data.editor
+    -- Opening an animated texture can mark it modified without any designer edit
+    oldStar.isModified = true
+    dlg.handlers.tree.onchange({ node="override/minecraft:gui/sprites/container/slot.png" })
+    local oldSlot = dlg.data.editor
+    local external = fakeSprite("/tmp/other.png", t.log)
+    table.insert(t.open, external)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    every.args.ontick()
+    synced(t, "moved")
+    assert.is_true(oldStar.closed)
+    assert.is_true(oldSlot.closed)
+    assert.is_falsy(external.closed)
+    assert.is_nil(dlg.data.editor)
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.equal("override/minecraft:gui/sprites/container/slot.png", dlg.data.tree)
+    assert.is_truthy(dlg.data.editor)
+    assert.are_not.equal(oldSlot, dlg.data.editor)
+    assert.equal("/c/resource-pack/src/slot.png", dlg.data.editor.filename)
+    assert.is_nil(status(dlg))
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    assert.are_not.equal(oldStar, dlg.data.editor)
+    assert.equal(star, dlg.data.editor.filename)
+  end)
+
+  it("keeps dirty open sprites when sync moves the pack, closes clean ones and reports the kept sprites", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    local dlg = loaded(t)
+    dlg.handlers.tree.onchange({ node="override/minecraft:gui/sprites/container/slot.png" })
+    local oldSlot = dlg.data.editor
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    local oldStar = dlg.data.editor
+    change(oldStar)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    every.args.ontick()
+    synced(t, "moved")
+    assert.is_true(oldSlot.closed)
+    assert.is_falsy(oldStar.closed)
+    assert.equal(oldStar, dlg.data.editor)
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.equal(oldStar, dlg.data.editor)
+    assert.equal("status.kept_unsaved 1", status(dlg))
+
+    -- Reopen slot (which saves star and reloads), edit both open sprites, and verify both stay open and are counted
+    dlg.handlers.tree.onchange({ node="override/minecraft:gui/sprites/container/slot.png" })
+    local newSlot = dlg.data.editor
+    t.started[4].isRunning = false
+    t.started[4].args.onexit(0)
+    change(oldStar)
+    change(newSlot)
+    every.args.ontick()
+    synced(t, "moved")
+    assert.is_falsy(oldStar.closed)
+    assert.is_falsy(newSlot.closed)
+    t.started[6].isRunning = false
+    t.started[6].args.onexit(0)
+    assert.equal(newSlot, dlg.data.editor)
+    assert.equal("status.kept_unsaved 2", status(dlg))
   end)
 
   it("compares both versions of a conflict, resolves it as the designer chooses and opens the texture it kept", function()

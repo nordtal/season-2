@@ -563,6 +563,37 @@ function tab.open(context)
     end
   end
 
+  -- Closes each open tracked sprite without unsaved edits so the next
+  -- open reads the updated files, and returns how many open tracked
+  -- sprites stayed open because they have unsaved edits.
+  local function dropClean()
+    local sprites = {}
+    for _, sprite in ipairs(api.sprites()) do
+      table.insert(sprites, sprite)
+    end
+    local kept, keptRecords, closedRecords = 0, {}, {}
+    for _, sprite in ipairs(sprites) do
+      local record = opened[sprite.filename]
+      if record then
+        if unsaved(sprite, record) then
+          kept = kept + 1
+          keptRecords[record] = true
+        else
+          closedRecords[record] = true
+          if drop(sprite, dlg.data.editor == sprite) and selected then
+            reopen = selected
+          end
+        end
+      end
+    end
+    for record in pairs(closedRecords) do
+      if not keptRecords[record] then
+        opened[record.paths.png], opened[record.paths.aseprite], changed[record.paths.png] = nil, nil, nil
+      end
+    end
+    return kept
+  end
+
   -- Runs job, a { task, options }, then after() once it succeeded and
   -- finally() in any case, and reads the pack again. A refusal shows
   -- its reason in the panel while its entry stays selected, and in the
@@ -1223,6 +1254,12 @@ function tab.open(context)
         if line == "restored" then table.insert(ended, tr("status.restored")) end
         if line == "plugin" then table.insert(ended, tr("status.plugin_updated")) end
         moved = moved or line == "moved"
+      end
+      if moved then
+        local kept = dropClean()
+        if kept > 0 then
+          table.insert(ended, tr("status.kept_unsaved", kept))
+        end
       end
       table.move(unanswered, 1, #unanswered, #ended + 1, ended)
       local text = table.concat(ended, " ")

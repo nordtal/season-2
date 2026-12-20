@@ -28,6 +28,7 @@ const NO_WAITING_SHAPE = new Map<string, string>([
     "Every label but the services' comes from navigation.ts. The service rows wait for /api/topology as" +
       " skeleton rows of their own shape, and HealthDot in components/steward/status.tsx draws its own.",
   ],
+  ["app/pending-indicator.tsx", "The shell shows the indicator only while drafts or pending restarts exist."],
   [
     "components/steward/announcement-draft-actions.tsx",
     "It imports only the type of useSendAnnouncement and draws buttons for a draft the admin already has. Nothing" +

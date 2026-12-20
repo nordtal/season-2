@@ -94,6 +94,8 @@ public interface StewardTexts {
 
         SystemPage system();
 
+        PendingPage pending();
+
         AccountPage account();
 
         TableControls table();

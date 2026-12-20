@@ -87,6 +87,8 @@ const ROUTES: readonly RouteSpec[] = [
   { id: "operations-backups", url: "/operations?tab=backups", readySelector: 'main [role="tab"]' },
   { id: "operations-runs", url: "/operations?tab=runs", readySelector: "main table", hasTable: true },
   { id: "system", url: "/system", readySelector: "main h1" },
+  { id: "system-index", url: "/system?tab=index", readySelector: '[data-slot="settings-index"]' },
+  { id: "system-pending", url: "/system?tab=pending", readySelector: '[data-slot="pending-review"]' },
   { id: "account", url: "/account", readySelector: "main h1" },
 ]
 

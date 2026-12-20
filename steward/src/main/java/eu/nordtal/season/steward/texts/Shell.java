@@ -82,6 +82,9 @@ public interface Shell {
     @Name("Environment settings filter")
     MessageRef environmentSettings();
 
+    @Name("Show all settings in index")
+    MessageRef showAllSettings(@Arg("count") @Example("42") int count);
+
     @Name("Unsaved changes of a page")
     MessageRef unsaved(@Arg("count") @Example("2") int count);
 

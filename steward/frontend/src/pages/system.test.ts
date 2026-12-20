@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { ConfigLocation } from "@/lib/api"
-import { settingHome } from "@/lib/setting-home"
+import { settingHome, topicHome } from "@/lib/setting-home"
 import { TOPICS, topicsOf } from "@/lib/settings-registry"
 
 function location(service: string, name: string): ConfigLocation {
@@ -68,5 +68,26 @@ describe("topicsOf", () => {
 
   it("splits Steward's own settings into web and agent", () => {
     expect(topicsOf("steward").map((topic) => topic.id)).toEqual(["steward-web", "steward-agent"])
+  })
+})
+
+describe("topicHome", () => {
+  it("routes each shared-group topic to its own canonical page without focusing a single field", () => {
+    const byId = new Map(TOPICS.map((topic) => [topic.id, topic]))
+    expect(topicHome(byId.get("payments")!)).toEqual({
+      label: "Payments",
+      to: "/payments",
+      search: { tab: "settings" },
+    })
+    expect(topicHome(byId.get("updates")!)).toEqual({
+      label: "Updates & Backups",
+      to: "/operations",
+      search: { tab: "storage" },
+    })
+    expect(topicHome(byId.get("steward-agent")!)).toEqual({
+      label: "System",
+      to: "/system",
+      search: { tab: "settings", file: "topic:steward-agent" },
+    })
   })
 })

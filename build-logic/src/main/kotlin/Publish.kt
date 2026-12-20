@@ -244,10 +244,12 @@ class Publish(
                 val mine = Drafts.glyphs(pack, commit)
                 val main = Drafts.glyphs(pack, "HEAD")
                 val headGlyphs = Drafts.glyphs(pack, "$commit^1")
+                val before = Drafts.changedIds(headGlyphs, mine) - taken
+                val relocated = mutableMapOf<String, String>()
                 if (mine != null && main != null) {
-                    GlyphEdits.moves(mine, main, headGlyphs, onlyNew = true)
+                    GlyphEdits.moves(mine, main, headGlyphs, onlyNew = true, kept = before, relocated = relocated)
                 }
-                val ids = Drafts.changedIds(headGlyphs, mine) - taken
+                val ids = before.map { relocated[it] ?: it }.toSet()
                 if (ids.isNotEmpty()) {
                     NewTextures.edit(pack, null, 0, 0) { root ->
                         ids.forEach { Drafts.write(root, Drafts.merge(Drafts.glyphs(pack, bases[it] ?: "$commit^1"), mine, main, it), it) }

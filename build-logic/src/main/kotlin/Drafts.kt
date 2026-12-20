@@ -750,7 +750,7 @@ object Drafts {
         return parts
     }
 
-    private fun blockId(
+    internal fun blockId(
         font: String,
         block: Map<*, *>,
     ) = blockId(font, block["range"] ?: block["title"])
@@ -761,7 +761,7 @@ object Drafts {
         key: Any?,
     ) = "block $font $key"
 
-    private fun glyphId(
+    internal fun glyphId(
         font: String,
         glyph: Map<*, *>,
     ) = glyph["texture"] as String? ?: "$font ${glyph["code"]}"

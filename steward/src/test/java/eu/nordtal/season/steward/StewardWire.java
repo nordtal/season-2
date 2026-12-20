@@ -101,7 +101,6 @@ public final class StewardWire {
             SeasonRoutes.Router.class,
             eu.nordtal.season.steward.season.GateEvaluator.GateStatus.class,
             SeasonRoutes.Players.class,
-            SeasonRoutes.Switch.class,
             SeasonRoutes.Change.class,
             SeasonChange.class,
             GameActions.SmpTrack.class,

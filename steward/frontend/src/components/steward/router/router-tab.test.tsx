@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { Router, Run, RunStep, StepKind } from "@/lib/api"
+import type { Router } from "@/lib/api"
 import { asButton, asInput } from "@/lib/test-elements"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { RouterTab } from "@/components/steward/router/router-tab"
@@ -32,44 +32,7 @@ function season(over: Partial<Router> = {}): Router {
     opening: "LAUNCHED",
     launch: at(-2 * DAY),
     maintenance: false,
-    mode: "SMP",
     anchoredGrants: 14,
-    ...over,
-  }
-}
-
-function step(kind: StepKind, over: Partial<RunStep> = {}): RunStep {
-  return {
-    seq: 1,
-    step: kind,
-    started: at(-MINUTE),
-    finished: at(-MINUTE),
-    outcome: "DONE",
-    lines: [],
-    changes: [],
-    players: [],
-    imagesRemoved: [],
-    saved: [],
-    pruned: [],
-    ...over,
-  }
-}
-
-function run(over: Partial<Run> = {}): Run {
-  return {
-    id: 412,
-    kind: "SWITCH_MODE",
-    status: "RUNNING",
-    actorKind: "PERSON",
-    actorId: "123456789012345678",
-    scope: [],
-    recordedServices: [],
-    requested: at(-3 * MINUTE),
-    scheduledFor: at(-3 * MINUTE),
-    moving: [],
-    started: at(-2 * MINUTE),
-    steps: [],
-    summary: { saved: 0, services: 0, artefacts: 0, notes: [] },
     ...over,
   }
 }
@@ -78,7 +41,7 @@ function server(name: string, state: string, players = 0, over: Record<string, u
   return { service: name, containerId: name, state, hasConsole: true, drift: "UP_TO_DATE", players, ...over }
 }
 
-const SERVERS = [server("smp", "running", 21), server("hunger-games", "exited", 0, { inactiveMode: true })]
+const SERVERS = [server("smp", "running", 21)]
 
 type Sent = { url: string; body: unknown }
 
@@ -88,14 +51,12 @@ function backend(router: Router, services: unknown[] = SERVERS) {
     async (url, init) => {
       if (init?.method === "POST") {
         sent.push({ url, body: JSON.parse(init.body ?? "{}") })
-        if (url === "/api/season/switch") return json(200, { target: "HUNGER_GAMES", run: run() })
         return json(200, { previous: {}, current: {}, grants: 0, accounts: 0 })
       }
       if (url === "/api/season") return json(200, router)
       if (url === "/api/season/gate") return json(404, { error: "not mocked" })
       if (url === "/api/season/players") return json(200, { members: 21, admins: 2, withoutAccess: 7 })
       if (url === "/api/services") return json(200, { services, drift: { reached: true, unverifiable: [] } })
-      if (url === "/api/updates/active") return json(200, {})
       throw new Error(`the tab asked for ${url}, which this test did not expect`)
     },
   )
@@ -317,147 +278,5 @@ describe("RouterTab - the maintenance panel", () => {
     expect(within(panel).getByText("off")).toBeTruthy()
     expect(within(panel).queryByText(/no effect/)).toBeNull()
     expect(within(panel).queryByText(/Last on/)).toBeNull()
-  })
-})
-
-describe("RouterTab - the game mode card", () => {
-  it("shows the inactive server resting, with Start and the switch", async () => {
-    backend(season())
-    draw()
-    expect(await screen.findByText("resting")).toBeTruthy()
-    expect(screen.getByText("active")).toBeTruthy()
-    expect(await screen.findByRole("button", { name: /^Start$/ })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /^Stop$/ })).toBeNull()
-    expect(button(/^Switch game mode/)).toBeTruthy()
-  })
-
-  it("shows a server started by hand with Stop instead", async () => {
-    backend(season({ handStart: { service: "hunger-games", byKind: "HOST", byId: "", at: at(-MINUTE) } }), [
-      server("smp", "running", 21),
-      server("hunger-games", "running", 2, { inactiveMode: true }),
-    ])
-    draw()
-    expect(await screen.findByText("started by hand")).toBeTruthy()
-    expect(screen.getByText("2 admins connected")).toBeTruthy()
-    expect(await screen.findByRole("button", { name: /^Stop$/ })).toBeTruthy()
-  })
-
-  it("shows the server-resolved person name for a hand-started server without fetching people", async () => {
-    backend(
-      season({
-        handStart: {
-          service: "hunger-games",
-          byKind: "PERSON",
-          byId: "100000000000000001",
-          byName: "Alex",
-          at: at(-MINUTE),
-        },
-      }),
-      [server("smp", "running", 21), server("hunger-games", "running", 2, { inactiveMode: true })],
-    )
-    draw()
-    const badge = (await screen.findByText("started by hand")).closest("[data-tone]")!
-    fireEvent.focus(badge)
-    expect((await screen.findByRole("tooltip")).textContent).toContain("Alex")
-  })
-
-  it("asks for the switch and sends its target", async () => {
-    const sent = backend(season())
-    draw()
-    await press(/^Switch game mode/)
-    const asked = await dialog()
-    expect(within(asked).getByText("Switch to Hunger Games?")).toBeTruthy()
-    expect(within(asked).getByText(/Confirm your identity next/)).toBeTruthy()
-    fireEvent.click(within(asked).getByRole("button", { name: "Switch game mode" }))
-    await waitFor(() => expect(sent).toEqual([{ url: "/api/season/switch", body: { target: "HUNGER_GAMES" } }]))
-  })
-
-  it("lets the game mode card span full width when no switch run card is shown", async () => {
-    backend(season())
-    const { container } = draw()
-    await screen.findByText("Game mode")
-    expect(container.querySelector(".lg\\:grid-cols-2 > [data-slot='card']")).toBeNull()
-  })
-})
-
-describe("RouterTab - the switch run card", () => {
-  it("shows a queued switch with Cancel and hides the switch", async () => {
-    backend(
-      season({
-        mode: "SMP",
-        lastSwitch: { target: "SMP", run: run({ status: "PENDING", started: undefined, scheduledFor: at(HOUR) }) },
-      }),
-    )
-    draw()
-    expect(await screen.findByText("waiting")).toBeTruthy()
-    expect(await screen.findByRole("button", { name: /Cancel/ })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /^Switch game mode/ })).toBeNull()
-  })
-
-  it("draws a running switch on its four stages", async () => {
-    const moved = { from: "hunger-games", to: "limbo", moved: 31, returned: 0 }
-    backend(
-      season({
-        lastSwitch: {
-          target: "SMP",
-          run: run({
-            steps: [
-              step("PLAYERS_MOVED", { players: [moved] }),
-              step("STOP", { service: "hunger-games" }),
-              step("START", { service: "smp", finished: undefined, outcome: undefined }),
-            ],
-          }),
-        },
-      }),
-    )
-    draw()
-    expect(await screen.findByText("Game mode switch")).toBeTruthy()
-    for (const name of ["Move players to the waiting room", "Stop Hunger Games", "Start SMP", "Move players to SMP"]) {
-      expect(screen.getByText(name)).toBeTruthy()
-    }
-    expect(screen.getByText("31 / 31 arrived")).toBeTruthy()
-    expect(screen.getByText(/^for /)).toBeTruthy()
-  })
-
-  it("offers Try again and the way back after a failed switch", async () => {
-    const sent = backend(
-      season({
-        lastSwitch: {
-          target: "SMP",
-          run: run({
-            status: "FAILED",
-            finished: at(0),
-            steps: [step("START", { service: "smp", outcome: "FAILED", reason: "NOT_HEALTHY" })],
-          }),
-        },
-      }),
-    )
-    draw()
-    expect(await screen.findByText("failed")).toBeTruthy()
-    expect(screen.getByText("Open the run log")).toBeTruthy()
-    await press(/Back to Hunger Games/)
-    const asked = await dialog()
-    fireEvent.click(within(asked).getByRole("button", { name: "Switch game mode" }))
-    await waitFor(() => expect(sent).toEqual([{ url: "/api/season/switch", body: { target: "HUNGER_GAMES" } }]))
-    expect(button(/Try again/)).toBeTruthy()
-  })
-
-  it("sums up the last switch once it is done", async () => {
-    backend(
-      season({
-        lastSwitch: {
-          target: "SMP",
-          run: run({
-            status: "DONE",
-            finished: at(0),
-            steps: [step("PLAYERS_BACK", { players: [{ from: "limbo", to: "smp", moved: 31, returned: 24 }] })],
-          }),
-        },
-      }),
-    )
-    draw()
-    expect(await screen.findByText("Last switch")).toBeTruthy()
-    expect(screen.getByText("24 to SMP")).toBeTruthy()
-    expect(screen.getByText("7 without access")).toBeTruthy()
   })
 })

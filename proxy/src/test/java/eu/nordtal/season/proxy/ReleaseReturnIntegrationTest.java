@@ -10,7 +10,6 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.common.time.ManualScheduler;
 import eu.nordtal.season.database.TestDatabase;
@@ -98,7 +97,7 @@ class ReleaseReturnIntegrationTest {
         final var roster = new LoginRoster();
         final var logger = NOPLogger.NOP_LOGGER;
         final var scheduler = new ManualScheduler();
-        final var state = new SeasonState(Instant.EPOCH, false, SeasonMode.SMP);
+        final var state = new SeasonState(Instant.EPOCH, false);
         final var seasons = new SeasonWatch(
                 fake(SeasonDirectory.class, method -> state), scheduler, clock, logger, (previous, current) -> {});
         final var health = new BackendHealth(clock);

@@ -3,7 +3,6 @@ package eu.nordtal.season.database.season;
 import static eu.nordtal.season.database.DatabaseMessages.MESSAGES;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonOpening;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.Jdbis;
@@ -109,16 +108,6 @@ final class JdbiSeasonDirectory implements SeasonDirectory {
                 JournalAction.SET_MAINTENANCE,
                 actor,
                 change -> new SeasonDetail.MaintenanceSet(on, reason));
-    }
-
-    @Override
-    public SeasonChange setMode(final SeasonMode mode, final Actor actor, final @Nullable String reason) {
-        Objects.requireNonNull(mode, "mode");
-        return written(
-                seasons -> seasons.setMode(mode.name()),
-                JournalAction.SWITCH_MODE,
-                actor,
-                change -> new SeasonDetail.ModeSwitched(change.previous().mode(), mode, reason));
     }
 
     /** Writes the row and, if it changed, its journal entry in one transaction. A missing row is an error. */

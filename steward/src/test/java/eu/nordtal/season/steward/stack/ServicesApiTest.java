@@ -80,14 +80,13 @@ class ServicesApiTest {
                 api(
                                 Map.of(
                                         "smp", new OnlineCount("smp", 4, tooOld),
-                                        "hunger-games", new OnlineCount("hunger-games", 2, tooOld),
                                         "limbo", new OnlineCount("limbo", 0, tooOld),
-                                        "proxy", new OnlineCount("proxy", 6, tooOld)),
+                                        "proxy", new OnlineCount("proxy", 4, tooOld)),
                                 List.of())
                         .read()
                         .counts()
                         .isEmpty(),
-                "every row shares one writer, so a stale write makes all four unknown at once");
+                "every row shares one writer, so a stale write makes all three unknown at once");
     }
 
     @Test

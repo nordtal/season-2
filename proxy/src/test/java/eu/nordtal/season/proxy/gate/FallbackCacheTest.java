@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -68,8 +67,8 @@ class FallbackCacheTest {
     }
 
     @Test
-    void aStateWithoutActiveAccessIsNeverStoredEvenWhenSeasonModeReadsHungerGames() {
-        final AccessState legacyMode = new AccessState(
+    void aStateWithoutActiveAccessIsNeverStored() {
+        final AccessState inactive = new AccessState(
                 PLAYER,
                 DiscordId.of(DISCORD_ID),
                 MemberState.MEMBER,
@@ -81,9 +80,9 @@ class FallbackCacheTest {
                 0L,
                 Locale.ENGLISH,
                 null,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.HUNGER_GAMES));
+                new SeasonState(Instant.EPOCH, false));
 
-        cache.remember(PLAYER, legacyMode);
+        cache.remember(PLAYER, inactive);
 
         assertFalse(cache.mayJoin(PLAYER));
         assertEquals(0, cache.size());
@@ -178,7 +177,7 @@ class FallbackCacheTest {
                 0L,
                 locale,
                 null,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                new SeasonState(Instant.EPOCH, false));
     }
 
     private AccessState inactiveState() {
@@ -194,6 +193,6 @@ class FallbackCacheTest {
                 0L,
                 Locale.ENGLISH,
                 null,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                new SeasonState(Instant.EPOCH, false));
     }
 }

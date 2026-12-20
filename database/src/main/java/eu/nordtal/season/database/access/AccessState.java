@@ -1,7 +1,6 @@
 package eu.nordtal.season.database.access;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import java.time.Instant;
 import java.util.Locale;
@@ -20,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * @param packExempt whether an admin let this account join without the resource pack
  * @param playtimeSeconds the network-wide play time at this read, which the crest of the card follows from
  * @param flag the pack name of the flag glyph of the chosen country, null before a choice
- * @param season the launch date, maintenance and game mode at this read, {@link SeasonState#UNREAD} if unreadable
+ * @param season the launch date and maintenance at this read, {@link SeasonState#UNREAD} if unreadable
  */
 public record AccessState(
         UUID minecraftAccount,
@@ -79,7 +78,7 @@ public record AccessState(
 
     /**
      * Returns whether this account may be on the network at {@code now}, by the gate's order.
-     * An admin always may; anyone else only once the season has launched, and on {@code smp} only with access.
+     * An admin always may; anyone else only once the season has launched and with active access.
      * Maintenance does not change the answer: who may join waits in the waiting room, see {@link #waits(Instant)}.
      */
     public boolean mayJoin(final Instant now) {
@@ -92,7 +91,7 @@ public record AccessState(
         if (!season.launched(now)) {
             return false;
         }
-        return season.mode() == SeasonMode.HUNGER_GAMES || accessActive;
+        return accessActive;
     }
 
     /** Returns whether this account, if it may join, is held in the waiting room by maintenance. */

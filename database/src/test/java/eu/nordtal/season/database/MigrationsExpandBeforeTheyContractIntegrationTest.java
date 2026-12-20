@@ -369,6 +369,7 @@ class MigrationsExpandBeforeTheyContractIntegrationTest {
             listed(unused, "0.133.0", role, "SELECT", "npc", "plate_style");
         }
         retiredTables(unused);
+        retiredHungerGamesTables(unused);
         return Map.copyOf(unused);
     }
 
@@ -380,6 +381,52 @@ class MigrationsExpandBeforeTheyContractIntegrationTest {
             listed(unused, "0.154.0", role, "SELECT", "bot_announce_line", "request", "language", "words");
             listed(unused, "0.154.0", role, "SELECT", "bot_announce_line", "milestone_name", "posted");
         }
+    }
+
+    private static void retiredHungerGamesTables(final Map<String, String> unused) {
+        // Hunger Games and mode switching, retired in 0.162.0 before schema contraction.
+        for (final String role : List.of("nordtal_proxy", "nordtal_limbo")) {
+            listed(unused, "0.162.0", role, "SELECT", "season_state", "mode");
+            listed(unused, "0.162.0", role, "SELECT", "steward_switch_mode", "request", "target", "reason");
+            listed(unused, "0.162.0", role, "SELECT", "run_player_move", "switching");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_start_game", "request", "confirmed");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_refusal", "request", "reason", "state");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_refusal", "minimum", "count", "service");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_refusal", "setting", "rule", "value");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_store_mode_state", "request", "player", "mode");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_store_mode_state", "captured_mode", "revision");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_store_mode_state", "saved");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_remove_stack", "request", "player", "mode");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_remove_stack", "container", "slot", "item");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_remove_stack", "amount");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_message", "request", "player", "key");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_message", "language", "text", "shown");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_message", "service");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_message_example", "request", "name");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_message_example", "value");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_document", "request", "player");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_document", "namespace", "name");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_preview_document", "language", "shown", "document");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_open_inventory", "request", "admin", "player");
+            listed(unused, "0.162.0", role, "SELECT", "hunger_games_open_inventory", "container");
+        }
+        retiredHungerGamesGameTables(unused);
+    }
+
+    private static void retiredHungerGamesGameTables(final Map<String, String> unused) {
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "hg_game", "id", "state", "started", "ended");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "hg_game", "created", "winner_member_id");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "hg_game", "registration_id");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "hg_event", "id", "game_id", "type", "actor_id");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "hg_event", "victim_id", "at");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "registration", "id", "game", "state", "created");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "team", "id", "registration_id", "name", "created");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "team_member", "id", "team_id", "registration_id");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "team_member", "discord_id", "state", "created");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "hg_team_colour", "team_id", "colour_rgb", "colour_named");
+        listed(unused, "0.162.0", "nordtal_proxy", "SELECT", "hg_ready", "member_id", "created");
+        listed(unused, "0.162.0", "nordtal_proxy", "INSERT", "run_player_move", "switching");
+        listed(unused, "0.162.0", "nordtal_proxy", "UPDATE", "run_player_move", "switching");
     }
 
     private static void layoutTables(final Map<String, String> unused) {

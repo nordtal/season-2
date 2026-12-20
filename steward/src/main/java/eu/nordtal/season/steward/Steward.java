@@ -2,8 +2,6 @@ package eu.nordtal.season.steward;
 
 import eu.nordtal.season.common.health.Readiness;
 import eu.nordtal.season.common.language.Languages;
-import eu.nordtal.season.common.season.SeasonMode;
-import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.ProcessScheduler;
 import eu.nordtal.season.common.time.Scheduler;
@@ -47,7 +45,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.extern.slf4j.Slf4j;
@@ -329,20 +326,8 @@ public final class Steward {
                 eu.nordtal.season.database.pack.PublishedPackStore.using(database.dataSource()),
                 eu.nordtal.season.database.npc.NpcStore.using(database.dataSource())::npcs,
                 new InboxTrial(data.smp(), Waiting.on(CLOCK)),
-                () -> activeMode(data),
                 CLOCK,
                 scheduler);
-    }
-
-    /** Returns the active game mode, empty while the row or the database cannot be read. */
-    static Optional<SeasonMode> activeMode(final Data data) {
-        try {
-            final SeasonState state = data.season().state();
-            return state.equals(SeasonState.UNREAD) ? Optional.empty() : Optional.of(state.mode());
-        } catch (final RuntimeException unreadable) {
-            log.warn("game mode unreadable, resting server unknown: cause={}", unreadable.getMessage());
-            return Optional.empty();
-        }
     }
 
     /** Reloads every live group after a change in Steward, rearming schedules and payment polling when needed. */

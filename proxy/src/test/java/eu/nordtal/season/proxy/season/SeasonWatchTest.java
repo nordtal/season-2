@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.common.time.ManualScheduler;
 import eu.nordtal.season.database.season.MaintenanceSpan;
@@ -33,7 +32,7 @@ class SeasonWatchTest {
     private static final Logger LOGGER = LoggerFactory.getLogger(SeasonWatchTest.class);
     private static final Instant NOW = Instant.parse("2026-11-05T12:00:00Z");
     private static final Instant LAUNCH = NOW.plus(Duration.ofHours(2));
-    private static final SeasonState OPEN = new SeasonState(NOW.minus(Duration.ofDays(1)), false, SeasonMode.SMP);
+    private static final SeasonState OPEN = new SeasonState(NOW.minus(Duration.ofDays(1)), false);
 
     private final MutableClock clock = new MutableClock(NOW);
     private final ManualScheduler scheduler = new ManualScheduler();
@@ -241,11 +240,6 @@ class SeasonWatchTest {
 
         @Override
         public SeasonChange setMaintenance(final boolean on, final Actor actor, final @Nullable String reason) {
-            throw new UnsupportedOperationException("SeasonWatch never writes");
-        }
-
-        @Override
-        public SeasonChange setMode(final SeasonMode mode, final Actor actor, final @Nullable String reason) {
             throw new UnsupportedOperationException("SeasonWatch never writes");
         }
     }

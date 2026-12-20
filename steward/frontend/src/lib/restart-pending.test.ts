@@ -35,11 +35,10 @@ describe("restart-pending selectors", () => {
     expect(pendingRestartServices(undefined)).toEqual([])
   })
 
-  it("splits eligible pending services from agent, resting and locked services", () => {
+  it("splits eligible pending services from agent and locked services", () => {
     const smp = serviceRow("smp", { restartPending: pending })
     const proxy = serviceRow("proxy", { restartPending: pending })
     const agent = serviceRow("steward-agent", { restartPending: pending })
-    const resting = serviceRow("hunger-games", { state: "exited", inactiveMode: true, restartPending: pending })
     const activeRun: Run = {
       id: 42,
       kind: "RECREATE",
@@ -55,13 +54,12 @@ describe("restart-pending selectors", () => {
       summary: { saved: 0, services: 1, artefacts: 0, notes: [] },
     }
 
-    const result = recreatablePendingServices([smp, proxy, agent, resting], activeRun)
+    const result = recreatablePendingServices([smp, proxy, agent], activeRun)
 
     expect(result.eligible).toEqual([smp])
     expect(result.skipped).toEqual([
       { service: proxy, reason: "locked" },
       { service: agent, reason: "agent" },
-      { service: resting, reason: "resting" },
     ])
   })
 })

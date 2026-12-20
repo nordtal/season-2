@@ -15,10 +15,8 @@ interface SeasonDao {
     String CHANGED = """
             SELECT previous.launch                  AS previous_launch,
                    previous.maintenance             AS previous_maintenance,
-                   previous.mode                    AS previous_mode,
                    written.launch,
                    written.maintenance,
-                   written.mode,
                    (SELECT count(*) FROM moved)     AS moved_grants,
                    (SELECT count(DISTINCT discord_id)
                     FROM moved)                     AS moved_accounts,
@@ -26,7 +24,7 @@ interface SeasonDao {
             FROM previous, written
             """;
 
-    @SqlQuery("SELECT launch, maintenance, mode FROM season_state WHERE id")
+    @SqlQuery("SELECT launch, maintenance FROM season_state WHERE id")
     @RegisterRowMapper(SeasonStateMapper.class)
     Optional<SeasonState> state();
 
@@ -64,7 +62,7 @@ interface SeasonDao {
      */
     @SqlQuery("""
             WITH previous AS (
-                SELECT launch, maintenance, mode FROM season_state WHERE id
+                SELECT launch, maintenance FROM season_state WHERE id
             ),
                  shift AS (
                      -- Seconds, never days: subtracting two timestamptz values yields a day-based
@@ -100,7 +98,7 @@ interface SeasonDao {
                      UPDATE season_state
                      SET launch = cast(:at AS timestamptz), updated = now()
                      WHERE id
-                     RETURNING launch, maintenance, mode
+                     RETURNING launch, maintenance
                  )
             """ + CHANGED)
     @RegisterRowMapper(SeasonChangeMapper.class)
@@ -110,7 +108,7 @@ interface SeasonDao {
     /** Writes {@code maintenance} and moves no access. */
     @SqlQuery("""
             WITH previous AS (
-                SELECT launch, maintenance, mode FROM season_state WHERE id
+                SELECT launch, maintenance FROM season_state WHERE id
             ),
                  moved AS (
                      SELECT NULL::varchar AS discord_id WHERE false
@@ -119,31 +117,12 @@ interface SeasonDao {
                      UPDATE season_state
                      SET maintenance = :on, updated = now()
                      WHERE id
-                     RETURNING launch, maintenance, mode
+                     RETURNING launch, maintenance
                  )
             """ + CHANGED)
     @RegisterRowMapper(SeasonChangeMapper.class)
     @Nullable
     SeasonChange setMaintenance(@Bind("on") boolean on);
-
-    /** Writes {@code mode} and moves no access. */
-    @SqlQuery("""
-            WITH previous AS (
-                SELECT launch, maintenance, mode FROM season_state WHERE id
-            ),
-                 moved AS (
-                     SELECT NULL::varchar AS discord_id WHERE false
-                 ),
-                 written AS (
-                     UPDATE season_state
-                     SET mode = :mode, updated = now()
-                     WHERE id
-                     RETURNING launch, maintenance, mode
-                 )
-            """ + CHANGED)
-    @RegisterRowMapper(SeasonChangeMapper.class)
-    @Nullable
-    SeasonChange setMode(@Bind("mode") String mode);
 
     /** Returns the newest time maintenance was turned on, and when it was turned off after it. */
     @SqlQuery("""

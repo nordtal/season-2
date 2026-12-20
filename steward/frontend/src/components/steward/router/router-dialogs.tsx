@@ -2,16 +2,9 @@ import { useId, useState } from "react"
 import { toast } from "sonner"
 import { CalendarPlusIcon, PencilSimpleIcon } from "@/components/ui/icons"
 
-import type { Router, SeasonMode } from "@/lib/api"
+import type { Router } from "@/lib/api"
 import { NO_VALUE, dateTime, relative } from "@/lib/format"
-import {
-  useCloseSeason,
-  useLaunchNow,
-  useSeasonPlayers,
-  useSetLaunch,
-  useSetMaintenance,
-  useSwitchMode,
-} from "@/lib/queries-season"
+import { useCloseSeason, useLaunchNow, useSeasonPlayers, useSetLaunch, useSetMaintenance } from "@/lib/queries-season"
 import { t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Input } from "@/components/ui/input"
@@ -28,7 +21,6 @@ import {
   ReasonField,
   WithHint,
 } from "@/components/steward/router/router-parts"
-import { LIMBO, modeName, serverOf, switchHolds, switchState } from "@/components/steward/router/router-state"
 
 type DialogProps = { router: Router; open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -93,8 +85,8 @@ export function LaunchNowDialog({ router, open, onOpenChange, now }: DialogProps
         </DFact>
         <DFact term={t("steward.router.land-in")}>
           <span className="inline-flex items-center gap-1.5">
-            <ServiceIcon service={serverOf(router.mode)} className="size-3 text-muted-foreground" />
-            {modeName(router.mode)}
+            <ServiceIcon service="smp" className="size-3 text-muted-foreground" />
+            {t("steward.router.now", { now: "smp" })}
           </span>
         </DFact>
       </DFacts>
@@ -139,54 +131,6 @@ export function CloseDialog({ router, open, onOpenChange }: DialogProps) {
   )
 }
 
-/**
- * The switch to `target`. A switch to the active mode is the try again after a failed switch, which stops nothing.
- */
-export function SwitchDialog({ router, target, open, onOpenChange }: DialogProps & { target: SeasonMode }) {
-  const ask = useSwitchMode()
-  const [reason, setReason] = useReason(open)
-  const { players } = usePlayers(open)
-  const again = target === router.mode
-  const leaving = again ? null : router.mode
-  const everyone = players ? players.members + players.admins : undefined
-  return (
-    <AskThenAct
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("steward.router.switch-title", { mode: modeName(target) })}
-      action={
-        <>
-          {again ? <TERM_ICON.retry aria-hidden /> : <TERM_ICON.gameMode aria-hidden />}
-          {again ? t("steward.router.try-again") : t("steward.router.switch-mode")}
-        </>
-      }
-      act={() => ask.mutateAsync({ target, ...withReason(reason) }).then(() => done("switch"))}
-    >
-      <DFacts>
-        <DFact term={t("steward.router.mode")}>
-          <Pair steps={leaving ? [modeName(leaving), modeName(target)] : [modeName(target)]} />
-        </DFact>
-        <DFact term={t("steward.router.players-heading")}>
-          <Pair steps={[shown(everyone), t("steward.router.waiting-room"), modeName(target)]} />
-        </DFact>
-        <DFact term={t("steward.router.admins")}>
-          <Parts>
-            <span>{t("steward.router.admins-wait")}</span>
-            <span>{t("steward.router.server-works")}</span>
-          </Parts>
-        </DFact>
-        {target === "SMP" ? (
-          <DFact term={t("steward.router.without-access")}>
-            <WithHint hint={t("steward.router.no-access-after")}>{shown(players?.withoutAccess)}</WithHint>
-          </DFact>
-        ) : null}
-      </DFacts>
-      <ReasonField value={reason} onChange={setReason} />
-      <KeyNext />
-    </AskThenAct>
-  )
-}
-
 /** Starts or ends maintenance. `waiting` counts the players in the waiting room now, and is missing while unknown. */
 export function MaintenanceDialog({ router, open, onOpenChange, waiting }: DialogProps & { waiting?: number }) {
   const set = useSetMaintenance()
@@ -199,9 +143,6 @@ export function MaintenanceDialog({ router, open, onOpenChange, waiting }: Dialo
     if (open) setOn(!router.maintenance)
   }
   const { players } = usePlayers(open && on)
-  const sw = switchState(router)
-  const switching = switchHolds(sw) && sw !== "failed"
-  const target = router.lastSwitch?.target ?? router.mode
   return (
     <AskThenAct
       open={open}
@@ -217,22 +158,7 @@ export function MaintenanceDialog({ router, open, onOpenChange, waiting }: Dialo
         set.mutateAsync({ on, ...withReason(reason) }).then(() => done(on ? "maintenance-on" : "maintenance-off"))
       }
     >
-      {on && switching ? (
-        <DFacts>
-          <DFact term={t("steward.router.now-heading")}>
-            {waiting === undefined
-              ? t("steward.router.waiting-switch-uncounted")
-              : t("steward.router.waiting-switch", { count: waiting })}
-          </DFact>
-          <DFact term={t("steward.router.after-switch")}>
-            <span className="inline-flex items-center gap-1.5">
-              <ServiceIcon service={LIMBO} className="size-3 text-muted-foreground" />
-              {t("steward.router.waiting-room")}
-            </span>
-          </DFact>
-          <DFact term={t("steward.router.admins")}>{t("steward.router.admins-to", { server: modeName(target) })}</DFact>
-        </DFacts>
-      ) : on ? (
+      {on ? (
         <Note icon={TERM_ICON.maintenance}>
           {t("steward.router.to-waiting-room", { count: players?.members ?? 0 })}
         </Note>

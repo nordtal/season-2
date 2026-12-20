@@ -1,6 +1,5 @@
 package eu.nordtal.season.database.inbox;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.notify.Channel;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -84,16 +83,15 @@ public sealed interface StewardRequest {
     }
 
     /**
-     * Switches the active game mode, with everyone in the waiting room until the other server runs.
-     * It names no services, as the two modes' servers are the scope.
+     * Historical mode switch request, retained for read compatibility until schema contraction.
      *
-     * @param target the mode to switch to
+     * @param target the mode name stored in {@code steward_switch_mode}
      * @param reason why, as the asker gave it, or null
      */
-    record SwitchMode(SeasonMode target, @Nullable String reason) implements StewardRequest {
+    record SwitchMode(String target, @Nullable String reason) implements StewardRequest {
 
         public SwitchMode {
-            if (target == null) {
+            if (target == null || target.isBlank()) {
                 throw new IllegalArgumentException("a mode switch names the mode it switches to");
             }
             if (reason != null && reason.isBlank()) {

@@ -2,7 +2,6 @@ package eu.nordtal.season.database;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.AnnouncementDetail.Announced;
 import eu.nordtal.season.database.AnnouncementDetail.Removed;
 import eu.nordtal.season.database.AnnouncementDetail.StrayDeleted;
@@ -241,10 +240,7 @@ public final class AuditEntryMapper implements RowMapper<AuditEntry> {
                 final String to = rs.getString("to_mode");
                 yield from == null || to == null
                         ? null
-                        : new SeasonDetail.ModeSwitched(
-                                SeasonMode.fromDatabase(from),
-                                SeasonMode.fromDatabase(to),
-                                rs.getString("mode_reason"));
+                        : new SeasonDetail.ModeSwitched(from, to, rs.getString("mode_reason"));
             }
             default -> throw new IllegalArgumentException(action + " is not a launch, maintenance or mode action");
         };

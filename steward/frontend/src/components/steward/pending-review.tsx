@@ -128,7 +128,6 @@ function discardPlace(place: DraftPlace, allDrafts: ReadonlyMap<string, Record<s
 
 function skipNoteFor(reason: RecreateSkipReason | undefined, lockTitle: string | undefined): string | undefined {
   if (reason === "agent") return t("steward.pending.skip-agent")
-  if (reason === "resting") return t("steward.pending.skip-resting")
   if (reason === "locked") return lockTitle
   return undefined
 }

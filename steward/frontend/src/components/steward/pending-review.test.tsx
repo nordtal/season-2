@@ -164,15 +164,6 @@ describe("PendingReview", () => {
               reasons: [{ kind: "SETTING", key: "steward-agent/runs", markedAt: "2026-10-19T09:50:00Z" }],
             },
           }),
-          serviceRow("hunger-games", {
-            state: "exited",
-            health: "none",
-            inactiveMode: true,
-            restartPending: {
-              since: "2026-10-19T09:45:00Z",
-              reasons: [{ kind: "SETTING", key: "hunger-games/config", markedAt: "2026-10-19T09:45:00Z" }],
-            },
-          }),
         ],
         drift: { checkedAt: "2026-10-19T10:05:00Z", reached: true, unverifiable: [] },
       }),
@@ -182,7 +173,6 @@ describe("PendingReview", () => {
 
     expect(screen.getByText("14")).toBeTruthy()
     expect(screen.getByText("Restart the Steward agent on the host.")).toBeTruthy()
-    expect(screen.getByText("Changes apply when this game mode starts.")).toBeTruthy()
 
     // Click PLUGIN_FILE reason and verify no nested focusable tooltip inside button
     const pluginReason = screen.getByRole("button", { name: /LuckPerms\/config\.yml/ })

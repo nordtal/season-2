@@ -25,35 +25,6 @@ interface UpdateDao {
             FROM steward_inbox r
             """;
 
-    /** Returns the newest mode switch in any status. */
-    @SqlQuery(RUN + """
-            WHERE kind = 'SWITCH_MODE'
-            ORDER BY id DESC
-            LIMIT 1
-            """)
-    Optional<UpdateRequest> lastSwitch();
-
-    /** Returns the newest mode switch the agent has started, which a pending one behind it leaves standing. */
-    @SqlQuery(RUN + """
-            WHERE kind = 'SWITCH_MODE' AND started IS NOT NULL
-            ORDER BY id DESC
-            LIMIT 1
-            """)
-    Optional<UpdateRequest> lastStartedSwitch();
-
-    /** Returns the newest finished start of {@code service} alone, at or after {@code since} when given. */
-    @SqlQuery(RUN + """
-            WHERE r.kind = 'START'
-              AND r.status = 'DONE'
-              AND r.finished IS NOT NULL
-              AND (cast(:since AS timestamptz) IS NULL OR r.finished >= cast(:since AS timestamptz))
-              AND EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.named AND s.service = :service)
-              AND NOT EXISTS (SELECT 1 FROM run_service s WHERE s.run = r.id AND s.named AND s.service <> :service)
-            ORDER BY r.id DESC
-            LIMIT 1
-            """)
-    Optional<UpdateRequest> lastHandStart(@Bind("service") String service, @Bind("since") @Nullable Instant since);
-
     /** Returns the oldest pending or running run, which refuses a new one. */
     @SqlQuery(RUN + """
             WHERE status IN ('PENDING', 'RUNNING')

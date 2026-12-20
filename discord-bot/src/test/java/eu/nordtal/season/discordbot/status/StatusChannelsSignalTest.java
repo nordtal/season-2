@@ -3,7 +3,6 @@ package eu.nordtal.season.discordbot.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import eu.nordtal.season.common.language.Languages;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.common.time.ManualScheduler;
 import eu.nordtal.season.database.network.NetworkSnapshot;
@@ -29,7 +28,7 @@ import org.slf4j.LoggerFactory;
 class StatusChannelsSignalTest {
 
     private static final Instant NOW = Instant.parse("2026-09-03T12:00:00Z");
-    private static final SeasonState CLOSED = new SeasonState(null, false, SeasonMode.HUNGER_GAMES);
+    private static final SeasonState CLOSED = new SeasonState(null, false);
 
     private final AtomicInteger ticks = new AtomicInteger();
     private final AtomicReference<SeasonState> state = new AtomicReference<>(CLOSED);

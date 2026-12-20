@@ -1,9 +1,8 @@
-import { restingMode } from "@/components/steward/status"
 import type { Run, Service } from "@/lib/api"
 import { touches } from "@/lib/run-lock"
 
 /** Why a service with pending restart marks cannot join a combined Recreate run. */
-export type RecreateSkipReason = "agent" | "resting" | "locked"
+export type RecreateSkipReason = "agent" | "locked"
 
 /** One pending service excluded from a combined Recreate run together with its reason. */
 export type SkippedRestartService = {
@@ -23,7 +22,7 @@ export function pendingRestartServices(services: readonly Service[] | undefined)
 
 /**
  * Splits pending-restart services into those eligible for one combined Recreate run and those skipped because the
- * agent never recreates itself, the inactive mode's server rests, or an active run already owns the service.
+ * agent never recreates itself or an active run already owns the service.
  */
 export function recreatablePendingServices(
   services: readonly Service[] | undefined,
@@ -34,8 +33,6 @@ export function recreatablePendingServices(
   for (const service of pendingRestartServices(services)) {
     if (service.service === "steward-agent") {
       skipped.push({ service, reason: "agent" })
-    } else if (restingMode(service)) {
-      skipped.push({ service, reason: "resting" })
     } else if (activeRun !== null && touches(activeRun, service.service)) {
       skipped.push({ service, reason: "locked" })
     } else {

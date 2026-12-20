@@ -1,6 +1,5 @@
 package eu.nordtal.season.steward.stack;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.alert.Alert;
 import eu.nordtal.season.database.online.OnlinePlayer;
 import eu.nordtal.season.database.setting.RestartMarkStore;
@@ -23,7 +22,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -38,25 +36,21 @@ public final class ServiceRows {
     private final Supplier<AgentWire.Topology> topology;
     private final UpdateDirectory updates;
     private final ServicesApi players;
-    private final Supplier<Optional<SeasonMode>> mode;
     private final HealthTracker healthTracker;
     private final RestartMarks restartMarks;
     private final Clock clock;
 
-    /** @param mode the active game mode, empty while it cannot be read */
     ServiceRows(
             final AgentClient agent,
             final Supplier<AgentWire.Topology> topology,
             final UpdateDirectory updates,
             final ServicesApi players,
-            final Supplier<Optional<SeasonMode>> mode,
             final RestartMarks restartMarks,
             final Clock clock) {
         this.agent = agent;
         this.topology = topology;
         this.updates = updates;
         this.players = players;
-        this.mode = mode;
         this.healthTracker = new HealthTracker();
         this.restartMarks = Objects.requireNonNull(restartMarks, "restartMarks");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -76,7 +70,6 @@ public final class ServiceRows {
      *
      * @param localBuild the image or jars built on the host
      * @param oneShot true for a service that runs once and exits, else absent
-     * @param inactiveMode true for the server of the game mode that is not active, which rests, else absent
      * @param lastRun the last run of a one-shot, absent while it runs, before its first run and for other services
      * @param alert {@code DOWN} where {@link StackAlerts#down} finds the row down, else absent
      * @param restarts how often Docker restarted it since it was last started on purpose, absent for none
@@ -98,7 +91,6 @@ public final class ServiceRows {
             @Nullable Instant playersExpiresAt,
             @Nullable List<Connected> roster,
             @Nullable Boolean standby,
-            @Nullable Boolean inactiveMode,
             @Nullable Hold hold,
             @Nullable Boolean oneShot,
             @Nullable LastRun lastRun,
@@ -123,7 +115,7 @@ public final class ServiceRows {
                     service,
                     state,
                     health,
-                    purpose(service, standby, inactiveMode, hold, oneShot, moving),
+                    purpose(service, standby, hold, oneShot, moving),
                     lastRun == null ? null : lastRun.exitCode(),
                     drift == ImageResult.State.OUTDATED,
                     restarts == null ? 0 : restarts,
@@ -153,7 +145,6 @@ public final class ServiceRows {
                     playersExpiresAt,
                     roster,
                     standby,
-                    inactiveMode,
                     hold,
                     oneShot,
                     lastRun,
@@ -178,7 +169,6 @@ public final class ServiceRows {
     static StackReading.Purpose purpose(
             final String service,
             final @Nullable Boolean standby,
-            final @Nullable Boolean inactiveMode,
             final @Nullable Object hold,
             final @Nullable Boolean oneShot,
             final Set<String> moving) {
@@ -188,9 +178,7 @@ public final class ServiceRows {
         if (Boolean.TRUE.equals(oneShot)) {
             return StackReading.Purpose.ONCE;
         }
-        return Boolean.TRUE.equals(standby) || Boolean.TRUE.equals(inactiveMode) || hold != null
-                ? StackReading.Purpose.RESTS
-                : StackReading.Purpose.SERVES;
+        return Boolean.TRUE.equals(standby) || hold != null ? StackReading.Purpose.RESTS : StackReading.Purpose.SERVES;
     }
 
     private static StackReading.Service reading(
@@ -249,14 +237,12 @@ public final class ServiceRows {
         final Map<String, ServiceHold> holds = holds();
         final Set<String> moving = moving();
         final AgentWire.Topology topology = topology();
-        final @Nullable String inactive = inactiveServer();
         final Map<String, List<RestartMarkStore.RestartMark>> marks = restartMarks.allByService();
         final List<Service> all = new ArrayList<>();
         for (final AgentWire.Container container : containers.containers()) {
             final @Nullable RestartPending pending =
                     restartMarks.evaluate(container, marks.getOrDefault(container.service(), List.of()));
-            all.add(describe(
-                    container, drift, counts, holds, moving, topology, inactive, observeHealth(container), pending));
+            all.add(describe(container, drift, counts, holds, moving, topology, observeHealth(container), pending));
         }
         return new Table(List.copyOf(all), Set.copyOf(moving));
     }
@@ -279,12 +265,6 @@ public final class ServiceRows {
 
     AgentWire.Topology topology() {
         return topology.get();
-    }
-
-    /** Returns the server of the game mode that is not active, or {@code null} while the mode cannot be read. */
-    @Nullable
-    String inactiveServer() {
-        return mode.get().map(active -> active.other().server()).orElse(null);
     }
 
     static Set<String> consoles(final AgentWire.Topology topology) {
@@ -313,19 +293,7 @@ public final class ServiceRows {
             final Map<String, ServiceHold> holds,
             final Set<String> moving,
             final AgentWire.Topology topology) {
-        return describe(container, drift, counts, holds, moving, topology, null);
-    }
-
-    /** Returns the row of {@code container}, resting when it is {@code inactive}, the other mode's server. */
-    static Service describe(
-            final AgentWire.Container container,
-            final ImageResult drift,
-            final ServicesApi.Online counts,
-            final Map<String, ServiceHold> holds,
-            final Set<String> moving,
-            final AgentWire.Topology topology,
-            final @Nullable String inactive) {
-        return describe(container, drift, counts, holds, moving, topology, inactive, null);
+        return describe(container, drift, counts, holds, moving, topology, null, null);
     }
 
     /** Returns the row of {@code container} with monotonic {@code healthProof}. */
@@ -336,9 +304,8 @@ public final class ServiceRows {
             final Map<String, ServiceHold> holds,
             final Set<String> moving,
             final AgentWire.Topology topology,
-            final @Nullable String inactive,
             final HealthTracker.@Nullable HealthProof healthProof) {
-        return describe(container, drift, counts, holds, moving, topology, inactive, healthProof, null);
+        return describe(container, drift, counts, holds, moving, topology, healthProof, null);
     }
 
     /** Returns the row of {@code container} with monotonic {@code healthProof} and pending restart marks. */
@@ -349,11 +316,9 @@ public final class ServiceRows {
             final Map<String, ServiceHold> holds,
             final Set<String> moving,
             final AgentWire.Topology topology,
-            final @Nullable String inactive,
             final HealthTracker.@Nullable HealthProof healthProof,
             final @Nullable RestartPending restartPending) {
         final String service = container.service();
-        final @Nullable Boolean inactiveMode = service.equals(inactive) ? Boolean.TRUE : null;
         final ServiceHold hold = holds.get(service);
         final boolean running = container.isRunning();
         final AgentWire.@Nullable Reading sample = running ? container.sample() : null;
@@ -361,7 +326,7 @@ public final class ServiceRows {
         final @Nullable Boolean oneShot = topology.oneShots().contains(service) ? Boolean.TRUE : null;
         final @Nullable LastRun lastRun = oneShot == null ? null : lastRun(container);
         final @Nullable String health = running ? container.health() : null;
-        final boolean down = isDown(container, health, standby, inactiveMode, hold, oneShot, lastRun, moving);
+        final boolean down = isDown(container, health, standby, hold, oneShot, lastRun, moving);
         final AgentWire.@Nullable Service declared = declaredService(topology, service);
         final AgentWire.ServiceGroup group =
                 declared != null && declared.group() != null ? declared.group() : AgentWire.ServiceGroup.INFRASTRUCTURE;
@@ -385,7 +350,6 @@ public final class ServiceRows {
                 playersExpiresAt,
                 roster(service, counts),
                 standby,
-                inactiveMode,
                 hold == null ? null : new Hold(hold.since()),
                 oneShot,
                 lastRun,
@@ -409,7 +373,6 @@ public final class ServiceRows {
             final AgentWire.Container container,
             final @Nullable String health,
             final @Nullable Boolean standby,
-            final @Nullable Boolean inactiveMode,
             final @Nullable ServiceHold hold,
             final @Nullable Boolean oneShot,
             final @Nullable LastRun lastRun,
@@ -419,7 +382,7 @@ public final class ServiceRows {
                 service,
                 container.state(),
                 health,
-                purpose(service, standby, inactiveMode, hold, oneShot, moving),
+                purpose(service, standby, hold, oneShot, moving),
                 lastRun == null ? null : lastRun.exitCode(),
                 false,
                 0,

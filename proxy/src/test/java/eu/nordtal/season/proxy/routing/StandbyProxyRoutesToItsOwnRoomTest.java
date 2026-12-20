@@ -2,7 +2,6 @@ package eu.nordtal.season.proxy.routing;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.proxy.NetworkServers;
 import eu.nordtal.season.proxy.ProxyRole;
@@ -47,7 +46,7 @@ class StandbyProxyRoutesToItsOwnRoomTest {
     void everyLoginLandsInTheStandbyRoom() {
         final SeasonRouting standby = new SeasonRouting(SERVERS, ProxyRole.STANDBY);
         for (final SeasonState season : new SeasonState[] {
-            SeasonState.UNREAD, new SeasonState(null, false, SeasonMode.SMP), SeasonState.UNREAD.withMaintenance(false)
+            SeasonState.UNREAD, new SeasonState(null, false), SeasonState.UNREAD.withMaintenance(false)
         }) {
             assertEquals(
                     "limbo-standby", standby.decideInitial(season, false, BOTH).server(), season.toString());

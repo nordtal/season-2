@@ -521,6 +521,9 @@ class MigrationsAreImmutableTest {
                 "5d42040c7a02ee2843844e40030c60c0b97049c8a44c37b9aff9afba46eb437e");
         FROZEN.put(
                 "V181__service_restart_marks.sql", "96a3577bd50674c59e51f86e125854284e577d30ef817263dd9e79420d3f087a");
+        FROZEN.put(
+                "V182__retire_hunger_games_runtime_state.sql",
+                "4d44efb8ee845f5ef47d8d28254843d21330b0a0e38f60704cda40e0e9d891ec");
     }
 
     @Test

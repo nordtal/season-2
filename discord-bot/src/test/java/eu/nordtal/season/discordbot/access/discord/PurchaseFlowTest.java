@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.payment.PaymentOffer;
 import eu.nordtal.season.database.payment.PaymentRequest;
@@ -122,7 +121,7 @@ class PurchaseFlowTest {
 
     @Test
     void accessIsForSaleOnceTheSeasonHasALaunchDateAheadOrBehind() {
-        final SeasonState closed = new SeasonState(null, false, SeasonMode.HUNGER_GAMES);
+        final SeasonState closed = new SeasonState(null, false);
 
         assertFalse(Purchases.onSale(closed), "no launch date, nothing to sell");
         assertTrue(Purchases.onSale(closed.withLaunch(NOW.plus(Duration.ofDays(3)))), "the period starts at the date");

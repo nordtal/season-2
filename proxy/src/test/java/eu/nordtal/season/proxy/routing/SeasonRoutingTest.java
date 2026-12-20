@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -32,9 +31,9 @@ class SeasonRoutingTest {
     private static final String DISCORD_ID = "300000000000000002";
     private static final Instant NOW = Instant.parse("2026-11-05T12:00:00Z");
 
-    private static final SeasonState CLOSED = new SeasonState(null, false, SeasonMode.SMP);
-    private static final SeasonState COUNTDOWN = new SeasonState(NOW.plus(Duration.ofDays(2)), false, SeasonMode.SMP);
-    private static final SeasonState SMP = new SeasonState(NOW.minus(Duration.ofDays(1)), false, SeasonMode.SMP);
+    private static final SeasonState CLOSED = new SeasonState(null, false);
+    private static final SeasonState COUNTDOWN = new SeasonState(NOW.plus(Duration.ofDays(2)), false);
+    private static final SeasonState SMP = new SeasonState(NOW.minus(Duration.ofDays(1)), false);
     private static final SeasonState MAINTENANCE = SMP.withMaintenance(true);
 
     /** What a healthy proxy has registered. */

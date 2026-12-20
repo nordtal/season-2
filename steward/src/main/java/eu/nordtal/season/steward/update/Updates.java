@@ -267,13 +267,11 @@ public final class Updates {
     public void retry(final Context ctx) {
         final UpdateRequest source = requestedRun(ctx);
         final UpdateDirectory updates = data.updates();
-        final boolean supersededSwitch = source.kind() == UpdateKind.SWITCH_MODE
-                && updates.lastSwitch().filter(last -> last.id() == source.id()).isEmpty();
         if (source.status() != UpdateStatus.FAILED
                 || source.kind() == UpdateKind.INSTALL
                 || source.kind() == UpdateKind.RESTORE
                 || source.kind() == UpdateKind.LIVE_SWAP
-                || supersededSwitch) {
+                || source.kind() == UpdateKind.SWITCH_MODE) {
             throw new RequestRefused(409, ANSWER.cannotRunAgain());
         }
         final List<String> scope = updates.scopeOf(source.id());
@@ -371,7 +369,7 @@ public final class Updates {
             throw new BadRequestResponse(ask.kind() + " is not a kind of run");
         }
         if (kind == UpdateKind.SWITCH_MODE) {
-            throw new BadRequestResponse("a mode switch is asked for at /api/season/switch");
+            throw new BadRequestResponse("mode switching has been retired");
         }
         return kind;
     }

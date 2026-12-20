@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -26,9 +25,9 @@ class GateOutcomeTest {
     private static final Instant AHEAD = NOW.plus(Duration.ofDays(3));
     private static final Instant PAST = NOW.minus(Duration.ofDays(1));
 
-    private static final SeasonState CLOSED = new SeasonState(null, false, SeasonMode.SMP);
-    private static final SeasonState COUNTDOWN = new SeasonState(AHEAD, false, SeasonMode.SMP);
-    private static final SeasonState SMP = new SeasonState(PAST, false, SeasonMode.SMP);
+    private static final SeasonState CLOSED = new SeasonState(null, false);
+    private static final SeasonState COUNTDOWN = new SeasonState(AHEAD, false);
+    private static final SeasonState SMP = new SeasonState(PAST, false);
 
     // the whole table at once
 
@@ -120,7 +119,7 @@ class GateOutcomeTest {
 
     @Test
     void theLaunchInstantItselfOpensTheNetwork() {
-        final SeasonState launchingNow = new SeasonState(NOW, false, SeasonMode.SMP);
+        final SeasonState launchingNow = new SeasonState(NOW, false);
 
         assertEquals(GateOutcome.ALLOW, of(member(launchingNow, true)));
         assertEquals(GateOutcome.COUNTDOWN_READY, GateOutcome.of(member(launchingNow, true), NOW.minusMillis(1)));

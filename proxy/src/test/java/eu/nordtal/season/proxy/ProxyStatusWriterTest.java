@@ -15,7 +15,6 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.json.Json;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.common.time.TestScheduler;
 import eu.nordtal.season.database.access.AccessDirectory;
@@ -104,8 +103,6 @@ class ProxyStatusWriterTest {
         assertEquals(t2, parsed.observedAt());
         assertEquals(t1, parsed.seasonObservedAt());
         assertTrue(parsed.seasonReadFailed());
-        assertEquals("SMP", parsed.appliedMode());
-        assertFalse(parsed.switchHoldActive());
         assertTrue(parsed.appliedMaintenance());
         assertEquals(2, parsed.serverCounts().get("limbo-standby"));
         assertEquals(List.of("limbo-standby"), parsed.registeredWaitingRooms());
@@ -119,7 +116,7 @@ class ProxyStatusWriterTest {
                 if (failDb.get()) {
                     throw new IllegalStateException("db timeout");
                 }
-                return new SeasonState(t1.minusSeconds(3600), true, SeasonMode.SMP);
+                return new SeasonState(t1.minusSeconds(3600), true);
             }
             return defaultValue(method);
         });
@@ -210,7 +207,7 @@ class ProxyStatusWriterTest {
                         0L,
                         Locale.ENGLISH,
                         null,
-                        new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                        new SeasonState(Instant.EPOCH, false));
             }
             return defaultValue(method);
         });

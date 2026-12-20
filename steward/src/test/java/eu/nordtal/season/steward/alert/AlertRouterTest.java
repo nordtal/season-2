@@ -134,9 +134,9 @@ class AlertRouterTest {
         final String volume = router.payloadOf(new Alert(
                 JournalAction.BACKUP_STALE,
                 Alert.Level.DOWN,
-                List.of(new Measure(Measure.Gauge.BACKUP_AGE_HOURS, "mc-hunger-games-plugins", null, 26.0, null))));
+                List.of(new Measure(Measure.Gauge.BACKUP_AGE_HOURS, "mc-smp-plugins", null, 26.0, null))));
         assertTrue(volume.contains("\"title\":\"A volume has no archive yet\""), volume);
-        assertTrue(volume.contains("\"body\":\"mc-hunger-games-plugins: there is none yet.\""), volume);
+        assertTrue(volume.contains("\"body\":\"mc-smp-plugins: there is none yet.\""), volume);
     }
 
     /** A merged alert names every subject in its push, and the push shows no Markdown. */

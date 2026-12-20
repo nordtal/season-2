@@ -31,7 +31,6 @@ const HOST = {
 const OPEN_SEASON = {
   opening: "LAUNCHED",
   maintenance: false,
-  mode: "SMP",
   anchoredGrants: 0,
 }
 
@@ -225,40 +224,6 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
     expect(link.getAttribute("href")).toBe("/network")
   })
 
-  it("shows the Waiting room badge while a running switch holds members and releases when a switch fails", async () => {
-    const running = {
-      id: 7,
-      kind: "SWITCH_MODE",
-      status: "RUNNING",
-      actorKind: "HOST",
-      actorId: "",
-      scope: [],
-      requested: "2026-06-01T11:58:00Z",
-      scheduledFor: "2026-06-01T11:58:00Z",
-      moving: [],
-      started: "2026-06-01T11:58:00Z",
-      steps: [],
-    }
-    vi.stubGlobal(
-      "fetch",
-      backend({ season: { ...OPEN_SEASON, lastSwitch: { target: "HUNGER_GAMES", run: running } } }),
-    )
-    draw()
-
-    const link = await screen.findByRole("link", { name: "Waiting room" })
-    expect(link.getAttribute("data-season-gate")).toBe("waiting")
-    expect(link.querySelector("[data-slot=status-badge]")?.getAttribute("data-tone")).toBe("warn")
-
-    cleanup()
-
-    const failed = { ...running, status: "FAILED" }
-    vi.stubGlobal("fetch", backend({ season: { ...OPEN_SEASON, lastSwitch: { target: "HUNGER_GAMES", run: failed } } }))
-    draw()
-
-    const liveLink = await screen.findByRole("link", { name: "Live" })
-    expect(liveLink.getAttribute("data-season-gate")).toBe("live")
-  })
-
   it("drops observedHold from the unavailable gate tooltip once paths.release expires", async () => {
     const expiredAt = new Date(Date.now() - 5_000).toISOString()
     vi.stubGlobal(
@@ -271,8 +236,6 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
           observedHold: "MAINTENANCE",
           configuredGate: "MAINTENANCE",
           maintenanceApplied: true,
-          switchHoldActive: false,
-          switchFailed: false,
           cachedPolicy: true,
           detail: "login_db_unreachable",
           evaluatedAt: new Date(Date.now() - 35_000).toISOString(),
@@ -308,8 +271,6 @@ describe("OverviewPage - PageHead shows network state, gate badge and online pla
           effectiveGate: "LIVE",
           configuredGate: "LIVE",
           maintenanceApplied: false,
-          switchHoldActive: false,
-          switchFailed: false,
           cachedPolicy: false,
           evaluatedAt: now.toISOString(),
           expiresAt: exp,

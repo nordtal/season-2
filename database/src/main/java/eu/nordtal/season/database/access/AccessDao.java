@@ -297,8 +297,7 @@ interface AccessDao {
                       AND grant_row.revoked IS NULL
                       AND grant_row.valid_until > now())                    AS valid_until,
                    season.launch,
-                   season.maintenance,
-                   season.mode
+                   season.maintenance
             FROM unnest(cast(:mcUuids AS uuid[])) AS requested (mc_uuid)
                      LEFT JOIN season_state season ON season.id
                      LEFT JOIN account_link link ON link.mc_uuid = requested.mc_uuid

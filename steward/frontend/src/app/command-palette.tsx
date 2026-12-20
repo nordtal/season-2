@@ -81,18 +81,7 @@ function runSearchValue(run: Run): string {
   )
 }
 
-const ROUTER_KEYWORDS = [
-  "router",
-  "season",
-  "launch",
-  "open",
-  "close",
-  "maintenance",
-  "game mode",
-  "switch",
-  "smp",
-  "gate",
-]
+const ROUTER_KEYWORDS = ["router", "season", "launch", "open", "close", "maintenance", "smp", "gate"]
 
 /**
  * The search dialog on Ctrl+K and ⌘K. It fetches runs, configs and translations only while it is open.

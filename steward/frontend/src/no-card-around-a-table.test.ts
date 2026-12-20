@@ -48,6 +48,6 @@ describe("no bordered card around a phone table", () => {
   it("actually finds both halves in the sources", () => {
     const files = sourceFiles(source).map((file) => readFileSync(file, "utf8"))
     expect(files.filter((text) => TABLE.test(text)).length).toBeGreaterThan(3)
-    expect(files.filter((text) => CARD.test(text)).length).toBeGreaterThan(3)
+    expect(files.filter((text) => CARD.test(text)).length).toBeGreaterThan(2)
   })
 })

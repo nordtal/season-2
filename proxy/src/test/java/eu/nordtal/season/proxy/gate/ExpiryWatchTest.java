@@ -7,7 +7,6 @@ import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.common.time.Scheduler;
 import eu.nordtal.season.database.access.AccessReader;
@@ -61,7 +60,7 @@ class ExpiryWatchTest {
     }
 
     @Test
-    void aPlayerWithoutActiveAccessIsDisconnectedEvenWhenSeasonModeReadsHungerGames() {
+    void aPlayerWithoutActiveAccessIsDisconnected() {
         final AtomicBoolean active = new AtomicBoolean(true);
         final List<Component> disconnected = new ArrayList<>();
         final Player player = (Player) Proxy.newProxyInstance(
@@ -92,7 +91,7 @@ class ExpiryWatchTest {
                                 0L,
                                 Locale.ENGLISH,
                                 null,
-                                new SeasonState(Instant.EPOCH, false, SeasonMode.HUNGER_GAMES));
+                                new SeasonState(Instant.EPOCH, false));
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
@@ -159,7 +158,7 @@ class ExpiryWatchTest {
                                 0L,
                                 Locale.ENGLISH,
                                 null,
-                                new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
+                                new SeasonState(Instant.EPOCH, false));
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });

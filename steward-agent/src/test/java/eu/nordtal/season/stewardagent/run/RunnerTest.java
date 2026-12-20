@@ -111,8 +111,7 @@ class RunnerTest {
 
     @Test
     void aSwitchModeRequestFailsInScopeWithoutStoppingAnything() {
-        final UpdateRequest request =
-                claimed(new StewardRequest.SwitchMode(eu.nordtal.season.common.season.SeasonMode.SMP, null), List.of());
+        final UpdateRequest request = claimed(new StewardRequest.SwitchMode("SMP", null), List.of());
 
         final Outcome outcome = runner.run(request, progress::add);
 

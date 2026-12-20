@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonOpening;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.TestDatabase;
@@ -53,13 +52,13 @@ class SeasonDirectoryIntegrationTest {
     @BeforeEach
     void freshSeason() {
         execute("TRUNCATE TABLE journal_entry, discord_user CASCADE");
-        execute("UPDATE season_state SET launch = NULL, maintenance = false, mode = 'HUNGER_GAMES' WHERE id");
+        execute("UPDATE season_state SET launch = NULL, maintenance = false, mode = 'SMP' WHERE id");
         season = SeasonDirectory.using(dataSource, Clock.systemUTC());
         access = AccessDirectory.using(dataSource, Clock.systemUTC());
     }
 
     @Test
-    void aFreshDatabaseStartsClosedWithoutMaintenanceOnTheHungerGames() {
+    void aFreshDatabaseStartsClosedWithoutMaintenance() {
         // The seed of a migration from nothing, read off a database this class has not touched yet.
         final DataSource untouched = TestDatabase.fresh().dataSource();
 
@@ -68,7 +67,6 @@ class SeasonDirectoryIntegrationTest {
 
         assertNull(state.launch());
         assertFalse(state.maintenance());
-        assertEquals(SeasonMode.HUNGER_GAMES, state.mode());
     }
 
     @Test
@@ -174,18 +172,6 @@ class SeasonDirectoryIntegrationTest {
         final MaintenanceSpan span = season.lastMaintenance().orElseThrow();
         assertNotNull(span.off());
         assertEquals(ADMIN, span.by());
-    }
-
-    @Test
-    void theModeSwitchIsJournaledWithBothModes() {
-        final SeasonChange change = season.setMode(SeasonMode.SMP, ADMIN, null);
-
-        assertEquals(SeasonMode.HUNGER_GAMES, change.previous().mode());
-        assertEquals(SeasonMode.SMP, season.state().mode());
-        assertEquals(List.of("SWITCH_MODE|HUNGER_GAMES|SMP"), query("""
-                SELECT e.action || '|' || m.from_mode || '|' || m.to_mode
-                FROM journal_entry e JOIN journal_season_mode m ON m.entry = e.id"""));
-        assertTrue(season.setMode(SeasonMode.SMP, ADMIN, null).unchanged());
     }
 
     @Test

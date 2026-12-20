@@ -23,7 +23,6 @@ import {
   DriftBadge,
   ServiceState,
   StatusBadge,
-  restingMode,
   runKind,
   shownDrift,
 } from "@/components/steward/status"
@@ -362,10 +361,6 @@ function ServiceActions({
   const hasUpdate =
     pluginUpdate || (service !== undefined && shownDrift(service.drift, service.localBuild) === "OUTDATED")
 
-  /** The inactive mode's server only starts while it rests, for admins. */
-  if (service && restingMode(service)) {
-    return <AskButton kind="START" services={[name]} variant="default" />
-  }
   /** A one-shot and a standby are started by runs alone. */
   if (service && resting(service)) return null
 
@@ -462,10 +457,10 @@ export function offline(run: Run | null, name: string, state: string | undefined
 }
 
 /**
- * Returns whether this service is not running on purpose: a one-shot, a standby or the inactive mode's server.
+ * Returns whether this service is not running on purpose: a one-shot or a standby.
  */
 export function resting(service: NonNullable<ReturnType<typeof useService>["data"]>): boolean {
-  return ((service.oneShot === true || service.standby === true) && service.state !== "running") || restingMode(service)
+  return (service.oneShot === true || service.standby === true) && service.state !== "running"
 }
 
 /** Compact one-line inline metric strip above the console, with expandable charts on demand. */

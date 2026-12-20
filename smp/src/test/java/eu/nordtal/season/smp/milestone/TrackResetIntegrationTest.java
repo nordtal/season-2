@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.Jdbis;
 import eu.nordtal.season.database.TestDatabase;
@@ -38,7 +37,7 @@ class TrackResetIntegrationTest {
         steward = new TrackResets(database.dataSourceAs(DatabaseRole.STEWARD));
         season = SeasonDirectory.using(database.dataSource(), Clock.systemUTC());
         owner.useHandle(handle -> {
-            handle.execute("UPDATE season_state SET mode = 'HUNGER_GAMES', maintenance = false WHERE id");
+            handle.execute("UPDATE season_state SET maintenance = false WHERE id");
             handle.execute("INSERT INTO discord_user (discord_id) VALUES ('400000000000000001')");
             handle.execute("INSERT INTO smp_milestone (key, state, unlocked) VALUES ('waiting', 'UNLOCKED', now()),"
                     + " ('departure', 'ACTIVE', NULL)");
@@ -80,10 +79,9 @@ class TrackResetIntegrationTest {
     }
 
     @Test
-    void launchingSwitchingToTheSmpAndMaintenanceStartNothingOver() {
+    void launchingAndMaintenanceStartNothingOver() {
         season.setLaunch(Instant.now().plus(Duration.ofDays(1)), Actor.STEWARD, null);
         season.launchNow(Actor.STEWARD, null);
-        season.setMode(SeasonMode.SMP, Actor.STEWARD, null);
         season.setMaintenance(true, Actor.STEWARD, null);
         season.setMaintenance(false, Actor.STEWARD, null);
 

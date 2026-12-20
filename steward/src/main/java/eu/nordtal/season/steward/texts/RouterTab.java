@@ -8,7 +8,7 @@ import eu.nordtal.season.messages.value.Example;
 import java.time.Duration;
 import java.time.Instant;
 
-/** The texts of the proxy's Router tab: the launch date, maintenance, the game mode and their dialogs. */
+/** The texts of the proxy's Router tab: the launch date, maintenance and their dialogs. */
 @Name("Router")
 public interface RouterTab {
 
@@ -29,24 +29,6 @@ public interface RouterTab {
 
     @Name("Maintenance for")
     MessageRef maintenanceFor(@Arg("length") @Example("PT12M") Duration length);
-
-    @Name("Switch failed")
-    MessageRef switchFailed(@Arg("server") @Example("SMP") String server);
-
-    @Name("Until the target runs")
-    MessageRef untilRuns(@Arg("server") @Example("SMP") String server);
-
-    @Name("Switch waiting")
-    MessageRef switchWaiting(@Arg("server") @Example("SMP") String server);
-
-    @Name("Admins go to")
-    MessageRef adminsTo(@Arg("server") @Example("SMP") String server);
-
-    @Name("Admins wait too")
-    MessageRef adminsWait();
-
-    @Name("Server command works")
-    MessageRef serverWorks();
 
     @Name("No access without a period")
     MessageRef noAccess();
@@ -156,118 +138,6 @@ public interface RouterTab {
     @Name("End maintenance")
     MessageRef endMaintenance();
 
-    @Name("Game mode card")
-    MessageRef gameMode();
-
-    @Name("Active")
-    MessageRef active();
-
-    @Name("Access needed")
-    MessageRef accessNeeded();
-
-    @Name("Every member")
-    MessageRef everyMember();
-
-    @Name("Server badge")
-    MessageRef server(@Arg("state") ServerState state);
-
-    @Name("Started by hand tip")
-    MessageRef byHandTip(@Arg("by") @Example("till") String by, @Arg("at") @Example("2026-11-04T13:02:00Z") Instant at);
-
-    @Name("Start")
-    MessageRef start();
-
-    @Name("Start tip")
-    MessageRef startTip(
-            @Arg("server") @Example("SMP") String server, @Arg("mode") @Example("Hunger Games") String mode);
-
-    @Name("Stop")
-    MessageRef stop();
-
-    @Name("Stop tip")
-    MessageRef stopTip(@Arg("server") @Example("SMP") String server, @Arg("mode") @Example("Hunger Games") String mode);
-
-    @Name("Switch")
-    MessageRef switchMode();
-
-    @Name("Switch disabled")
-    MessageRef switchBusy();
-
-    @Name("Admins on it")
-    MessageRef adminsOnIt(@Arg("count") @Example("2") int count);
-
-    @Name("Players online in a game mode")
-    MessageRef playersOn(@Arg("count") @Example("15") int count);
-
-    @Name("Game mode switch")
-    MessageRef modeSwitch();
-
-    @Name("Last switch")
-    MessageRef lastSwitch();
-
-    @Name("Run badge")
-    MessageRef run(@Arg("state") RunState state);
-
-    @Name("Running for")
-    MessageRef runningFor(@Arg("length") @Example("PT1M48S") Duration length);
-
-    @Name("Failed after")
-    MessageRef failedAfter(@Arg("length") @Example("PT5M12S") Duration length);
-
-    @Name("Took")
-    MessageRef took(@Arg("length") @Example("PT2M41S") Duration length);
-
-    @Name("Step to the waiting room")
-    MessageRef stepToWaitingRoom();
-
-    @Name("Step stop")
-    MessageRef stepStop(@Arg("server") @Example("Hunger Games") String server);
-
-    @Name("Step start")
-    MessageRef stepStart(@Arg("server") @Example("SMP") String server);
-
-    @Name("Step to the server")
-    MessageRef stepToServer(@Arg("server") @Example("SMP") String server);
-
-    @Name("Arrived")
-    MessageRef arrived(@Arg("arrived") @Example("31") int arrived, @Arg("total") @Example("31") int total);
-
-    @Name("Released")
-    MessageRef released(@Arg("released") @Example("0") int released, @Arg("total") @Example("24") int total);
-
-    @Name("Without access, counted")
-    MessageRef withoutAccessCount(@Arg("count") @Example("7") int count);
-
-    @Name("Stay for maintenance")
-    MessageRef stayMaintenance(@Arg("count") @Example("29") int count);
-
-    @Name("Finished")
-    MessageRef finished();
-
-    @Name("Moved")
-    MessageRef moved();
-
-    @Name("Moved to")
-    MessageRef movedTo(@Arg("count") @Example("24") int count, @Arg("server") @Example("SMP") String server);
-
-    @Name("Game mode heading")
-    MessageRef mode();
-
-    @Name("Requested by")
-    MessageRef requestedBy();
-
-    @Name("At a time")
-    MessageRef atTime(@Arg("at") @Example("2026-11-04T13:28:00Z") Instant at);
-
-    @Name("Try again")
-    MessageRef tryAgain();
-
-    @Name("Back to")
-    MessageRef backTo(@Arg("mode") @Example("Hunger Games") String mode);
-
-    @Name("Open the run log")
-    MessageRef openLog();
-
     @Name("Reason")
     MessageRef reason();
 
@@ -325,18 +195,6 @@ public interface RouterTab {
     @Name("Open again")
     MessageRef openAgain();
 
-    @Name("Switch title")
-    MessageRef switchTitle(@Arg("mode") @Example("SMP") String mode);
-
-    @Name("Players")
-    MessageRef playersHeading();
-
-    @Name("Without access")
-    MessageRef withoutAccess();
-
-    @Name("No access after")
-    MessageRef noAccessAfter();
-
     @Name("Start maintenance title")
     MessageRef maintenanceTitle();
 
@@ -351,21 +209,6 @@ public interface RouterTab {
 
     @Name("Members let in, count unknown")
     MessageRef letInUncounted();
-
-    @Name("Now heading")
-    MessageRef nowHeading();
-
-    @Name("Waiting for the switch")
-    MessageRef waitingSwitch(@Arg("count") @Example("31") int count);
-
-    @Name("Waiting for the switch, count unknown")
-    MessageRef waitingSwitchUncounted();
-
-    @Name("After the switch")
-    MessageRef afterSwitch();
-
-    @Name("The waiting room")
-    MessageRef waitingRoom();
 
     @Name("Change the date title")
     MessageRef dateTitle();
@@ -424,7 +267,6 @@ public interface RouterTab {
         COUNTDOWN,
         WAITING,
         SMP,
-        HUNGER_GAMES,
         UPDATING,
         UNAVAILABLE
     }
@@ -443,32 +285,13 @@ public interface RouterTab {
         ON
     }
 
-    /** A mode's server as the game mode card shows it. */
-    enum ServerState {
-        RUNNING,
-        RESTING,
-        BY_HAND,
-        STOPPED,
-        STARTING,
-        FAILED
-    }
-
-    /** A switch run as its badge shows it. */
-    enum RunState {
-        WAITING,
-        RUNNING,
-        DONE,
-        FAILED
-    }
-
     /** A change the tab made, for its toast. */
     enum Change {
         LAUNCH,
         LAUNCH_NOW,
         CLOSE,
         MAINTENANCE_ON,
-        MAINTENANCE_OFF,
-        SWITCH
+        MAINTENANCE_OFF
     }
 
     /** Concrete reason why proxy gate confirmation is unavailable. */
@@ -497,7 +320,6 @@ public interface RouterTab {
     enum ObservedHold {
         CLOSED,
         COUNTDOWN,
-        MAINTENANCE,
-        SWITCH_HOLD
+        MAINTENANCE
     }
 }

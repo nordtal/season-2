@@ -4,13 +4,13 @@ import { toast } from "sonner"
 
 import type { RestartPending, Service } from "@/lib/api"
 import { relative } from "@/lib/format"
-import { useAgent, useAskForRun, useServices } from "@/lib/queries"
+import { useAgent, useAskForRun } from "@/lib/queries"
 import { pendingRestartServices, recreatablePendingServices } from "@/lib/restart-pending"
 import { lockTitle, touches, useRunLock } from "@/lib/run-lock"
 import { AskThenAct } from "@/components/steward/ask-then-act"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Hint, StatusBadge, restingMode, runKind } from "@/components/steward/status"
+import { Hint, StatusBadge, runKind } from "@/components/steward/status"
 import { message, t } from "@/lib/texts"
 import { serviceTitle } from "@/lib/words"
 
@@ -133,13 +133,10 @@ export function useRecreateGate(service: string): { unavailable: boolean; title:
    * A run owns the containers in its scope, and recreating a container that the run is about to stop would race the run.
    */
   const run = useRunLock().run
-  /** The inactive mode's server only starts, so nothing replaces a container that is meant to rest. */
-  const row = useServices().data?.services.find((each) => each.service === service)
-  const rests = row !== undefined && restingMode(row)
   const lock =
     run && touches(run, service) ? { locked: true, title: lockTitle(run) } : { locked: false, title: undefined }
-  const unavailable = agentGate.unavailable || lock.locked || rests
-  const title = lock.title ?? (rests ? t("steward.service-page.resting-first") : undefined) ?? agentGate.title
+  const unavailable = agentGate.unavailable || lock.locked
+  const title = lock.title ?? agentGate.title
   return { unavailable, title }
 }
 
@@ -215,13 +212,7 @@ export function BatchRecreateButton({
   const { eligible, skipped } = recreatablePendingServices(services, runLock.run)
   const unavailable = agentGate.unavailable || eligible.length === 0
   const skipTitle =
-    eligible.length === 0
-      ? skipped.some((entry) => entry.reason === "locked")
-        ? runLock.title
-        : skipped.some((entry) => entry.reason === "resting")
-          ? t("steward.service-page.resting-first")
-          : undefined
-      : undefined
+    eligible.length === 0 && skipped.some((entry) => entry.reason === "locked") ? runLock.title : undefined
   const title = agentGate.title ?? skipTitle
   const dialogTargets = targets ?? []
   const names = dialogTargets.map((each) => serviceTitle(each)).join(", ")

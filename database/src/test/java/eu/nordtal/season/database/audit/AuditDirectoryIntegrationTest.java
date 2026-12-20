@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.JournalDetail.AccessGranted;
 import eu.nordtal.season.database.JournalDetail.Settled;
@@ -330,9 +329,7 @@ class AuditDirectoryIntegrationTest {
         written.put(new SeasonDetail.SeasonClosed(UNTIL, "the map is broken"), JournalAction.CLOSE_SEASON);
         written.put(new SeasonDetail.MaintenanceSet(true, "the backup"), JournalAction.SET_MAINTENANCE);
         written.put(new SeasonDetail.MaintenanceSet(false, null), JournalAction.SET_MAINTENANCE);
-        written.put(
-                new SeasonDetail.ModeSwitched(SeasonMode.HUNGER_GAMES, SeasonMode.SMP, null),
-                JournalAction.SWITCH_MODE);
+        written.put(new SeasonDetail.ModeSwitched("HUNGER_GAMES", "SMP", null), JournalAction.SWITCH_MODE);
     }
 
     /** Three entries about Alice and one about Bob, two of which share an action. */

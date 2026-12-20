@@ -126,19 +126,6 @@ describe("ServiceState", () => {
     expect(screen.queryByText("healthy")).toBeNull()
   })
 
-  it("keeps running health distinct from started-by-hand and avoids double markers", () => {
-    const { container } = render(
-      <TooltipProvider>
-        <ServiceState service={{ state: "running", health: "healthy", inactiveMode: true }} />
-      </TooltipProvider>,
-    )
-    expect(tone("healthy")).toBe("healthy")
-    const byHand = screen.getByText("started by hand").closest("[data-slot=status-badge]")!
-    expect(byHand.querySelector("svg")).toBeTruthy()
-    expect(byHand.querySelector("span.rounded-full")).toBeNull()
-    expect(container.querySelectorAll("[data-slot=status-badge]").length).toBe(2)
-  })
-
   it("omits the dot when StatusBadge carries an explicit icon", () => {
     const { container } = render(
       <StatusBadge tone="warn" icon={<svg data-test-icon="" />}>

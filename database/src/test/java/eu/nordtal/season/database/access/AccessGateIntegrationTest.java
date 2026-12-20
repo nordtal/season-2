@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.DiscordId;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.TestDatabase;
 import java.sql.Connection;
@@ -63,33 +62,25 @@ class AccessGateIntegrationTest {
         execute("UPDATE season_state SET maintenance = " + on + " WHERE id");
     }
 
-    private static void mode(final SeasonMode mode) {
-        execute("UPDATE season_state SET mode = '" + mode.name() + "' WHERE id");
-    }
-
-    /** Runs {@code check} closed, counting down, launched and in maintenance, each on both modes. */
+    /** Runs {@code check} closed, counting down, launched and in maintenance. */
     private static void inEverySeason(final java.util.function.Consumer<String> check) {
-        for (final SeasonMode each : SeasonMode.values()) {
-            mode(each);
-            closed();
-            check.accept("closed on " + each);
-            launchIn(Duration.ofDays(3));
-            check.accept("counting down on " + each);
-            launchIn(Duration.ofDays(-3));
-            check.accept("launched on " + each);
-            maintenance(true);
-            check.accept("in maintenance on " + each);
-            maintenance(false);
-        }
+        closed();
+        check.accept("closed");
+        launchIn(Duration.ofDays(3));
+        check.accept("counting down");
+        launchIn(Duration.ofDays(-3));
+        check.accept("launched");
+        maintenance(true);
+        check.accept("in maintenance");
+        maintenance(false);
     }
 
     @Test
     void theLoginQueryCarriesTheSeasonSoTheProxyNeverMakesASecondRoundTrip() {
-        // One round trip on the login path returns the access state and the season's three switches.
+        // One round trip on the login path returns the access state and the season's two switches.
         directory.link(DiscordId.of(DISCORD_ID), MC_UUID);
         launchIn(Duration.ofDays(2));
         maintenance(true);
-        mode(SeasonMode.HUNGER_GAMES);
 
         final AccessState linked = directory.accessState(MC_UUID);
         final AccessState stranger = directory.accessState(UUID.randomUUID());
@@ -97,7 +88,6 @@ class AccessGateIntegrationTest {
         assertWithinSeconds(
                 Instant.now().plus(Duration.ofDays(2)), linked.season().launch(), 60);
         assertTrue(linked.season().maintenance());
-        assertEquals(SeasonMode.HUNGER_GAMES, linked.season().mode());
         assertEquals(
                 linked.season(),
                 stranger.season(),
@@ -105,14 +95,13 @@ class AccessGateIntegrationTest {
     }
 
     @Test
-    void aLinkedMemberWithNoAccessGetsIntoTheHungerGamesButNotIntoTheSmp() {
+    void aLinkedMemberWithNoAccessCannotJoinUntilAccessIsGranted() {
         directory.link(DiscordId.of(DISCORD_ID), MC_UUID);
 
-        mode(SeasonMode.HUNGER_GAMES);
-        assertTrue(directory.accessState(MC_UUID).mayJoin(Instant.now()), "the hunger games need no access");
-
-        mode(SeasonMode.SMP);
         assertFalse(directory.accessState(MC_UUID).mayJoin(Instant.now()), "the smp is what access is for");
+
+        directory.grantAccess(DiscordId.of(DISCORD_ID), 30, AccessSource.PURCHASE, null);
+        assertTrue(directory.accessState(MC_UUID).mayJoin(Instant.now()), "active access admits the member");
     }
 
     @Test
@@ -120,13 +109,10 @@ class AccessGateIntegrationTest {
         directory.link(DiscordId.of(DISCORD_ID), MC_UUID);
         directory.grantAccess(DiscordId.of(DISCORD_ID), 30, AccessSource.PURCHASE, null);
 
-        for (final SeasonMode each : SeasonMode.values()) {
-            mode(each);
-            closed();
-            assertFalse(directory.accessState(MC_UUID).mayJoin(Instant.now()), "closed on " + each);
-            launchIn(Duration.ofHours(1));
-            assertFalse(directory.accessState(MC_UUID).mayJoin(Instant.now()), "counting down on " + each);
-        }
+        closed();
+        assertFalse(directory.accessState(MC_UUID).mayJoin(Instant.now()), "closed");
+        launchIn(Duration.ofHours(1));
+        assertFalse(directory.accessState(MC_UUID).mayJoin(Instant.now()), "counting down");
 
         setAdmin(DiscordId.of(DISCORD_ID), true);
         closed();
@@ -136,7 +122,7 @@ class AccessGateIntegrationTest {
     @Test
     void aSetDateOpensTheSeasonByItselfWhenItPasses() {
         directory.link(DiscordId.of(DISCORD_ID), MC_UUID);
-        mode(SeasonMode.HUNGER_GAMES);
+        directory.grantAccess(DiscordId.of(DISCORD_ID), 30, AccessSource.PURCHASE, null);
         launchIn(Duration.ofMinutes(10));
 
         final AccessState state = directory.accessState(MC_UUID);

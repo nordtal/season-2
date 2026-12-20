@@ -65,7 +65,7 @@ class OneRefusalLineTest {
 
     private static List<Path> bundles() {
         final List<Path> found = new ArrayList<>();
-        for (final String root : List.of("smp", "limbo", "hunger-games", "discord-bot")) {
+        for (final String root : List.of("smp", "limbo", "discord-bot")) {
             final Path directory = RepositoryRoot.resolve(root + "/src/main/resources/messages");
             if (!Files.isDirectory(directory)) {
                 continue;

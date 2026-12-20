@@ -67,7 +67,7 @@ class PluginsApiRemoveTest {
     @Test
     void protectedNordtalDataFoldersAreNeverDeleted() throws IOException {
         final Path plugins = Files.createDirectories(scratch.resolve("volumes/smp/plugins"));
-        for (final String protectedName : List.of("smp", "limbo", "proxy", "hunger-games", "DisplayTags")) {
+        for (final String protectedName : List.of("smp", "limbo", "proxy", "DisplayTags")) {
             final Path protectedDir = Files.createDirectories(plugins.resolve(protectedName));
             final Path config = Files.writeString(protectedDir.resolve("config.yml"), "keep: true\n");
             writePluginJar(plugins.resolve("spoof-1.0.0.jar"), "name: " + protectedName + "\n");

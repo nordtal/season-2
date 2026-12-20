@@ -1,15 +1,10 @@
-import { TERM_ICON } from "@/components/steward/term-icons"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { CheckIcon, SpinnerIcon, type Icon } from "@/components/ui/icons"
 
-import type { CommandRun } from "@/lib/api"
-import { RunNotDone, useGameAction, useHungerGamesRound } from "@/lib/queries"
+import { useGameAction } from "@/lib/queries"
 import { t } from "@/lib/texts"
 import { AskThenAct } from "@/components/steward/ask-then-act"
-import { QueryState, SkeletonText } from "@/components/steward/query-state"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
 export type Ask = {
   path: string
@@ -19,84 +14,7 @@ export type Ask = {
   confirm: string
 }
 
-export function HungerGamesActions() {
-  const round = useHungerGamesRound()
-  const [ask, setAsk] = useState<Ask | null>(null)
-  const state = round.data?.state
-
-  const start = (anyway: boolean) =>
-    setAsk({
-      path: "/api/hunger-games/start",
-      body: anyway ? { confirm: true } : {},
-      title: t("steward.game.start-ask", { anyway }),
-      description: t("steward.game.no-way-back"),
-      confirm: t("steward.game.start", { anyway }),
-    })
-
-  /**
-   * A start refused for being below the recommended minimum is the one refusal that a second, confirmed step can overrule.
-   */
-  const after = (run: CommandRun) =>
-    run.reason === "BELOW_SOFT_MINIMUM" && ask?.confirm === t("steward.game.start", { anyway: false }) ? (
-      <StartAnyway onStart={() => start(true)} />
-    ) : null
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <TERM_ICON.round className="size-3 text-muted-foreground" aria-hidden />
-          {t("steward.game.round")}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center justify-between gap-3">
-        <QueryState query={round}>
-          {(data) =>
-            data ? (
-              <span className="text-body text-muted-foreground">
-                {data.state === undefined
-                  ? t("steward.game.no-round")
-                  : data.state === "REGISTRATION"
-                    ? t("steward.game.registered", { count: data.registered ?? 0 })
-                    : data.state === "COUNTDOWN"
-                      ? t("steward.game.counting-down")
-                      : t("steward.game.running")}
-              </span>
-            ) : (
-              <SkeletonText width="medium" />
-            )
-          }
-        </QueryState>
-        <Button type="button" disabled={state !== "REGISTRATION"} onClick={() => start(false)}>
-          {t("steward.game.start-round")}
-        </Button>
-      </CardContent>
-      <ActionDialog ask={ask} onClose={() => setAsk(null)} refresh="hunger-games-round" after={after} />
-    </Card>
-  )
-}
-
-function StartAnyway({ onStart }: { onStart: () => void }) {
-  const round = useHungerGamesRound()
-  if (round.data?.state !== "REGISTRATION") return null
-  return (
-    <Button type="button" variant="destructive" onClick={onStart}>
-      {t("steward.game.start", { anyway: true })}
-    </Button>
-  )
-}
-
-export function ActionDialog({
-  ask,
-  onClose,
-  refresh,
-  after,
-}: {
-  ask: Ask | null
-  onClose: () => void
-  refresh: string
-  after?: (run: CommandRun) => ReactNode
-}) {
+export function ActionDialog({ ask, onClose, refresh }: { ask: Ask | null; onClose: () => void; refresh: string }) {
   const client = useQueryClient()
   const action = useGameAction()
 
@@ -126,9 +44,7 @@ export function ActionDialog({
           if (refresh === "smp-track") void client.invalidateQueries({ queryKey: ["milestones-editor"] })
         })
       }}
-    >
-      {after && action.error instanceof RunNotDone ? after(action.error.run) : null}
-    </AskThenAct>
+    />
   )
 }
 

@@ -76,7 +76,6 @@ public final class Topology {
 
     public static final String PROXY = "proxy";
     public static final String LIMBO = "limbo";
-    public static final String HUNGER_GAMES = "hunger-games";
     public static final String SMP = "smp";
     public static final String DISCORD_BOT = "discord-bot";
     public static final String STEWARD = "steward";
@@ -110,15 +109,14 @@ public final class Topology {
 
     public static final String RESOURCE_PACK = "resource-pack";
 
-    public static final List<String> SEASON_JARS = List.of(PROXY, LIMBO, HUNGER_GAMES, SMP);
+    public static final List<String> SEASON_JARS = List.of(PROXY, LIMBO, SMP);
 
     /** Every plugin that Nordtal publishes, by filename prefix, in the order of the plugins tab. */
-    public static final Map<String, String> NORDTAL_PLUGINS =
-            orderedMap(SMP, "SMP", PROXY, "Proxy", LIMBO, "Limbo", HUNGER_GAMES, "Hunger Games");
+    public static final Map<String, String> NORDTAL_PLUGINS = orderedMap(SMP, "SMP", PROXY, "Proxy", LIMBO, "Limbo");
 
     /** The data folder of each Nordtal plugin and the name the plugins tab shows. */
     public static final Map<String, String> NORDTAL_DATA_FOLDERS =
-            orderedMap(SMP, "SMP", PROXY, "Proxy", LIMBO, "Limbo", HUNGER_GAMES, "Hunger Games");
+            orderedMap(SMP, "SMP", PROXY, "Proxy", LIMBO, "Limbo");
 
     public static boolean isNordtal(final @Nullable String prefix) {
         return prefix != null && NORDTAL_PLUGINS.containsKey(prefix);

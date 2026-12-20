@@ -76,7 +76,6 @@ describe("settings ownership and permission metadata", () => {
       "awards",
       "wheel",
       "nametags",
-      "hunger-games",
       "limbo",
       "discord-access",
       "discord-onboarding",

@@ -177,22 +177,20 @@ class ResolverTest {
     }
 
     @Test
-    void voiceChatIsResolvedForTheTwoServersPeoplePlayOnAndForNothingElse() throws IOException {
+    void voiceChatIsResolvedForSmpAndForNothingElse() throws IOException {
         installCurrentEverything();
 
         final UpdatePlan plan = resolve();
 
-        for (final String service : List.of("smp", "hunger-games")) {
-            final Change change = changeFor(plan, service, "voicechat");
-            assertEquals(Change.Status.UP_TO_DATE, change.status(), service);
-            assertEquals("voicechat-bukkit-2.6.23.jar", change.installed(), service);
-        }
+        final Change change = changeFor(plan, "smp", "voicechat");
+        assertEquals(Change.Status.UP_TO_DATE, change.status(), "smp");
+        assertEquals("voicechat-bukkit-2.6.23.jar", change.installed(), "smp");
 
         // limbo and the proxy have no SERVER row for voicechat, so it does not read as current.
         assertTrue(
                 plan.changes().stream()
-                        .filter(change -> "voicechat".equals(change.artifact()))
-                        .noneMatch(change -> "limbo".equals(change.service()) || "proxy".equals(change.service())),
+                        .filter(entry -> "voicechat".equals(entry.artifact()))
+                        .noneMatch(entry -> "limbo".equals(entry.service()) || "proxy".equals(entry.service())),
                 Told.plan(plan));
     }
 
@@ -641,9 +639,6 @@ class ResolverTest {
         write("proxy", ".server/velocity-4.3.1-45.jar");
         write("limbo", "plugins/limbo-0.1.0.jar");
         write("limbo", ".server/paper-26.2-121.jar");
-        write("hunger-games", "plugins/hunger-games-0.1.0.jar");
-        write("hunger-games", "plugins/voicechat-bukkit-2.6.23.jar");
-        write("hunger-games", ".server/paper-26.2-121.jar");
         write("smp", "plugins/smp-0.1.0.jar");
         write("smp", "plugins/packetevents-spigot-2.13.0.jar");
         write("smp", "plugins/voicechat-bukkit-2.6.23.jar");

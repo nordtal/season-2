@@ -44,7 +44,6 @@ public final class GuildLanguages {
                                 language.tag(),
                                 roleNameOf(language),
                                 language.linkChannel(),
-                                language.hungerGamesChannel(),
                                 language.statusChannel(),
                                 language.announcementChannel(),
                                 language.category(),
@@ -71,7 +70,7 @@ public final class GuildLanguages {
     }
 
     private static Language unbound(final String tag) {
-        return new Language(tag, DiscordSettingRules.roleNameOf(tag, ""), "", "", "", "", "", "", emojiOf(tag, ""));
+        return new Language(tag, DiscordSettingRules.roleNameOf(tag, ""), "", "", "", "", "", emojiOf(tag, ""));
     }
 
     /**
@@ -123,7 +122,6 @@ public final class GuildLanguages {
      * @param tag the lower-case language tag, which is the bundle file name and the {@code discord_user.locale} value
      * @param roleName the name of the role the bot finds or creates for the language
      * @param linkChannelId the channel of the join message (access and account link)
-     * @param hungerGamesChannelId the channel of the hunger games Register message
      * @param announcementChannelId the default channel for Steward announcements and the News button
      * @param statusChannelId the channel whose name shows the status
      * @param emoji the emoji shown before the language in the language select
@@ -132,7 +130,6 @@ public final class GuildLanguages {
             String tag,
             String roleName,
             String linkChannelId,
-            String hungerGamesChannelId,
             String statusChannelId,
             String announcementChannelId,
             String categoryId,
@@ -143,7 +140,6 @@ public final class GuildLanguages {
                 final String tag,
                 final String roleName,
                 final String linkChannelId,
-                final String hungerGamesChannelId,
                 final String statusChannelId,
                 final String announcementChannelId,
                 final String categoryId,
@@ -152,7 +148,6 @@ public final class GuildLanguages {
                     tag,
                     roleName,
                     linkChannelId,
-                    hungerGamesChannelId,
                     statusChannelId,
                     announcementChannelId,
                     categoryId,
@@ -164,28 +159,14 @@ public final class GuildLanguages {
                 final String tag,
                 final String roleName,
                 final String linkChannelId,
-                final String hungerGamesChannelId,
                 final String statusChannelId,
                 final String announcementChannelId) {
-            this(
-                    tag,
-                    roleName,
-                    linkChannelId,
-                    hungerGamesChannelId,
-                    statusChannelId,
-                    announcementChannelId,
-                    "",
-                    "",
-                    emojiOf(tag, ""));
+            this(tag, roleName, linkChannelId, statusChannelId, announcementChannelId, "", "", emojiOf(tag, ""));
         }
 
         public Language(
-                final String tag,
-                final String roleName,
-                final String linkChannelId,
-                final String hungerGamesChannelId,
-                final String statusChannelId) {
-            this(tag, roleName, linkChannelId, hungerGamesChannelId, statusChannelId, "", "", "", emojiOf(tag, ""));
+                final String tag, final String roleName, final String linkChannelId, final String statusChannelId) {
+            this(tag, roleName, linkChannelId, statusChannelId, "", "", "", emojiOf(tag, ""));
         }
 
         public boolean hasStatusChannel() {
@@ -213,11 +194,6 @@ public final class GuildLanguages {
         /** Returns the {@code managed_message.kind} of the join message, such as {@code LINK_EN}. */
         public String linkKind() {
             return "LINK_" + tag.toUpperCase(Locale.ROOT);
-        }
-
-        /** Returns the {@code managed_message.kind} of the Register message, such as {@code HG_REGISTER_EN}. */
-        public String hungerGamesRegisterKind() {
-            return "HG_REGISTER_" + tag.toUpperCase(Locale.ROOT);
         }
 
         /** Returns the {@code managed_message.kind} of the rules message, such as {@code RULES_EN}. */

@@ -378,27 +378,6 @@ describe("RouterTab - the game mode card", () => {
     await screen.findByText("Game mode")
     expect(container.querySelector(".lg\\:grid-cols-2 > [data-slot='card']")).toBeNull()
   })
-
-  it("shows the active-round warning only when Hunger Games is running", async () => {
-    backend(season({ mode: "HUNGER_GAMES" }), [
-      server("hunger-games", "exited", 0, { alert: "down" }),
-      server("smp", "exited", 0, { inactiveMode: true }),
-    ])
-    draw()
-    await press(/^Switch game mode/)
-    const exitedDialog = await dialog()
-    expect(within(exitedDialog).queryByText("The running Hunger Games round ends.")).toBeNull()
-    cleanup()
-
-    backend(season({ mode: "HUNGER_GAMES" }), [
-      server("hunger-games", "running", 4),
-      server("smp", "exited", 0, { inactiveMode: true }),
-    ])
-    draw()
-    await press(/^Switch game mode/)
-    const runningDialog = await dialog()
-    expect(within(runningDialog).getByText("The running Hunger Games round ends.")).toBeTruthy()
-  })
 })
 
 describe("RouterTab - the switch run card", () => {

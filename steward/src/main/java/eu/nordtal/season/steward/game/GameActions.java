@@ -7,10 +7,8 @@ import eu.nordtal.season.database.JournalDetail;
 import eu.nordtal.season.database.audit.JournalAction;
 import eu.nordtal.season.database.game.TrackResets;
 import eu.nordtal.season.database.game.TrackStateStore;
-import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.database.inbox.SmpRequest;
-import eu.nordtal.season.database.registration.Game;
 import eu.nordtal.season.messages.MessageRef;
 import eu.nordtal.season.messages.Refusal;
 import eu.nordtal.season.messages.Refused;
@@ -33,7 +31,7 @@ import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 
-/** The admin actions for the SMP and the Hunger Games, each written as a request through {@link CommandApi}. */
+/** The admin actions for the SMP, each written as a request through {@link CommandApi}. */
 public final class GameActions {
 
     private static final StewardTexts.Steward.Answer ANSWER =
@@ -139,10 +137,6 @@ public final class GameActions {
             this(key, name, name, type, amount, target, completed, completedAt);
         }
     }
-
-    /** The state and registered player count of the open round, both {@code null} when no round is open. */
-    public record HungerGamesRound(
-            @Nullable String state, @Nullable Long registered) {}
 
     /** The id and status of a request in a server's inbox. */
     public record CommandAsked(String id, String status) {}
@@ -345,48 +339,6 @@ public final class GameActions {
 
     private static Refused refused(final Refusal refusal) {
         return new Refused(refusal.reason(), refusal.message());
-    }
-
-    /**
-     * {@code GET /api/hunger-games/round} answers the open round.
-     * The count covers members in state OWNER or ACCEPTED.
-     */
-    public void round(final Context ctx) {
-        ctx.json(readRound());
-    }
-
-    /** Returns the open round. Its state is the game's state while a game runs, else {@code REGISTRATION}. */
-    public HungerGamesRound readRound() {
-        try (Connection connection = dataSource.getConnection();
-                PreparedStatement statement = connection.prepareStatement("""
-                     SELECT coalesce(game.state, CASE round.state WHEN 'OPEN' THEN 'REGISTRATION' ELSE round.state END)
-                                AS state,
-                            (SELECT count(*) FROM team_member member
-                             WHERE member.registration_id = round.id
-                               AND member.state IN ('OWNER', 'ACCEPTED')) AS registered
-                     FROM registration round
-                              LEFT JOIN hg_game game
-                                        ON game.registration_id = round.id AND game.state IN ('COUNTDOWN', 'RUNNING')
-                     WHERE round.game = ? AND round.state <> 'ENDED'
-                     """)) {
-            statement.setString(1, Game.HUNGER_GAMES.key());
-            try (ResultSet rows = statement.executeQuery()) {
-                return rows.next()
-                        ? new HungerGamesRound(rows.getString("state"), rows.getLong("registered"))
-                        : new HungerGamesRound(null, null);
-            }
-        } catch (final SQLException failure) {
-            throw new IllegalStateException("could not read the hunger games round", failure);
-        }
-    }
-
-    /** {@code POST /api/hunger-games/start} with {@code {confirm}} starts the game. */
-    public void startRound(final Context ctx) {
-        final JsonObject body = body(ctx);
-        final boolean confirm = body.has("confirm")
-                && body.get("confirm").isJsonPrimitive()
-                && body.get("confirm").getAsBoolean();
-        answer(ctx, commands.submit(ctx, new HungerGamesRequest.StartGame(confirm), JournalAction.START_GAME, null));
     }
 
     /** Answers with status 202 and the pending request {@code id}. */

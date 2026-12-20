@@ -23,7 +23,6 @@ final class StewardPreviewPlanRoutes {
             List.of(
                     new AgentWire.Service(Topology.SMP, "ghcr.io/nordtal/minecraft:0.80.0", true, true),
                     new AgentWire.Service(Topology.LIMBO, "ghcr.io/nordtal/minecraft:0.80.0", true, false),
-                    new AgentWire.Service(Topology.HUNGER_GAMES, "ghcr.io/nordtal/minecraft:0.80.0", true, false),
                     new AgentWire.Service(Topology.PROXY, "ghcr.io/nordtal/proxy:0.80.0", true, false),
                     new AgentWire.Service(Topology.DISCORD_BOT, "ghcr.io/nordtal/discord-bot:0.80.0", false, false)),
             List.of());

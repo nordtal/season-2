@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  */
 class MotdTextTest {
 
-    private static final ServerListContext LIST = new ServerListContext(12, 100, 8, 5, 16, 9, 7, 2, 8, 4200, 40);
+    private static final ServerListContext LIST = new ServerListContext(12, 100, 2, 8, 4200, 40);
 
     private static final List<Locale> LOCALES = List.of(Locale.ENGLISH, Locale.GERMAN);
 
@@ -104,7 +104,6 @@ class MotdTextTest {
                 NetworkPing.State.of(
                         open.withLaunch(now.plus(Duration.ofHours(1))).withMaintenance(true), now));
         assertEquals(NetworkPing.State.MAINTENANCE, NetworkPing.State.of(open.withMaintenance(true), now));
-        assertEquals(NetworkPing.State.HUNGER_GAMES, NetworkPing.State.of(open.withMode(SeasonMode.HUNGER_GAMES), now));
         assertEquals(NetworkPing.State.SMP, NetworkPing.State.of(open, now));
     }
 

@@ -10,7 +10,6 @@ import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseText;
 import eu.nordtal.season.database.JournalDetail;
-import eu.nordtal.season.database.RoundSeed;
 import eu.nordtal.season.database.audit.AuditDirectory;
 import eu.nordtal.season.database.audit.AuditLine;
 import eu.nordtal.season.database.audit.JournalAction;
@@ -27,7 +26,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Tests the game actions and the requests they become. */
@@ -525,39 +523,6 @@ class RosterApiTest extends WebTestSupport {
                 "SMP",
                 "UNLOCK_MILESTONE",
                 "{\"key\":\"t-open\",\"reset_generation\":0}");
-    }
-
-    /** The start request holds whether the admin confirmed it. The server needs that below the recommended minimum. */
-    @Test
-    void theHungerGamesStartIsARowSayingWhetherItWasConfirmed() throws Exception {
-        assertEquals("{}", get("/api/hunger-games/round").body());
-        final RoundSeed seed = new RoundSeed(WebFixture.postgres.dataSource());
-        final UUID registration = seed.round("OPEN");
-        try {
-            final JsonObject round =
-                    GSON.fromJson(get("/api/hunger-games/round").body(), JsonObject.class);
-            assertEquals("REGISTRATION", round.get("state").getAsString(), round.toString());
-            assertEquals(0, round.get("registered").getAsLong(), round.toString());
-            assertRow(post("/api/hunger-games/start", "{}"), "HUNGER_GAMES", "START_GAME", "{\"confirmed\":false}");
-            assertRow(
-                    post("/api/hunger-games/start", "{\"confirm\":true}"),
-                    "HUNGER_GAMES",
-                    "START_GAME",
-                    "{\"confirmed\":true}");
-
-            seed.execute("UPDATE registration SET state = 'CLOSED'");
-            seed.game(registration, "RUNNING");
-            assertEquals(
-                    "RUNNING",
-                    GSON.fromJson(get("/api/hunger-games/round").body(), JsonObject.class)
-                            .get("state")
-                            .getAsString());
-        } finally {
-            try (var connection = WebFixture.postgres.dataSource().getConnection();
-                    var statement = connection.createStatement()) {
-                statement.execute("DELETE FROM registration");
-            }
-        }
     }
 
     private static void assertRow(

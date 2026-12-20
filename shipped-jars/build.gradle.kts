@@ -44,7 +44,6 @@ val shipped =
     mapOf(
         "smp" to "paper",
         "limbo" to "paper",
-        "hunger-games" to "paper",
         "proxy" to "velocity",
         "discord-bot" to "none",
         "steward" to "none",

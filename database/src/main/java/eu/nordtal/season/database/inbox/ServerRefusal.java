@@ -22,18 +22,6 @@ public enum ServerRefusal implements RefusalReason {
     /** The key names a milestone that is not active. */
     MILESTONE_NOT_ACTIVE,
 
-    /** No game is open for registration. */
-    NO_GAME,
-
-    /** The game is past registration. */
-    WRONG_STATE,
-
-    /** Too few participants for the border calculation. */
-    BELOW_HARD_MINIMUM,
-
-    /** Fewer participants than recommended, and the asker did not confirm. */
-    BELOW_SOFT_MINIMUM,
-
     /** The player of a preview, or the admin of an editor, is not on this server. */
     NOT_HERE,
 
@@ -97,7 +85,6 @@ public enum ServerRefusal implements RefusalReason {
     public List<String> arguments() {
         return switch (this) {
             case NO_ACTIVE_MILESTONE,
-                    NO_GAME,
                     NOT_HERE,
                     NOT_DELIVERED,
                     STACK_CHANGED,
@@ -118,9 +105,6 @@ public enum ServerRefusal implements RefusalReason {
                     UNBOUND_OBJECTIVE_REQUEST -> List.of();
             case NO_SUCH_OBJECTIVE -> List.of("key");
             case MILESTONE_NOT_ACTIVE -> List.of("key", "active");
-            case WRONG_STATE -> List.of("state");
-            case BELOW_HARD_MINIMUM -> List.of("minimum", "count");
-            case BELOW_SOFT_MINIMUM -> List.of("count", "minimum");
             case SETTINGS_REFUSED -> List.of("service", "setting", "rule", "value");
         };
     }
@@ -140,10 +124,6 @@ public enum ServerRefusal implements RefusalReason {
                     case NO_SUCH_OBJECTIVE -> words.noSuchObjective(String.valueOf(args[0]));
                     case MILESTONE_NOT_ACTIVE ->
                         words.milestoneNotActive(String.valueOf(args[0]), String.valueOf(args[1]));
-                    case NO_GAME -> words.noGame();
-                    case WRONG_STATE -> words.wrongState(String.valueOf(args[0]));
-                    case BELOW_HARD_MINIMUM -> words.belowHardMinimum(count(args[0]), count(args[1]));
-                    case BELOW_SOFT_MINIMUM -> words.belowSoftMinimum(count(args[0]), count(args[1]));
                     case NOT_HERE -> words.notHere();
                     case NOT_DELIVERED -> words.notDelivered();
                     case SETTINGS_REFUSED -> settingsRefused(words, args);
@@ -181,9 +161,5 @@ public enum ServerRefusal implements RefusalReason {
         return value instanceof final SettingRule rule
                 ? rule
                 : SettingRule.valueOf(String.valueOf(Objects.requireNonNull(value, "rule")));
-    }
-
-    private static long count(final @Nullable Object value) {
-        return ((Number) Objects.requireNonNull(value, "count")).longValue();
     }
 }

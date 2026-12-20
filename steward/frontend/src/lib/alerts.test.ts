@@ -23,20 +23,20 @@ function makeAlert(over: Partial<Alert> = {}): Alert {
     actor: { kind: "STEWARD" },
     type: "service",
     level: "down",
-    subject: "hunger-games",
-    title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+    subject: "discord-bot",
+    title: { key: "alert.not-running", args: { service: { kind: "text", value: "discord-bot" } } },
     detail: [
       {
         key: "alert.docker-state",
         args: {
-          service: { kind: "text", value: "hunger-games" },
+          service: { kind: "text", value: "discord-bot" },
           state: { kind: "text", value: "exited" },
         },
       },
     ],
     measured: [],
-    path: "/services/hunger-games",
-    target: { kind: "service", id: "hunger-games" },
+    path: "/services/discord-bot",
+    target: { kind: "service", id: "discord-bot" },
     ...over,
   }
 }
@@ -70,9 +70,9 @@ describe("formatAlertMessage and alertParts", () => {
     expect(
       formatAlertMessage({
         key: "alert.not-running",
-        args: { service: { kind: "text", value: "hunger-games" } },
+        args: { service: { kind: "text", value: "discord-bot" } },
       }),
-    ).toBe("Hunger Games is not running")
+    ).toBe("Discord bot is not running")
     expect(
       formatAlertMessage({
         key: "alert.older-on",
@@ -107,8 +107,8 @@ describe("formatAlertMessage and alertParts", () => {
 
     const serviceDown = makeAlert()
     expect(alertParts(serviceDown)).toEqual({
-      title: "Hunger Games is not running",
-      detail: "Hunger Games: Docker reports the state exited.",
+      title: "Discord bot is not running",
+      detail: "Discord bot: Docker reports the state exited.",
     })
   })
 })
@@ -146,7 +146,7 @@ describe("alertAccessibleSummary", () => {
       path: "/operations?tab=backups",
     })
     expect(alertAccessibleSummary([serviceDown, noOffsite])).toBe(
-      "Hunger Games is not running. Hunger Games: Docker reports the state exited. No offsite copy yet",
+      "Discord bot is not running. Discord bot: Docker reports the state exited. No offsite copy yet",
     )
   })
 })
@@ -157,7 +157,7 @@ describe("navigation and entity filters", () => {
   it("routes alerts to direct sidebar entries, infra services to system, non-sidebar game services to overview without flagging network", () => {
     const services = [
       { service: "postgres", group: "infrastructure" as const },
-      { service: "hunger-games", group: "game" as const },
+      { service: "discord-bot", group: "game" as const },
     ]
     expect(
       navEntryIdForAlert(makeAlert({ path: "/operations?tab=backups", target: { kind: "backups" } }), groups, services),
@@ -174,7 +174,7 @@ describe("navigation and entity filters", () => {
     ).toBe("system")
     expect(
       navEntryIdForAlert(
-        makeAlert({ path: "/services/hunger-games", target: { kind: "service", id: "hunger-games" } }),
+        makeAlert({ path: "/services/discord-bot", target: { kind: "service", id: "discord-bot" } }),
         groups,
         services,
       ),
@@ -187,7 +187,7 @@ describe("navigation and entity filters", () => {
   })
 
   it("matches service, pack and targeted map alerts without a dead bot branch", () => {
-    const hg = makeAlert({ subject: "hunger-games" })
+    const limbo = makeAlert({ subject: "limbo", path: "/services/limbo", target: { kind: "service", id: "limbo" } })
     const pack = makeAlert({ type: "pack", subject: "resource pack", path: "/network" })
     const measured = makeAlert({ subject: "stack", measured: [{ gauge: "CONTAINER_STATE", subject: "smp" }] })
     const mapFailed = makeAlert({
@@ -200,11 +200,11 @@ describe("navigation and entity filters", () => {
       path: "/services/steward-agent",
       target: { kind: "service", id: "steward-agent" },
     })
-    expect(alertsForService("hunger-games", [hg, pack, measured, mapFailed])).toEqual([hg])
-    expect(alertsForService("proxy", [hg, pack, measured, mapFailed])).toEqual([pack])
-    expect(alertsForService("smp", [hg, pack, measured, mapFailed])).toEqual([pack, measured])
-    expect(alertsForService("steward-agent", [hg, pack, measured, mapFailed])).toEqual([mapFailed])
-    expect(alertsForService("discord-bot", [hg, pack, mapFailed])).toEqual([])
+    expect(alertsForService("limbo", [limbo, pack, measured, mapFailed])).toEqual([limbo])
+    expect(alertsForService("proxy", [limbo, pack, measured, mapFailed])).toEqual([pack])
+    expect(alertsForService("smp", [limbo, pack, measured, mapFailed])).toEqual([pack, measured])
+    expect(alertsForService("steward-agent", [limbo, pack, measured, mapFailed])).toEqual([mapFailed])
+    expect(alertsForService("discord-bot", [limbo, pack, mapFailed])).toEqual([])
     expect(alertsForNavEntry("smp", [pack], groups)).toEqual([pack])
   })
 

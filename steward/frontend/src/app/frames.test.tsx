@@ -167,7 +167,7 @@ describe("the frame on a desktop", () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Title of /payments"))
   })
 
-  it("goes to Hunger Games with G then H while the service runs", async () => {
+  it("goes to Discord bot with G then D while the service runs", async () => {
     atWidth(1280)
     vi.stubGlobal(
       "fetch",
@@ -178,7 +178,7 @@ describe("the frame on a desktop", () => {
               url === "/api/topology"
                 ? NETWORK_MAP
                 : {
-                    services: [{ service: "hunger-games", containerId: "c1", state: "running", name: "hunger-games" }],
+                    services: [{ service: "discord-bot", containerId: "c1", state: "running", name: "discord-bot" }],
                   },
             ),
             { status: 200, headers: { "Content-Type": "application/json" } },
@@ -186,11 +186,11 @@ describe("the frame on a desktop", () => {
       ),
     )
     const { router } = drawAt("/network")
-    await screen.findByRole("link", { name: /Hunger Games/ })
+    await screen.findByRole("link", { name: /Discord bot/ })
     await waitFor(() => {
       fireEvent.keyDown(window, { key: "g" })
-      fireEvent.keyDown(window, { key: "h" })
-      expect(router.state.location.pathname).toBe("/services/hunger-games")
+      fireEvent.keyDown(window, { key: "d" })
+      expect(router.state.location.pathname).toBe("/services/discord-bot")
     })
   })
 

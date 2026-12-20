@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { api, type HungerGamesRound, type MilestonesEditorView, type SmpTrack } from "@/lib/api"
+import { api, type MilestonesEditorView, type SmpTrack } from "@/lib/api"
 import { live } from "@/lib/live"
 import { askUntilDone } from "@/lib/queries-commands"
 import { keys } from "@/lib/query-keys"
@@ -10,14 +10,6 @@ export function useMilestonesEditor() {
     queryKey: keys.milestonesEditor,
     queryFn: () => api<MilestonesEditorView>("/api/smp/milestones-editor"),
     ...live("GAMES", "SETTINGS", "CONTENT"),
-  })
-}
-
-export function useHungerGamesRound() {
-  return useQuery({
-    queryKey: keys.hungerGamesRound,
-    queryFn: () => api<HungerGamesRound>("/api/hunger-games/round"),
-    ...live("GAMES"),
   })
 }
 

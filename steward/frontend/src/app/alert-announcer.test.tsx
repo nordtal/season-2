@@ -49,24 +49,24 @@ describe("AlertAnnouncer", () => {
         {
           type: "service",
           level: "down",
-          subject: "hunger-games",
-          title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+          subject: "limbo",
+          title: { key: "alert.not-running", args: { service: { kind: "text", value: "limbo" } } },
           detail: [
             {
               key: "alert.docker-state",
               args: {
-                service: { kind: "text", value: "hunger-games" },
+                service: { kind: "text", value: "limbo" },
                 state: { kind: "text", value: "exited" },
               },
             },
           ],
           measured: [],
-          path: "/services/hunger-games",
+          path: "/services/limbo",
         },
       ],
     }
     await queryClient.invalidateQueries({ queryKey: ["alerts"] })
-    await waitFor(() => expect(region?.textContent).toContain("Hunger Games is not running"))
+    await waitFor(() => expect(region?.textContent).toContain("Limbo is not running"))
 
     alertsBody = {
       level: "warn",

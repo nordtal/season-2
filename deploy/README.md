@@ -183,9 +183,9 @@ A world goes into a volume while its server is stopped. The target folder is the
 service, which `ComposeWorldTest` holds equal to the `world-name` of the plugin:
 
 ```bash
-docker compose stop hunger-games
-docker cp ./world-hunger-games/. nordtal-s2-hunger-games-1:/data/hunger_games/
-docker compose start hunger-games
+docker compose stop smp
+docker cp ./world-nordtal/. nordtal-s2-smp-1:/data/nordtal/
+docker compose start smp
 ```
 
 The server runs in tmux. `docker exec` reaches it with two scripts:
@@ -203,7 +203,7 @@ A plugin that refuses the start writes its reason to `refused-start` in the data
 server stops. The entrypoint then prints `[nordtal] REFUSED: <reason>` and holds the container
 running and unhealthy, because Docker's restart policy would start it into the same refusal again. An
 update run reads that line and fails the service with the reason at once. The next start of the
-container removes the file. Steward tries a change to the settings of `smp` or `hunger-games` on the
+container removes the file. Steward tries a change to the settings of `smp` on the
 running server before it saves it, and refuses a change the server would not start with.
 
 ## Updating
@@ -367,7 +367,7 @@ docker compose --profile standby down proxy-standby
 
 ## Backups
 
-PostgreSQL and the two world volumes hold everything that cannot be rebuilt. The setting
+PostgreSQL and the SMP world volume hold everything that cannot be rebuilt. The setting
 `steward#backup.at` sets the nightly run, and `/backup now` asks for one. A run counts down and dumps
 the database with `pg_dump` inside the postgres container. Then it stops the configured services,
 packs each volume with `tar` and `zstd`, applies the retention and starts everything again. The run
@@ -376,7 +376,7 @@ file records the run and the services whose stop it could not confirm.
 
 `compose.yml` is the backup set. The run saves every volume that `steward-agent` mounts under
 `/backup-sources` and stops every service with the label `eu.nordtal.backup: stop`. The set includes
-`mc-smp` and `mc-hunger-games` and never `postgres-data`, and `TopologyDeploymentTest` checks both.
+`mc-smp` and never `postgres-data`, and `TopologyDeploymentTest` checks both.
 The retention is 14 days, 8 weeks and 6 months, within a disk budget of 30 percent of the filesystem.
 Beyond the budget, the run deletes the oldest archive of the largest series, but never the newest
 verified archive of a series. A backup that would leave less than 10 percent of the disk free is

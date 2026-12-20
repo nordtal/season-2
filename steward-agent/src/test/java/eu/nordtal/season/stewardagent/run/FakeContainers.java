@@ -64,16 +64,36 @@ final class FakeContainers implements ContainerOps {
     private static AgentWire.Topology topologyOf(final List<AgentWire.Service> services) {
         return new AgentWire.Topology(
                 services,
-                List.of(
-                        "nordtal-s2_mc-smp",
-                        "nordtal-s2_mc-smp-plugins",
-                        "nordtal-s2_mc-hunger-games",
-                        "nordtal-s2_mc-hunger-games-plugins"),
+                List.of("nordtal-s2_mc-smp", "nordtal-s2_mc-smp-plugins"),
                 java.util.Map.of(
                         "nordtal-s2_mc-smp", List.of("smp"),
-                        "nordtal-s2_mc-smp-plugins", List.of("smp"),
-                        "nordtal-s2_mc-hunger-games", List.of("hunger-games"),
-                        "nordtal-s2_mc-hunger-games-plugins", List.of("hunger-games")));
+                        "nordtal-s2_mc-smp-plugins", List.of("smp")));
+    }
+
+    /** Adds a synthetic Paper game server beside {@code smp} for mode-switch tests. */
+    FakeContainers withGameServer(final String name) {
+        final AgentWire.Service smp = topology.services().stream()
+                .filter(service -> "smp".equals(service.name()))
+                .findFirst()
+                .orElseThrow();
+        final List<AgentWire.Service> extended = new ArrayList<>(topology.services());
+        extended.add(new AgentWire.Service(
+                name,
+                smp.image(),
+                smp.console(),
+                smp.stoppedForBackup(),
+                smp.server() == null
+                        ? null
+                        : new eu.nordtal.season.internalapi.agent.Topology.Service(
+                                name, smp.server().kind(), smp.server().plugins()),
+                smp.standbyOf(),
+                smp.renewal(),
+                smp.wiring(),
+                smp.oneShot(),
+                smp.secrets(),
+                smp.group()));
+        topology = topologyOf(List.copyOf(extended));
+        return this;
     }
 
     /** Lists the services by name, as the host's {@code docker compose config} does, so a standby room comes first. */

@@ -11,7 +11,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ShippedJarsTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"smp", "limbo", "hunger-games", "proxy", "discord-bot", "steward", "steward-agent"})
+    @ValueSource(strings = {"smp", "limbo", "proxy", "discord-bot", "steward", "steward-agent"})
     void everyClassOurCodeNamesIsInTheJarOrItsHost(final String name) throws Exception {
         try (ShippedJar jar = ShippedJar.named(name)) {
             assertEquals(List.of(), jar.missingClasses(), name + " names classes that neither it nor its host carries");
@@ -23,7 +23,7 @@ class ShippedJarsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"smp", "limbo", "hunger-games", "proxy", "discord-bot", "steward", "steward-agent"})
+    @ValueSource(strings = {"smp", "limbo", "proxy", "discord-bot", "steward", "steward-agent"})
     void theJarOpensItsDatabasePoolOnAFreshPostgres(final String name) throws Exception {
         final TestDatabase database = TestDatabase.fresh();
         try (ShippedJar jar = ShippedJar.named(name)) {

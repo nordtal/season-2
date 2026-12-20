@@ -21,7 +21,6 @@ const binding = (tag: string) => ({
   tag,
   "role-name": `${tag} role`,
   "link-channel": "",
-  "hunger-games-channel": "",
   "status-channel": "",
   "announcement-channel": "",
   category: "",

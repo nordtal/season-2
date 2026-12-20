@@ -198,14 +198,11 @@ class TopologyDeploymentTest {
     }
 
     @Test
-    void theBackupSavesBothWorldsAndNeverALiveDatabase() {
+    void theBackupSavesTheWorldAndNeverALiveDatabase() {
         final List<String> saved = backupSet();
 
-        // Both worlds are hand-built and in no repository or release; a backup without one would still report DONE.
+        // The world is hand-built and in no repository or release; a backup without it would still report DONE.
         assertTrue(saved.contains(project() + "_mc-smp"), "the backup does not save the world: " + saved);
-        assertTrue(
-                saved.contains(project() + "_mc-hunger-games"),
-                "the backup does not save the hunger games world: " + saved);
         // A snapshot of a running PGDATA fails at RESTORE, so the database is dumped instead.
         assertTrue(
                 saved.stream().noneMatch(volume -> volume.endsWith("postgres-data")),
@@ -213,7 +210,7 @@ class TopologyDeploymentTest {
     }
 
     @Test
-    void aBackupStopsBothWorldsAndKeepsTheNetworkAndTheBotUp() {
+    void aBackupStopsTheWorldAndKeepsTheNetworkAndTheBotUp() {
         // A running Paper server's snapshot is torn; proxy, limbo and the bot hold no world to save.
         final List<String> stopped = new java.util.ArrayList<>();
         compose.services().forEach((name, service) -> {
@@ -221,7 +218,7 @@ class TopologyDeploymentTest {
                 stopped.add(name);
             }
         });
-        assertEquals(List.of(Topology.HUNGER_GAMES, Topology.SMP), stopped);
+        assertEquals(List.of(Topology.SMP), stopped);
     }
 
     @Test
@@ -316,13 +313,7 @@ class TopologyDeploymentTest {
     void everyServiceNameStewardLooksUpIsAServiceComposeYmlDefines() {
         // A name that compose.yml lacks cannot be found or stopped. Steward looks itself up too.
         final List<String> asked = List.of(
-                Topology.PROXY,
-                Topology.LIMBO,
-                Topology.HUNGER_GAMES,
-                Topology.SMP,
-                Topology.DISCORD_BOT,
-                Topology.STEWARD,
-                Topology.MIGRATE);
+                Topology.PROXY, Topology.LIMBO, Topology.SMP, Topology.DISCORD_BOT, Topology.STEWARD, Topology.MIGRATE);
 
         for (final String name : asked.stream().distinct().toList()) {
             assertTrue(

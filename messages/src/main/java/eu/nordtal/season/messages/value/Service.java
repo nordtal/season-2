@@ -7,7 +7,6 @@ public enum Service {
     NETWORK,
     SMP,
     LIMBO,
-    HUNGER_GAMES,
     PROXY,
     OTHER;
 
@@ -19,7 +18,6 @@ public enum Service {
         return switch (service) {
             case "smp" -> SMP;
             case "limbo" -> LIMBO;
-            case "hunger-games" -> HUNGER_GAMES;
             case "proxy" -> PROXY;
             default -> OTHER;
         };

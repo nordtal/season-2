@@ -10,11 +10,6 @@ import eu.nordtal.season.messages.value.Example;
  *
  * @param online             the players on the network
  * @param max                the player limit of the network
- * @param hgTeams            the registered Hunger Games teams
- * @param hgTeamsAlive       the teams with a living participant
- * @param hgParticipants     the registered Hunger Games players
- * @param hgAlive            the living participants
- * @param hgEliminated       the eliminated participants
  * @param smpMilestonesDone  the reached milestones
  * @param smpMilestones      the milestones of the season
  * @param smpAuraTotal       the aura of all players together
@@ -24,11 +19,6 @@ import eu.nordtal.season.messages.value.Example;
 public record ServerListContext(
         @Example("12") int online,
         @Example("100") int max,
-        @Example("8") int hgTeams,
-        @Example("5") int hgTeamsAlive,
-        @Example("16") int hgParticipants,
-        @Example("9") int hgAlive,
-        @Example("7") int hgEliminated,
         @Example("2") int smpMilestonesDone,
         @Example("8") int smpMilestones,
         @Example("4200") long smpAuraTotal,
@@ -40,11 +30,6 @@ public record ServerListContext(
         return new ServerListContext(
                 online,
                 max,
-                snapshot.hgTeams(),
-                snapshot.hgTeamsAlive(),
-                snapshot.hgParticipants(),
-                snapshot.hgAlive(),
-                snapshot.hgEliminated(),
                 snapshot.smpMilestonesDone(),
                 snapshot.smpMilestones(),
                 snapshot.smpAuraTotal(),

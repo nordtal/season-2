@@ -230,44 +230,6 @@ export type SettingValues = {
       z: number
     }
   }
-  "hunger-games/config": {
-    "countdown-seconds": number
-    "soft-minimum-participants": number
-    "border-start-diameter": number
-    "border-end-diameter": number
-    "border-wall-speed-blocks-per-second": number
-    "border-quiet-period-seconds": number
-    "border-passive-shrink-blocks-per-hour": number
-    "pvp-protection-seconds": number
-    "spawn-tower-radius": number
-    "spawn-tower-height": number
-    "world-name": string
-    lobby: {
-      x: number
-      y: number
-      z: number
-      "broadcast-interval-seconds": number
-      "map-grid-columns": number
-      "map-grid-rows": number
-      "map-frame-origin-x": number
-      "map-frame-origin-y": number
-      "map-frame-origin-z": number
-    }
-    "loot-points": {
-      label: string
-      x: number
-      y: number
-      z: number
-    }[]
-    "refill-tiers": {
-      "delay-minutes": number
-      items: string[]
-    }[]
-  }
-  "hunger-games/distances": {
-    "view-distance": number
-    "simulation-distance": number
-  }
   "limbo/config": {
     "world-name": string
     "spawn-y": number
@@ -470,7 +432,6 @@ export type SettingValues = {
       tag: string
       "role-name": string
       "link-channel": string
-      "hunger-games-channel": string
       "status-channel": string
       "announcement-channel": string
       category: string

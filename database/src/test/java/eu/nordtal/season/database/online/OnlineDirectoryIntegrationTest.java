@@ -62,12 +62,12 @@ class OnlineDirectoryIntegrationTest {
 
     @Test
     void writingFourSubjectsAtOnceProducesFourRowsNotABatchFailure() {
-        online.write(Map.of("smp", 5, "hunger-games", 2, "limbo", 0, "proxy", 7));
+        online.write(Map.of("smp", 5, "limbo-standby", 2, "limbo", 0, "proxy", 7));
 
         final Map<String, OnlineCount> current = online.current();
         assertEquals(4, current.size());
         assertEquals(5, current.get("smp").players());
-        assertEquals(2, current.get("hunger-games").players());
+        assertEquals(2, current.get("limbo-standby").players());
         assertEquals(0, current.get("limbo").players());
         assertEquals(7, current.get("proxy").players());
     }

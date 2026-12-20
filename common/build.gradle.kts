@@ -9,7 +9,6 @@ repositoryRootTestInputs {
     reads("resource-pack/src/pack.mcmeta")
     reads("smp/src/main/resources/paper-plugin.yml")
     reads("limbo/src/main/resources/paper-plugin.yml")
-    reads("hunger-games/src/main/resources/paper-plugin.yml")
     reads("gradle/libs.versions.toml")
     reads("deploy/minecraft/entrypoint.sh")
     reads("compose.yml")

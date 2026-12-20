@@ -5,7 +5,6 @@ import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.id.PlayerId;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.audit.JournalAction;
-import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.ServerRefusal;
 import eu.nordtal.season.database.inbox.SmpRequest;
@@ -205,11 +204,8 @@ public final class Inventories {
             throw refused(ServerRefusal.NOT_HERE.with());
         }
         final PlayerId player = before.binding().player();
-        final Request<?> answer = ask(
-                        ctx,
-                        selection.server(),
-                        new SmpRequest.StoreModeState(player, selection.mode()),
-                        new HungerGamesRequest.StoreModeState(player, selection.mode()))
+        final Request<SmpRequest> answer = ask(
+                        ctx, selection.server(), new SmpRequest.StoreModeState(player, selection.mode()))
                 .orElseThrow(() -> new RequestRefused(409, ANSWER.serverSilent(selection.server())));
         answer.refusal().ifPresent(refusal -> {
             throw refused(refusal);
@@ -217,8 +213,6 @@ public final class Inventories {
         final PlayerInventories after = snapshot(ctx, person);
         final ModeStateStore.Captured receipt = answer.answer(SmpRequest.StoreModeState.Answer.class)
                 .flatMap(SmpRequest.StoreModeState.Answer::capture)
-                .or(() -> answer.answer(HungerGamesRequest.StoreModeState.Answer.class)
-                        .flatMap(HungerGamesRequest.StoreModeState.Answer::capture))
                 .orElseThrow(() -> refused(ServerRefusal.NOT_HERE.with()));
         if ((selection.mode() != null && selection.mode() != receipt.mode())
                 || !selection.binding().equals(after.binding())
@@ -300,11 +294,8 @@ public final class Inventories {
         if (!isAsked(body.server()) || !body.server().equals(server(admin))) {
             throw new RequestRefused(409, ANSWER.editorAway(body.server()));
         }
-        final Request<?> answer = ask(
-                        ctx,
-                        body.server(),
-                        new SmpRequest.OpenInventory(PlayerId.of(admin), player, body.container()),
-                        new HungerGamesRequest.OpenInventory(PlayerId.of(admin), player, body.container()))
+        final Request<SmpRequest> answer = ask(
+                        ctx, body.server(), new SmpRequest.OpenInventory(PlayerId.of(admin), player, body.container()))
                 .orElseThrow(() -> new RequestRefused(409, ANSWER.editorSilent(body.server())));
         answer.refusal().ifPresent(refusal -> {
             throw refused(refusal);
@@ -348,22 +339,16 @@ public final class Inventories {
 
     /** Whether Steward can ask {@code server}; limbo has no inbox. */
     private static boolean isAsked(final @Nullable String server) {
-        return Topology.SMP.equals(server) || Topology.HUNGER_GAMES.equals(server);
+        return Topology.SMP.equals(server);
     }
 
     /** Asks {@code server} and returns its answer, empty when Steward cannot ask it or it did not answer in time. */
-    private Optional<? extends Request<?>> ask(
-            final Context ctx,
-            final @Nullable String server,
-            final SmpRequest smp,
-            final HungerGamesRequest hungerGames) {
+    private Optional<Request<SmpRequest>> ask(final Context ctx, final @Nullable String server, final SmpRequest smp) {
         if (!isAsked(server)) {
             return Optional.empty();
         }
         final Actor who = accounts.apply(ctx).actor();
-        return Topology.SMP.equals(server)
-                ? data.smp().ask(smp, who, PATIENCE, clock)
-                : data.hungerGames().ask(hungerGames, who, PATIENCE, clock);
+        return data.smp().ask(smp, who, PATIENCE, clock);
     }
 
     private static InventoryState state(final ModeStateStore.Stored stored) {

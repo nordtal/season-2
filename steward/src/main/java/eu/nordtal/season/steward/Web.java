@@ -460,11 +460,7 @@ public final class Web {
         stack.watch(live);
         live.watch(Topic.RUNS, versions::runs);
         live.watch(
-                Topic.REQUESTS,
-                () -> List.of(
-                        data.smp().version(),
-                        data.hungerGames().version(),
-                        data.bot().version()));
+                Topic.REQUESTS, () -> List.of(data.smp().version(), data.bot().version()));
         live.watch(Topic.JOURNAL, () -> data.journal().page(List.of(), null, 1));
         final LaunchBell accessBoundary = new LaunchBell(scheduler, clock, () -> live.ring(Topic.PEOPLE));
         live.watch(Topic.PEOPLE, () -> {
@@ -479,7 +475,7 @@ public final class Web {
             return router;
         });
         live.watch(Topic.GATE, season::readGate);
-        live.watch(Topic.GAMES, () -> List.of(games.readTrack(), games.readRound()));
+        live.watch(Topic.GAMES, games::readTrack);
         live.watch(Topic.METRICS, versions::metrics);
         live.watch(Topic.ALERTS, alerts::read);
         live.watch(Topic.GAME_DATA, gameData::changes);

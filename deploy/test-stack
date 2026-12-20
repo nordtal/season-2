@@ -144,7 +144,7 @@ def configure():
         "MAP_TILES": ROOT / "data/map-tiles",
         **discord_ids,
     }
-    for server in ("proxy", "limbo", "proxy-standby", "limbo-standby", "smp", "hunger-games"):
+    for server in ("proxy", "limbo", "proxy-standby", "limbo-standby", "smp"):
         values[f"{server.upper().replace('-', '_')}_PLUGINS"] = ROOT / "plugins" / server
 
     configs = {"steward": steward, "steward-bunq": bank, "discord-bot": bot}

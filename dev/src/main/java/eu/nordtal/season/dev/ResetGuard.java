@@ -9,7 +9,7 @@ import java.util.List;
  */
 final class ResetGuard {
 
-    static final List<String> SERVICES = List.of("proxy", "limbo", "hunger-games", "smp");
+    static final List<String> SERVICES = List.of("proxy", "limbo", "smp");
 
     private ResetGuard() {}
 

@@ -204,17 +204,14 @@ class InboxIntegrationTest {
                 "de",
                 "<good>{player.name}</good> hat {count}",
                 Display.TITLE,
-                "hunger-games",
+                "smp",
                 Map.of("player.name", "Alex", "count", "3"));
         execute("DELETE FROM bot_inbox");
         execute("DELETE FROM smp_inbox");
-        execute("DELETE FROM hunger_games_inbox");
         final Inbox<BotRequest> bot = Inbox.over(database.dataSource(), BotRequest.TABLE);
         final Inbox<SmpRequest> smp = Inbox.over(database.dataSource(), SmpRequest.TABLE);
-        final Inbox<HungerGamesRequest> games = Inbox.over(database.dataSource(), HungerGamesRequest.TABLE);
         bot.submit(new BotRequest.PreviewMessage(SOMEONE, tried), ADMIN);
         smp.submit(new SmpRequest.PreviewMessage(alex, tried), ADMIN);
-        games.submit(new HungerGamesRequest.PreviewMessage(alex, tried), ADMIN);
 
         assertEquals(
                 new BotRequest.PreviewMessage(SOMEONE, tried),
@@ -222,15 +219,12 @@ class InboxIntegrationTest {
         assertEquals(
                 new SmpRequest.PreviewMessage(alex, tried),
                 smp.claim().orElseThrow().payload());
-        final Request<HungerGamesRequest> claimed = games.claim().orElseThrow();
-        assertEquals("PREVIEW_MESSAGE", claimed.kind());
-        assertEquals(tried, ((HungerGamesRequest.PreviewMessage) claimed.payload()).preview());
-        for (final String inbox : List.of("bot", "smp", "hunger_games")) {
+        for (final String inbox : List.of("bot", "smp")) {
             assertEquals(0, count("SELECT count(*) FROM " + inbox + "_inbox WHERE payload IS NOT NULL"), inbox);
             assertEquals(
                     1,
                     count("SELECT count(*) FROM " + inbox + "_preview_message WHERE key = 'objective.done'"
-                            + " AND service = 'hunger-games' AND shown = 'TITLE'"),
+                            + " AND service = 'smp' AND shown = 'TITLE'"),
                     inbox);
             assertEquals(
                     1,
@@ -252,25 +246,17 @@ class InboxIntegrationTest {
                   {"type":"ROW","items":[{"slot":"join","label":{"en":"Join"}}]}]}"""));
         execute("DELETE FROM bot_inbox");
         execute("DELETE FROM smp_inbox");
-        execute("DELETE FROM hunger_games_inbox");
         final Inbox<BotRequest> bot = Inbox.over(database.dataSource(), BotRequest.TABLE);
         final Inbox<SmpRequest> smp = Inbox.over(database.dataSource(), SmpRequest.TABLE);
-        final Inbox<HungerGamesRequest> games = Inbox.over(database.dataSource(), HungerGamesRequest.TABLE);
         bot.submit(new BotRequest.PreviewDocument(SOMEONE, drafted), ADMIN);
         smp.submit(new SmpRequest.PreviewDocument(alex, drafted), ADMIN);
-        games.submit(new HungerGamesRequest.PreviewDocument(alex, drafted), ADMIN);
 
         final Request<BotRequest> claimed = bot.claim().orElseThrow();
         assertEquals("PREVIEW_DOCUMENT", claimed.kind());
         assertEquals(drafted, ((BotRequest.PreviewDocument) claimed.payload()).preview());
         assertEquals(
                 drafted, ((SmpRequest.PreviewDocument) smp.claim().orElseThrow().payload()).preview());
-        assertEquals(
-                drafted,
-                ((HungerGamesRequest.PreviewDocument)
-                                games.claim().orElseThrow().payload())
-                        .preview());
-        for (final String inbox : List.of("bot", "smp", "hunger_games")) {
+        for (final String inbox : List.of("bot", "smp")) {
             assertEquals(0, count("SELECT count(*) FROM " + inbox + "_inbox WHERE payload IS NOT NULL"), inbox);
             assertEquals(
                     1,
@@ -284,31 +270,24 @@ class InboxIntegrationTest {
     @Test
     void aKindWithItsOwnTableIsWrittenAsTypedColumnsAndReadBackFromThem() throws SQLException {
         execute("DELETE FROM smp_inbox");
-        execute("DELETE FROM hunger_games_inbox");
         execute("INSERT INTO smp_milestone (key) VALUES ('typed-rows') ON CONFLICT DO NOTHING");
         final Inbox<SmpRequest> smp = Inbox.over(database.dataSource(), SmpRequest.TABLE);
-        final Inbox<HungerGamesRequest> games = Inbox.over(database.dataSource(), HungerGamesRequest.TABLE);
 
         final long unlock =
                 smp.submit(new SmpRequest.UnlockMilestone("typed-rows"), ADMIN).id();
         smp.submit(new SmpRequest.CompleteObjective("wood"), ADMIN);
-        games.submit(new HungerGamesRequest.StartGame(true), ADMIN);
 
         assertEquals(
                 1,
                 count("SELECT count(*) FROM smp_unlock_milestone WHERE request = " + unlock
                         + " AND key = 'typed-rows'"));
         assertEquals(0, count("SELECT count(*) FROM smp_inbox WHERE payload IS NOT NULL"));
-        assertEquals(1, count("SELECT count(*) FROM hunger_games_start_game WHERE confirmed"));
         assertEquals(
                 new SmpRequest.UnlockMilestone("typed-rows"),
                 smp.claim().orElseThrow().payload());
         assertEquals(
                 new SmpRequest.CompleteObjective("wood"),
                 smp.claim().orElseThrow().payload());
-        assertEquals(
-                new HungerGamesRequest.StartGame(true),
-                games.claim().orElseThrow().payload());
         assertEquals(
                 List.of(new SmpRequest.UnlockMilestone("typed-rows")),
                 smp.recent(SmpRequest.UnlockMilestone.class, 5).stream()
@@ -417,15 +396,10 @@ class InboxIntegrationTest {
     @Test
     void aRefusalIsARowOfItsReasonAndValuesAndReadsBackWorded() throws SQLException {
         execute("DELETE FROM smp_inbox");
-        execute("DELETE FROM hunger_games_inbox");
         final Inbox<SmpRequest> smp = Inbox.over(database.dataSource(), SmpRequest.TABLE);
-        final Inbox<HungerGamesRequest> games = Inbox.over(database.dataSource(), HungerGamesRequest.TABLE);
         final long objective =
                 smp.submit(new SmpRequest.CompleteObjective("wood"), ADMIN).id();
-        final long start =
-                games.submit(new HungerGamesRequest.StartGame(false), ADMIN).id();
         assertTrue(smp.claim().isPresent());
-        assertTrue(games.claim().isPresent());
 
         final long settings = smp.submit(
                         new SmpRequest.CheckSettings(new SettingsChange("duels", Map.of(), List.of("duel-kits"))),
@@ -433,12 +407,10 @@ class InboxIntegrationTest {
                 .id();
         assertTrue(smp.claim().isPresent());
         final Refusal notActive = ServerRefusal.MILESTONE_NOT_ACTIVE.with("wood", "stone");
-        final Refusal tooFew = ServerRefusal.BELOW_SOFT_MINIMUM.with(3, 8);
         final Refusal tooManyKits =
                 ServerRefusal.SETTINGS_REFUSED.with("smp", "duel-kits", SettingRule.MOST_ENTRIES, "5");
         smp.settle(objective, Outcome.refused(notActive));
         smp.settle(settings, Outcome.refused(tooManyKits));
-        games.settle(start, Outcome.refused(tooFew));
 
         assertEquals(
                 1,
@@ -446,16 +418,11 @@ class InboxIntegrationTest {
                         + " AND reason = 'MILESTONE_NOT_ACTIVE' AND key = 'wood' AND active = 'stone'"));
         assertEquals(
                 1,
-                count("SELECT count(*) FROM hunger_games_refusal WHERE request = " + start
-                        + " AND reason = 'BELOW_SOFT_MINIMUM' AND count = 3 AND minimum = 8"));
-        assertEquals(
-                1,
                 count("SELECT count(*) FROM smp_refusal WHERE request = " + settings
                         + " AND reason = 'SETTINGS_REFUSED' AND setting = 'duel-kits' AND rule = 'MOST_ENTRIES'"
                         + " AND value = '5'"));
         assertEquals(notActive, smp.find(objective).orElseThrow().refusal().orElseThrow());
         assertEquals(tooManyKits, smp.find(settings).orElseThrow().refusal().orElseThrow());
-        assertEquals(tooFew, games.find(start).orElseThrow().refusal().orElseThrow());
     }
 
     @Test

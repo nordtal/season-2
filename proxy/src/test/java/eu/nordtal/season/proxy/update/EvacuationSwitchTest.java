@@ -106,7 +106,7 @@ class EvacuationSwitchTest {
         assertEquals(List.of("11: smp -> limbo x1"), recorded, "the move is counted on the switch run");
         assertEquals(1, moves.size());
         final String line = PlainTextComponentSerializer.plainText().serialize(told.getFirst());
-        assertTrue(line.contains("Hunger Games"), "the player is told where the switch leads: " + line);
+        assertTrue(line.contains("hunger-games"), "the player is told where the switch leads: " + line);
     }
 
     @Test

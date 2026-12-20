@@ -10,10 +10,10 @@ import eu.nordtal.season.discordrendering.DocumentRenderer;
 import eu.nordtal.season.messages.MessageOverride;
 import eu.nordtal.season.messages.Messages;
 import eu.nordtal.season.messages.PackagedTexts;
-import eu.nordtal.season.messages.context.DiscordMemberContext;
-import eu.nordtal.season.messages.context.TeamContext;
 import eu.nordtal.season.messages.document.Sent;
 import eu.nordtal.season.messages.spec.TextFormat;
+import eu.nordtal.season.messages.value.Kind;
+import eu.nordtal.season.messages.value.Mention;
 import eu.nordtal.season.messages.value.Money;
 import java.time.Instant;
 import java.util.List;
@@ -25,13 +25,6 @@ class DiscordRendererTest {
 
     private static final DocumentRenderer DOCUMENTS = StoredDocumentsStandIn.renderer();
     private static final Instant AT = Instant.parse("2026-10-03T18:40:00Z");
-
-    @Test
-    void aTeamNameWithMarkdownReachesDiscordAsWritten() {
-        assertEquals(
-                "You joined team **Red\\_Fox\\*\\***.",
-                text(Locale.ENGLISH, Replies.INVITE_ACCEPTED, new Replies.Team(new TeamContext("Red_Fox**"))));
-    }
 
     @Test
     void aTextBeingTriedIsWrittenAsTheKeysTextsAreWithItsValuesEscaped() {
@@ -69,10 +62,20 @@ class DiscordRendererTest {
 
     @Test
     void aMemberIsAMentionAndMoneyIsWrittenAsTheReadersLanguageWritesIt() {
-        final Replies.Partner partner = new Replies.Partner(new DiscordMemberContext(DiscordId.of("123"), "Al_ex"));
+        final Mention member = new Mention(DiscordId.of("123"), "Al_ex");
         final Replies.Paid paid = new Replies.Paid(Money.euroCents(300), 30, AT);
 
-        assertEquals("Invitation sent to <@123>.", text(Locale.ENGLISH, Replies.INVITE_SENT, partner));
+        assertEquals(
+                "Sent to <@123>.",
+                DOCUMENTS
+                        .messages()
+                        .format(
+                                Locale.ENGLISH,
+                                "Sent to {member}.",
+                                Map.of("member", member),
+                                Map.of("member", Kind.MENTION),
+                                TextFormat.DISCORD_MARKDOWN,
+                                "test"));
         assertTrue(text(Locale.ENGLISH, Replies.DM_GRANTED_SHORT, paid).contains("€3.00"));
         assertTrue(text(Locale.GERMAN, Replies.DM_GRANTED_SHORT, paid).contains("3,00\u00a0€"));
     }

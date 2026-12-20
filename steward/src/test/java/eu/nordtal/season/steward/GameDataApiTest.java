@@ -52,9 +52,8 @@ class GameDataApiTest extends WebTestSupport {
     void eachServerKeepsTheWorldsItReportedLast() throws Exception {
         final GameDataStore store = GameDataStore.using(WebFixture.postgres.dataSource());
         store.publish("smp", catalogue(List.of("world-nordtal", "world-nether"), "minecraft:story/root"));
-        store.publish("limbo", catalogue(List.of("limbo"), "minecraft:story/root"));
         // smp stops; its row, and so its worlds, stay until it exports again.
-        store.publish("hunger-games", new GameCatalogue("26.3", List.of(), Map.of(), Map.of(), List.of("arena")));
+        store.publish("limbo", new GameCatalogue("26.3", List.of(), Map.of(), Map.of(), List.of("limbo")));
 
         final JsonObject read = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
 
@@ -62,8 +61,7 @@ class GameDataApiTest extends WebTestSupport {
         assertEquals(
                 GSON.toJsonTree(Map.of(
                         "smp", List.of("world-nordtal", "world-nether"),
-                        "limbo", List.of("limbo"),
-                        "hunger-games", List.of("arena"))),
+                        "limbo", List.of("limbo"))),
                 read.get("worlds"));
     }
 
@@ -135,8 +133,8 @@ class GameDataApiTest extends WebTestSupport {
     void smpExportCarriesOnlySmpsDatapacksAndTimestamp() throws Exception {
         final GameDataStore store = GameDataStore.using(WebFixture.postgres.dataSource());
         store.publish(
-                "hunger-games",
-                new GameCatalogue("26.3", List.of("vanilla", "file/ArenaPack.zip"), Map.of(), Map.of(), List.of()));
+                "limbo",
+                new GameCatalogue("26.3", List.of("vanilla", "file/WaitingPack.zip"), Map.of(), Map.of(), List.of()));
 
         final JsonObject before = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
         assertTrue(before.get("smp") == null || before.get("smp").isJsonNull(), "no smp export before smp reports");
@@ -187,13 +185,13 @@ class GameDataApiTest extends WebTestSupport {
                         Map.of(),
                         List.of("nordtal")));
         store.publish(
-                "hunger-games",
+                "limbo",
                 new GameCatalogue(
                         "26.3",
                         List.of("vanilla"),
                         Map.of("item", List.of(GameCatalogue.Entry.named("minecraft:stone", null, "Stone"))),
                         Map.of(),
-                        List.of("arena")));
+                        List.of("limbo")));
 
         final JsonObject read = GSON.fromJson(get("/api/game-data").body(), JsonObject.class);
         final JsonObject servers = read.getAsJsonObject("servers");
@@ -205,8 +203,7 @@ class GameDataApiTest extends WebTestSupport {
                 smp.getAsJsonObject("registries").getAsJsonArray("advancement").size());
         assertEquals(
                 0, smp.getAsJsonObject("registries").getAsJsonArray("biome").size());
-        assertEquals(
-                "26.3", servers.getAsJsonObject("hunger-games").get("version").getAsString());
+        assertEquals("26.3", servers.getAsJsonObject("limbo").get("version").getAsString());
     }
 
     @Test

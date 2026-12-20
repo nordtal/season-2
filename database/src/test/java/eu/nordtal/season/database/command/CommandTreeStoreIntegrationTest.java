@@ -25,7 +25,6 @@ class CommandTreeStoreIntegrationTest {
         final TestDatabase database = TestDatabase.fresh();
         final Map<DatabaseRole, String> servers = Map.of(
                 DatabaseRole.SMP, "smp",
-                DatabaseRole.HUNGER_GAMES, "hunger-games",
                 DatabaseRole.LIMBO, "limbo",
                 DatabaseRole.PROXY, "proxy");
         servers.forEach((login, server) -> {
@@ -36,7 +35,7 @@ class CommandTreeStoreIntegrationTest {
 
         final CommandTreeStore steward = CommandTreeStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
         assertEquals(TREE, steward.tree("smp").orElseThrow());
-        assertEquals(TREE, steward.tree("hunger-games").orElseThrow());
+        assertEquals(TREE, steward.tree("limbo").orElseThrow());
         assertEquals(TREE, steward.tree("proxy").orElseThrow());
         assertTrue(steward.tree("discord-bot").isEmpty());
     }

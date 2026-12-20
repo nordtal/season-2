@@ -77,14 +77,9 @@ class ResourcePackTest {
             .flatMap(fonts -> fonts)
             .toList();
 
-    /** The documents whose text is drawn inside a boss bar, as {@code GameHud} and {@code RideFeedback} use them. */
-    private static final List<String> HUD_DOCUMENTS = Stream.concat(
-                    Stream.of("alive", "dead", "loot", "border")
-                            .map(name ->
-                                    "hunger-games/src/main/resources/documents/hunger-games/hud-" + name + ".json"),
-                    Stream.of("hud-ride-distance")
-                            .map(name -> "smp/src/main/resources/documents/smp/" + name + ".json"))
-            .toList();
+    /** The documents whose text is drawn inside a boss bar, as {@code RideFeedback} uses them. */
+    private static final List<String> HUD_DOCUMENTS =
+            List.of("smp/src/main/resources/documents/smp/hud-ride-distance.json");
 
     @Test
     void everyBitmapProviderNamesATextureThatExists() {

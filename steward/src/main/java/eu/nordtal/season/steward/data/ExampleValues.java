@@ -50,10 +50,6 @@ public final class ExampleValues {
                                                     + " WHERE discord_id = ?",
                                             discordId.value())
                                     .orElse(displayName)));
-            answer.put(
-                    "team",
-                    named(first(connection, "SELECT name FROM team ORDER BY created DESC LIMIT 1")
-                            .orElse("Nordlichter")));
         } catch (final SQLException failure) {
             throw new IllegalStateException("could not read the example values", failure);
         }

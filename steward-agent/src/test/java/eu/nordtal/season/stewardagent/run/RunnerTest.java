@@ -359,13 +359,11 @@ class RunnerTest {
         assertEquals(
                 List.of(
                         "prune:" + backupDefaults().retention().daily(),
-                        "room:4",
+                        "room:2",
                         "dump",
                         "stop:smp-container",
                         "backup:nordtal-s2_mc-smp",
                         "backup:nordtal-s2_mc-smp-plugins",
-                        "backup:nordtal-s2_mc-hunger-games",
-                        "backup:nordtal-s2_mc-hunger-games-plugins",
                         "prune:" + backupDefaults().retention().daily(),
                         "start:smp-container"),
                 containers.calls);
@@ -396,14 +394,15 @@ class RunnerTest {
         final Outcome outcome = runner.run(request, progress::add);
 
         assertEquals(UpdateStatus.FAILED, outcome.status(), steps().toString());
-        assertEquals(List.of("prune:" + backupDefaults().retention().daily(), "room:4"), containers.calls);
+        assertEquals(List.of("prune:" + backupDefaults().retention().daily(), "room:2"), containers.calls);
         assertEquals(List.of("PRUNE DONE", "ROOM_CHECK FAILED NO_ROOM"), steps(request.id()));
         assertEquals(List.of(RunStage.PLANNED), progress, "its steps are shown under a stage");
     }
 
     @Test
-    void aBackupStopsTheHungerGamesWhileItRunsAndLeavesItDownWhenItIsDown() {
-        containers.running("hunger-games");
+    void aBackupLeavesADownServerDown() {
+        containers.stop("smp-container");
+        containers.calls.clear();
 
         final Outcome outcome = runner.run(claimed(UpdateKind.BACKUP, null), progress::add);
 
@@ -411,13 +410,7 @@ class RunnerTest {
         final List<String> stopsAndStarts = containers.calls.stream()
                 .filter(call -> call.startsWith("stop:") || call.startsWith("start:"))
                 .toList();
-        assertEquals(
-                List.of(
-                        "stop:hunger-games-container",
-                        "stop:smp-container",
-                        "start:hunger-games-container",
-                        "start:smp-container"),
-                stopsAndStarts);
+        assertEquals(List.of(), stopsAndStarts);
     }
 
     @Test

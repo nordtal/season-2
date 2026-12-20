@@ -3,7 +3,6 @@ package eu.nordtal.season.steward.settings;
 import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.time.Waiting;
-import eu.nordtal.season.database.inbox.HungerGamesRequest;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.Request;
 import eu.nordtal.season.database.inbox.SettingsChange;
@@ -16,19 +15,17 @@ import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-/** Asks the SMP or the Hunger Games server through its inbox, and withdraws the question it does not answer in time. */
+/** Asks the SMP server through its inbox, and withdraws the question it does not answer in time. */
 public final class InboxTrial implements ServerTrial {
 
     /** Long enough for a running server to claim and answer, short enough for a save to wait on. */
     static final Duration PATIENCE = Duration.ofSeconds(5);
 
     private final Inbox<SmpRequest> smp;
-    private final Inbox<HungerGamesRequest> hungerGames;
     private final Waiting clock;
 
-    public InboxTrial(final Inbox<SmpRequest> smp, final Inbox<HungerGamesRequest> hungerGames, final Waiting clock) {
+    public InboxTrial(final Inbox<SmpRequest> smp, final Waiting clock) {
         this.smp = Objects.requireNonNull(smp, "smp");
-        this.hungerGames = Objects.requireNonNull(hungerGames, "hungerGames");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -42,7 +39,6 @@ public final class InboxTrial implements ServerTrial {
             final String service, final SettingsChange change, final List<SettingsChange> paired, final Actor actor) {
         return switch (service) {
             case Topology.SMP -> ask(smp, new SmpRequest.CheckSettings(change, paired), actor);
-            case Topology.HUNGER_GAMES -> ask(hungerGames, new HungerGamesRequest.CheckSettings(change), actor);
             default -> Verdict.UNASKED;
         };
     }

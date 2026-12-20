@@ -23,7 +23,6 @@ export const PLATFORM_SERVICE_TOPICS: readonly SettingsTopic[] = [
         "languages.*.tag",
         "languages.*.role-name",
         "languages.*.link-channel",
-        "languages.*.hunger-games-channel",
         "languages.*.status-channel",
         "languages.*.announcement-channel",
         "languages.*.category",

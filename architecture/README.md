@@ -10,7 +10,7 @@ server. The module has no production code.
 | `ProcessRulesTest`    | How a process reports that it is alive, and what it writes about a player.                  |
 | `PlayerTextRulesTest` | Player texts go through the message system.                                                 |
 | `FeedbackRulesTest`   | Feedback categories, and the sounds and effects of each module.                             |
-| `ServerRulesTest`     | Wiring of the limbo, the Hunger Games and the bot.                                          |
+| `ServerRulesTest`     | Wiring of the limbo and the bot.                                                            |
 | `StewardRulesTest`    | The order of an update run's steps, and a follow's heartbeat.                               |
 | `ProxyRulesTest`      | The proxy's routing, countdown, move at zero and return from the standby.                   |
 | `SmpRulesTest`        | The SMP's features, transactions, reload, duels, graves, portal, welcome and payout.        |

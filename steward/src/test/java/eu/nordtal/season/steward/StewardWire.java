@@ -106,7 +106,6 @@ public final class StewardWire {
             SeasonChange.class,
             GameActions.SmpTrack.class,
             MilestonesEditorRead.View.class,
-            GameActions.HungerGamesRound.class,
             GameActions.CommandAsked.class,
             Inventories.PlayerInventories.class,
             Inventories.StackRemoval.class,

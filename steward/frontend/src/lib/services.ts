@@ -6,7 +6,6 @@ const SERVICE_ORDER: readonly string[] = [
   "proxy",
   "limbo",
   "smp",
-  "hunger-games",
   "discord-bot",
   "steward",
   "steward-agent",

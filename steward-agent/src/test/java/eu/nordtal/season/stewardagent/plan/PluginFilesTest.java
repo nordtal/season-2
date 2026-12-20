@@ -72,7 +72,6 @@ class PluginFilesTest {
     private void fixture() throws IOException {
         // Nordtal's own folders: by the known data-folder names and the name tags folder.
         write("smp/config.yml", "a: 1\n");
-        write("hunger-games/config.yml", "a: 1\n");
         write("DisplayTags/config.yml", "a: 1\n");
 
         // A preinstalled plugin with an icon, its scratch folder and a log.

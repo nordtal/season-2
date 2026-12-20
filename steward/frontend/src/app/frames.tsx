@@ -73,20 +73,15 @@ export function AppFrame({ me }: { me: Me }) {
   )
 }
 
-const HUNGER_GAMES_ENTRY = "service-hunger-games"
 const DISCORD_BOT_ENTRY = "service-discord-bot"
 
 function useNavigationShortcuts() {
   const navigate = useNavigate()
   const navGroups = useNavigation()
   // Optional service entries, and so their chords, exist only while the service is configured.
-  const hungerGames = navGroups.some((group) => group.entries.some((entry) => entry.id === HUNGER_GAMES_ENTRY))
   const discordBot = navGroups.some((group) => group.entries.some((entry) => entry.id === DISCORD_BOT_ENTRY))
   useEffect(() => {
-    const configured = [
-      ...(hungerGames ? [{ service: "hunger-games" }] : []),
-      ...(discordBot ? [{ service: "discord-bot" }] : []),
-    ]
+    const configured = discordBot ? [{ service: "discord-bot" }] : []
     const cleanups: (() => void)[] = []
     for (const group of navigation(configured)) {
       for (const entry of group.entries) {
@@ -105,7 +100,7 @@ function useNavigationShortcuts() {
     return () => {
       for (const cleanup of cleanups) cleanup()
     }
-  }, [navigate, hungerGames, discordBot])
+  }, [navigate, discordBot])
 }
 
 type Nav = ReturnType<typeof useNav>

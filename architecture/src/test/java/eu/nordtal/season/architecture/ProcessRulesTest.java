@@ -88,7 +88,6 @@ class ProcessRulesTest {
                         "eu.nordtal.season.papercommon..",
                         "eu.nordtal.season.smp..",
                         "eu.nordtal.season.limbo..",
-                        "eu.nordtal.season.hungergames..",
                         "eu.nordtal.season.proxy..")
                 .should(Wiring.neverOnOneLine(uniqueId(), reaches("java.util.UUID", "toString")))
                 .because("resolve the Discord id (Identities#discordIdOf) or bind a java.util.UUID to a uuid column")

@@ -11,7 +11,6 @@ tasks.register("releaseArtifacts") {
     description = "Builds every artifact that goes onto a GitHub release."
     dependsOn(
         ":limbo:shadowJar",
-        ":hunger-games:shadowJar",
         ":smp:shadowJar",
         ":proxy:shadowJar",
         ":resource-pack:packZip",

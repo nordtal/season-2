@@ -29,7 +29,6 @@ import eu.nordtal.season.database.payment.Bookings;
 import eu.nordtal.season.database.payment.PaymentGateway;
 import eu.nordtal.season.database.payment.PaymentRequests;
 import eu.nordtal.season.database.payment.Tiers;
-import eu.nordtal.season.database.registration.Game;
 import eu.nordtal.season.database.season.SeasonDirectory;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.discordbot.access.discord.AccessRoles;
@@ -59,9 +58,6 @@ import eu.nordtal.season.discordbot.discord.RunCards;
 import eu.nordtal.season.discordbot.discord.UpdateFeed;
 import eu.nordtal.season.discordbot.onboarding.Onboarding;
 import eu.nordtal.season.discordbot.onboarding.OnboardingFlow;
-import eu.nordtal.season.discordbot.registration.RegisterFlow;
-import eu.nordtal.season.discordbot.registration.RegisterMessages;
-import eu.nordtal.season.discordbot.registration.Teams;
 import eu.nordtal.season.discordbot.roles.GuildRoles;
 import eu.nordtal.season.discordbot.status.StatusChannels;
 import eu.nordtal.season.discordrendering.DiscordRenderer;
@@ -505,7 +501,6 @@ public class AccessBot implements AutoCloseable {
                 bookings,
                 guildState,
                 adminRole,
-                new Teams(database.jdbi(), Game.HUNGER_GAMES),
                 purchaseFlow,
                 onboarding,
                 onboardingFlow,
@@ -553,7 +548,6 @@ public class AccessBot implements AutoCloseable {
             final BookingReaction bookings,
             final GuildState guildState,
             final AdminRole adminRole,
-            final Teams teams,
             final PurchaseFlow purchaseFlow,
             final Onboarding onboarding,
             final OnboardingFlow onboardingFlow,
@@ -582,8 +576,7 @@ public class AccessBot implements AutoCloseable {
                         admin,
                         new RedemptionLimit(() -> core.access().get().linkCodeAttemptsPerHour(), clock),
                         replies,
-                        scheduler),
-                new RegisterFlow(jda, teams, access, core.renderer(), replies, scheduler));
+                        scheduler));
 
         final BotAccessEffects inboxEffects = new BotAccessEffects(access, roles, admin);
         final eu.nordtal.season.discordbot.announce.Announcements announcements =
@@ -644,7 +637,6 @@ public class AccessBot implements AutoCloseable {
             final DiscordRenderer messages,
             final StoredDocuments documents) {
         new ManagedMessages(jda, languages, tiers, messages, documents, database.jdbi()).publishAll();
-        new RegisterMessages(jda, languages, messages, documents, database.jdbi()).publishAll();
     }
 
     private SignalHub listen(

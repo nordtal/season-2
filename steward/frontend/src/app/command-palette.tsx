@@ -91,7 +91,6 @@ const ROUTER_KEYWORDS = [
   "game mode",
   "switch",
   "smp",
-  "hunger games",
   "gate",
 ]
 

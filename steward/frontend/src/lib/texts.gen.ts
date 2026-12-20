@@ -1484,7 +1484,6 @@ export type TextArgs = {
   "steward.game.corner": {
     index: Arg["number"]
   }
-  "steward.game.counting-down": Record<string, never>
   "steward.game.create-area-action": Record<string, never>
   "steward.game.custom-model-data": {
     values: Arg["text"]
@@ -1634,7 +1633,6 @@ export type TextArgs = {
   "steward.game.no-awards": Record<string, never>
   "steward.game.no-kits": Record<string, never>
   "steward.game.no-loadout": Record<string, never>
-  "steward.game.no-round": Record<string, never>
   "steward.game.no-spawn-exceptions": Record<string, never>
   "steward.game.no-way-back": Record<string, never>
   "steward.game.pack": Record<string, never>
@@ -1696,9 +1694,6 @@ export type TextArgs = {
   "steward.game.polygon-name": Record<string, never>
   "steward.game.reason": Record<string, never>
   "steward.game.reason-placeholder": Record<string, never>
-  "steward.game.registered": {
-    count: Arg["number"]
-  }
   "steward.game.remove-ask": {
     name: Arg["text"]
   }
@@ -1707,8 +1702,6 @@ export type TextArgs = {
   "steward.game.reset-note": Record<string, never>
   "steward.game.reset-pending": Record<string, never>
   "steward.game.reset-track": Record<string, never>
-  "steward.game.round": Record<string, never>
-  "steward.game.running": Record<string, never>
   "steward.game.select-spawn-exceptions": Record<string, never>
   "steward.game.selecting-spawn-exceptions": Record<string, never>
   "steward.game.side-both": Record<string, never>
@@ -1732,13 +1725,6 @@ export type TextArgs = {
   "steward.game.spins-of": {
     name: Arg["text"]
   }
-  "steward.game.start": {
-    anyway: Arg["choice"]
-  }
-  "steward.game.start-ask": {
-    anyway: Arg["choice"]
-  }
-  "steward.game.start-round": Record<string, never>
   "steward.game.starting-capture": Record<string, never>
   "steward.game.take-block": Record<string, never>
   "steward.game.take-corner": {
@@ -3208,7 +3194,6 @@ export type TextArgs = {
     total: Arg["number"]
   }
   "steward.router.requested-by": Record<string, never>
-  "steward.router.round-ends": Record<string, never>
   "steward.router.run": {
     state: Arg["choice"]
   }
@@ -3586,6 +3571,7 @@ export type TextArgs = {
   "steward.settings-kit.discord-role-unassignable": Record<string, never>
   "steward.settings-kit.discord-roles": Record<string, never>
   "steward.settings-kit.discord-timers": Record<string, never>
+  "steward.settings-kit.distances": Record<string, never>
   "steward.settings-kit.draft-applied": Record<string, never>
   "steward.settings-kit.duel-kit-german-fallback": Record<string, never>
   "steward.settings-kit.duel-kits-limit": {
@@ -3634,13 +3620,6 @@ export type TextArgs = {
   "steward.settings-kit.gameplay-tunnel-miner": Record<string, never>
   "steward.settings-kit.help-for": {
     setting: Arg["text"]
-  }
-  "steward.settings-kit.hg-distances": Record<string, never>
-  "steward.settings-kit.hg-loot-point": Record<string, never>
-  "steward.settings-kit.hg-no-loot": Record<string, never>
-  "steward.settings-kit.hg-round": Record<string, never>
-  "steward.settings-kit.hg-tier-numbered": {
-    index: Arg["number"]
   }
   "steward.settings-kit.languages-legacy": Record<string, never>
   "steward.settings-kit.languages-legacy-regions": {
@@ -3820,7 +3799,6 @@ export type TextArgs = {
   "steward.settings-kit.topic-discord-onboarding": Record<string, never>
   "steward.settings-kit.topic-duels": Record<string, never>
   "steward.settings-kit.topic-gameplay": Record<string, never>
-  "steward.settings-kit.topic-hunger-games": Record<string, never>
   "steward.settings-kit.topic-languages": Record<string, never>
   "steward.settings-kit.topic-limbo": Record<string, never>
   "steward.settings-kit.topic-milestones": Record<string, never>
@@ -3836,7 +3814,6 @@ export type TextArgs = {
   "steward.settings-kit.unfinished-entry": Record<string, never>
   "steward.settings-kit.unit-aura": Record<string, never>
   "steward.settings-kit.unit-blocks": Record<string, never>
-  "steward.settings-kit.unit-blocks-per-hour": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second": Record<string, never>
   "steward.settings-kit.unit-blocks-per-second-squared": Record<string, never>
   "steward.settings-kit.unit-chunks": Record<string, never>

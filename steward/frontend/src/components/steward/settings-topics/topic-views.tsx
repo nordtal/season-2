@@ -17,7 +17,6 @@ export const TOPIC_VIEWS: Record<TopicId, ComponentType<TopicViewProps>> = {
   worlds: lazyTopic(() => import("@/components/steward/settings-topics/worlds"), "WorldsSettings"),
   nametags: lazyTopic(() => import("@/components/steward/settings-topics/nametags"), "NametagsSettings"),
   limbo: lazyTopic(() => import("@/components/steward/settings-topics/limbo"), "LimboSettings"),
-  "hunger-games": lazyTopic(() => import("@/components/steward/settings-topics/hunger-games"), "HungerGamesSettings"),
   season: lazyTopic(() => import("@/components/steward/settings-topics/season"), "SeasonSettings"),
   languages: lazyTopic(() => import("@/components/steward/settings-topics/languages"), "LanguagesSettings"),
   payments: lazyTopic(() => import("@/components/steward/settings-topics/payments"), "PaymentSettings"),

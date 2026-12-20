@@ -1,7 +1,5 @@
 package eu.nordtal.season.discordbot;
 
-import eu.nordtal.season.messages.context.DiscordMemberContext;
-import eu.nordtal.season.messages.context.TeamContext;
 import eu.nordtal.season.messages.document.DocumentSpec;
 import eu.nordtal.season.messages.value.Example;
 import eu.nordtal.season.messages.value.Money;
@@ -13,15 +11,6 @@ public final class Replies {
     public record Refused(boolean temporary) {}
 
     public record Reference(@Example("NT-A1B2C3") String reference) {}
-
-    public record Partner(DiscordMemberContext partner) {}
-
-    /** @param bot whether the invited account is a bot, rather than one already on a team or invited */
-    public record Unavailable(boolean bot, DiscordMemberContext partner) {}
-
-    public record Team(TeamContext team) {}
-
-    public record Answer(DiscordMemberContext player, TeamContext team) {}
 
     public record Until(@Example("2026-11-22T18:00:00Z") Instant until) {}
 
@@ -74,43 +63,6 @@ public final class Replies {
 
     public static final DocumentSpec<DocumentSpec.None> ONBOARDING_FAILED =
             reply("onboarding-failed", "Onboarding").titled("Saving failed");
-
-    public static final DocumentSpec<DocumentSpec.None> REGISTER_INVALID_NAME =
-            reply("register-invalid-name", "Register").titled("Team name too short or too long");
-    public static final DocumentSpec<DocumentSpec.None> REGISTER_NAME_TAKEN =
-            reply("register-name-taken", "Register").titled("Team name taken");
-    public static final DocumentSpec<DocumentSpec.None> REGISTER_ALREADY =
-            reply("register-already-registered", "Register").titled("Already registered");
-    public static final DocumentSpec<DocumentSpec.None> REGISTER_CLOSED =
-            reply("register-closed", "Register").titled("Registration closed");
-    public static final DocumentSpec<DocumentSpec.None> REGISTER_FAILED =
-            reply("register-failed", "Register").titled("Registration failed");
-    public static final DocumentSpec<DocumentSpec.None> INVITE_FAILED =
-            reply("invite-failed", "Register").titled("Invitation failed");
-    public static final DocumentSpec<DocumentSpec.None> INVITE_ANSWER_FAILED =
-            reply("invite-answer-failed", "Register").titled("Invitation response failed");
-    public static final DocumentSpec<Partner> INVITE_SENT =
-            reply("invite-sent", "Register", Partner.class).titled("Invitation sent");
-    public static final DocumentSpec<DocumentSpec.None> INVITE_NOT_OWNER =
-            reply("invite-not-owner", "Register").titled("Invitation without a team");
-    public static final DocumentSpec<DocumentSpec.None> INVITE_TEAM_FULL =
-            reply("invite-team-full", "Register").titled("Team already complete");
-    public static final DocumentSpec<DocumentSpec.None> INVITE_PENDING =
-            reply("invite-pending", "Register").titled("Invitation still open");
-    public static final DocumentSpec<DocumentSpec.None> INVITE_SELF =
-            reply("invite-self", "Register").titled("Invitation to oneself");
-    public static final DocumentSpec<Unavailable> INVITE_UNAVAILABLE =
-            reply("invite-unavailable", "Register", Unavailable.class).titled("Account cannot be invited");
-    public static final DocumentSpec<Team> INVITE_ACCEPTED =
-            reply("invite-accepted", "Register", Team.class).titled("Invitation accepted, to the partner");
-    public static final DocumentSpec<Team> INVITE_DECLINED =
-            reply("invite-declined", "Register", Team.class).titled("Invitation declined, to the partner");
-    public static final DocumentSpec<DocumentSpec.None> INVITE_NO_LONGER_PENDING =
-            reply("invite-no-longer-pending", "Register").titled("Invitation closed");
-    public static final DocumentSpec<Answer> INVITE_OWNER_ACCEPTED =
-            reply("invite-owner-accepted", "Register", Answer.class).titled("Invitation accepted, to the team owner");
-    public static final DocumentSpec<Answer> INVITE_OWNER_DECLINED =
-            reply("invite-owner-declined", "Register", Answer.class).titled("Invitation declined, to the team owner");
 
     public static final DocumentSpec<Until> DM_GRANTED =
             reply("dm-granted", "Direct messages", Until.class).titled("Access paid");

@@ -3,6 +3,7 @@ package eu.nordtal.season.database;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.database.network.SnapshotDirectory;
@@ -27,12 +28,7 @@ class DatabaseRoleIntegrationTest {
     private static final String DENIED = "42501";
 
     private static final List<DatabaseRole> LOGINS = List.of(
-            DatabaseRole.DISCORD_BOT,
-            DatabaseRole.PROXY,
-            DatabaseRole.LIMBO,
-            DatabaseRole.HUNGER_GAMES,
-            DatabaseRole.SMP,
-            DatabaseRole.STEWARD);
+            DatabaseRole.DISCORD_BOT, DatabaseRole.PROXY, DatabaseRole.LIMBO, DatabaseRole.SMP, DatabaseRole.STEWARD);
 
     /** Only steward writes a setting. */
     private static final String WRITE_SETTING = "INSERT INTO setting_override_node (service, name, path, node, kind,"
@@ -95,13 +91,10 @@ class DatabaseRoleIntegrationTest {
                 may(DatabaseRole.LIMBO, "SELECT count(*) FROM discord_user"),
                 // Every server reads a player's aura with the rest of who they are.
                 may(DatabaseRole.LIMBO, "SELECT count(*) FROM smp_player"),
-                may(DatabaseRole.HUNGER_GAMES, "SELECT count(*) FROM smp_player"),
                 mayNot(DatabaseRole.LIMBO, "INSERT INTO discord_user (discord_id) VALUES ('1')"),
                 may(DatabaseRole.SMP, "UPDATE smp_player SET aura = 0 WHERE false"),
                 mayNot(DatabaseRole.SMP, "INSERT INTO hg_event (game_id, type) VALUES (gen_random_uuid(), 'x')"),
                 mayNot(DatabaseRole.SMP, "SELECT count(*) FROM hg_game"),
-                may(DatabaseRole.HUNGER_GAMES, "INSERT INTO hg_event (game_id, type) VALUES (gen_random_uuid(), 'x')"),
-                mayNot(DatabaseRole.HUNGER_GAMES, "UPDATE smp_player SET aura = 0 WHERE false"),
                 may(DatabaseRole.STEWARD, "INSERT INTO steward_inbox (kind, actor_kind) VALUES ('UPDATE', 'HOST')"),
                 mayNot(DatabaseRole.STEWARD, "DELETE FROM steward_inbox WHERE false"),
                 mayNot(
@@ -251,8 +244,7 @@ class DatabaseRoleIntegrationTest {
                         DatabaseRole.STEWARD,
                         "INSERT INTO journal_objective (entry, milestone, objective)"
                                 + " SELECT gen_random_uuid(), 'm1', 'iron' WHERE false")));
-        for (final DatabaseRole role :
-                List.of(DatabaseRole.DISCORD_BOT, DatabaseRole.PROXY, DatabaseRole.LIMBO, DatabaseRole.HUNGER_GAMES)) {
+        for (final DatabaseRole role : List.of(DatabaseRole.DISCORD_BOT, DatabaseRole.PROXY, DatabaseRole.LIMBO)) {
             cases.add(mayNot(role, "SELECT count(*) FROM smp_track_state"));
             cases.add(mayNot(role, "SELECT count(*) FROM smp_applied_milestone"));
             cases.add(mayNot(role, "SELECT count(*) FROM smp_applied_milestone_region"));
@@ -470,8 +462,7 @@ class DatabaseRoleIntegrationTest {
         final String upsert = "INSERT INTO command_tree (server, tree, published) SELECT 'x', '{}', now() WHERE false"
                 + " ON CONFLICT (server) DO UPDATE SET tree = '{}', published = now()";
         final List<Case> cases = new ArrayList<>();
-        for (final DatabaseRole server :
-                List.of(DatabaseRole.PROXY, DatabaseRole.LIMBO, DatabaseRole.HUNGER_GAMES, DatabaseRole.SMP)) {
+        for (final DatabaseRole server : List.of(DatabaseRole.PROXY, DatabaseRole.LIMBO, DatabaseRole.SMP)) {
             cases.add(may(server, upsert));
             cases.add(mayNot(server, "SELECT tree FROM command_tree"));
             cases.add(mayNot(server, "DELETE FROM command_tree WHERE false"));
@@ -483,7 +474,7 @@ class DatabaseRoleIntegrationTest {
         return cases;
     }
 
-    /** The bot writes the registration and the game moves only its state. */
+    /** The bot writes the registration and SMP cannot read it. */
     private static List<Case> registration() {
         return List.of(
                 may(DatabaseRole.DISCORD_BOT, "INSERT INTO registration (game) SELECT 'hunger-games' WHERE false"),
@@ -494,17 +485,6 @@ class DatabaseRoleIntegrationTest {
                 mayNot(
                         DatabaseRole.DISCORD_BOT,
                         "INSERT INTO hg_ready (member_id) SELECT gen_random_uuid() WHERE false"),
-                may(DatabaseRole.HUNGER_GAMES, "UPDATE registration SET state = 'CLOSED' WHERE false"),
-                mayNot(DatabaseRole.HUNGER_GAMES, "UPDATE registration SET game = 'x' WHERE false"),
-                mayNot(
-                        DatabaseRole.HUNGER_GAMES,
-                        "INSERT INTO team (registration_id, name) SELECT gen_random_uuid(), 'x' WHERE false"),
-                mayNot(DatabaseRole.HUNGER_GAMES, "UPDATE team_member SET state = 'ACCEPTED' WHERE false"),
-                may(
-                        DatabaseRole.HUNGER_GAMES,
-                        "INSERT INTO hg_game (registration_id) SELECT gen_random_uuid() WHERE false"),
-                may(DatabaseRole.HUNGER_GAMES, "INSERT INTO hg_ready (member_id) SELECT gen_random_uuid() WHERE false"),
-                may(DatabaseRole.HUNGER_GAMES, "UPDATE hg_team_colour SET colour_rgb = 0 WHERE false"),
                 may(DatabaseRole.PROXY, "SELECT count(*) FROM team_member"),
                 may(DatabaseRole.STEWARD, "SELECT count(*) FROM hg_ready"),
                 mayNot(DatabaseRole.SMP, "SELECT count(*) FROM registration"));
@@ -562,39 +542,21 @@ class DatabaseRoleIntegrationTest {
     /** Every server with an inbox claims its own. Steward writes into each. */
     private static List<Case> serverInboxes() {
         return List.of(
-                mayNot(
-                        DatabaseRole.SMP,
-                        "INSERT INTO hunger_games_inbox (kind, actor_kind) VALUES ('START_GAME', 'HOST')"),
                 may(DatabaseRole.SMP, "UPDATE smp_inbox SET status = 'DONE' WHERE false"),
-                mayNot(DatabaseRole.SMP, "UPDATE hunger_games_inbox SET status = 'DONE' WHERE false"),
-                may(DatabaseRole.HUNGER_GAMES, "UPDATE hunger_games_inbox SET status = 'DONE' WHERE false"),
-                may(
-                        DatabaseRole.STEWARD,
-                        "INSERT INTO hunger_games_inbox (kind, actor_kind) VALUES ('START_GAME', 'HOST')"),
                 may(
                         DatabaseRole.STEWARD,
                         "INSERT INTO smp_inbox (kind, actor_kind) VALUES ('UNLOCK_MILESTONE', 'HOST')"),
                 may(DatabaseRole.STEWARD, "INSERT INTO smp_unlock_milestone (request, key) VALUES (0, 'a')"),
                 may(DatabaseRole.STEWARD, "INSERT INTO smp_complete_objective (request, key) VALUES (0, 'a')"),
-                may(DatabaseRole.STEWARD, "INSERT INTO hunger_games_start_game (request, confirmed) VALUES (0, true)"),
                 may(DatabaseRole.SMP, "SELECT count(*) FROM smp_unlock_milestone"),
                 mayNot(DatabaseRole.SMP, "INSERT INTO smp_unlock_milestone (request, key) VALUES (0, 'a')"),
-                may(DatabaseRole.HUNGER_GAMES, "SELECT count(*) FROM hunger_games_start_game"),
                 // Steward withdraws its own take-in, so it moves an smp row's status and nothing else.
                 may(DatabaseRole.STEWARD, "UPDATE smp_inbox SET status = 'CANCELLED', finished = now() WHERE false"),
                 mayNot(DatabaseRole.STEWARD, "UPDATE smp_inbox SET kind = 'SET_AURA' WHERE false"),
                 mayNot(DatabaseRole.STEWARD, "UPDATE smp_inbox SET outcome = '{}' WHERE false"),
-                // It withdraws a question it asked hunger-games the same way, such as a timed-out settings trial.
-                may(
-                        DatabaseRole.STEWARD,
-                        "UPDATE hunger_games_inbox SET status = 'CANCELLED', finished = now() WHERE false"),
-                mayNot(DatabaseRole.STEWARD, "UPDATE hunger_games_inbox SET kind = 'START_GAME' WHERE false"),
                 mayNot(
                         DatabaseRole.PROXY,
-                        "INSERT INTO smp_inbox (kind, actor_kind) VALUES ('UNLOCK_MILESTONE', 'HOST')"),
-                mayNot(
-                        DatabaseRole.LIMBO,
-                        "INSERT INTO hunger_games_inbox (kind, actor_kind) VALUES ('START_GAME', 'HOST')"));
+                        "INSERT INTO smp_inbox (kind, actor_kind) VALUES ('UNLOCK_MILESTONE', 'HOST')"));
     }
 
     private static Executable check(final Case c) {
@@ -634,7 +596,6 @@ class DatabaseRoleIntegrationTest {
             DatabaseRole.DISCORD_BOT, "discord-bot",
             DatabaseRole.PROXY, "proxy",
             DatabaseRole.LIMBO, "limbo",
-            DatabaseRole.HUNGER_GAMES, "hunger-games",
             DatabaseRole.SMP, "smp",
             DatabaseRole.STEWARD, "steward");
 
@@ -763,5 +724,17 @@ class DatabaseRoleIntegrationTest {
         final Map<String, String> named = DatabaseRole.placeholders("scratch_");
         assertEquals(DatabaseRole.values().length, named.size());
         assertEquals("scratch_hunger_games", named.get("role_hunger_games"));
+    }
+
+    @Test
+    void theRetiredHungerGamesRoleCannotLogIn() throws SQLException {
+        assertFalse(DatabaseRole.HUNGER_GAMES.hasPassword());
+        try (Connection owner = database.dataSource().getConnection();
+                Statement statement = owner.createStatement();
+                ResultSet row = statement.executeQuery("SELECT rolcanlogin FROM pg_roles WHERE rolname = '"
+                        + DatabaseRole.HUNGER_GAMES.roleName() + "'")) {
+            assertTrue(row.next());
+            assertFalse(row.getBoolean(1));
+        }
     }
 }

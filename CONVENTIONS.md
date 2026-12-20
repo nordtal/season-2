@@ -29,16 +29,15 @@ word.
 - **A thing of Minecraft or Discord** takes the word that the platform's own localisation uses, so a
   text reads like the game or the client around it:
 
-| thing                               | English                | German              | never in German             |
-| ----------------------------------- | ---------------------- | ------------------- | --------------------------- |
-| an item                             | item                   | Gegenstand          | Item                        |
-| an account                          | account                | Konto               | Account                     |
-| a minecart                          | minecart               | Lore                | Minecart                    |
-| a Discord server                    | server                 | Server              | Gilde                       |
-| a Discord channel                   | channel                | Kanal               | Channel                     |
-| a Discord role                      | role                   | Rolle               |                             |
-| a resource pack                     | resource pack          | Ressourcenpaket     | Resource-Pack               |
-| joining a round of the Hunger Games | register, registration | anmelden, Anmeldung | registrieren, Registrierung |
+| thing             | English       | German          | never in German |
+| ----------------- | ------------- | --------------- | --------------- |
+| an item           | item          | Gegenstand      | Item            |
+| an account        | account       | Konto           | Account         |
+| a minecart        | minecart      | Lore            | Minecart        |
+| a Discord server  | server        | Server          | Gilde           |
+| a Discord channel | channel       | Kanal           | Channel         |
+| a Discord role    | role          | Rolle           |                 |
+| a resource pack   | resource pack | Ressourcenpaket | Resource-Pack   |
 
 - **A glyph** is named by its `name` in `resource-pack/glyphs.json` (`<glyph:name>`), and a colour by
   its `Tone` (`<good>`), as `messages/README.md` describes.
@@ -95,7 +94,7 @@ Groovy build scripts, TypeScript, YAML, shell and SQL.
 - JUnit Jupiter. A test method's name is the sentence it proves, in camelCase:
   `aRefusalIsNotAnError`. No `@DisplayName`.
 - **A decision about who gets in, who pays or what is said is a function of plain values with its own
-  test**, as `GateOutcome`, `PaymentWait` and `RegisterReplies` are. A framework callback (a login event, a
+  test**, as `GateOutcome` and `PaymentWait` are. A framework callback (a login event, a
   Discord interaction, a Paper listener) only reads its event, calls the function and applies the result, so
   a test never needs the framework. No build check sees this; review applies it.
 - **A test finds the repository root through `RepositoryRoot` and reads `compose.yml` through

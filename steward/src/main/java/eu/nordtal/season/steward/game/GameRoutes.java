@@ -64,8 +64,6 @@ public final class GameRoutes {
         cfg.routes.post("/api/people/{id}/aura", games::setAura, Gate.KEY_HELD, Unjournaled.IN_THE_CHANGE);
         cfg.routes.post("/api/people/{id}/spins", games::setSpins, Gate.KEY_HELD, Unjournaled.IN_THE_CHANGE);
         inventories.register(cfg);
-        cfg.routes.get("/api/hunger-games/round", games::round, Gate.KEY_HELD);
-        cfg.routes.post("/api/hunger-games/start", games::startRound, Gate.KEY_HELD, Unjournaled.IN_THE_CHANGE);
         registerAnnouncements(cfg, announcements, editorial);
         cfg.routes.post(
                 "/api/announcements/{id}/test",

@@ -20,7 +20,8 @@ public enum DatabaseRole {
 
     LIMBO(Login.PASSWORD),
 
-    HUNGER_GAMES(Login.PASSWORD),
+    /** Retired role kept for immutable migration placeholders. Nobody logs in as it. */
+    HUNGER_GAMES(Login.NONE),
 
     SMP(Login.PASSWORD),
 
@@ -61,7 +62,7 @@ public enum DatabaseRole {
         return name().toLowerCase(Locale.ROOT);
     }
 
-    /** Returns the Flyway placeholder of this role, such as {@code role_hunger_games}. */
+    /** Returns the Flyway placeholder of this role, such as {@code role_smp}. */
     public String placeholder() {
         return placeholder != null ? placeholder : "role_" + key();
     }

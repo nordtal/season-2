@@ -26,7 +26,7 @@ class RunShapeTest {
     private static final Locale[] LOCALES = {Locale.ENGLISH, Locale.GERMAN};
 
     /** The backends this network has; a name without a line still falls back to its compose name. */
-    private static final Set<String> SERVICES = Set.of("smp", "limbo", "hunger-games", "proxy");
+    private static final Set<String> SERVICES = Set.of("smp", "limbo", "proxy");
 
     // the table
 

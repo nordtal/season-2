@@ -131,7 +131,7 @@ describe("JournalPage - profiles, never user ids", () => {
             actor: { kind: "PERSON", person: "214906139328839681" },
             line: {
               key: "journal.save-settings",
-              args: { group: { kind: "text", value: "round" }, service: { kind: "text", value: "hunger-games" } },
+              args: { group: { kind: "text", value: "config" }, service: { kind: "text", value: "limbo" } },
             },
           },
         ],
@@ -140,8 +140,8 @@ describe("JournalPage - profiles, never user ids", () => {
     draw(<JournalPage />)
 
     expect(await screen.findByText("Removed the admin role, and from bob below.")).toBeTruthy()
-    const service = screen.getByRole("link", { name: "Hunger Games" })
-    expect(service.closest("span.wrap-anywhere")?.textContent).toBe("Saved round of Hunger Games.")
+    const service = screen.getByRole("link", { name: "Limbo" })
+    expect(service.closest("span.wrap-anywhere")?.textContent).toBe("Saved config of Limbo.")
   })
 
   it("draws Steward itself when no admin was behind the line", async () => {
@@ -440,19 +440,19 @@ describe("JournalPage - open now", () => {
                   actor: { kind: "STEWARD" },
                   type: "service",
                   level: "down",
-                  subject: "hunger-games",
-                  title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+                  subject: "limbo",
+                  title: { key: "alert.not-running", args: { service: { kind: "text", value: "limbo" } } },
                   detail: [
                     {
                       key: "alert.docker-state",
                       args: {
-                        service: { kind: "text", value: "hunger-games" },
+                        service: { kind: "text", value: "limbo" },
                         state: { kind: "text", value: "exited" },
                       },
                     },
                   ],
-                  measured: [{ gauge: "CONTAINER_STATE", subject: "hunger-games", state: "exited" }],
-                  path: "/services/hunger-games",
+                  measured: [{ gauge: "CONTAINER_STATE", subject: "limbo", state: "exited" }],
+                  path: "/services/limbo",
                 },
               ],
             }),
@@ -465,8 +465,8 @@ describe("JournalPage - open now", () => {
     )
     draw(<JournalPage />)
 
-    expect(await screen.findByText("Hunger Games is not running")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Open Hunger Games" }).getAttribute("href")).toBe("/services/hunger-games")
+    expect(await screen.findByText("Limbo is not running")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open Limbo" }).getAttribute("href")).toBe("/services/limbo")
     expect(screen.getByText("Docker reports the state exited.")).toBeTruthy()
   })
 

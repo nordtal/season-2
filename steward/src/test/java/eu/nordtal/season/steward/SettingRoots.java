@@ -51,8 +51,6 @@ public final class SettingRoots {
             live("smp", "tunnel-miner", SMP + "TunnelMinerSpec"),
             live("smp", "boards", SMP + "BoardsSpec"),
             live("smp", "nametags", "eu.nordtal.season.displaytags.config.spec.NameTagConfigurationSpec"),
-            restart("hunger-games", "config", "eu.nordtal.season.hungergames.config.HungerGamesSpec"),
-            new Root("hunger-games", distances(0, 0)),
             restart("limbo", "config", "eu.nordtal.season.limbo.config.LimboSpec"),
             new Root("limbo", distances(0, 0)),
             live("proxy", "queue", "eu.nordtal.season.proxy.config.QueueSpec"),

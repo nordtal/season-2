@@ -115,7 +115,7 @@ describe("CommandPalette - settings filters and unsaved drafts", () => {
   })
 
   it("lists more than 30 changed settings without silently truncating is:changed", async () => {
-    const ids = ["steward/alerts", "steward/web", "smp/border", "hunger-games/config", "smp/worlds"] as const
+    const ids = ["steward/alerts", "steward/web", "smp/border", "smp/duels", "smp/worlds"] as const
     let total = 0
     const groups = ids.map((id) => {
       const schema = settingGroup(id).schema
@@ -141,7 +141,7 @@ describe("CommandPalette - settings filters and unsaved drafts", () => {
   })
 
   it("lists more than 30 environment-pinned settings without silently truncating is:env", async () => {
-    const ids = ["steward/alerts", "steward/web", "smp/border", "hunger-games/config", "smp/worlds"] as const
+    const ids = ["steward/alerts", "steward/web", "smp/border", "smp/duels", "smp/worlds"] as const
     let total = 0
     const groups = ids.map((id) => {
       const schema = settingGroup(id).schema
@@ -169,7 +169,7 @@ describe("CommandPalette - settings filters and unsaved drafts", () => {
   })
 
   it("offers an overflow link to Settings index when more than 30 settings match", async () => {
-    const ids = ["steward/alerts", "steward/web", "smp/border", "hunger-games/config", "smp/worlds"] as const
+    const ids = ["steward/alerts", "steward/web", "smp/border", "smp/duels", "smp/worlds"] as const
     const groups = ids.map((id) => locationOf(id))
     vi.mocked(useConfigs).mockReturnValue(queryResult(groups))
 
@@ -188,7 +188,7 @@ describe("CommandPalette - settings filters and unsaved drafts", () => {
   })
 
   it("carries the state filter when jumping from is:changed overflow to Settings index", async () => {
-    const ids = ["steward/alerts", "steward/web", "smp/border", "hunger-games/config", "smp/worlds"] as const
+    const ids = ["steward/alerts", "steward/web", "smp/border", "smp/duels", "smp/worlds"] as const
     const groups = ids.map((id) => {
       const schema = settingGroup(id).schema
       const overrides: Record<string, unknown> = {}

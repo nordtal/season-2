@@ -145,7 +145,7 @@ class StewardPreviewFixturesTest {
                 .stream()
                 .mapToInt(step -> step.getAsJsonObject().getAsJsonArray("saved").size())
                 .sum();
-        assertEquals(5, completedBackupSaved, "expected /api/updates list response to include saved archives");
+        assertEquals(3, completedBackupSaved, "expected /api/updates list response to include saved archives");
         final JsonArray backups = get(http, preview, "/api/backups").getAsJsonArray();
         assertFalse(backups.isEmpty());
         final Set<String> cataloguedVolumes = new HashSet<>();
@@ -163,12 +163,7 @@ class StewardPreviewFixturesTest {
             }
         }
         assertEquals(
-                Set.of(
-                        "database",
-                        "s2_mc-smp",
-                        "s2_mc-smp-plugins",
-                        "s2_mc-hunger-games",
-                        "s2_mc-hunger-games-plugins"),
+                Set.of("database", "s2_mc-smp", "s2_mc-smp-plugins"),
                 cataloguedVolumes,
                 "expected /api/backups to join all seeded archive catalogue entries");
         assertFalse(get(http, preview, "/api/schedule").getAsJsonObject().isEmpty());

@@ -128,19 +128,6 @@ public interface AccessSpec {
             return "";
         }
 
-        /**
-         * The Hunger Games registration message goes here.
-         * It is separate from the join channel, because access is not required to play.
-         */
-        @Order(4)
-        @Name("Hunger Games registration channel")
-        @Key("hunger-games-channel")
-        @NoExplanationNeeded
-        @Refers(Refers.To.DISCORD_TEXT_CHANNEL)
-        default String hungerGamesChannel() {
-            return "";
-        }
-
         /** The bot only renames it and never posts in it. Empty means none. */
         @Order(5)
         @Name("Status channel")

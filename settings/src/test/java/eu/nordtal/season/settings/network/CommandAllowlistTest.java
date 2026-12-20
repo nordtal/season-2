@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 /** Checks the matching rule of the command filter. Each case is a way past a plain string comparison. */
 class CommandAllowlistTest {
 
-    private static final CommandAllowlist LIST = CommandAllowlist.parse(List.of("smp status", "msg", "hg ready"));
+    private static final CommandAllowlist LIST = CommandAllowlist.parse(List.of("smp status", "msg", "duel accept"));
 
     @Test
     void everythingUnderAnAllowedPathIsAllowed() {
@@ -19,25 +19,25 @@ class CommandAllowlistTest {
         assertTrue(LIST.allows("/msg Someone hello there"));
         assertTrue(LIST.allows("msg Someone hello"), "the leading slash is optional");
         assertTrue(LIST.allows("/smp status"));
-        assertTrue(LIST.allows("/hg ready"));
+        assertTrue(LIST.allows("/duel accept"));
     }
 
     @Test
     void aPathAboveAnAllowedOneIsAllowedOrItsOwnHelpCouldNotBeReached() {
         // /smp on its own lists what can be typed under it.
         assertTrue(LIST.allows("/smp"));
-        assertTrue(LIST.allows("/hg"));
+        assertTrue(LIST.allows("/duel"));
     }
 
     @Test
     void aSiblingUnderAnAllowedRootIsNotAllowed() {
         assertFalse(LIST.allows("/smp reload"));
-        assertFalse(LIST.allows("/hg start"));
+        assertFalse(LIST.allows("/duel start"));
     }
 
     @Test
     void nothingOutsideTheListIsAllowedWhichIsThePointOfAListOfWhatIs() {
-        assertFalse(LIST.allows("/server hunger-games"), "this is the command the whole allowlist exists for");
+        assertFalse(LIST.allows("/server smp"), "this is the command the whole allowlist exists for");
         assertFalse(LIST.allows("/me waves"));
         assertFalse(LIST.allows("/help"));
         assertFalse(LIST.allows("/tell Someone hello"));
@@ -77,7 +77,7 @@ class CommandAllowlistTest {
         // Completion filters work on root labels. Brigadier's requires hides a subcommand.
         assertTrue(LIST.allowsRoot("smp"));
         assertTrue(LIST.allowsRoot("minecraft:smp"));
-        assertTrue(LIST.allowsRoot("HG"));
+        assertTrue(LIST.allowsRoot("DUEL"));
         assertFalse(LIST.allowsRoot("server"));
         assertFalse(LIST.allowsRoot(""));
     }

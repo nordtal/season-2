@@ -102,8 +102,7 @@ class AnnouncementDeliveryTest {
                     public void edit(final String channelId, final String messageId, final MessageEditData message) {}
                 },
                 GuildLanguages.of(
-                        List.of(new GuildLanguages.Language("en", "", "", "", "", "222")),
-                        new Languages(List.of("en"))),
+                        List.of(new GuildLanguages.Language("en", "", "", "", "222")), new Languages(List.of("en"))),
                 LOG);
     }
 

@@ -5,36 +5,12 @@ import eu.nordtal.season.messages.spec.Arg;
 import eu.nordtal.season.messages.spec.Name;
 import eu.nordtal.season.messages.value.Example;
 
-/** The texts of the game panels: the Hunger Games round, the milestones and the game settings. */
+/** The texts of the game panels: the milestones and the game settings. */
 @Name("Games")
 public interface GameTexts {
 
-    @Name("Round")
-    MessageRef round();
-
-    @Name("No round")
-    MessageRef noRound();
-
-    @Name("Registered")
-    MessageRef registered(@Arg("count") @Example("14") int count);
-
-    @Name("Counting down")
-    MessageRef countingDown();
-
-    @Name("Running")
-    MessageRef running();
-
-    @Name("Start round")
-    MessageRef startRound();
-
-    @Name("Start question")
-    MessageRef startAsk(@Arg("anyway") boolean anyway);
-
     @Name("No way back")
     MessageRef noWayBack();
-
-    @Name("Start")
-    MessageRef start(@Arg("anyway") boolean anyway);
 
     @Name("Unlock question")
     MessageRef unlockAsk(@Arg("name") @Example("The Nether") String name);

@@ -53,9 +53,6 @@ public final class Configured {
             if (!isSet(language.linkChannel())) {
                 off.add(path + ".link-channel");
             }
-            if (!isSet(language.hungerGamesChannel())) {
-                off.add(path + ".hunger-games-channel");
-            }
         }
     }
 }

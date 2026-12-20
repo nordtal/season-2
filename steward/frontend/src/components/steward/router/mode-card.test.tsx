@@ -11,13 +11,13 @@ import { tipOf } from "@/lib/test-elements"
 const ROUTER: Router = {
   opening: "LAUNCHED",
   maintenance: false,
-  mode: "SMP",
+  mode: "HUNGER_GAMES",
   anchoredGrants: 0,
 }
 
 const SERVICES: Service[] = [
   {
-    service: "smp",
+    service: "hunger-games",
     containerId: "a",
     state: "running",
     hasConsole: true,
@@ -28,7 +28,7 @@ const SERVICES: Service[] = [
     players: 2,
   },
   {
-    service: "hunger-games",
+    service: "smp",
     containerId: "b",
     state: "exited",
     hasConsole: true,
@@ -39,24 +39,24 @@ const SERVICES: Service[] = [
   },
 ]
 
-const HG_ALERT: Alert = {
+const SMP_ALERT: Alert = {
   actor: { kind: "STEWARD" },
   type: "service",
   level: "down",
-  subject: "hunger-games",
-  title: { key: "alert.not-running", args: { service: { kind: "text", value: "hunger-games" } } },
+  subject: "smp",
+  title: { key: "alert.not-running", args: { service: { kind: "text", value: "smp" } } },
   detail: [
     {
       key: "alert.docker-state",
       args: {
-        service: { kind: "text", value: "hunger-games" },
+        service: { kind: "text", value: "smp" },
         state: { kind: "text", value: "exited" },
       },
     },
   ],
   measured: [],
-  path: "/services/hunger-games",
-  target: { kind: "service", id: "hunger-games" },
+  path: "/services/smp",
+  target: { kind: "service", id: "smp" },
 }
 
 afterEach(() => {
@@ -76,7 +76,7 @@ describe("ModeCard - alert cause on failed server badge", () => {
       createRoute({
         getParentRoute: () => root,
         path: "/",
-        component: () => <ModeCard router={ROUTER} services={SERVICES} alerts={[HG_ALERT]} />,
+        component: () => <ModeCard router={ROUTER} services={SERVICES} alerts={[SMP_ALERT]} />,
       }),
       createRoute({ getParentRoute: () => root, path: "/services/$name", component: () => null }),
     ])
@@ -92,7 +92,7 @@ describe("ModeCard - alert cause on failed server badge", () => {
     )
 
     const failedBadge = await screen.findByText("failed")
-    await waitFor(() => expect(tipOf(failedBadge)).toContain("Hunger Games is not running"))
+    await waitFor(() => expect(tipOf(failedBadge)).toContain("SMP is not running"))
     expect(tipOf(failedBadge)).toContain("Docker reports the state exited")
   })
 })

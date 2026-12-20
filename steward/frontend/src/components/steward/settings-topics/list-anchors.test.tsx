@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { DiscordAccessSettings } from "@/components/steward/settings-topics/discord-access"
 import { DuelsSettings } from "@/components/steward/settings-topics/duels"
-import { HungerGamesSettings } from "@/components/steward/settings-topics/hunger-games"
 import { SpawnSettings } from "@/components/steward/settings-topics/spawn"
 import { backend, draw, resetTopics } from "@/components/steward/settings-topics/topic-fixtures"
 import { fieldId } from "@/lib/setting-groups"
@@ -37,18 +36,6 @@ describe("list-leaf fieldId anchors", { timeout: 15_000 }, () => {
     rerender(<DuelsSettings title="Duels" focus={arenaId} />)
     await waitFor(() => {
       expect(document.getElementById(arenaId)?.getAttribute("data-field-highlight")).toBe("true")
-    })
-  })
-
-  it("exposes and highlights the refill-tiers list anchor on Hunger Games", async () => {
-    backend()
-    const id = fieldId("hunger-games/config", "refill-tiers")
-    draw(<HungerGamesSettings title="Hunger Games" focus={id} />)
-
-    await waitFor(() => {
-      const target = document.getElementById(id)
-      expect(target).not.toBeNull()
-      expect(target?.getAttribute("data-field-highlight")).toBe("true")
     })
   })
 

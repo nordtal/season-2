@@ -11,18 +11,13 @@ describe("primary navigation", () => {
 
     expect(entries).toHaveLength(12)
     expect(entries.some((entry) => entry.id === "announcements" && entry.to === "/announcements")).toBe(true)
-    expect(entries.some((entry) => entry.id === "service-hunger-games")).toBe(false)
-    expect(entries.some((entry) => entry.shortcut === "g h")).toBe(false)
     expect(entries.some((entry) => entry.id === "service-discord-bot")).toBe(false)
     expect(entries.some((entry) => entry.shortcut === "g d")).toBe(false)
   })
 
   it("shows configured optional services under Network and Announcements under Content", () => {
-    const groups = navigation([{ service: "hunger-games" }, { service: "discord-bot" }])
+    const groups = navigation([{ service: "discord-bot" }])
 
-    expect(groups.find((group) => group.id === "network")?.entries).toContainEqual(
-      expect.objectContaining({ to: "/services/$name", params: { name: "hunger-games" } }),
-    )
     expect(groups.find((group) => group.id === "network")?.entries).toContainEqual(
       expect.objectContaining({ to: "/services/$name", params: { name: "discord-bot" } }),
     )

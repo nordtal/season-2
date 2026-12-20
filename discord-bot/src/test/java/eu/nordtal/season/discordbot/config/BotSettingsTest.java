@@ -23,7 +23,7 @@ class BotSettingsTest {
     private final MemorySettingStore store = new MemorySettingStore();
 
     private static Map<String, Object> access() {
-        return access(List.of(language("en", 30, 39), language("de", 33, 40)));
+        return access(List.of(language("en", 30), language("de", 33)));
     }
 
     private static Map<String, Object> access(final List<Map<String, String>> languages) {
@@ -40,12 +40,11 @@ class BotSettingsTest {
         return values;
     }
 
-    /** Returns a language entry with a join channel numbered from {@code first} and a Hunger Games channel. */
-    private static Map<String, String> language(final String tag, final int first, final int hungerGamesChannel) {
+    /** Returns a language entry with a join channel numbered from {@code first}. */
+    private static Map<String, String> language(final String tag, final int first) {
         final Map<String, String> entry = new LinkedHashMap<>();
         entry.put("tag", tag);
         entry.put("link-channel", String.valueOf(first + 2));
-        entry.put("hunger-games-channel", String.valueOf(hungerGamesChannel));
         return entry;
     }
 
@@ -69,9 +68,9 @@ class BotSettingsTest {
     }
 
     private static Map<String, Object> germanWith(final String key, final String value) {
-        final Map<String, String> german = language("de", 33, 40);
+        final Map<String, String> german = language("de", 33);
         german.put(key, value);
-        return access(List.of(language("en", 30, 39), german));
+        return access(List.of(language("en", 30), german));
     }
 
     @Test
@@ -127,9 +126,9 @@ class BotSettingsTest {
     @Test
     void anAccessGroupStoredWithRoleIdsStillLoadsWithItsChannels() throws Exception {
         // An installation keeps old rows with role ids at paths that no longer exist, in every language.
-        final Map<String, String> english = language("en", 30, 39);
+        final Map<String, String> english = language("en", 30);
         english.put("role", "1407097541761171496");
-        final Map<String, String> german = language("de", 33, 40);
+        final Map<String, String> german = language("de", 33);
         german.put("role", "1407097130866311329");
         final Map<String, Object> values = access(List.of(english, german));
         values.remove("role-names.access");
@@ -235,23 +234,20 @@ class BotSettingsTest {
                 () -> assertEquals("", config.languages().getFirst().roleName()),
                 () -> assertEquals("32", config.languages().getFirst().linkChannel()),
                 () -> assertEquals("de", config.languages().getLast().tag()),
-                () -> assertEquals("35", config.languages().getLast().linkChannel()),
-                () -> assertEquals("40", config.languages().getLast().hungerGamesChannel()));
+                () -> assertEquals("35", config.languages().getLast().linkChannel()));
     }
 
     @Test
     void aNetworkLanguageWithoutAnEntryStillStartsTheBot() throws Exception {
         final AccessSpec config = taken(
-                access(List.of(language("en", 30, 39), language("de", 33, 40))),
-                new Languages(List.of("en", "de", "fr")));
+                access(List.of(language("en", 30), language("de", 33))), new Languages(List.of("en", "de", "fr")));
 
         assertEquals(2, config.languages().size());
     }
 
     @Test
     void anEntryForALanguageTheNetworkDoesNotSpeakStopsTheBotNamingIt() {
-        final String message =
-                refused(access(List.of(language("en", 30, 39), language("de", 33, 40), language("fr", 36, 41))));
+        final String message = refused(access(List.of(language("en", 30), language("de", 33), language("fr", 36))));
 
         assertAll(
                 () -> assertTrue(message.contains("entry for 'fr'"), message),
@@ -268,7 +264,7 @@ class BotSettingsTest {
     @Test
     void twoEntriesWithTheSameTagStopTheBot() {
         // A tag is the bundle name and the discord_user.locale value, so two entries with one tag are ambiguous.
-        final String message = refused(access(List.of(language("en", 30, 39), language("en", 33, 40))));
+        final String message = refused(access(List.of(language("en", 30), language("en", 33))));
 
         assertTrue(message.contains("Tags identify a language"), message);
     }
@@ -276,7 +272,7 @@ class BotSettingsTest {
     @Test
     void anUpperCaseTagIsNotTheNetworksTag() {
         // The network refuses an upper case tag, so an entry with one matches no language.
-        final String message = refused(access(List.of(language("en", 30, 39), language("DE", 33, 40))));
+        final String message = refused(access(List.of(language("en", 30), language("DE", 33))));
 
         assertTrue(message.contains("entry for 'DE'"), message);
     }
@@ -284,17 +280,13 @@ class BotSettingsTest {
     @Test
     void aLanguageEntryWhoseIdsAreAllEmptyIsALanguageThatServesNothing() throws Exception {
         // An empty value switches off the setting it names. Configured lists it.
-        final Map<String, String> empty = language("de", 33, 40);
+        final Map<String, String> empty = language("de", 33);
         empty.replaceAll((key, value) -> key.equals("tag") ? value : "");
 
-        final AccessSpec.LanguageSpec german = taken(access(List.of(language("en", 30, 39), empty)))
-                .languages()
-                .get(1);
+        final AccessSpec.LanguageSpec german =
+                taken(access(List.of(language("en", 30), empty))).languages().get(1);
 
-        assertAll(
-                () -> assertEquals("", german.roleName()),
-                () -> assertEquals("", german.linkChannel()),
-                () -> assertEquals("", german.hungerGamesChannel()));
+        assertAll(() -> assertEquals("", german.roleName()), () -> assertEquals("", german.linkChannel()));
     }
 
     @Test
@@ -349,7 +341,7 @@ class BotSettingsTest {
     void aTagTooLongForManagedMessageKindStopsTheBot() {
         // managed_message.kind is varchar(32) and holds CONTRIBUTION_<TAG>.
         final String message = refused(
-                access(List.of(language("en", 30, 39), language("a".repeat(20), 33, 40))),
+                access(List.of(language("en", 30), language("a".repeat(20), 33))),
                 new Languages(List.of("en", "a".repeat(20))));
 
         assertTrue(message.contains("languages[1].tag is longer than 19 characters"), message);
@@ -360,8 +352,7 @@ class BotSettingsTest {
         // The source of the bot never names 'fr'. This entry is the whole change for a language.
         final Languages network = new Languages(List.of("en", "de", "fr"));
         final GuildLanguages languages = GuildLanguages.of(
-                taken(access(List.of(language("en", 30, 39), language("de", 33, 40), language("fr", 36, 41))), network),
-                network);
+                taken(access(List.of(language("en", 30), language("de", 33), language("fr", 36))), network), network);
         final GuildLanguages.Language french = languages.byTag("fr").orElseThrow();
 
         assertAll(
@@ -369,9 +360,7 @@ class BotSettingsTest {
                 () -> assertEquals(Locale.FRENCH, french.locale()),
                 () -> assertEquals("Français", french.roleName()),
                 () -> assertEquals("38", french.linkChannelId()),
-                () -> assertEquals("41", french.hungerGamesChannelId()),
                 () -> assertEquals("CONTRIBUTION_FR", french.contributionKind()),
-                () -> assertEquals("HG_REGISTER_FR", french.hungerGamesRegisterKind()),
                 () -> assertArrayEquals(
                         new Locale[] {Locale.ENGLISH, Locale.GERMAN, Locale.FRENCH}, languages.locales()),
                 () -> assertEquals("32", languages.forLocale(Locale.ENGLISH).linkChannelId()));

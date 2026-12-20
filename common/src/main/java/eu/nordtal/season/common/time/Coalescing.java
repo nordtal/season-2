@@ -23,10 +23,19 @@ public final class Coalescing {
 
     public void request() {
         if (waiting.compareAndSet(false, true)) {
-            final var _ = scheduler.after(settle, () -> {
-                waiting.set(false);
-                work.run();
-            });
+            final AtomicBoolean started = new AtomicBoolean();
+            try {
+                final var _ = scheduler.after(settle, () -> {
+                    started.set(true);
+                    waiting.set(false);
+                    work.run();
+                });
+            } catch (final Throwable failed) {
+                if (!started.get()) {
+                    waiting.set(false);
+                }
+                throw failed;
+            }
         }
     }
 }

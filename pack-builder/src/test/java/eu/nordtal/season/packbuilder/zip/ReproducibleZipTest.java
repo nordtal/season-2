@@ -2,10 +2,13 @@ package eu.nordtal.season.packbuilder.zip;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,6 +18,7 @@ import java.util.TimeZone;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ReproducibleZipTest {
 
@@ -57,6 +61,40 @@ class ReproducibleZipTest {
     @Test
     void theSha1IsLowerCaseHex() {
         assertEquals("a9993e364706816aba3e25717850c26c9cd0d89d", ReproducibleZip.sha1(bytes("abc")));
+    }
+
+    @Test
+    void streamingToDiskMatchesInMemoryZipAndSha1(@TempDir final Path root) throws IOException {
+        final Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("b/two.json", bytes("{}"));
+        files.put("a.txt", bytes("one"));
+        final byte[] expected = ReproducibleZip.write(files);
+        final Path destination = root.resolve("out/pack.zip");
+        final Map<String, ReproducibleZip.Entry> entries = new LinkedHashMap<>();
+        files.forEach((path, content) -> entries.put(path, out -> out.write(content)));
+
+        final String sha1 = ReproducibleZip.write(destination, entries);
+
+        assertArrayEquals(expected, Files.readAllBytes(destination));
+        assertEquals(ReproducibleZip.sha1(expected), sha1);
+        assertEquals(sha1, ReproducibleZip.sha1(destination));
+    }
+
+    @Test
+    void aFailedStreamedWriteKeepsTheExistingZipAndLeavesNoTempFile(@TempDir final Path root) throws IOException {
+        final Path destination = root.resolve("pack.zip");
+        Files.writeString(destination, "original");
+        final Map<String, ReproducibleZip.Entry> broken = Map.of("a.txt", out -> {
+            out.write(bytes("partial"));
+            throw new IOException("disk full");
+        });
+
+        assertThrows(IOException.class, () -> ReproducibleZip.write(destination, broken));
+
+        assertEquals("original", Files.readString(destination));
+        try (var listed = Files.list(root)) {
+            assertEquals(List.of(destination), listed.toList());
+        }
     }
 
     private static byte[] bytes(final String text) {

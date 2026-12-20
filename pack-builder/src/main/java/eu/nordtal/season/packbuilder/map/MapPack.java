@@ -95,6 +95,14 @@ public final class MapPack {
         return ReproducibleZip.write(files(MapRender.draw(tiles, MapArea.PLAY, SCALES)));
     }
 
+    /** Streams the map pack zip for {@code tiles} directly to {@code destination} and returns its SHA-1. */
+    public static String write(final Path tiles, final Path destination) throws IOException {
+        final Map<String, ReproducibleZip.Entry> entries = new TreeMap<>();
+        files(MapRender.draw(tiles, MapArea.PLAY, SCALES))
+                .forEach((path, bytes) -> entries.put(path, out -> out.write(bytes)));
+        return ReproducibleZip.write(destination, entries);
+    }
+
     /** Returns the pack's files by path for {@code images}, keyed by blocks per pixel. */
     public static Map<String, byte[]> files(final Map<Integer, BufferedImage> images) {
         final Map<String, byte[]> files = new TreeMap<>();

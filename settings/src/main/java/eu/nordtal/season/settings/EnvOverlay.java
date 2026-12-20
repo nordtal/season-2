@@ -117,8 +117,20 @@ public final class EnvOverlay {
             if (type == short.class || type == Short.class) return Short.parseShort(raw);
             if (type == int.class || type == Integer.class) return Integer.parseInt(raw);
             if (type == long.class || type == Long.class) return Long.parseLong(raw);
-            if (type == float.class || type == Float.class) return Float.parseFloat(raw);
-            if (type == double.class || type == Double.class) return Double.parseDouble(raw);
+            if (type == float.class || type == Float.class) {
+                final float parsed = Float.parseFloat(raw);
+                if (!Float.isFinite(parsed)) {
+                    throw new NumberFormatException("non-finite float");
+                }
+                return parsed;
+            }
+            if (type == double.class || type == Double.class) {
+                final double parsed = Double.parseDouble(raw);
+                if (!Double.isFinite(parsed)) {
+                    throw new NumberFormatException("non-finite double");
+                }
+                return parsed;
+            }
             if (type.isEnum()) return parseEnum(type, raw, variable);
             if (List.class.isAssignableFrom(type) && isStringList(leaf)) {
                 return Arrays.stream(raw.split(","))

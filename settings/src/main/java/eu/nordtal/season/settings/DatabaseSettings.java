@@ -210,6 +210,7 @@ public final class DatabaseSettings implements Settings {
         private final String owner;
         private final JsonObject defaults;
         private final ManagedSpecReference<T> values;
+        private final Object reloadLock = new Object();
         private volatile boolean refused;
 
         private Stored(final Group<T> group, final String owner, final JsonObject defaults) {
@@ -258,20 +259,22 @@ public final class DatabaseSettings implements Settings {
             if (!group.live()) {
                 throw new IllegalStateException(group.name() + " applies at the next start, so nothing reloads it");
             }
-            final T before = Objects.requireNonNull(values.current());
-            final T after;
-            try {
-                after = compose(read());
-            } catch (final SettingsException refusedStored) {
-                refuse(refusedStored);
-                throw refusedStored;
+            synchronized (reloadLock) {
+                final T before = Objects.requireNonNull(values.current());
+                final T after;
+                try {
+                    after = compose(read());
+                } catch (final SettingsException refusedStored) {
+                    refuse(refusedStored);
+                    throw refusedStored;
+                }
+                values.set(after);
+                if (refused) {
+                    refused = false;
+                    reportProblem(null);
+                }
+                return !SpecJson.GSON.toJsonTree(before).equals(SpecJson.GSON.toJsonTree(after));
             }
-            values.set(after);
-            if (refused) {
-                refused = false;
-                reportProblem(null);
-            }
-            return !SpecJson.GSON.toJsonTree(before).equals(SpecJson.GSON.toJsonTree(after));
         }
 
         private List<SettingStore.Value> read() {

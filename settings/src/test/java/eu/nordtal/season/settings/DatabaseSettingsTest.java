@@ -11,6 +11,12 @@ import eu.nordtal.season.database.setting.SettingRule;
 import eu.nordtal.season.database.setting.SettingStore;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /** Checks that a group takes the spec's defaults, then the admin's values, then the environment, and is published. */
@@ -264,5 +270,55 @@ class DatabaseSettingsTest {
         store.set(SettingStore.NETWORK, "example", "view-distance", 99);
         assertEquals(0, settings.load(EXAMPLE).get().viewDistance());
         assertEquals(0, settings.load(EXAMPLE.networkWide()).get().viewDistance());
+    }
+
+    @Test
+    void concurrentReloadsAreSerializedAndReportAChangeOnce() throws Exception {
+        final AtomicInteger reloads = new AtomicInteger();
+        final AtomicInteger inFlight = new AtomicInteger();
+        final AtomicInteger maxConcurrent = new AtomicInteger();
+        final CountDownLatch firstEntered = new CountDownLatch(1);
+        final CountDownLatch bothEntered = new CountDownLatch(2);
+        final CountDownLatch releaseFirst = new CountDownLatch(1);
+        final SettingStore gated = (SettingStore) java.lang.reflect.Proxy.newProxyInstance(
+                SettingStore.class.getClassLoader(), new Class<?>[] {SettingStore.class}, (proxy, method, args) -> {
+                    if ("overrides".equals(method.getName()) && reloads.get() > 0) {
+                        final int now = inFlight.incrementAndGet();
+                        maxConcurrent.accumulateAndGet(now, Math::max);
+                        try {
+                            firstEntered.countDown();
+                            bothEntered.countDown();
+                            if (reloads.getAndIncrement() == 1) {
+                                final var _ = releaseFirst.await(2, TimeUnit.SECONDS);
+                            }
+                            return method.invoke(store, args);
+                        } finally {
+                            inFlight.decrementAndGet();
+                        }
+                    }
+                    return method.invoke(store, args);
+                });
+        final DatabaseSettings settings = DatabaseSettings.over(
+                gated,
+                "smp",
+                Environment.of("NORDTAL_TEST").reading(key -> null),
+                org.slf4j.LoggerFactory.getLogger(DatabaseSettingsTest.class));
+        final Setting<ExampleSpec> example = settings.load(EXAMPLE);
+        store.set("smp", "example", "view-distance", 12);
+        reloads.set(1);
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            final Future<Boolean> first = pool.submit(example::reload);
+            assertTrue(firstEntered.await(5, TimeUnit.SECONDS));
+            final Future<Boolean> second = pool.submit(example::reload);
+            final boolean overlapped = bothEntered.await(150, TimeUnit.MILLISECONDS);
+            releaseFirst.countDown();
+            final boolean firstChanged = first.get(5, TimeUnit.SECONDS);
+            final boolean secondChanged = second.get(5, TimeUnit.SECONDS);
+            assertFalse(overlapped, "two reloads must not read overrides concurrently");
+            assertEquals(1, maxConcurrent.get());
+            assertTrue(firstChanged ^ secondChanged, "exactly one reload reports the change");
+            assertEquals(12, example.get().viewDistance());
+        }
     }
 }

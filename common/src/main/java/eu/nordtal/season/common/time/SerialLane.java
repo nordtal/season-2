@@ -1,8 +1,11 @@
 package eu.nordtal.season.common.time;
 
 import java.util.ArrayDeque;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
 
 /** {@link Scheduler#serial()}: runs one task at a time on {@code threads}. */
 public final class SerialLane implements Executor {
@@ -12,15 +15,44 @@ public final class SerialLane implements Executor {
     private boolean running;
 
     public SerialLane(final Executor threads) {
-        this.threads = threads;
+        this.threads = Objects.requireNonNull(threads, "threads");
     }
 
     @Override
-    public synchronized void execute(final Runnable work) {
-        waiting.add(work);
-        if (!running) {
-            running = true;
-            threads.execute(this::runNext);
+    public void execute(final Runnable work) {
+        Objects.requireNonNull(work, "work");
+        final boolean start;
+        synchronized (this) {
+            waiting.add(work);
+            if (!running) {
+                running = true;
+                start = true;
+            } else {
+                start = false;
+            }
+        }
+        if (start) {
+            schedule(work);
+        }
+    }
+
+    private void schedule(final @Nullable Runnable rejectedWork) {
+        final AtomicBoolean entered = new AtomicBoolean();
+        try {
+            threads.execute(() -> {
+                entered.set(true);
+                runNext();
+            });
+        } catch (final Throwable failed) {
+            if (!entered.get()) {
+                synchronized (this) {
+                    if (rejectedWork != null) {
+                        waiting.remove(rejectedWork);
+                    }
+                    running = false;
+                }
+            }
+            throw failed;
         }
     }
 
@@ -33,10 +65,20 @@ public final class SerialLane implements Executor {
                 return;
             }
         }
+        boolean more = false;
         try {
             next.run();
         } finally {
-            threads.execute(this::runNext);
+            synchronized (this) {
+                if (waiting.isEmpty()) {
+                    running = false;
+                } else {
+                    more = true;
+                }
+            }
+            if (more) {
+                schedule(null);
+            }
         }
     }
 }

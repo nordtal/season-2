@@ -21,7 +21,7 @@ public final class Checks {
     }
 
     public static void requirePositive(final String key, final double value) {
-        if (value <= 0) {
+        if (!Double.isFinite(value) || value <= 0) {
             throw new SettingRefused(key, SettingRule.POSITIVE, key + " must be greater than zero, was " + value);
         }
     }

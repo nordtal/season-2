@@ -95,6 +95,10 @@ public final class NetworkSettings {
      * @throws IllegalArgumentException naming the wrong value
      */
     public static void checkNpcDialogue(final NpcDialogueSpec spec) {
+        if (!Double.isFinite(spec.zoom())) {
+            throw new IllegalArgumentException(
+                    "zoom must be from " + LEAST_ZOOM + " to " + MOST_ZOOM + ", was " + spec.zoom());
+        }
         if (spec.zoom() > MOST_ZOOM) {
             throw new IllegalArgumentException(
                     "zoom must be at most " + MOST_ZOOM + " so the view narrows, was " + spec.zoom());
@@ -102,6 +106,15 @@ public final class NetworkSettings {
         if (spec.zoom() < LEAST_ZOOM) {
             throw new IllegalArgumentException(
                     "zoom must be at least " + LEAST_ZOOM + " so the player can still move, was " + spec.zoom());
+        }
+        if (!Double.isFinite(spec.endDistance()) || spec.endDistance() <= 0) {
+            throw new IllegalArgumentException("end-distance must be greater than zero, was " + spec.endDistance());
+        }
+        if (!Double.isFinite(spec.endAngle())) {
+            throw new IllegalArgumentException("end-angle must be from 0 to 180 degrees, was " + spec.endAngle());
+        }
+        if (spec.endAngle() <= 0) {
+            throw new IllegalArgumentException("end-angle must be greater than zero, was " + spec.endAngle());
         }
         if (spec.endAngle() > 180) {
             throw new IllegalArgumentException("end-angle must be at most 180 degrees, was " + spec.endAngle());

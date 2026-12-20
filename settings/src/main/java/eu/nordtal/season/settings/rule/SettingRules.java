@@ -225,22 +225,22 @@ public final class SettingRules {
         final String was = ", was " + text(value);
         switch (rule) {
             case POSITIVE -> {
-                if (number <= 0) {
+                if (!Double.isFinite(number) || number <= 0) {
                     into.add(found(at, rule, null, at.shown() + " must be greater than zero" + was));
                 }
             }
             case NOT_NEGATIVE -> {
-                if (number < 0) {
+                if (!Double.isFinite(number) || number < 0) {
                     into.add(found(at, rule, null, at.shown() + " must not be negative" + was));
                 }
             }
             case AT_LEAST -> {
-                if (number < limit) {
+                if (!Double.isFinite(number) || number < limit) {
                     into.add(found(at, rule, limitText, at.shown() + " must be at least " + limitText + was));
                 }
             }
             case AT_MOST -> {
-                if (number > limit) {
+                if (!Double.isFinite(number) || number > limit) {
                     into.add(found(at, rule, limitText, at.shown() + " must be at most " + limitText + was));
                 }
             }
@@ -276,7 +276,8 @@ public final class SettingRules {
         final String sibling = Objects.requireNonNull(declared.field(), "field");
         final @Nullable Double number = number(value);
         final @Nullable Double other = number(siblings == null ? null : siblings.get(sibling));
-        if (number != null && other != null && number <= other) {
+        if (number != null
+                && (!Double.isFinite(number) || (other != null && (!Double.isFinite(other) || number <= other)))) {
             into.add(found(at, declared.rule(), sibling, at.shown() + " must be greater than " + sibling));
         }
     }
@@ -307,7 +308,7 @@ public final class SettingRules {
         @Nullable Double previous = null;
         for (int index = 0; index < list.size(); index++) {
             final @Nullable Double held = number(fieldOf(list.get(index), field));
-            if (held != null && previous != null && held < previous) {
+            if (held != null && (!Double.isFinite(held) || (previous != null && held < previous))) {
                 final Place entry = at.entry(index).field(field);
                 into.add(found(entry, declared.rule(), null, entry.shown() + " must be in ascending order"));
                 return;

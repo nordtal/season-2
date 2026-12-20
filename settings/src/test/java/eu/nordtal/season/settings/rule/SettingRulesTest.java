@@ -80,6 +80,48 @@ class SettingRulesTest {
                 List.of(refused.setting(), refused.rule(), String.valueOf(refused.getMessage())));
     }
 
+    @Test
+    void nonFiniteNumbersAreRefusedByEveryNumericRule() {
+        final JsonObject schema = JsonParser.parseString("{\"kind\":\"MAP\",\"children\":{"
+                        + "\"pos\":{\"kind\":\"SCALAR\",\"rules\":[{\"rule\":\"POSITIVE\"}]},"
+                        + "\"nonneg\":{\"kind\":\"SCALAR\",\"rules\":[{\"rule\":\"NOT_NEGATIVE\"}]},"
+                        + "\"min\":{\"kind\":\"SCALAR\",\"rules\":[{\"rule\":\"AT_LEAST\",\"limit\":1}]},"
+                        + "\"max\":{\"kind\":\"SCALAR\",\"rules\":[{\"rule\":\"AT_MOST\",\"limit\":10}]},"
+                        + "\"high\":{\"kind\":\"SCALAR\",\"rules\":[{\"rule\":\"ABOVE\",\"field\":\"low\"}]},"
+                        + "\"low\":{\"kind\":\"SCALAR\"},"
+                        + "\"steps\":{\"kind\":\"LIST\",\"rules\":[{\"rule\":\"ASCENDING\"}]}"
+                        + "}}")
+                .getAsJsonObject();
+
+        for (final String bad : List.of("NaN", "Infinity", "-Infinity")) {
+            final JsonObject values = new JsonObject();
+            values.addProperty("pos", bad);
+            values.addProperty("nonneg", bad);
+            values.addProperty("min", bad);
+            values.addProperty("max", bad);
+            values.addProperty("low", 1.0);
+            values.addProperty("high", bad);
+            final JsonArray steps = new JsonArray();
+            steps.add(1.0);
+            steps.add(bad);
+            values.add("steps", steps);
+
+            final List<String> breached = SettingRules.breaches(schema, values, Set.of()).stream()
+                    .map(SettingRules.Breach::setting)
+                    .toList();
+            assertEquals(List.of("pos", "nonneg", "min", "max", "high", "steps"), breached, bad);
+        }
+
+        final JsonObject badSibling = new JsonObject();
+        badSibling.addProperty("low", "NaN");
+        badSibling.addProperty("high", 5.0);
+        assertEquals(
+                List.of("high"),
+                SettingRules.breaches(schema, badSibling, Set.of()).stream()
+                        .map(SettingRules.Breach::setting)
+                        .toList());
+    }
+
     private static JsonArray cases() throws IOException {
         try (InputStream stream = Objects.requireNonNull(
                         SettingRulesTest.class.getResourceAsStream("rule-cases.json"), "rule-cases.json");

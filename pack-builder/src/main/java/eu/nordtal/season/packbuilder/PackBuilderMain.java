@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -31,17 +32,45 @@ public final class PackBuilderMain {
         }
         final List<Path> paths = Arrays.stream(args).skip(1).map(Path::of).toList();
         switch (args[0]) {
-            case "facts" -> write(paths.get(1), VanillaFacts.extract(paths.get(0)));
-            case "timetable" -> write(paths.get(0), PackBuilder.timetable().getBytes(StandardCharsets.UTF_8));
-            case "wheel" -> wheel(paths);
-            case "zip" -> zip(paths);
-            case "map" -> write(paths.get(1), MapPack.build(paths.get(0)));
-            case "sha1" ->
-                write(
-                        paths.get(1),
-                        (ReproducibleZip.sha1(Files.readAllBytes(paths.get(0))) + "\n")
-                                .getBytes(StandardCharsets.UTF_8));
+            case "facts" -> {
+                requireExactArgs("facts", paths, 2, "<client jar> <facts>");
+                write(paths.get(1), VanillaFacts.extract(paths.get(0)));
+            }
+            case "timetable" -> {
+                requireExactArgs("timetable", paths, 1, "<file>");
+                write(paths.get(0), PackBuilder.timetable().getBytes(StandardCharsets.UTF_8));
+            }
+            case "wheel" -> {
+                requireExactArgs("wheel", paths, 3, "<facts> <prizes> <folder>");
+                wheel(paths);
+            }
+            case "zip" -> {
+                requireAtLeastArgs("zip", paths, 3, "<facts> <prizes> <zip> [<root>...]");
+                zip(paths);
+            }
+            case "map" -> {
+                requireExactArgs("map", paths, 2, "<tiles> <zip>");
+                MapPack.write(paths.get(0), paths.get(1));
+            }
+            case "sha1" -> {
+                requireExactArgs("sha1", paths, 2, "<file> <sha1 file>");
+                write(paths.get(1), (ReproducibleZip.sha1(paths.get(0)) + "\n").getBytes(StandardCharsets.UTF_8));
+            }
             default -> throw new IllegalArgumentException("no subcommand " + args[0]);
+        }
+    }
+
+    private static void requireExactArgs(
+            final String command, final List<Path> paths, final int expected, final String usage) {
+        if (paths.size() != expected) {
+            throw new IllegalArgumentException(command + " expects " + usage + ", got " + paths.size() + " arguments");
+        }
+    }
+
+    private static void requireAtLeastArgs(
+            final String command, final List<Path> paths, final int minimum, final String usage) {
+        if (paths.size() < minimum) {
+            throw new IllegalArgumentException(command + " expects " + usage + ", got " + paths.size() + " arguments");
         }
     }
 
@@ -53,16 +82,37 @@ public final class PackBuilderMain {
 
     /** Writes the wheel's files into a fresh folder, for the tools that read the pack unzipped. */
     private static void wheel(final List<Path> paths) throws IOException {
-        final Path folder = paths.get(2);
-        clear(folder);
-        for (final Map.Entry<String, byte[]> file : wheelFiles(paths).entrySet()) {
-            write(folder.resolve(file.getKey()), file.getValue());
+        final Path folder = paths.get(2).toAbsolutePath().normalize();
+        if (folder.getParent() == null) {
+            throw new IllegalArgumentException("wheel target folder must not be a filesystem root: " + paths.get(2));
         }
+        final Map<Path, byte[]> outputs = new LinkedHashMap<>();
+        for (final Map.Entry<String, byte[]> file : wheelFiles(paths).entrySet()) {
+            outputs.put(resolveContained(folder, file.getKey()), file.getValue());
+        }
+        clear(folder);
+        outputs.forEach(PackBuilderMain::write);
+    }
+
+    /** Resolves {@code relative} strictly inside {@code root}, refusing root targets and path escapes. */
+    static Path resolveContained(final Path root, final String relative) {
+        final Path base = root.toAbsolutePath().normalize();
+        if (base.getParent() == null) {
+            throw new IllegalArgumentException("target folder must not be a filesystem root: " + root);
+        }
+        if (relative.isEmpty() || relative.contains("\\") || Path.of(relative).isAbsolute()) {
+            throw new IllegalArgumentException("wheel output path must be relative: " + relative);
+        }
+        final Path target = base.resolve(relative).normalize();
+        if (target.equals(base) || !target.startsWith(base)) {
+            throw new IllegalArgumentException("wheel output escapes target folder: " + relative);
+        }
+        return target;
     }
 
     private static void zip(final List<Path> paths) throws IOException {
         final List<Path> roots = new ArrayList<>(paths.subList(3, paths.size()));
-        write(paths.get(2), PackBuilder.build(roots, wheelFiles(paths)));
+        PackBuilder.write(paths.get(2), roots, wheelFiles(paths));
     }
 
     private static void clear(final Path folder) throws IOException {

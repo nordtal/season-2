@@ -135,8 +135,8 @@ describe("PersonIdentity - opened, the popover is the one place to copy from", (
     expect(writeText).toHaveBeenCalledOnce()
 
     cleanup()
-    // The popover's focus scope restores focus on a timer of no delay; the copy's reset must not still wait.
-    vi.advanceTimersByTime(0)
+    // FocusScope restores focus at 0 ms and jsdom runs focus fixup after one frame, while copy reset waits 1500 ms.
+    vi.advanceTimersByTime(20)
     expect(vi.getTimerCount()).toBe(0)
   })
 

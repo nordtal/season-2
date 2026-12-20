@@ -375,7 +375,10 @@ abstract class EditPackSources : VanillaClientTask() {
                     }
 
                     "publish" -> {
-                        val url = Publish(repository, pack, options["gh"] ?: "gh").publish(text("drafts").split(','), text("title"))
+                        val url =
+                            Publish(repository, pack, options["gh"] ?: "gh").publish(text("drafts").split(','), text("title")) { synced ->
+                                if ("plugin" in synced) logger.quiet("plugin")
+                            }
                         return logger.quiet(url)
                     }
 

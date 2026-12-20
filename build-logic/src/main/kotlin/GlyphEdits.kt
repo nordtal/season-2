@@ -182,11 +182,15 @@ object GlyphEdits {
         return moves
     }
 
-    private fun moves(
+    internal fun moves(
         root: Map<*, *>,
         main: Map<*, *>,
         head: Map<*, *>?,
+        onlyNew: Boolean = false,
+        kept: Set<String>? = null,
+        relocated: MutableMap<String, String> = mutableMapOf(),
     ): List<String> {
+        val active = if (onlyNew) kept ?: Drafts.changedIds(head, root) else null
         val moves = mutableListOf<String>()
         for (font in fonts(root)) {
             val id = font["font"] as String
@@ -194,15 +198,15 @@ object GlyphEdits {
                 fonts(main).firstOrNull { it["font"] == id }
                     ?: mapOf("font" to id, "numbering" to font["numbering"], "blocks" to emptyList<Any>())
             val blocks = font["blocks"] as MutableList<Any?>? ?: continue
-            val committed =
+            val headBlocks =
                 head
                     ?.let(::fonts)
                     .orEmpty()
                     .firstOrNull { it["font"] == id }
                     ?.let { it["blocks"] as List<*>? }
                     .orEmpty()
-                    .mapNotNull { (it as Map<*, *>)["range"] }
-                    .toSet()
+                    .map { it as Map<*, *> }
+            val committed = headBlocks.mapNotNull { it["range"] }.toSet()
             for (block in blocks.toList().map { it as MutableMap<String, Any?> }) {
                 val glyphs = (block["glyphs"] as MutableList<*>?)?.map { it as MutableMap<String, Any?> } ?: continue
                 val mainBlock =
@@ -219,12 +223,15 @@ object GlyphEdits {
                     glyph["code"] = "%X".format(code)
                 }
                 if (mainBlock == null) {
-                    if (block["range"] == null) continue
+                    val oldRange = block["range"] as String? ?: continue
+                    if (active != null && oldRange in committed && !hasKeptChange(id, block, glyphs, active)) continue
                     val run = range(block)
                     val taken = NewTextures.taken(main, mainFont)
                     if (taken.none { it.first <= run.last && run.first <= it.last }) continue
                     val moved = NewTextures.freeRun(taken + NewTextures.taken(root, font).filter { it != run }, run.last - run.first + 1)
-                    block["range"] = "%X-%X".format(moved.first, moved.last)
+                    val newRange = "%X-%X".format(moved.first, moved.last)
+                    block["range"] = newRange
+                    relocated[Drafts.blockId(id, oldRange)] = Drafts.blockId(id, newRange)
                     glyphs.forEach { move(it, code(it) - run.first + moved.first) }
                     blocks.removeAt(blocks.indexOfFirst { it === block })
                     NewTextures.place(blocks, block)
@@ -234,7 +241,9 @@ object GlyphEdits {
                 val sheet = block["texture"] != null
                 val identity = { glyph: Map<*, *> -> if (sheet) glyph["code"] else glyph["code"] to glyph["texture"] }
                 val mainGlyphs = (mainBlock["glyphs"] as List<*>?).orEmpty().map { it as Map<*, *> }
-                val known = mainGlyphs.map(identity).toSet()
+                val headBlock = if (onlyNew) headBlocks.firstOrNull { it["range"] == block["range"] } else null
+                val committedGlyphs = (headBlock?.get("glyphs") as List<*>?).orEmpty().map { identity(it as Map<*, *>) }.toSet()
+                val known = mainGlyphs.map(identity).toSet() + committedGlyphs
                 val taken = (mainGlyphs + glyphs.filter { identity(it) in known }).map(::code).toMutableSet()
                 for (glyph in glyphs.filter { identity(it) !in known }) {
                     val code = code(glyph).takeIf { it !in taken } ?: (taken.max() + 1)
@@ -250,6 +259,17 @@ object GlyphEdits {
             }
         }
         return moves
+    }
+
+    private fun hasKeptChange(
+        font: String,
+        block: Map<*, *>,
+        glyphs: List<Map<*, *>>,
+        kept: Set<String>,
+    ): Boolean {
+        val sheet = block["texture"] as String?
+        if (sheet != null) return sheet in kept
+        return Drafts.blockId(font, block) in kept || glyphs.any { Drafts.glyphId(font, it) in kept }
     }
 
     private fun code(glyph: Map<*, *>) = (glyph["code"] as String).toInt(16)

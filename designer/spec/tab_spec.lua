@@ -43,7 +43,7 @@ local function fakeSprite(filename, log)
   sprite.events = { on=function(_, name, fn) table.insert(sprite.listeners, { name, fn }) end }
   function sprite:saveAs(fn) table.insert(log, { "saveAs", fn }) self.filename, self.isModified = fn, false end
   function sprite:resize(w, h) table.insert(log, { "resize", w, h }) self.width, self.height = w, h end
-  function sprite:close() table.insert(log, { "close", self.filename }) end
+  function sprite:close() self.closed = true table.insert(log, { "close", self.filename }) end
   return sprite
 end
 
@@ -71,7 +71,7 @@ local function floats(value)
   return copy
 end
 
-local function setUp(preferences, modelText, os)
+local function setUp(preferences, modelText, os, bootstrapExtra)
   local Dialog, dialogs = fake()
   local started, log, open, timers, sockets, instanceRuns = {}, {}, {}, {}, {}, {}
   local world = { active=nil }
@@ -149,7 +149,13 @@ local function setUp(preferences, modelText, os)
     decode=function(text) return floats(dkjson.decode(text)) end,
     encode=dkjson.encode,
     launch=function(url) table.insert(log, { "launch", url }) end,
-    sprites=function() return open end,
+    sprites=function()
+      local live = {}
+      for _, sprite in ipairs(open) do
+        if not sprite.closed then table.insert(live, sprite) end
+      end
+      return live
+    end,
     isFile=function(fn) return fn == star or fn == "/c/resource-pack/src/slot.png" or (world.files or {})[fn] == true end,
     open=function(fn)
       local sprite = fakeSprite(fn, log)
@@ -175,6 +181,8 @@ local function setUp(preferences, modelText, os)
     listFiles=function(dir) return (world.dirs or {})[dir] or {} end,
     isDirectory=function(dir) return (world.dirs or {})[dir] ~= nil end,
   }
+  local bootstrap = { clone=clone, env={ JAVA_HOME="/jdk" }, git="/usr/bin/git", gh="/gh" }
+  for k, v in pairs(bootstrapExtra or {}) do bootstrap[k] = v end
   local ctl = tab.open{
     api=api,
     modules={ pack=require("pack"), tree=require("tree"), textures=require("textures"),
@@ -182,7 +190,7 @@ local function setUp(preferences, modelText, os)
                wizard=require("wizard"), drafts=require("drafts"), conflicts=require("conflicts"),
                minecraft=require("minecraft"), sounds=require("sounds"),
                reveal=require("reveal"), files=require("files") },
-    bootstrap={ clone=clone, env={ JAVA_HOME="/jdk" }, git="/usr/bin/git", gh="/gh" },
+    bootstrap=bootstrap,
     preferences=preferences or {},
     tr=function(id, ...) return table.concat({ id, ... }, " ") end,
   }
@@ -1998,6 +2006,166 @@ describe("the Nordtal tab", function()
     synced(t, "unanswered 42")
     assert.equal(2, #t.started)
     assert.equal("status.unanswered 42", status(t.dialogs[1]))
+  end)
+
+  it("syncs every five minutes even without drafts, reloads on moved and asks for a restart when designer changed", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    loaded(t)
+    assert.equal(1, #t.started)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    every.args.ontick()
+    synced(t, "moved")
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.is_nil(status(t.dialogs[1]))
+    every.args.ontick()
+    synced(t, "moved", "plugin")
+    assert.equal(":resource-pack:describePack", run(t.started[5]))
+    t.started[5].isRunning = false
+    t.started[5].args.onexit(0)
+    assert.equal("status.plugin_updated", status(t.dialogs[1]))
+  end)
+
+  it("shows a start-time bootstrap update failure in the status line without running a second sync at once", function()
+    local t = setUp(nil, draftModel, nil, { updated=false, updateError={ "* What went wrong:", "> origin could not be fetched: offline" } })
+    loaded(t)
+    assert.equal(1, #t.started)
+    assert.equal("status.sync_failed origin could not be fetched: offline", status(t.dialogs[1]))
+  end)
+
+  it("shows the restart notice when publishDrafts moved files under designer", function()
+    local t = setUp(nil, draftModel, nil, { updated=true })
+    loaded(t)
+    t.dialogs.answer = function(d) d.data = { title="feat(resource-pack): the star is white", publish=true } end
+    t.ctl.publish()
+    assert.equal(":resource-pack:publishDrafts -Pdrafts=nordtal:badges/star.png,src/assets/minecraft/lang/en_us.json -Pgh=/gh -Ptitle=feat(resource-pack): the star is white",
+      run(t.started[3]))
+    t.started[3].args.onstdout("plugin")
+    t.started[3].args.onstdout("https://github.com/nordtal/season-2/pull/42")
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    t.started[4].isRunning = false
+    t.started[4].args.onexit(0)
+    assert.equal("status.published https://github.com/nordtal/season-2/pull/42 status.plugin_updated", status(t.dialogs[1]))
+  end)
+
+  it("keeps the restart notice when publishDrafts moved files under designer and then failed", function()
+    local t = setUp(nil, draftModel, nil, { updated=true })
+    loaded(t)
+    t.dialogs.answer = function(d) d.data = { title="feat(resource-pack): the star is white", publish=true } end
+    t.ctl.publish()
+    t.started[3].args.onstdout("plugin")
+    t.started[3].args.onstderr("* What went wrong:")
+    t.started[3].args.onstderr("> the star is too bright")
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(1)
+    assert.equal(":resource-pack:describePack", run(t.started[4]))
+    t.started[4].isRunning = false
+    t.started[4].args.onexit(0)
+    assert.equal("status.refused the star is too bright status.plugin_updated", status(t.dialogs[1]))
+  end)
+
+  it("skips the periodic sync while a Gradle job is running or waiting, and syncs once idle", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    local dlg = loaded(t)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    t.dialogs.answer = function(d) d.data = { ok=true, value=9 } end
+    click(dlg, "7")
+    assert.equal(":resource-pack:editGlyph -Pglyph=star -Pheight=9", run(t.started[2]))
+    every.args.ontick()
+    t.started[2].isRunning = false
+    t.started[2].args.onexit(0)
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    assert.equal(3, #t.started)
+    every.args.ontick()
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.equal(3, #t.started)
+    every.args.ontick()
+    assert.equal(4, #t.started)
+    assert.equal(":resource-pack:syncReviews -Pgh=/gh", run(t.started[4]))
+  end)
+
+  it("closes clean open sprites when sync moves the pack and reopens the shown one from disk", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    local dlg = loaded(t)
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    local oldStar = dlg.data.editor
+    -- Opening an animated texture can mark it modified without any designer edit
+    oldStar.isModified = true
+    dlg.handlers.tree.onchange({ node="override/minecraft:gui/sprites/container/slot.png" })
+    local oldSlot = dlg.data.editor
+    local external = fakeSprite("/tmp/other.png", t.log)
+    table.insert(t.open, external)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    every.args.ontick()
+    synced(t, "moved")
+    assert.is_true(oldStar.closed)
+    assert.is_true(oldSlot.closed)
+    assert.is_falsy(external.closed)
+    assert.is_nil(dlg.data.editor)
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.equal("override/minecraft:gui/sprites/container/slot.png", dlg.data.tree)
+    assert.is_truthy(dlg.data.editor)
+    assert.are_not.equal(oldSlot, dlg.data.editor)
+    assert.equal("/c/resource-pack/src/slot.png", dlg.data.editor.filename)
+    assert.is_nil(status(dlg))
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    assert.are_not.equal(oldStar, dlg.data.editor)
+    assert.equal(star, dlg.data.editor.filename)
+  end)
+
+  it("keeps dirty open sprites when sync moves the pack, closes clean ones and reports the kept sprites", function()
+    local t = setUp(nil, nil, nil, { updated=true })
+    local dlg = loaded(t)
+    dlg.handlers.tree.onchange({ node="override/minecraft:gui/sprites/container/slot.png" })
+    local oldSlot = dlg.data.editor
+    dlg.handlers.tree.onchange({ node="glyph/minecraft:default/F0000" })
+    local oldStar = dlg.data.editor
+    change(oldStar)
+    local every
+    for _, timer in ipairs(t.timers) do
+      if timer.args.interval == 300 then every = timer end
+    end
+    every.args.ontick()
+    synced(t, "moved")
+    assert.is_true(oldSlot.closed)
+    assert.is_falsy(oldStar.closed)
+    assert.equal(oldStar, dlg.data.editor)
+    assert.equal(":resource-pack:describePack", run(t.started[3]))
+    t.started[3].isRunning = false
+    t.started[3].args.onexit(0)
+    assert.equal(oldStar, dlg.data.editor)
+    assert.equal("status.kept_unsaved 1", status(dlg))
+
+    -- Reopen slot (which saves star and reloads), edit both open sprites, and verify both stay open and are counted
+    dlg.handlers.tree.onchange({ node="override/minecraft:gui/sprites/container/slot.png" })
+    local newSlot = dlg.data.editor
+    t.started[4].isRunning = false
+    t.started[4].args.onexit(0)
+    change(oldStar)
+    change(newSlot)
+    every.args.ontick()
+    synced(t, "moved")
+    assert.is_falsy(oldStar.closed)
+    assert.is_falsy(newSlot.closed)
+    t.started[6].isRunning = false
+    t.started[6].args.onexit(0)
+    assert.equal(newSlot, dlg.data.editor)
+    assert.equal("status.kept_unsaved 2", status(dlg))
   end)
 
   it("compares both versions of a conflict, resolves it as the designer chooses and opens the texture it kept", function()

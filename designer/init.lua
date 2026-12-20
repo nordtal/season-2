@@ -1,7 +1,7 @@
 -- The Nordtal plugin of Nordtal Designer. The app's bootstrap loads
 -- this file from the clone and calls init(plugin) and exit(plugin).
--- plugin.path is this folder, plugin.bootstrap holds the clone and
--- the environment its tools run with.
+-- plugin.path is this folder, plugin.bootstrap holds the clone,
+-- the environment its tools run with, updated and updateError.
 
 -- plugin.require() is in version 4 of the fork's API, the width of
 -- Dialog:tree{} in version 5, Dialog:panel{} in version 6,

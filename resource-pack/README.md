@@ -441,13 +441,13 @@ entry that one side deleted and the other changed makes `glyphs.json` a file of 
 ./gradlew -q :resource-pack:syncReviews -Pgh=gh
 ```
 
-| task              | options                                | prints                                                                                              |
-| ----------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `discardDraft`    | `draft`                                | the absolute path of each file it wrote or deleted                                                  |
-| `readConflict`    | `draft`                                | the absolute path of main's version of each file of the conflict                                    |
-| `resolveConflict` | `draft`; `keep`, `fields`              | the absolute path of each file it wrote or deleted                                                  |
-| `publishDrafts`   | `drafts` (a comma list), `title`; `gh` | the address of the pull request                                                                     |
-| `syncReviews`     | `gh`                                   | `merged`, `closed`, `reviewed` or `unanswered` and the number per pull request, `moved`, `restored` |
+| task              | options                                | prints                                                                                                        |
+| ----------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `discardDraft`    | `draft`                                | the absolute path of each file it wrote or deleted                                                            |
+| `readConflict`    | `draft`                                | the absolute path of main's version of each file of the conflict                                              |
+| `resolveConflict` | `draft`; `keep`, `fields`              | the absolute path of each file it wrote or deleted                                                            |
+| `publishDrafts`   | `drafts` (a comma list), `title`; `gh` | the address of the pull request                                                                               |
+| `syncReviews`     | `gh`                                   | `merged`, `closed`, `reviewed` or `unanswered` and the number per pull request, `moved`, `plugin`, `restored` |
 
 - `discardDraft` restores the draft's files and entries to the last commit, or to its pull request
   when one holds it, and forgets the draft's base. A publish makes the commit of `origin/main` it
@@ -460,7 +460,8 @@ entry that one side deleted and the other changed makes `glyphs.json` a file of 
   draft's base, in `nordtal-designer/bases.json` of the clone's git directory. With `main`, the
   clone's version of each file goes to `build/conflict/yours/` first, where it stays until `:resource-pack:clean` removes it. A glyph of a texture is the
   same glyph when main moved its code point, so the code point is one of its fields.
-- `publishDrafts` fetches `origin`, gives new glyphs their final code points as `assignCodePoints`
+- `publishDrafts` syncs and fast-forwards the clone first (printing `plugin` before the address when
+  that move changed files under `designer/`), fetches `origin`, gives new glyphs their final code points as `assignCodePoints`
   does against `origin/main`, and copies only the chosen drafts into a work tree of `origin/main`. A
   chosen draft with a conflict is refused. Each entry keeps the fields that only main changed.
   `:resource-pack:check` runs there, so a draft that is not chosen cannot block the publish, and a
@@ -472,14 +473,16 @@ entry that one side deleted and the other changed makes `glyphs.json` a file of 
   branch again. A failed publish leaves the code points it moved in the clone. A draft that a pull
   request holds already gets a further commit on that pull request's branch. Drafts of two pull
   requests are refused together.
-- `syncReviews` fetches `origin` and prints `moved` when `origin/main` moved. A failed fetch fails the
-  sync and says that `origin` could not be fetched. It asks `gh` for the
-  state, the review decision, the checks and the reviews of every pull request that `publishDrafts`
-  opened, and for its line comments, and prints `reviewed` when one of them changed, or `unanswered`
-  when `gh` failed for it, which keeps the pull request for the next sync. After a merge
-  it fast-forwards the clone to `origin/main` and puts every other change back on top: a file takes
-  the clone's version, and `glyphs.json` merges the clone's entries with main's field by field. A
-  draft with a conflict keeps its base, so the conflict stays. A change of the
+- `syncReviews` fetches `origin` and fast-forwards the clone to `origin/main` whenever `origin/main`
+  is ahead of `HEAD`, printing `moved` when `origin/main` or `HEAD` moved and `plugin` when the move
+  changed files under `designer/`. A failed fetch fails the sync and says that `origin` could not be
+  fetched. It asks `gh` for the state, the review decision, the checks and the reviews of every pull
+  request that `publishDrafts` opened, and for its line comments, and prints `reviewed` when one of
+  them changed, or `unanswered` when `gh` failed for it, which keeps the pull request for the next
+  sync. When pulling `origin/main`, it puts every local change back on top: a file takes the clone's
+  version, `glyphs.json` moves provisional code points of new glyphs or blocks that main took and
+  merges the clone's entries with main's field by field, texts merge key by key and sound events
+  event by event. A draft with a conflict keeps its base, so the conflict stays. A change of a
   merged pull request that equals the commit pushed last takes main's version, so a commit a reviewer
   added before the merge stays. A pull request closed without a merge makes its changes drafts again.
 - The pull keeps the clone's changes in a stash named `nordtal-designer-pull`. A pull that fails puts

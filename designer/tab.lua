@@ -35,9 +35,8 @@
 -- to that client, or without Fabric are commands to copy.
 --
 -- ctl.publish() asks which drafts to publish or discard. A publish
--- runs the commit hook on its title first, and a pack with drafts or
--- pull requests asks GitHub for main and their state after the first
--- read and every five minutes.
+-- runs the commit hook on its title first, and the tab runs
+-- syncReviews every five minutes regardless of drafts.
 
 local tab = {}
 
@@ -109,7 +108,9 @@ function tab.open(context)
   -- The node that opens again once the pack was read
   local reopen
   -- What the status says once the pack was read again, in place of nothing
-  local notice
+  local notice = context.bootstrap.updateError
+    and (tr("status.sync_failed") .. " " .. table.concat(modules.pack.refusal(context.bootstrap.updateError), " "))
+    or nil
   -- The project that exportBlockbench last wrote for each model id
   local exported = {}
   -- The Minecraft instance as describeInstance printed it, the
@@ -473,7 +474,9 @@ function tab.open(context)
           if not synced then
             synced = true
             ctl.readInstance()
-            sync()
+            if context.bootstrap.updated == nil and (#(model.reviews or {}) > 0 or #(model.drafts or {}) > 0) then
+              sync()
+            end
           end
           done()
           return
@@ -558,6 +561,37 @@ function tab.open(context)
         if not kept then changed[record.paths.png] = nil end
       end
     end
+  end
+
+  -- Closes each open tracked sprite without unsaved edits so the next
+  -- open reads the updated files, and returns how many open tracked
+  -- sprites stayed open because they have unsaved edits.
+  local function dropClean()
+    local sprites = {}
+    for _, sprite in ipairs(api.sprites()) do
+      table.insert(sprites, sprite)
+    end
+    local kept, keptRecords, closedRecords = 0, {}, {}
+    for _, sprite in ipairs(sprites) do
+      local record = opened[sprite.filename]
+      if record then
+        if unsaved(sprite, record) then
+          kept = kept + 1
+          keptRecords[record] = true
+        else
+          closedRecords[record] = true
+          if drop(sprite, dlg.data.editor == sprite) and selected then
+            reopen = selected
+          end
+        end
+      end
+    end
+    for record in pairs(closedRecords) do
+      if not keptRecords[record] then
+        opened[record.paths.png], opened[record.paths.aseprite], changed[record.paths.png] = nil, nil, nil
+      end
+    end
+    return kept
   end
 
   -- Runs job, a { task, options }, then after() once it succeeded and
@@ -1180,20 +1214,27 @@ function tab.open(context)
     setStatus(tr("status.publishing"))
     enqueue(task({ "publishDrafts", { drafts=table.concat(answer.publish, ","), title=answer.title, gh=context.bootstrap.gh } }),
       function(ok, err, out)
+        local plugin = false
+        for _, line in ipairs(out) do
+          if line == "plugin" then plugin = true end
+        end
+        local msg
         if ok then
-          reloadThen(tr("status.published", out[#out] or ""))
+          msg = tr("status.published", out[#out] or "")
         else
           -- A publish that failed may still have moved code points
-          reloadThen(tr("status.refused") .. " " .. table.concat(modules.pack.refusal(err), " "))
+          msg = tr("status.refused") .. " " .. table.concat(modules.pack.refusal(err), " ")
         end
+        if plugin then msg = msg .. " " .. tr("status.plugin_updated") end
+        reloadThen(msg)
       end, function() end)
   end
 
-  -- Runs syncReviews while the pack has drafts or pull requests. The
-  -- tab reads the pack again when main moved or a pull request changed,
-  -- and says which one changed.
+  -- Runs syncReviews regardless of drafts. The tab reads the pack
+  -- again when main moved or a pull request changed, says which one
+  -- changed, and asks for a restart when the move changed designer/.
   function sync()
-    if syncing or not (model and (#(model.reviews or {}) > 0 or #(model.drafts or {}) > 0)) then
+    if syncing or not model then
       return
     end
     syncing = true
@@ -1211,7 +1252,14 @@ function tab.open(context)
           table.insert(state == "unanswered" and unanswered or ended, tr("status." .. state, number))
         end
         if line == "restored" then table.insert(ended, tr("status.restored")) end
+        if line == "plugin" then table.insert(ended, tr("status.plugin_updated")) end
         moved = moved or line == "moved"
+      end
+      if moved then
+        local kept = dropClean()
+        if kept > 0 then
+          table.insert(ended, tr("status.kept_unsaved", kept))
+        end
       end
       table.move(unanswered, 1, #unanswered, #ended + 1, ended)
       local text = table.concat(ended, " ")
@@ -1679,7 +1727,9 @@ function tab.open(context)
 
   build(nil)
   ctl.reload()
-  every = api.Timer{ interval=300, ontick=sync }
+  every = api.Timer{ interval=300, ontick=function()
+    if not (running or #queue > 0) then sync() end
+  end }
   every:start()
   return ctl
 end

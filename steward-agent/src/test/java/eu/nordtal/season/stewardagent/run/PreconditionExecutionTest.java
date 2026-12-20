@@ -292,7 +292,6 @@ class PreconditionExecutionTest {
                 List.of(),
                 List.of("limbo"),
                 List.of(),
-                List.of(),
                 "0.17.0",
                 evaluatedAt,
                 UpdatePlanner.resolverRevisionOf(releasePlan),
@@ -358,7 +357,7 @@ class PreconditionExecutionTest {
                 releasePlan,
                 newImages,
                 newTopology,
-                List.of("hunger-games"),
+                List.of("limbo"),
                 missingSecrets,
                 evaluatedAt,
                 legacyBound));
@@ -371,7 +370,7 @@ class PreconditionExecutionTest {
                 releasePlan,
                 driftedImage,
                 newTopology,
-                List.of("hunger-games"),
+                List.of("limbo"),
                 missingSecrets,
                 evaluatedAt,
                 legacyBound));
@@ -402,14 +401,7 @@ class PreconditionExecutionTest {
                 new Work.Finding("smp", RunStep.Outcome.WARNING, RunStep.Reason.MISSING_SECRET, List.of("KEY")));
 
         assertNotNull(verifyOneShot(
-                volumes,
-                releasePlan,
-                newImages,
-                newTopology,
-                List.of("hunger-games"),
-                List.of(),
-                evaluatedAt,
-                fromDisk));
+                volumes, releasePlan, newImages, newTopology, List.of("limbo"), List.of(), evaluatedAt, fromDisk));
         assertNotNull(verifyOneShot(
                 volumes, releasePlan, newImages, newTopology, List.of(), missingSecrets, evaluatedAt, fromDisk));
     }
@@ -420,7 +412,6 @@ class PreconditionExecutionTest {
                 releasePlan,
                 smpLocalImageAndJar(ImageResult.State.LOCAL, digestA, "sha256:localimage1", "sha256:remote1"),
                 smpTopology("ghcr.io/nordtal/smp:0.17.0"),
-                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -502,7 +493,6 @@ class PreconditionExecutionTest {
                 topology,
                 List.of(),
                 holds,
-                List.of(),
                 missingSecrets,
                 at,
                 "0.18.0",

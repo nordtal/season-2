@@ -25,7 +25,6 @@ import org.slf4j.Logger;
 /**
  * Informs each player whom an update run moved that the player returns.
  * The waiting room sends a chat message. The standby proxy sends a chat message and a countdown subtitle.
- * A mode switch moves the player to the server of the target mode instead.
  */
 public final class Homecoming {
 
@@ -38,10 +37,6 @@ public final class Homecoming {
             chat("return-moved-out", Named.class).titled("Moved to the waiting room");
     static final DocumentSpec<Named> WAITING_ROOM =
             chat("return-waiting-room", Named.class).titled("Server back, leaving the waiting room");
-    static final DocumentSpec<Named> SWITCH_MOVED_OUT =
-            chat("switch-moved-out", Named.class).titled("Moved to the waiting room for a mode switch");
-    static final DocumentSpec<Named> SWITCH_READY =
-            chat("switch-ready", Named.class).titled("Mode switch done, leaving the waiting room");
     static final DocumentSpec<Seconds> COUNTDOWN =
             chat("return-countdown", Seconds.class).titled("Return countdown");
     static final DocumentSpec<DocumentSpec.None> NOW =
@@ -61,12 +56,12 @@ public final class Homecoming {
     private final RunRecorder runs;
 
     /**
-     * Where a moved player came from and went, and whether a mode switch moved the player.
+     * Where a moved player came from and went.
      *
      * @param from the server the run stopped under the player
      * @param room the waiting room the move landed in, which the run counted the move against
      */
-    record Owed(String from, String room, boolean switching) {}
+    record Owed(String from, String room) {}
 
     /** The players who were moved and have not been informed. */
     private final Map<UUID, Owed> owed = new ConcurrentHashMap<>();
@@ -95,23 +90,16 @@ public final class Homecoming {
      *
      * @param from the server the run stops under the player
      * @param room the waiting room the player landed in
-     * @param switchTo the server a mode switch makes active, {@code null} for another run
      * @return whether the player was not moved by this run before
      */
-    public boolean movedOut(
-            final long run,
-            final Player player,
-            final String from,
-            final String room,
-            final @Nullable String switchTo) {
-        runs.rememberMove(run, player.getUniqueId(), from, room, switchTo != null);
-        if (!owe(run, player.getUniqueId(), new Owed(from, room, switchTo != null))) {
+    public boolean movedOut(final long run, final Player player, final String from, final String room) {
+        runs.rememberMove(run, player.getUniqueId(), from, room, false);
+        if (!owe(run, player.getUniqueId(), new Owed(from, room))) {
             return false;
         }
         try {
             final Locale locale = roster.localeOf(player.getUniqueId());
-            player.sendMessage(renderer.format(
-                    locale, switchTo == null ? MOVED_OUT.with(named(from)) : SWITCH_MOVED_OUT.with(named(switchTo))));
+            player.sendMessage(renderer.format(locale, MOVED_OUT.with(named(from))));
         } catch (final RuntimeException failure) {
             logger.warn("move notice not sent: player={} from={}", player.getUsername(), from, failure);
         }
@@ -146,15 +134,13 @@ public final class Homecoming {
     public void comingBack(final Player player, final String destination) {
         final RunRecorder.PlayerMove stored = runs.takeReturn(player.getUniqueId());
         final Owed local = claim(player.getUniqueId());
-        final Owed move = stored == null ? local : new Owed(stored.from(), stored.room(), stored.switching());
+        final Owed move = stored == null ? local : new Owed(stored.from(), stored.room());
         if (move == null) {
             return;
         }
         try {
             final Locale locale = roster.localeOf(player.getUniqueId());
-            final Named named = named(destination);
-            player.sendMessage(
-                    renderer.format(locale, move.switching() ? SWITCH_READY.with(named) : WAITING_ROOM.with(named)));
+            player.sendMessage(renderer.format(locale, WAITING_ROOM.with(named(destination))));
         } catch (final RuntimeException failure) {
             logger.warn("return notice not sent: player={} to={}", player.getUsername(), destination, failure);
         }

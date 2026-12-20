@@ -108,13 +108,13 @@ class PluginDirectoryIntegrationTest {
     @Test
     void theSamePluginOnTwoServicesIsTwoRowsAndEachServiceSeesOnlyItsOwn() {
         plugins.add(row("smp", "worldedit", "worldedit-bukkit"));
-        plugins.add(row("hunger-games", "worldedit", "worldedit-bukkit"));
+        plugins.add(row("proxy", "worldedit", "worldedit-bukkit"));
 
         assertEquals(2, plugins.all().size());
         assertEquals(
                 List.of("worldedit"),
                 plugins.on("smp").stream().map(ManagedPlugin::artifact).toList());
-        assertEquals(1, plugins.on("hunger-games").size());
+        assertEquals(1, plugins.on("proxy").size());
         assertEquals(0, plugins.on("limbo").size());
     }
 

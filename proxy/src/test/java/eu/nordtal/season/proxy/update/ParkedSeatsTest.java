@@ -19,21 +19,21 @@ import org.slf4j.LoggerFactory;
 /** Where a player coming back from a proxy swap is let out to. */
 class ParkedSeatsTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
-    private static final Set<String> AVAILABLE = Set.of("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
+    private static final Set<String> AVAILABLE = Set.of("limbo", "limbo-standby", "other", "smp");
     private static final Instant NOW = Instant.parse("2026-09-19T20:00:00Z");
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000f00d");
 
     @Test
     void anAdminGoesBackWhereTheyWere() {
-        // The only case where the seat differs from the server of the mode: an admin is not moved.
-        assertEquals("hunger-games", ParkedSeats.destination("hunger-games", true, "smp", AVAILABLE, SERVERS));
+        // The only case where the seat differs from the default destination: an admin is not moved.
+        assertEquals("other", ParkedSeats.destination("other", true, "smp", AVAILABLE, SERVERS));
     }
 
     @Test
-    void everybodyElseGoesToTheServerOfTheMode() {
+    void everybodyElseGoesToTheDefaultDestination() {
         // For a non-admin the two agree by construction.
-        assertEquals("smp", ParkedSeats.destination("hunger-games", false, "smp", AVAILABLE, SERVERS));
+        assertEquals("smp", ParkedSeats.destination("other", false, "smp", AVAILABLE, SERVERS));
     }
 
     @Test
@@ -45,7 +45,7 @@ class ParkedSeatsTest {
 
     @Test
     void aServerThatIsGoneIsIgnored() {
-        assertEquals("smp", ParkedSeats.destination("hunger-games", true, "smp", Set.of("limbo", "smp"), SERVERS));
+        assertEquals("smp", ParkedSeats.destination("other", true, "smp", Set.of("limbo", "smp"), SERVERS));
     }
 
     @Test
@@ -56,9 +56,9 @@ class ParkedSeatsTest {
 
     @Test
     void aSeatIsUsedOnce() {
-        final ParkedSeats seats = new ParkedSeats(List.of(new SwapStore.Seat(PLAYER, "hunger-games", NOW)), NOW);
-        assertEquals("hunger-games", seats.releaseTo(PLAYER, true, "smp", AVAILABLE, SERVERS));
-        // A retried release goes to the server of the mode, since the seat is already used.
+        final ParkedSeats seats = new ParkedSeats(List.of(new SwapStore.Seat(PLAYER, "other", NOW)), NOW);
+        assertEquals("other", seats.releaseTo(PLAYER, true, "smp", AVAILABLE, SERVERS));
+        // A retried release goes to the default destination, since the seat is already used.
         assertEquals("smp", seats.releaseTo(PLAYER, true, "smp", AVAILABLE, SERVERS));
     }
 
@@ -66,9 +66,9 @@ class ParkedSeatsTest {
     void aStaleSeatIsDropped() {
         // An admin logging in days later must not be moved by an old row.
         final Instant old = NOW.minus(SwapStore.SEAT_VALID_FOR).minusSeconds(1);
-        assertFalse(new SwapStore.Seat(PLAYER, "hunger-games", old).isFresh(NOW));
-        assertTrue(new SwapStore.Seat(PLAYER, "hunger-games", NOW.minus(SwapStore.SEAT_VALID_FOR)).isFresh(NOW));
-        assertEquals(0, new ParkedSeats(List.of(new SwapStore.Seat(PLAYER, "hunger-games", old)), NOW).size());
+        assertFalse(new SwapStore.Seat(PLAYER, "other", old).isFresh(NOW));
+        assertTrue(new SwapStore.Seat(PLAYER, "other", NOW.minus(SwapStore.SEAT_VALID_FOR)).isFresh(NOW));
+        assertEquals(0, new ParkedSeats(List.of(new SwapStore.Seat(PLAYER, "other", old)), NOW).size());
     }
 
     @Test
@@ -81,7 +81,7 @@ class ParkedSeatsTest {
             @Override
             public List<Seat> takeAllSeats() {
                 calls.incrementAndGet();
-                return List.of(new Seat(PLAYER, "hunger-games", NOW));
+                return List.of(new Seat(PLAYER, "other", NOW));
             }
 
             @Override

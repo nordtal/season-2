@@ -26,7 +26,7 @@ class CommandGateTest {
     @Test
     void theVanillaAndProxySurfaceIsGone() {
         // Velocity refuses /server only on an explicit FALSE; the rest are Paper defaults.
-        assertFalse(SHIPPED.allows("/server hunger-games"));
+        assertFalse(SHIPPED.allows("/server smp"));
         assertFalse(SHIPPED.allows("/glist"));
         assertFalse(SHIPPED.allows("/send Someone smp"));
         assertFalse(SHIPPED.allows("/me waves"));

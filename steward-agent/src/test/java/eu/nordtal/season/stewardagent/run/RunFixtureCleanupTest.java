@@ -43,18 +43,6 @@ class RunFixtureCleanupTest {
     }
 
     @Test
-    void modeSwitchTestClosesSafelyWhenDockerIsUnavailable() {
-        final ModeSwitchTest fixture = new ModeSwitchTest();
-
-        final TestAbortedException aborted =
-                assertThrows(TestAbortedException.class, () -> fixture.open(RunFixtureCleanupTest::unavailableDocker));
-
-        assertTrue(aborted.getMessage().contains("No Docker daemon reachable"), aborted.getMessage());
-        assertNull(fixture.database());
-        assertDoesNotThrow(fixture::close);
-    }
-
-    @Test
     void runPlayersBackTestClosesSafelyWhenDockerIsUnavailable() {
         final RunPlayersBackTest fixture = new RunPlayersBackTest();
 
@@ -83,20 +71,6 @@ class RunFixtureCleanupTest {
     @Test
     void liveSwapTestClosesInitializedDatabase() {
         final LiveSwapTest fixture = new LiveSwapTest();
-        fixture.open();
-        final Database opened = fixture.database();
-        try {
-            assertNotNull(opened);
-            assertFalse(opened.dataSource().isClosed());
-        } finally {
-            fixture.close();
-        }
-        assertTrue(opened.dataSource().isClosed());
-    }
-
-    @Test
-    void modeSwitchTestClosesInitializedDatabase() {
-        final ModeSwitchTest fixture = new ModeSwitchTest();
         fixture.open();
         final Database opened = fixture.database();
         try {

@@ -44,7 +44,7 @@ import org.slf4j.LoggerFactory;
  */
 class EvacuationMovesTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
 
     private final RegisteredServer limbo = server("limbo");
     private final RegisteredServer standby = server("limbo-standby");
@@ -250,7 +250,6 @@ class EvacuationMovesTest {
         return fake(UpdateDirectory.class, (method, arguments) -> switch (method) {
             case "holds" -> List.of();
             case "running" -> this.running ? Optional.of(running) : Optional.empty();
-            case "lastStartedSwitch" -> Optional.empty();
             case "recorder" -> recorder;
             case "stepsOf" -> {
                 if (unreadableSteps) {

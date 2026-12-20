@@ -42,7 +42,7 @@ import org.slf4j.LoggerFactory;
  */
 class BackendKickArrivalTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
 
     private final Driven clock = new Driven();
     private @Nullable Instant limboUpAt;

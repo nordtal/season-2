@@ -68,6 +68,28 @@ class FallbackCacheTest {
     }
 
     @Test
+    void aStateWithoutActiveAccessIsNeverStoredEvenWhenSeasonModeReadsHungerGames() {
+        final AccessState legacyMode = new AccessState(
+                PLAYER,
+                DiscordId.of(DISCORD_ID),
+                MemberState.MEMBER,
+                false,
+                null,
+                false,
+                false,
+                false,
+                0L,
+                Locale.ENGLISH,
+                null,
+                new SeasonState(Instant.EPOCH, false, SeasonMode.HUNGER_GAMES));
+
+        cache.remember(PLAYER, legacyMode);
+
+        assertFalse(cache.mayJoin(PLAYER));
+        assertEquals(0, cache.size());
+    }
+
+    @Test
     void refusesEverybodyOnceTheWindowHasPassed() {
         cache.remember(PLAYER, activeState());
         assertTrue(cache.mayJoin(PLAYER), "precondition");
@@ -106,15 +128,6 @@ class FallbackCacheTest {
 
         // 20 minutes since the first remember(), only 10 since the second: still inside the window.
         assertTrue(cache.mayJoin(PLAYER));
-    }
-
-    @Test
-    void aMemberWithNoAccessAtAllIsCachedWhileHungerGamesAsksForNone() {
-        // Else a database outage during Hunger Games would refuse every player the gate had been letting in.
-        cache.remember(PLAYER, memberInHungerGames());
-
-        assertTrue(cache.mayJoin(PLAYER));
-        assertEquals(1, cache.size());
     }
 
     @Test
@@ -182,22 +195,5 @@ class FallbackCacheTest {
                 Locale.ENGLISH,
                 null,
                 new SeasonState(Instant.EPOCH, false, SeasonMode.SMP));
-    }
-
-    /** The same account while Hunger Games is active, which asks for no access and caches as a positive entry. */
-    private AccessState memberInHungerGames() {
-        return new AccessState(
-                PLAYER,
-                DiscordId.of(DISCORD_ID),
-                MemberState.MEMBER,
-                false,
-                null,
-                false,
-                false,
-                false,
-                0L,
-                Locale.ENGLISH,
-                null,
-                new SeasonState(Instant.EPOCH, false, SeasonMode.HUNGER_GAMES));
     }
 }

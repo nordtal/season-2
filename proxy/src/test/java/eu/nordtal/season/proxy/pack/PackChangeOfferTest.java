@@ -48,7 +48,7 @@ class PackChangeOfferTest {
     private static final String NEW = "b".repeat(40);
     private static final String MAP = "d".repeat(40);
     private static final String NEW_MAP = "e".repeat(40);
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
 
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-14T03:29:08Z"));
     private final AtomicReference<PackConfig> spec = new AtomicReference<>(pack(OLD, true));
@@ -134,17 +134,17 @@ class PackChangeOfferTest {
     }
 
     @Test
-    void playersOnTheSmpAndInHungerGamesKeepTheirPack() {
+    void playersOnBackendsKeepTheirPack() {
         final FakePlayer miner = online("Alex", "smp", false);
-        final FakePlayer fighter = online("Kai", "hunger-games", false);
+        final FakePlayer other = online("Kai", "other", false);
         applied(miner, OLD);
-        applied(fighter, OLD);
+        applied(other, OLD);
 
         spec.set(pack(NEW, true));
         assertEquals(0, station.packChanged());
 
         assertEquals(List.of(), miner.offers);
-        assertEquals(List.of(), fighter.offers);
+        assertEquals(List.of(), other.offers);
     }
 
     @Test

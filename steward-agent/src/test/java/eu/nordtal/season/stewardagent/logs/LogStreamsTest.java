@@ -63,7 +63,7 @@ class LogStreamsTest {
                 + ","
                 + container("running-1", "smp", "running")
                 + ","
-                + container("exited-2", "hunger-games", "exited")
+                + container("exited-2", "limbo", "exited")
                 + "]";
         final Docker docker = new Docker(
                 new DockerSocket(listening(request -> containersJson), Duration.ofSeconds(5), TestScheduler.SHARED));
@@ -73,19 +73,19 @@ class LogStreamsTest {
         assertEquals("running-1", smp.get().id());
         assertTrue(smp.get().isRunning());
 
-        final Optional<Docker.Container> hg = docker.latest("nordtal-s2", "hunger-games");
-        assertTrue(hg.isPresent());
-        assertEquals("exited-2", hg.get().id());
-        assertFalse(hg.get().isRunning());
+        final Optional<Docker.Container> limbo = docker.latest("nordtal-s2", "limbo");
+        assertTrue(limbo.isPresent());
+        assertEquals("exited-2", limbo.get().id());
+        assertFalse(limbo.get().isRunning());
 
         assertTrue(docker.latest("nordtal-s2", "missing").isEmpty());
     }
 
     @Test
     void capacityCountsExitedContainerLines() throws IOException {
-        final String containersJson = "[" + container("exited-hg", "hunger-games", "exited") + "]";
-        final String inspectJson = "{\"Id\":\"exited-hg\",\"Image\":\"sha256:1\",\"State\":{\"Status\":\"exited\"},"
-                + "\"Config\":{\"Image\":\"nordtal/hg\",\"Tty\":true}}";
+        final String containersJson = "[" + container("exited-limbo", "limbo", "exited") + "]";
+        final String inspectJson = "{\"Id\":\"exited-limbo\",\"Image\":\"sha256:1\",\"State\":{\"Status\":\"exited\"},"
+                + "\"Config\":{\"Image\":\"nordtal/limbo\",\"Tty\":true}}";
         final String logsBody = "2026-09-14T04:15:00Z line one\n2026-09-14T04:15:01Z line two\n";
         final Docker docker = new Docker(new DockerSocket(
                 listening(request -> {
@@ -109,9 +109,9 @@ class LogStreamsTest {
                 null,
                 Clock.fixed(Instant.parse("2026-09-14T04:20:00Z"), ZoneOffset.UTC),
                 TestScheduler.SHARED)) {
-            assertEquals(2, streams.capacity("hunger-games", 100));
+            assertEquals(2, streams.capacity("limbo", 100));
             assertEquals(0, streams.capacity("missing", 100));
-            assertEquals(0, streams.capacity("hunger-games", -1));
+            assertEquals(0, streams.capacity("limbo", -1));
         }
     }
 

@@ -66,7 +66,6 @@ public final class UpdatePlanner {
             final eu.nordtal.season.stewardagent.plugin.PluginDirectory plugins,
             final List<String> scope,
             final List<String> holds,
-            final List<String> resting,
             final Instant evaluatedAt,
             final boolean freshLocalDigests) {
         final AgentWire.Topology topology = containers.topology();
@@ -82,7 +81,6 @@ public final class UpdatePlanner {
                 topology,
                 scope,
                 holds,
-                resting,
                 missingSecrets,
                 Release.ownVersion(),
                 evaluatedAt,
@@ -97,7 +95,6 @@ public final class UpdatePlanner {
             final AgentWire.Topology topology,
             final List<String> scope,
             final List<String> holds,
-            final List<String> resting,
             final List<Work.Finding> missingSecrets,
             final @Nullable String ownVersion,
             final Instant evaluatedAt,
@@ -113,10 +110,8 @@ public final class UpdatePlanner {
                 .without(holds)
                 .with(missingSecrets);
         final List<String> foreignAll = ForeignImages.foreign(topology);
-        final List<String> foreign = Kinds.renewed(
-                ForeignImages.staleForeign(topology, images),
-                normalizedScope,
-                Stream.concat(holds.stream(), resting.stream()).toList());
+        final List<String> foreign =
+                Kinds.renewed(ForeignImages.staleForeign(topology, images), normalizedScope, holds);
         final Release.Standing standing = Release.of(unheldPlan.seasonTag(), ownVersion);
         final List<UpdatePreviewWire.LocalReplacement> localReplacements = LocalBuilds.replacements(
                 images,

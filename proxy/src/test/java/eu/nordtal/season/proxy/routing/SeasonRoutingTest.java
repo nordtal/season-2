@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Where the season state puts a player, asserted in memory.
  *
- * Maintenance holds an admitted non-admin in {@code limbo}; the server of the active mode takes everybody else.
+ * Maintenance holds an admitted non-admin in {@code limbo}; the SMP server takes everybody else.
  */
 class SeasonRoutingTest {
 
@@ -35,56 +35,39 @@ class SeasonRoutingTest {
     private static final SeasonState CLOSED = new SeasonState(null, false, SeasonMode.SMP);
     private static final SeasonState COUNTDOWN = new SeasonState(NOW.plus(Duration.ofDays(2)), false, SeasonMode.SMP);
     private static final SeasonState SMP = new SeasonState(NOW.minus(Duration.ofDays(1)), false, SeasonMode.SMP);
-    private static final SeasonState HUNGER_GAMES = SMP.withMode(SeasonMode.HUNGER_GAMES);
     private static final SeasonState MAINTENANCE = SMP.withMaintenance(true);
 
     /** What a healthy proxy has registered. */
-    private static final Set<String> ALL = Set.of("limbo", "hunger-games", "smp");
+    private static final Set<String> ALL = Set.of("limbo", "smp");
 
-    private final SeasonRouting routing =
-            new SeasonRouting(new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp"));
+    private final SeasonRouting routing = new SeasonRouting(new NetworkServers("limbo", "limbo-standby", "smp"));
 
     // the servers
 
     @Test
-    void eachModeHasItsOwnServer() {
-        final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
-
-        assertEquals("hunger-games", servers.forMode(SeasonMode.HUNGER_GAMES));
-        assertEquals("smp", servers.forMode(SeasonMode.SMP));
-    }
-
-    @Test
     void aBlankServerNameIsRejectedWhereItIsCheapToNotice() {
-        assertThrows(
-                IllegalArgumentException.class, () -> new NetworkServers("", "limbo-standby", "hunger-games", "smp"));
-        assertThrows(IllegalArgumentException.class, () -> new NetworkServers("limbo", "limbo-standby", " ", "smp"));
+        assertThrows(IllegalArgumentException.class, () -> new NetworkServers("", "limbo-standby", "smp"));
+        assertThrows(IllegalArgumentException.class, () -> new NetworkServers("limbo", "limbo-standby", " "));
     }
 
     @Test
-    void theNamesAreConfigurableEvenThoughTheMappingIsNot() {
-        // velocity.toml chooses the names; which mode uses which is fixed.
-        final NetworkServers renamed = new NetworkServers("wait", "wait-standby", "hg", "survival");
+    void theServerNamesAreConfigurable() {
+        final NetworkServers renamed = new NetworkServers("wait", "wait-standby", "survival");
 
-        assertEquals("hg", renamed.forMode(SeasonMode.HUNGER_GAMES));
-        assertEquals("survival", renamed.forMode(SeasonMode.SMP));
+        assertEquals("wait", renamed.limbo());
+        assertEquals("wait-standby", renamed.limboStandby());
+        assertEquals("survival", renamed.smp());
     }
 
     // a change of the season state
 
     @Test
-    void aMemberWithAccessGoesToTheServerOfTheActiveMode() {
+    void aMemberWithAccessGoesToTheSmpServer() {
         assertEquals(RouteDecision.connectTo("smp"), routing.decide(member(SMP, true), ALL, NOW));
-        assertEquals(RouteDecision.connectTo("hunger-games"), routing.decide(member(HUNGER_GAMES, true), ALL, NOW));
     }
 
     @Test
-    void hungerGamesTakesEveryLinkedMemberWithNothingBought() {
-        assertEquals(RouteDecision.connectTo("hunger-games"), routing.decide(member(HUNGER_GAMES, false), ALL, NOW));
-    }
-
-    @Test
-    void aSwitchToSmpDisconnectsAPlayerWithoutAccessAndNeverRedirectsThem() {
+    void aPlayerWithoutAccessIsRefusedAndNeverRedirected() {
         // Not having bought access does not end by waiting.
         assertEquals(RouteDecision.of(Action.REFUSE_NO_ACCESS), routing.decide(member(SMP, false), ALL, NOW));
     }
@@ -92,14 +75,11 @@ class SeasonRoutingTest {
     @Test
     void aPlainMemberInMaintenanceIsSentToLimboRatherThanRefused() {
         assertEquals(RouteDecision.connectTo("limbo"), routing.decide(member(MAINTENANCE, true), ALL, NOW));
-        assertEquals(
-                RouteDecision.connectTo("limbo"),
-                routing.decide(member(MAINTENANCE.withMode(SeasonMode.HUNGER_GAMES), false), ALL, NOW));
     }
 
     @Test
     void anAdminStaysWhereTheAdminIs() {
-        for (final SeasonState season : new SeasonState[] {CLOSED, COUNTDOWN, SMP, HUNGER_GAMES, MAINTENANCE}) {
+        for (final SeasonState season : new SeasonState[] {CLOSED, COUNTDOWN, SMP, MAINTENANCE}) {
             assertEquals(RouteDecision.of(Action.STAY), routing.decide(admin(season), ALL, NOW), season.toString());
         }
     }
@@ -126,7 +106,7 @@ class SeasonRoutingTest {
     void maintenanceWithoutAWaitingRoomHasItsOwnScreen() {
         assertEquals(
                 RouteDecision.of(Action.REFUSE_MAINTENANCE_UNAVAILABLE),
-                routing.decide(member(MAINTENANCE, true), Set.of("smp", "hunger-games"), NOW));
+                routing.decide(member(MAINTENANCE, true), Set.of("smp"), NOW));
     }
 
     @Test
@@ -161,7 +141,7 @@ class SeasonRoutingTest {
     @Test
     void everyLoginLandsInTheWaitingRoomWhateverTheSeason() {
         // velocity.toml's own list would skip the pack.
-        for (final SeasonState season : new SeasonState[] {SMP, HUNGER_GAMES, MAINTENANCE, CLOSED}) {
+        for (final SeasonState season : new SeasonState[] {SMP, MAINTENANCE, CLOSED}) {
             for (final boolean admin : new boolean[] {false, true}) {
                 assertEquals(
                         RouteDecision.connectTo("limbo"),
@@ -172,12 +152,10 @@ class SeasonRoutingTest {
     }
 
     @Test
-    void anAdminWithoutAWaitingRoomGoesStraightToTheServerOfTheMode() {
+    void anAdminWithoutAWaitingRoomGoesStraightToTheSmpServer() {
         // If a missing limbo locked admins out, nobody could register one.
         assertEquals(RouteDecision.connectTo("smp"), routing.decideInitial(MAINTENANCE, true, Set.of("smp")));
-        assertEquals(
-                RouteDecision.connectTo("hunger-games"),
-                routing.decideInitial(HUNGER_GAMES, true, Set.of("smp", "hunger-games")));
+        assertEquals(RouteDecision.connectTo("smp"), routing.decideInitial(SMP, true, Set.of("smp")));
     }
 
     @Test
@@ -192,11 +170,9 @@ class SeasonRoutingTest {
     // the release through the gate
 
     @Test
-    void aReleaseGoesToTheServerOfTheActiveModeAdminsIncluded() {
-        // After a mode switch the release goes to the new mode, not to the server the player came from.
-        assertEquals(
-                RouteDecision.connectTo("hunger-games"), routing.decideRelease(member(HUNGER_GAMES, false), ALL, NOW));
-        assertEquals(RouteDecision.connectTo("hunger-games"), routing.decideRelease(admin(HUNGER_GAMES), ALL, NOW));
+    void aReleaseGoesToTheSmpServerAdminsIncluded() {
+        assertEquals(RouteDecision.connectTo("smp"), routing.decideRelease(member(SMP, true), ALL, NOW));
+        assertEquals(RouteDecision.connectTo("smp"), routing.decideRelease(admin(SMP), ALL, NOW));
         assertEquals(RouteDecision.connectTo("smp"), routing.decideRelease(admin(MAINTENANCE), ALL, NOW));
     }
 
@@ -226,10 +202,10 @@ class SeasonRoutingTest {
     }
 
     @Test
-    void aReleaseWithoutTheAccessOfThePlayerFollowsMaintenanceAndTheMode() {
+    void aReleaseWithoutTheAccessOfThePlayerFollowsMaintenance() {
         assertEquals(RouteDecision.of(Action.STAY), routing.decideRemembered(MAINTENANCE, false, ALL));
         assertEquals(RouteDecision.connectTo("smp"), routing.decideRemembered(MAINTENANCE, true, ALL));
-        assertEquals(RouteDecision.connectTo("hunger-games"), routing.decideRemembered(HUNGER_GAMES, false, ALL));
+        assertEquals(RouteDecision.connectTo("smp"), routing.decideRemembered(SMP, false, ALL));
         assertEquals(RouteDecision.of(Action.REFUSE_NO_SERVER), routing.decideRemembered(SMP, false, Set.of("limbo")));
     }
 

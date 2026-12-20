@@ -15,7 +15,6 @@ import eu.nordtal.season.stewardagent.apply.ApplyResult;
 import eu.nordtal.season.stewardagent.plan.UpdatePlan;
 import eu.nordtal.season.stewardagent.plan.Work;
 import eu.nordtal.season.stewardagent.schema.Schema;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -78,7 +77,6 @@ final class Kinds {
             AgentWire.Topology topology,
             List<String> scope,
             List<String> holds,
-            List<String> resting,
             List<String> foreign,
             List<Work.Finding> missingSecrets,
             PreconditionStore.@Nullable Bound bound) {}
@@ -97,14 +95,10 @@ final class Kinds {
                 .without(holds)
                 .with(missingSecrets);
         recordResolveFacts(record, resolving, holds, scope, plan, planned);
-        final List<String> resting = runner.resting();
-        final List<String> foreign = renewed(
-                ForeignImages.staleForeign(topology, images),
-                scope,
-                Stream.concat(holds.stream(), resting.stream()).toList());
+        final List<String> foreign = renewed(ForeignImages.staleForeign(topology, images), scope, holds);
         final PreconditionStore.@Nullable Bound bound = boundPrecondition(runner, request);
-        final UpdateContext ctx = updateContext(
-                fullPlan, plan, planned, images, topology, scope, holds, resting, foreign, missingSecrets, bound);
+        final UpdateContext ctx =
+                updateContext(fullPlan, plan, planned, images, topology, scope, holds, foreign, missingSecrets, bound);
         if (refusedUpdate(runner, request, ctx, resolving)) {
             return failed();
         }
@@ -119,13 +113,11 @@ final class Kinds {
         if (!planned.isWork() && foreign.isEmpty()) {
             return movingNothing(runner, request.id(), plan, packChange.orElse(null), packDeferred, record);
         }
-        final List<String> awake = awake(planned.moving(), resting);
-        final boolean onlyResting = !planned.moving().isEmpty() && awake.isEmpty() && foreign.isEmpty();
+        final List<String> moving = planned.moving();
         final Run.Payload payload = updatePayload(
-                runner, request.id(), plan, planned, resting, awake.isEmpty(), progress, record, packDeferred, bound);
+                runner, request.id(), plan, planned, moving.isEmpty(), progress, record, packDeferred, bound);
         final Run.Plan runPlan = Run.Plan.of(
-                        awake, pruningImages(runner.containers, payload, record), true, Runner.Doubt.FAILS_THE_RUN)
-                .announced(!onlyResting)
+                        moving, pruningImages(runner.containers, payload, record), true, Runner.Doubt.FAILS_THE_RUN)
                 .renewing(planned.services(), images, foreign, plan.hasFailures());
         return Planned.plan(runPlan).withPackChange(packChange.orElse(null));
     }
@@ -143,12 +135,11 @@ final class Kinds {
             final AgentWire.Topology topology,
             final List<String> scope,
             final List<String> holds,
-            final List<String> resting,
             final List<String> foreign,
             final List<Work.Finding> missingSecrets,
             final PreconditionStore.@Nullable Bound bound) {
         return new UpdateContext(
-                fullPlan, plan, planned, images, topology, scope, holds, resting, foreign, missingSecrets, bound);
+                fullPlan, plan, planned, images, topology, scope, holds, foreign, missingSecrets, bound);
     }
 
     private static void recordResolveFacts(
@@ -174,7 +165,6 @@ final class Kinds {
                     ctx.topology(),
                     ctx.scope(),
                     ctx.holds(),
-                    ctx.resting(),
                     ctx.missingSecrets(),
                     runner.waiting.now(),
                     Release.ownVersion(),
@@ -208,7 +198,6 @@ final class Kinds {
             final long runId,
             final UpdatePlan plan,
             final Work planned,
-            final List<String> resting,
             final boolean noneStopped,
             final Consumer<RunStage> progress,
             final Steps record,
@@ -220,7 +209,6 @@ final class Kinds {
                     runId,
                     plan,
                     planned,
-                    resting,
                     noneStopped,
                     progress,
                     record,
@@ -260,10 +248,6 @@ final class Kinds {
                         .filter(service -> scope.isEmpty() || scope.contains(service))
                         .toList(),
                 RunStep.Reason.HELD);
-    }
-
-    private static List<String> awake(final List<String> moving, final List<String> resting) {
-        return moving.stream().filter(service -> !resting.contains(service)).toList();
     }
 
     static List<String> renewed(final List<String> stale, final List<String> scope, final List<String> holds) {
@@ -416,7 +400,6 @@ final class Kinds {
             final long runId,
             final UpdatePlan plan,
             final Work planned,
-            final List<String> resting,
             final boolean noneStopped,
             final Consumer<RunStage> progress,
             final Steps record,
@@ -427,9 +410,7 @@ final class Kinds {
             final boolean packChanged = migrate(runner, runId, record, packDeferred);
             final ApplyResult result = Runs.apply(
                     runner.config, runner.environment, runner.topology(), plan, runner.plugins, pinnedLocalJars);
-            final List<String> installed = new ArrayList<>(state.services());
-            installed.addAll(resting);
-            Installed.record(record, planned, result, installed);
+            Installed.record(record, planned, result, state.services());
             return new Run.Done(result.hasFailures(), () -> {}, List.of(), noneStopped && packChanged);
         };
     }
@@ -438,10 +419,7 @@ final class Kinds {
         final List<String> holds = runner.held();
         final List<String> scope = runner.directory.scopeOf(request.id());
         final List<String> servers = runner.servers();
-        // A resting server is stopped by the mode, and a restart wakes none.
-        final List<String> resting = runner.resting();
-        final List<String> restarted = Runner.restarted(
-                servers, scope, Stream.concat(holds.stream(), resting.stream()).toList());
+        final List<String> restarted = Runner.restarted(servers, scope, holds);
         if (restarted.isEmpty()) {
             if (scope.isEmpty()) {
                 record.ended(RunStep.Kind.SCOPE, null, RunStep.Outcome.SKIPPED, RunStep.Reason.HELD);
@@ -638,25 +616,15 @@ final class Kinds {
             return failed();
         }
         final List<String> holds = runner.held();
-        // Recreating a resting server would start it, which only a start or a switch does.
-        final List<String> resting = runner.resting();
         final List<String> ours = scope.stream()
                 .filter(recreatable::contains)
                 .filter(service -> !holds.contains(service))
-                .filter(service -> !resting.contains(service))
                 .toList();
         final List<String> theirs = foreign.stream()
                 .filter(scope::contains)
                 .filter(service -> !holds.contains(service))
                 .toList();
         skipped(record, scope.stream().filter(holds::contains).toList(), RunStep.Reason.HELD);
-        skipped(
-                record,
-                scope.stream()
-                        .filter(resting::contains)
-                        .filter(service -> !holds.contains(service))
-                        .toList(),
-                RunStep.Reason.NOT_IN_SCOPE);
         if (ours.isEmpty() && theirs.isEmpty()) {
             return Planned.outcome(Outcome.at(RunStage.NOTHING_TO_DO));
         }

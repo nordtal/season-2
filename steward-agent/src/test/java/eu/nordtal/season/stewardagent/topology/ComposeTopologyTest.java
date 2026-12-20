@@ -26,16 +26,16 @@ class ComposeTopologyTest {
               "smp": {"image": "mc", "labels": {"eu.nordtal.backup": "stop"}, "volumes": [
                 {"type": "bind", "source": "/srv/n/mc-smp", "target": "/data"},
                 {"type": "bind", "source": "/srv/n/mc-smp-plugins", "target": "/data/plugins"}]},
-              "hunger-games": {"image": "mc", "volumes": [
-                {"type": "bind", "source": "/srv/n/mc-hunger-games-plugins", "target": "/data/plugins"}]},
+              "limbo": {"image": "mc", "volumes": [
+                {"type": "bind", "source": "/srv/n/mc-limbo-plugins", "target": "/data/plugins"}]},
               "discord-bot": {"image": "bot", "volumes": [
                 {"type": "volume", "source": "bot-config", "target": "/app/config"}]},
               "steward-agent": {"image": "agent", "volumes": [
                 {"type": "bind", "source": "/srv/n/mc-smp-plugins", "target": "/volumes/smp/plugins"},
                 {"type": "bind", "source": "/srv/n/mc-smp", "target": "/backup-sources/nordtal-s2_mc-smp"},
                 {"type": "bind", "source": "/srv/n/mc-smp-plugins", "target": "/backup-sources/nordtal-s2_mc-smp-plugins"},
-                {"type": "bind", "source": "/srv/n/mc-hunger-games-plugins",
-                 "target": "/backup-sources/nordtal-s2_mc-hunger-games-plugins"},
+                {"type": "bind", "source": "/srv/n/mc-limbo-plugins",
+                 "target": "/backup-sources/nordtal-s2_mc-limbo-plugins"},
                 {"type": "volume", "source": "bot-config", "target": "/backup-sources/nordtal-s2_bot-config"}]}
             }
             """;
@@ -47,7 +47,7 @@ class ComposeTopologyTest {
     void aSavedVolumeNamesTheServicesThatRunOnItAndNeverTheAgent() {
         assertEquals(List.of("smp"), topology.usersOf("nordtal-s2_mc-smp"));
         assertEquals(List.of("smp"), topology.usersOf("nordtal-s2_mc-smp-plugins"));
-        assertEquals(List.of("hunger-games"), topology.usersOf("nordtal-s2_mc-hunger-games-plugins"));
+        assertEquals(List.of("limbo"), topology.usersOf("nordtal-s2_mc-limbo-plugins"));
         assertEquals(List.of("discord-bot"), topology.usersOf("nordtal-s2_bot-config"));
     }
 

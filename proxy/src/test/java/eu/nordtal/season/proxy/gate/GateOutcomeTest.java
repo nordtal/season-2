@@ -17,7 +17,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-/** The gate's order, asserted over every opening, mode and maintenance flag of the season. */
+/** The gate's order, asserted over every opening and maintenance flag of the season. */
 class GateOutcomeTest {
 
     private static final UUID PLAYER = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -29,7 +29,6 @@ class GateOutcomeTest {
     private static final SeasonState CLOSED = new SeasonState(null, false, SeasonMode.SMP);
     private static final SeasonState COUNTDOWN = new SeasonState(AHEAD, false, SeasonMode.SMP);
     private static final SeasonState SMP = new SeasonState(PAST, false, SeasonMode.SMP);
-    private static final SeasonState HUNGER_GAMES = new SeasonState(PAST, false, SeasonMode.HUNGER_GAMES);
 
     // the whole table at once
 
@@ -38,16 +37,9 @@ class GateOutcomeTest {
         // One row per season: member without anything bought, member with a running period, admin.
         row(CLOSED, GateOutcome.CLOSED, GateOutcome.CLOSED, GateOutcome.ALLOW);
         row(COUNTDOWN, GateOutcome.COUNTDOWN_BUY, GateOutcome.COUNTDOWN_READY, GateOutcome.ALLOW);
-        row(COUNTDOWN.withMode(SeasonMode.HUNGER_GAMES), ready(), ready(), GateOutcome.ALLOW);
         row(SMP, GateOutcome.NO_ACCESS, GateOutcome.ALLOW, GateOutcome.ALLOW);
-        row(HUNGER_GAMES, GateOutcome.ALLOW, GateOutcome.ALLOW, GateOutcome.ALLOW);
         row(SMP.withMaintenance(true), GateOutcome.NO_ACCESS, GateOutcome.ALLOW, GateOutcome.ALLOW);
-        row(HUNGER_GAMES.withMaintenance(true), GateOutcome.ALLOW, GateOutcome.ALLOW, GateOutcome.ALLOW);
         row(CLOSED.withMaintenance(true), GateOutcome.CLOSED, GateOutcome.CLOSED, GateOutcome.ALLOW);
-    }
-
-    private static GateOutcome ready() {
-        return GateOutcome.COUNTDOWN_READY;
     }
 
     private static void row(
@@ -98,7 +90,6 @@ class GateOutcomeTest {
     @Test
     void aSeasonWithoutALaunchDateShowsTheClosedScreen() {
         assertEquals(GateOutcome.CLOSED, of(member(CLOSED, true)));
-        assertEquals(GateOutcome.CLOSED, of(member(CLOSED.withMode(SeasonMode.HUNGER_GAMES), false)));
     }
 
     @Test
@@ -144,11 +135,10 @@ class GateOutcomeTest {
         assertFalse(GateOutcome.ALLOW.beforeLaunch());
     }
 
-    // the mode
+    // access
 
     @Test
-    void hungerGamesAdmitsEveryLinkedMemberAndSmpAsksForAccess() {
-        assertEquals(GateOutcome.ALLOW, of(member(HUNGER_GAMES, false)));
+    void smpAsksForActiveAccess() {
         assertEquals(GateOutcome.NO_ACCESS, of(member(SMP, false)));
         assertEquals(GateOutcome.ALLOW, of(member(SMP, true)));
     }
@@ -223,7 +213,7 @@ class GateOutcomeTest {
 
     @Test
     void aFullNetworkRefusesAMemberTheTableWouldAdmit() {
-        assertEquals(GateOutcome.FULL, GateOutcome.of(member(HUNGER_GAMES, false), NOW, 20, 20));
+        assertEquals(GateOutcome.FULL, GateOutcome.of(member(SMP, true), NOW, 20, 20));
         assertEquals(GateOutcome.FULL, GateOutcome.of(member(SMP, true), NOW, 21, 20));
     }
 
@@ -275,15 +265,7 @@ class GateOutcomeTest {
     // helpers
 
     private static List<SeasonState> seasons() {
-        return List.of(
-                CLOSED,
-                COUNTDOWN,
-                COUNTDOWN.withMode(SeasonMode.HUNGER_GAMES),
-                SMP,
-                HUNGER_GAMES,
-                SMP.withMaintenance(true),
-                HUNGER_GAMES.withMaintenance(true),
-                CLOSED.withMaintenance(true));
+        return List.of(CLOSED, COUNTDOWN, SMP, SMP.withMaintenance(true), CLOSED.withMaintenance(true));
     }
 
     private static GateOutcome of(final AccessState state) {

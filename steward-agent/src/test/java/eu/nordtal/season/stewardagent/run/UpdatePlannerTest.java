@@ -66,7 +66,6 @@ class UpdatePlannerTest {
                 List.of(),
                 List.of("smp"),
                 List.of(),
-                List.of(),
                 "0.17.0",
                 Instant.parse("2026-12-06T08:05:00Z"),
                 "res-1",
@@ -109,7 +108,6 @@ class UpdatePlannerTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
                 "0.17.0",
                 Instant.parse("2026-12-06T08:05:00Z"),
                 "res-1",
@@ -141,7 +139,6 @@ class UpdatePlannerTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                List.of(),
                 "0.17.0",
                 Instant.parse("2026-12-06T08:05:00Z"),
                 "res-1",
@@ -170,17 +167,7 @@ class UpdatePlannerTest {
         final ImageResult images = ImageResult.of(Map.of("smp", ImageResult.State.UP_TO_DATE));
 
         final UpdatePlanner.Evaluation eval = UpdatePlanner.evaluate(
-                plan,
-                images,
-                TOPOLOGY,
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(),
-                "0.17.0",
-                Instant.EPOCH,
-                "r1",
-                Map.of());
+                plan, images, TOPOLOGY, List.of(), List.of(), List.of(), "0.17.0", Instant.EPOCH, "r1", Map.of());
 
         assertEquals(UpdatePreviewWire.Coverage.INCOMPLETE, eval.preview().coverage());
         assertTrue(eval.preview().findings().stream().anyMatch(finding -> "MOUNT_MISSING".equals(finding.reason())));
@@ -233,7 +220,6 @@ class UpdatePlannerTest {
                 images,
                 TOPOLOGY,
                 List.of("smp"),
-                List.of(),
                 List.of(),
                 List.of(),
                 "0.17.0",

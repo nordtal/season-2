@@ -1,7 +1,6 @@
 package eu.nordtal.season.stewardagent.run;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.time.Backoff;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.InboxStatus;
@@ -22,6 +21,7 @@ import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateRequest;
 import eu.nordtal.season.internalapi.agent.RuntimeResult;
+import eu.nordtal.season.internalapi.agent.Topology;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -55,7 +55,7 @@ final class LiveSwap {
     /** Carries the swap out within the planner, since nothing stops, and answers with how it ended. */
     static Kinds.Planned carryOut(
             final Runner runner, final UpdateRequest request, final Consumer<RunStage> progress, final Steps record) {
-        final String smp = SeasonMode.SMP.server();
+        final String smp = Topology.SMP;
         final PublishedPackStore packs = PublishedPackStore.using(runner.database.dataSource());
         final PackOfferStore offers = PackOfferStore.using(runner.database.dataSource());
         final StewardRequest.LiveSwap payload = payloadOf(runner, request.id());
@@ -97,7 +97,10 @@ final class LiveSwap {
             return Kinds.Planned.outcome(Outcome.at(RunStage.NOTHING_TO_DO));
         }
         final RuntimeResult runtime = runner.containers.runtime();
-        if (!ModeServers.isRunning(runtime, smp)) {
+        final boolean smpRunning = runtime.service(smp)
+                .map(state -> "running".equalsIgnoreCase(state.status()))
+                .orElse(false);
+        if (!smpRunning) {
             record.ended(RunStep.Kind.SCOPE, smp, RunStep.Outcome.SKIPPED, RunStep.Reason.NO_CONTAINER);
             return Kinds.Planned.outcome(Outcome.at(RunStage.NOTHING_TO_DO));
         }

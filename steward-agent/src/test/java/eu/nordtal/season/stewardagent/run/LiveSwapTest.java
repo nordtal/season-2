@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.inbox.Inbox;
@@ -15,7 +14,6 @@ import eu.nordtal.season.database.pack.PackOfferStore.Offer;
 import eu.nordtal.season.database.pack.PublishedPackStore;
 import eu.nordtal.season.database.pack.PublishedPackStore.Kind;
 import eu.nordtal.season.database.pack.PublishedPackStore.Publication;
-import eu.nordtal.season.database.season.SeasonDirectory;
 import eu.nordtal.season.database.update.RunStage;
 import eu.nordtal.season.database.update.UpdateDirectory;
 import eu.nordtal.season.database.update.UpdateKind;
@@ -27,7 +25,6 @@ import eu.nordtal.season.stewardagent.config.RunSpec;
 import eu.nordtal.season.stewardagent.schema.Schema;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -85,11 +82,6 @@ class LiveSwapTest {
                 "steward-test");
         directory = Schema.updates(database);
         final Waiting waiting = driven();
-        final SeasonDirectory season = SeasonDirectory.using(
-                database.dataSource(), ((java.time.InstantSource) waiting::now).withZone(ZoneOffset.UTC));
-        if (season.state().mode() != SeasonMode.SMP) {
-            season.setMode(SeasonMode.SMP, Actor.HOST, null);
-        }
         PackOfferStore.using(database.dataSource())
                 .registerGeneration(UUID.randomUUID(), PackOfferStore.CURRENT_EFFECT_VERSION, waiting.now());
         runner = new Runner(

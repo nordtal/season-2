@@ -78,7 +78,7 @@ class AccessQueueTest {
     @Test
     void otherServersAreNotQueued() {
         assertTrue(queue.mayGo(FIRST, "smp"));
-        assertTrue(queue.mayGo(SECOND, "hunger-games"));
+        assertTrue(queue.mayGo(SECOND, "other"));
         assertFalse(queue.isWaiting());
     }
 }

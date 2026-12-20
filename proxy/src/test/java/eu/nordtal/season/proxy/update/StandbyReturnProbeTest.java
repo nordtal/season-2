@@ -156,7 +156,7 @@ class StandbyReturnProbeTest {
                 LOG,
                 eu.nordtal.season.proxy.ProxyRenderer.RENDERER,
                 new eu.nordtal.season.proxy.gate.LoginRoster(),
-                new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp"),
+                new NetworkServers("limbo", "limbo-standby", "smp"),
                 eu.nordtal.season.database.update.RunRecorder.NONE);
     }
 

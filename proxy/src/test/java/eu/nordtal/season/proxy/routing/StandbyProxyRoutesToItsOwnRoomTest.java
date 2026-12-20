@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
  */
 class StandbyProxyRoutesToItsOwnRoomTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
-    private static final Set<String> BOTH = Set.of("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
+    private static final Set<String> BOTH = Set.of("limbo", "limbo-standby", "smp");
 
     @Test
     void theStandbyPrefersItsOwnRoom() {

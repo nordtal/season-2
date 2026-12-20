@@ -93,7 +93,7 @@ class ReleaseReturnIntegrationTest {
         updates.recorder().begin(run, RunStep.Kind.PLAYERS_MOVED, null);
         updates.recorder().moved(run, "smp", "limbo-standby", 1);
         updates.recorder().rememberMove(run, uuid, "smp", "limbo-standby", false);
-        final var servers = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+        final var servers = new NetworkServers("limbo", "limbo-standby", "smp");
         final var routing = new SeasonRouting(servers);
         final var roster = new LoginRoster();
         final var logger = NOPLogger.NOP_LOGGER;

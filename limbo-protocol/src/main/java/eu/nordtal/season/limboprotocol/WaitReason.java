@@ -11,7 +11,7 @@ public enum WaitReason {
     /** The resource pack is offered and not applied yet. */
     PACK,
 
-    /** The server of the active game mode is not registered or refuses the connection. */
+    /** The {@code smp} server is not registered or refuses the connection. */
     BACKEND,
 
     /** The network is under maintenance and the player is not an admin. */
@@ -19,9 +19,6 @@ public enum WaitReason {
 
     /** An update run has stopped the backend of the player. The proxy reads this from the update row. */
     UPDATE,
-
-    /** A game mode switch moves every player, admins included, until the new mode's server runs. */
-    SWITCH,
 
     /**
      * An admin stopped the backend of the player. The proxy sends the player on when the backend accepts connections.

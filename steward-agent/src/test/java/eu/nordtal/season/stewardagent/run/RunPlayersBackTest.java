@@ -42,8 +42,7 @@ import org.junit.jupiter.api.Test;
  */
 class RunPlayersBackTest {
 
-    private final FakeContainers containers =
-            new FakeContainers().running("smp", "hunger-games", "discord-bot", "limbo");
+    private final FakeContainers containers = new FakeContainers().running("smp", "other", "discord-bot", "limbo");
     private final List<RunStage> progress = new ArrayList<>();
 
     /** Runs on every sleep while players back is open, with the number of that sleep, as the proxy's waiting room. */
@@ -279,15 +278,15 @@ class RunPlayersBackTest {
     @Test
     void aPlayerAHeldServiceKeepsInLimboHidesNoLossOfAnother() {
         maintenance();
-        final UpdateRequest request = claimed(UpdateKind.RESTART, List.of("smp", "hunger-games"));
+        final UpdateRequest request = claimed(UpdateKind.RESTART, List.of("smp", "other"));
         final UUID quit = online("smp");
-        final UUID kept = online("hunger-games");
+        final UUID kept = online("other");
         containers.watcher = call -> {
             if (call.equals("stop:smp-container")) {
                 directory.recorder().moved(request.id(), "smp", "limbo", 1);
-                directory.recorder().moved(request.id(), "hunger-games", "limbo", 1);
+                directory.recorder().moved(request.id(), "other", "limbo", 1);
                 // Held once the run has stopped it: its player waits in limbo on purpose, which says nothing of smp's.
-                directory.hold("hunger-games", Actor.HOST, null);
+                directory.hold("other", Actor.HOST, null);
                 where.remove(quit);
                 where.put(kept, "limbo");
             }

@@ -404,18 +404,17 @@ public final class WaitingBook {
      * Returns the decision for the player.
      * A release or a timeout ends the visit, so the next call returns {@code IDLE}.
      *
-     * @param hold what the season holds
-     * @param destination the server of the active mode
+     * @param maintenance whether maintenance holds non-admin players
+     * @param destination the SMP server
      */
     public WaitingDecision decide(
             final UUID uuid,
-            final SeasonHold hold,
+            final boolean maintenance,
             final boolean admin,
             final boolean destinationAvailable,
             final String destination,
             final boolean destinationUpdating,
             final boolean destinationHeld) {
-        Objects.requireNonNull(hold, "hold");
         final Session session = sessions.get(uuid);
         if (session == null) {
             return WaitingDecision.idle();
@@ -438,7 +437,7 @@ public final class WaitingBook {
                     && clock.instant().isBefore(session.backendDownUntil);
             final boolean available = destinationAvailable && !stillDown;
             final Optional<WaitReason> reason = LimboHold.reason(
-                    packSettled, hold, admin, role.isStandby(), available, destinationUpdating, destinationHeld);
+                    packSettled, maintenance, admin, role.isStandby(), available, destinationUpdating, destinationHeld);
             if (reason.isPresent()) {
                 session.settledAt = null;
                 // A player held back for another reason would otherwise keep the head of the queue.

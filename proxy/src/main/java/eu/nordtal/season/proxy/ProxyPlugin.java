@@ -494,7 +494,6 @@ public final class ProxyPlugin {
         packs.whenUpdating(evacuation::isMoving);
         packs.whenHeld(evacuation::isHeld);
         packs.whenProgressing(evacuation::progress);
-        packs.whenSwitching(evacuation::holdsEveryone);
         router.whenStopping(evacuation::isMoving);
         proxy.getEventManager()
                 .register(
@@ -508,7 +507,6 @@ public final class ProxyPlugin {
                                 logger,
                                 Waiting.on(clock),
                                 evacuation::isMoving));
-        evacuation.whenReleased(() -> scheduler.execute(packs::sweep));
         onlineWriter.whenHurrying(() -> restartWatch.isCountingDown() || evacuation.isAnyMoving());
         return new Updates(restartWatch, evacuation);
     }

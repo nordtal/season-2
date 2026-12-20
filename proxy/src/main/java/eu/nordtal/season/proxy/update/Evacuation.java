@@ -5,13 +5,10 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import eu.nordtal.season.common.time.Scheduler;
-import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.database.update.RunProgress;
 import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateDirectory;
-import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
-import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.proxy.NetworkServers;
 import java.time.Clock;
 import java.time.Duration;
@@ -34,27 +31,18 @@ import org.slf4j.Logger;
 /**
  * Moves the players of a server that an update run stops to the waiting room when the countdown reaches zero.
  * A move counts once it lands; a failed one is tried again after {@link #RETRY}, in the other room if it runs.
- * The sweep of the waiting room sends them back. A mode switch holds every player there until its target is up.
+ * The sweep of the waiting room sends them back.
  */
 public final class Evacuation {
 
     /** The wait before a failed move is tried again. */
     static final Duration RETRY = Duration.ofSeconds(2);
 
-    /**
-     * The run that moves the players, and where a mode switch takes them.
-     *
-     * @param switchTo the server a mode switch makes active, {@code null} for another run
-     */
-    private record Leg(long run, @Nullable String switchTo) {}
-
     private final ProxyServer proxy;
     private final Scheduler scheduler;
     private final Logger logger;
     private final UpdateDirectory updates;
     private final NetworkServers servers;
-
-    private final Clock clock;
 
     /** When this proxy started. */
     private final Instant started;
@@ -71,42 +59,13 @@ public final class Evacuation {
     private final Map<UUID, CompletableFuture<Void>> inFlight = new ConcurrentHashMap<>();
 
     /** The run whose moves are under way, {@code null} while no run moves anyone. */
-    private volatile @Nullable Leg leg;
+    private volatile @Nullable Long activeRun;
 
     /** How far the run that moves players is, held at its highest. */
     private volatile OptionalInt progress = OptionalInt.empty();
 
     /** The run {@link #progress} belongs to. */
     private long progressRun;
-
-    /** Snapshot of the proxy's applied switch hold and moving/held server sets. */
-    public record SwitchObservation(
-            boolean holdsEveryone,
-            @Nullable Long runId,
-            @Nullable String targetServer,
-            @Nullable Instant observedAt,
-            long revision,
-            boolean readFailed,
-            Set<String> movingServers,
-            Set<String> heldServers) {}
-
-    /** Whether a mode switch holds every player in the waiting room. */
-    private volatile boolean switching;
-
-    private volatile @Nullable Long activeSwitchRunId;
-    private volatile @Nullable String activeSwitchTarget;
-    private volatile @Nullable Instant lastSwitchObservedAt;
-    private volatile long switchRevision;
-    private volatile boolean lastSwitchReadFailed;
-
-    /** Runs when a mode switch stops holding the players. */
-    private volatile Runnable whenReleased = () -> {};
-
-    /** The switch run whose target {@link #target} is, {@code -1} for none. */
-    private long targetRun = -1;
-
-    /** The server that the switch run {@link #targetRun} makes active. */
-    private @Nullable String target;
 
     /** Whether the warning about the missing waiting room was logged. */
     private volatile boolean warnedAboutWaitingRoom;
@@ -125,31 +84,17 @@ public final class Evacuation {
         this.updates = Objects.requireNonNull(updates, "updates");
         this.servers = Objects.requireNonNull(servers, "servers");
         this.homecoming = Objects.requireNonNull(homecoming, "homecoming");
-        this.clock = Objects.requireNonNull(clock, "clock");
-        this.started = clock.instant();
+        this.started = Objects.requireNonNull(clock, "clock").instant();
     }
 
-    /** Sets the work that runs when a mode switch stops holding the players, such as a sweep. */
-    public void whenReleased(final Runnable released) {
-        this.whenReleased = Objects.requireNonNull(released, "released");
+    /** Returns the servers that an update run currently stops or is about to stop. */
+    public Set<String> movingServers() {
+        return moving;
     }
 
-    /** Returns whether a mode switch holds every player in the waiting room, admins included. */
-    public boolean holdsEveryone() {
-        return switching;
-    }
-
-    /** Returns the latest switch-hold and server-movement observation, keeping {@code observedAt} on read failure. */
-    public SwitchObservation switchObservation() {
-        return new SwitchObservation(
-                switching,
-                activeSwitchRunId,
-                activeSwitchTarget,
-                lastSwitchObservedAt,
-                switchRevision,
-                lastSwitchReadFailed,
-                moving,
-                held);
+    /** Returns the servers that an admin keeps stopped. */
+    public Set<String> heldServers() {
+        return held;
     }
 
     /** Returns whether an update run stops or has stopped the server. */
@@ -183,26 +128,19 @@ public final class Evacuation {
     /** Reads the update row and moves the players when the countdown has ended. It never throws. */
     public synchronized void check() {
         final Optional<UpdateRequest> running;
-        final Optional<UpdateRequest> lastSwitch;
         try {
             held = heldServices(updates.holds());
             running = updates.running();
-            lastSwitch = updates.lastStartedSwitch();
         } catch (final RuntimeException failure) {
-            lastSwitchReadFailed = true;
             logger.warn("update row unreadable, nobody moved", failure);
             return;
         }
         final List<RunProgress.Step> steps = steps(running);
-        followSwitch(lastSwitch.orElse(null), running, steps);
-        lastSwitchObservedAt = clock.instant();
-        lastSwitchReadFailed = false;
-        switchRevision++;
 
         final Set<String> next = notYetReplaced(imminent(running), steps);
         if (next.isEmpty()) {
             moving = Set.of();
-            leg = null;
+            activeRun = null;
             progress = OptionalInt.empty();
             warnedAboutWaitingRoom = false;
             return;
@@ -222,7 +160,7 @@ public final class Evacuation {
                         servers.limboStandby());
             }
             moving = Set.of();
-            leg = null;
+            activeRun = null;
             progress = OptionalInt.empty();
             return;
         }
@@ -232,68 +170,12 @@ public final class Evacuation {
         track(run, steps);
         if (startedByTheRun(started, run)) {
             // The proxy this one replaced moved the players already; the rooms may be gone by now.
-            leg = null;
+            activeRun = null;
             return;
         }
-        final Leg now = new Leg(run.id(), run.kind() == UpdateKind.SWITCH_MODE ? targetOf(run) : null);
-        leg = now;
+        final long now = run.id();
+        activeRun = now;
         evacuate(next, room, now);
-    }
-
-    /** Updates {@link #switching} from the newest switch run and runs {@link #whenReleased} when the hold ends. */
-    private void followSwitch(
-            final @Nullable UpdateRequest run,
-            final Optional<UpdateRequest> running,
-            final List<RunProgress.Step> runningSteps) {
-        final boolean before = switching;
-        final boolean now;
-        final @Nullable Long runId = run == null ? null : run.id();
-        final @Nullable String resolvedTarget;
-        if (run == null || run.status() != UpdateStatus.RUNNING) {
-            resolvedTarget = null;
-            now = ModeSwitch.holds(run, List.of(), "", clock.instant());
-        } else {
-            final boolean same = running.map(other -> other.id() == run.id()).orElse(false);
-            final List<RunProgress.Step> steps = same ? runningSteps : steps(Optional.of(run));
-            final String server = targetOf(run);
-            resolvedTarget = server;
-            now = server == null
-                    ? ModeSwitch.moving(run, clock.instant())
-                    : ModeSwitch.holds(run, steps, server, clock.instant());
-        }
-        switching = now;
-        activeSwitchRunId = now ? runId : null;
-        activeSwitchTarget = now ? resolvedTarget : null;
-        if (before && !now) {
-            logger.info("mode switch completed, waiting room released");
-            try {
-                whenReleased.run();
-            } catch (final RuntimeException failure) {
-                logger.warn("waiting room not released after mode switch", failure);
-            }
-        } else if (!before && now) {
-            logger.info("mode switch holding players: run={}", run == null ? -1 : run.id());
-        }
-    }
-
-    /** Returns the server that the switch run makes active, {@code null} while its request cannot be read. */
-    private @Nullable String targetOf(final UpdateRequest run) {
-        if (run.id() == targetRun) {
-            return target;
-        }
-        final Optional<StewardRequest> request;
-        try {
-            request = updates.requestOf(run.id());
-        } catch (final RuntimeException failure) {
-            logger.warn("mode switch target unreadable: run={}", run.id(), failure);
-            return null;
-        }
-        targetRun = run.id();
-        target = request.filter(StewardRequest.SwitchMode.class::isInstance)
-                .map(StewardRequest.SwitchMode.class::cast)
-                .map(sw -> sw.target().server())
-                .orElse(null);
-        return target;
     }
 
     /**
@@ -419,7 +301,7 @@ public final class Evacuation {
     }
 
     /** Moves every player on one of the servers to the waiting room. */
-    private void evacuate(final Set<String> backends, final String waitingRoom, final Leg now) {
+    private void evacuate(final Set<String> backends, final String waitingRoom, final long run) {
         final RegisteredServer limbo = proxy.getServer(waitingRoom).orElse(null);
         if (limbo == null) {
             logger.error("waiting room missing, nobody moved: services=\"{}\" waiting_room={}", backends, waitingRoom);
@@ -428,7 +310,7 @@ public final class Evacuation {
         for (final Player player : proxy.getAllPlayers()) {
             final String on = serverOf(player);
             if (on != null && backends.contains(on)) {
-                move(player, limbo, on, now);
+                move(player, limbo, on, run);
             }
         }
     }
@@ -439,9 +321,9 @@ public final class Evacuation {
      * @param waited the end of the failed move, held open until this try ends
      */
     private synchronized void retry(final Player player, final String failed, final CompletableFuture<Void> waited) {
-        final Leg now = leg;
+        final @Nullable Long run = activeRun;
         final String on = serverOf(player);
-        if (now == null || on == null || !player.isActive() || !moving.contains(on)) {
+        if (run == null || on == null || !player.isActive() || !moving.contains(on)) {
             release(player, waited);
             return;
         }
@@ -464,7 +346,7 @@ public final class Evacuation {
             return;
         }
         final var _ = ended.whenComplete((_, _) -> waited.complete(null));
-        connect(player, target, on, now, ended);
+        connect(player, target, on, run, ended);
     }
 
     /** Ends the wait for the player's move. */
@@ -486,12 +368,12 @@ public final class Evacuation {
      *
      * @param from the server the run stops under the player
      */
-    private void move(final Player player, final RegisteredServer room, final String from, final Leg now) {
+    private void move(final Player player, final RegisteredServer room, final String from, final long run) {
         final CompletableFuture<Void> ended = new CompletableFuture<>();
         if (inFlight.putIfAbsent(player.getUniqueId(), ended) != null) {
             return;
         }
-        connect(player, room, from, now, ended);
+        connect(player, room, from, run, ended);
     }
 
     /** Sends the connect whose end {@code ended} marks. */
@@ -499,16 +381,16 @@ public final class Evacuation {
             final Player player,
             final RegisteredServer room,
             final String from,
-            final Leg now,
+            final long run,
             final CompletableFuture<Void> ended) {
         final String name = room.getServerInfo().getName();
         try {
             final var _ = player.createConnectionRequest(room)
                     .connect()
                     .whenComplete((result, failure) ->
-                            offNetwork(() -> moveEnded(player, name, from, now, result, failure, ended)));
+                            offNetwork(() -> moveEnded(player, name, from, run, result, failure, ended)));
         } catch (final RuntimeException failure) {
-            moveEnded(player, name, from, now, null, failure, ended);
+            moveEnded(player, name, from, run, null, failure, ended);
         }
     }
 
@@ -526,14 +408,14 @@ public final class Evacuation {
             final Player player,
             final String room,
             final String from,
-            final Leg now,
+            final long run,
             final ConnectionRequestBuilder.@Nullable Result result,
             final @Nullable Throwable failure,
             final CompletableFuture<Void> ended) {
         boolean retried = false;
         try {
             if (failure == null && result != null && result.isSuccessful()) {
-                landed(player, room, from, now);
+                landed(player, room, from, run);
                 return;
             }
             if (failure != null) {
@@ -565,12 +447,12 @@ public final class Evacuation {
     }
 
     /** Tells the player why the run moved them and counts the move, once per run. */
-    private void landed(final Player player, final String room, final String from, final Leg now) {
-        if (!homecoming.movedOut(now.run(), player, from, room, now.switchTo())) {
+    private void landed(final Player player, final String room, final String from, final long run) {
+        if (!homecoming.movedOut(run, player, from, room)) {
             return;
         }
         logger.info(
                 "player moved into waiting room: player={} from={} waiting_room={}", player.getUsername(), from, room);
-        moved(now.run(), from, room, 1);
+        moved(run, from, room, 1);
     }
 }

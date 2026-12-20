@@ -1,6 +1,5 @@
 package eu.nordtal.season.proxy.update;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.messages.value.Occasion;
 import eu.nordtal.season.proxy.online.OnlineCounts;
@@ -77,7 +76,7 @@ public record RunShape(
      * @param on the server of the player, {@code null} while the player logs in
      */
     public boolean reaches(final @Nullable String on) {
-        return occasion != Occasion.PACK || SeasonMode.SMP.server().equals(on);
+        return occasion != Occasion.PACK || "smp".equals(on);
     }
 
     /**

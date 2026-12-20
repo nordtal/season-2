@@ -402,7 +402,10 @@ public final class Runner implements RequestRunner {
             case RESTORE -> Restores.restore(this, request, record);
             case ROLLBACK -> Rollbacks.plan(this, request, record);
             case INSTALL -> throw new IllegalStateException("a start-up install is written settled and never claimed");
-            case SWITCH_MODE -> ModeSwitch.plan(this, request, record);
+            case SWITCH_MODE -> {
+                record.ended(RunStep.Kind.SCOPE, null, RunStep.Outcome.FAILED, RunStep.Reason.UNKNOWN);
+                yield Kinds.failed();
+            }
             case LIVE_SWAP -> LiveSwap.carryOut(this, request, progress, record);
         };
     }
@@ -541,20 +544,6 @@ public final class Runner implements RequestRunner {
                 .filter(service -> !holds.contains(service))
                 .filter(service -> scope.isEmpty() || scope.contains(service))
                 .toList();
-    }
-
-    /**
-     * Returns the inactive mode's server while it is stopped, which no run wakes.
-     *
-     * An admin wakes it by hand with a start run, and a switch onto its mode does.
-     */
-    public List<String> resting() {
-        return ModeServers.resting(ModeServers.active(season()), containers.runtime());
-    }
-
-    /** Lets only the active mode's server run, once at the agent's start; see {@link ModeServers#reconcile}. */
-    public void restInactive() {
-        ModeServers.reconcile(this);
     }
 
     List<String> held() {

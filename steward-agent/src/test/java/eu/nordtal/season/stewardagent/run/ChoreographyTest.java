@@ -43,8 +43,7 @@ class ChoreographyTest {
                 "and when the run takes the waiting room too, the standby is the waiting room");
 
         assertEquals(
-                List.of(),
-                Choreography.standbysFor(DeclaredTopology.topology(), Set.of("hunger-games", "discord-bot")));
+                List.of(), Choreography.standbysFor(DeclaredTopology.topology(), Set.of("steward", "discord-bot")));
     }
 
     @Test

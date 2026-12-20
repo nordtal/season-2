@@ -43,7 +43,7 @@ class TarSnapshotsTest {
 
     private static final String VOLUME = "nordtal-s2_mc-smp";
 
-    private static final Set<String> IN_BACKUP = Set.of(VOLUME, "nordtal-s2_mc-limbo", "nordtal-s2_mc-hunger-games");
+    private static final Set<String> IN_BACKUP = Set.of(VOLUME, "nordtal-s2_mc-limbo", "nordtal-s2_mc-proxy");
 
     /** How long one save may take, as {@code backup.patience-minutes} says by default. */
     private static final Duration WALL = Duration.ofMinutes(30);
@@ -249,10 +249,10 @@ class TarSnapshotsTest {
 
     @Test
     void pruneKeepsTheNewestPerVolumeAndNeverMixesThem() throws IOException {
-        // Four nights of smp, three of limbo, two of hunger-games, oldest first, so an mtime fallback picks wrong.
+        // Four nights of smp, three of limbo, two of proxy, oldest first, so an mtime fallback picks wrong.
         archive("nordtal-s2_mc-smp", "20260910T044500Z", "20260911T044500Z", "20260912T044500Z", "20260913T044500Z");
         archive("nordtal-s2_mc-limbo", "20260911T044500Z", "20260912T044500Z", "20260913T044500Z");
-        archive("nordtal-s2_mc-hunger-games", "20260912T044500Z", "20260913T044500Z");
+        archive("nordtal-s2_mc-proxy", "20260912T044500Z", "20260913T044500Z");
         // A file of an operator in the same directory survives untouched.
         Files.writeString(outputRoot().resolve("README.txt"), "restore instructions");
 
@@ -265,13 +265,13 @@ class TarSnapshotsTest {
                         "nordtal-s2_mc-smp-20260910T044500Z.tar.zst",
                         "nordtal-s2_mc-smp-20260911T044500Z.tar.zst"),
                 sorted(removed),
-                "only the oldest of smp and limbo go; hunger-games is under the limit");
+                "only the oldest of smp and limbo go; proxy is under the limit");
         assertEquals(
                 List.of(
-                        "nordtal-s2_mc-hunger-games-20260912T044500Z.tar.zst",
-                        "nordtal-s2_mc-hunger-games-20260913T044500Z.tar.zst",
                         "nordtal-s2_mc-limbo-20260912T044500Z.tar.zst",
                         "nordtal-s2_mc-limbo-20260913T044500Z.tar.zst",
+                        "nordtal-s2_mc-proxy-20260912T044500Z.tar.zst",
+                        "nordtal-s2_mc-proxy-20260913T044500Z.tar.zst",
                         "nordtal-s2_mc-smp-20260912T044500Z.tar.zst",
                         "nordtal-s2_mc-smp-20260913T044500Z.tar.zst"),
                 archivesIn(outputRoot()),
@@ -305,7 +305,7 @@ class TarSnapshotsTest {
     @Test
     void aVolumeOutsideTheBackupAgesOutInsteadOfKeepingItsNewestArchives() throws IOException {
         archive("nordtal-s2_mc-smp", "20260912T044500Z", "20260913T044500Z");
-        archive("nordtal-s2_mc-proxy", "20260901T044500Z", "20260902T044500Z");
+        archive("nordtal-s2_mc-retired", "20260901T044500Z", "20260902T044500Z");
         dump("20260901T044500Z");
 
         final List<String> removed =
@@ -316,8 +316,12 @@ class TarSnapshotsTest {
                 dumpsIn(outputRoot()),
                 "the dump is always in the backup, so its newest is held however old");
         assertEquals(
-                List.of("nordtal-s2_mc-proxy-20260901T044500Z.tar.zst", "nordtal-s2_mc-proxy-20260902T044500Z.tar.zst"),
-                sorted(removed).stream().filter(name -> name.contains("proxy")).toList(),
+                List.of(
+                        "nordtal-s2_mc-retired-20260901T044500Z.tar.zst",
+                        "nordtal-s2_mc-retired-20260902T044500Z.tar.zst"),
+                sorted(removed).stream()
+                        .filter(name -> name.contains("retired"))
+                        .toList(),
                 "a week back on the calendar holds neither, and nothing keeps the newest for being the newest");
         assertTrue(archivesIn(outputRoot()).contains("nordtal-s2_mc-smp-20260913T044500Z.tar.zst"));
     }

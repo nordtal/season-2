@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 /** The live proxy answers only once its waiting room does, so the standby keeps its players until then. */
 class WaitingRoomsTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
 
     private final Driven clock = new Driven();
 

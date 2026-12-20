@@ -37,9 +37,7 @@ final class Rollbacks {
         final var topology = runner.topology();
         final UpdatePlan plan;
         try {
-            if (!topology.hasPlugins(service)
-                    || runner.held().contains(service)
-                    || runner.resting().contains(service)) {
+            if (!topology.hasPlugins(service) || runner.held().contains(service)) {
                 throw new IOException("The service must be active in the network and have a mounted plugins folder");
             }
             plan = resolve(runner, rollback, service);

@@ -154,7 +154,7 @@ public final class PlayerRouter implements SeasonWatch.ChangeListener {
     }
 
     /**
-     * Connects a player whom the pack station released to the server of the active mode, through the gate.
+     * Connects a player whom the pack station released to the SMP server, through the gate.
      * A refused player gets the screen of the refusal, and a player whom maintenance holds waits again.
      */
     public void releaseFromLimbo(final Player player) {
@@ -180,10 +180,10 @@ public final class PlayerRouter implements SeasonWatch.ChangeListener {
 
         switch (decision.action()) {
             case CONNECT -> {
-                final String modeDestination =
+                final String defaultDestination =
                         Objects.requireNonNull(decision.server(), "CONNECT always carries a server");
                 final String destination =
-                        seats.releaseTo(uuid, roster.isAdmin(uuid), modeDestination, available, routing.servers());
+                        seats.releaseTo(uuid, roster.isAdmin(uuid), defaultDestination, available, routing.servers());
                 connect(
                         player,
                         destination,
@@ -267,10 +267,6 @@ public final class PlayerRouter implements SeasonWatch.ChangeListener {
                 decision.action() == RouteDecision.Action.CONNECT || decision.action() == RouteDecision.Action.STAY;
         if (moves && packs.isHeld(uuid)) {
             packs.evaluate(player);
-            return false;
-        }
-        if (moves && packs.isSwitching()) {
-            // The evacuation of the switch moves the players, and the waiting room releases them.
             return false;
         }
         return switch (decision.action()) {

@@ -15,7 +15,7 @@ import org.slf4j.helpers.NOPLogger;
 /** A player whose re-route failed tries the waiting rooms in turn before the disconnect. */
 class WaitingRoomRetryTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
 
     private final ManualScheduler scheduler = new ManualScheduler();
     private final List<String> tried = new ArrayList<>();

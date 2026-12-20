@@ -21,13 +21,13 @@ public record RouteDecision(Action action, @Nullable String server) {
         /** Disconnect the player. The Discord account has left the guild or is banned. */
         REFUSE_NOT_MEMBER,
 
-        /** Disconnect the player. The active mode is {@code SMP} and no period is running. */
+        /** Disconnect the player. No access period is running. */
         REFUSE_NO_ACCESS,
 
         /** Disconnect the player. Maintenance holds the player and no waiting room is registered. */
         REFUSE_MAINTENANCE_UNAVAILABLE,
 
-        /** Disconnect the player. The server of the active mode is not registered. */
+        /** Disconnect the player. The target server is not registered. */
         REFUSE_NO_SERVER,
 
         /** Disconnect the player with the closed screen. The season has no launch date. */

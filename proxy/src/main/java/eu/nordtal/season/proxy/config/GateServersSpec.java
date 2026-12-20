@@ -16,13 +16,6 @@ public interface GateServersSpec {
         return "limbo";
     }
 
-    @Key("server-hunger-games")
-    @Required
-    @NoExplanationNeeded
-    default String serverHungerGames() {
-        return "hunger-games";
-    }
-
     @Key("server-smp")
     @Required
     @NoExplanationNeeded

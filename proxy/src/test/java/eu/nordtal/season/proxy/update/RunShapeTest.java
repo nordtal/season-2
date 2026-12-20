@@ -32,15 +32,15 @@ class RunShapeTest {
 
     @Test
     void aRunThatDoesNotTouchYou() {
-        final RunShape shape = RunShape.of(UpdateKind.RESTART, Set.of("hunger-games"), true, false);
+        final RunShape shape = RunShape.of(UpdateKind.RESTART, Set.of("other"), true, false);
 
-        assertEquals(RunShape.Fate.WAITING_ROOM, shape.fateFor("hunger-games"));
+        assertEquals(RunShape.Fate.WAITING_ROOM, shape.fateFor("other"));
         assertEquals(RunShape.Fate.NOTHING, shape.fateFor("smp"));
         assertEquals(
                 RunShape.Fate.NOTHING,
                 shape.fateFor(null),
                 "a player mid-login is on this proxy, and this proxy is staying");
-        assertEquals("hunger-games", shape.onlyService());
+        assertEquals("other", shape.onlyService());
         assertTrue(shape.touchesAnybody());
     }
 
@@ -63,7 +63,7 @@ class RunShapeTest {
         final RunShape shape = RunShape.of(UpdateKind.UPDATE, Set.of("smp", "proxy"), true, true);
 
         assertEquals(RunShape.Fate.WAITING_ROOM, shape.fateFor("smp"));
-        assertEquals(RunShape.Fate.RECONNECT, shape.fateFor("hunger-games"));
+        assertEquals(RunShape.Fate.RECONNECT, shape.fateFor("other"));
         assertNull(shape.onlyService(), "two services have no honest short name but 'the network'");
     }
 
@@ -79,7 +79,7 @@ class RunShapeTest {
             assertEquals(RunShape.Fate.DISCONNECT, shape.fateFor("smp"), kind.name());
             assertEquals(
                     RunShape.Fate.NOTHING,
-                    shape.fateFor("hunger-games"),
+                    shape.fateFor("other"),
                     "a server that is not in the run does not stop because the limbo did");
         }
     }
@@ -101,11 +101,11 @@ class RunShapeTest {
 
         assertEquals(Occasion.PACK, shape.occasion());
         assertTrue(shape.reaches("smp"));
-        assertFalse(shape.reaches("hunger-games"));
+        assertFalse(shape.reaches("other"));
         assertFalse(shape.reaches("limbo"));
         assertFalse(shape.reaches(null));
         assertEquals(RunShape.Fate.NOTHING, shape.fateFor("smp"), "a live swap stops nothing");
-        assertTrue(RunShape.of(UpdateKind.UPDATE, Set.of("smp"), true, false).reaches("hunger-games"));
+        assertTrue(RunShape.of(UpdateKind.UPDATE, Set.of("smp"), true, false).reaches("other"));
     }
 
     @Test

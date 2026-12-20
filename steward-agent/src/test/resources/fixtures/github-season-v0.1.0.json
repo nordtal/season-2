@@ -12,13 +12,6 @@
       "content_type": "application/java-archive"
     },
     {
-      "name": "hunger-games-0.1.0.jar",
-      "size": 4640946,
-      "digest": "sha256:00dd495a5a342dab96628c2535bbf8bbf6ae2c86547ac7ee863e65295742f4c3",
-      "browser_download_url": "https://github.com/nordtal/season-2/releases/download/v0.1.0/hunger-games-0.1.0.jar",
-      "content_type": "application/java-archive"
-    },
-    {
       "name": "limbo-0.1.0.jar",
       "size": 51279,
       "digest": "sha256:b0aff2c1a9d5840de03540908e239ef357402a8f68f36246252b1631853c447c",

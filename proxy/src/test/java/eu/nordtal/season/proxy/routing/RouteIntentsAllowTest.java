@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
  */
 class RouteIntentsAllowTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
 
     @Test
     void bothWaitingRoomsNeedNoIntent() {
@@ -24,8 +24,8 @@ class RouteIntentsAllowTest {
     @Test
     void aBackendStillNeedsItsIntent() {
         assertTrue(RouteIntents.allows(SERVERS, "smp", "smp"));
-        // /server hunger-games while the SMP is the active mode.
-        assertFalse(RouteIntents.allows(SERVERS, "hunger-games", "smp"));
+        // /server other while the intent points at smp.
+        assertFalse(RouteIntents.allows(SERVERS, "other", "smp"));
         assertFalse(RouteIntents.allows(SERVERS, "smp", null));
     }
 }

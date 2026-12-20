@@ -108,7 +108,7 @@ public final class ExpiryWatch {
         }
 
         final Instant now = clock.instant();
-        if (!state.mayJoin(now)) {
+        if (!GateOutcome.of(state, now).allowed()) {
             player.disconnect(reasonFor(state, now));
             synchronized (stateLock) {
                 warned.remove(uuid);

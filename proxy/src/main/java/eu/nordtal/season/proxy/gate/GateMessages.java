@@ -23,9 +23,6 @@ public final class GateMessages {
 
     record Minutes(@Example("5") long minutes) {}
 
-    /** @param paid whether the member has bought a period, otherwise the active mode is the Hunger Games */
-    record Ready(@Example("true") boolean paid) {}
-
     static final DocumentSpec<Code> NOT_LINKED =
             screen("not-linked", Code.class).titled("Account not linked, with the code");
     /** Under the screen in every language, in English. */
@@ -43,7 +40,7 @@ public final class GateMessages {
     static final DocumentSpec<DocumentSpec.None> MAINTENANCE =
             screen("maintenance", DocumentSpec.None.class).titled("Closed for maintenance");
     static final DocumentSpec<DocumentSpec.None> NO_SERVER =
-            screen("no-server", DocumentSpec.None.class).titled("No server for the game mode");
+            screen("no-server", DocumentSpec.None.class).titled("Game server unavailable");
     static final DocumentSpec<DocumentSpec.None> TROUBLE =
             screen("trouble", DocumentSpec.None.class).titled("Access check unavailable");
     static final DocumentSpec<Full> FULL = screen("full", Full.class).titled("Network full");
@@ -51,8 +48,8 @@ public final class GateMessages {
             screen("closed", DocumentSpec.None.class).titled("Season closed, no launch date");
     static final DocumentSpec<DocumentSpec.None> COUNTDOWN_BUY =
             screen("countdown-buy", DocumentSpec.None.class).titled("Before launch, access not paid");
-    static final DocumentSpec<Ready> COUNTDOWN_READY =
-            screen("countdown-ready", Ready.class).titled("Before launch, all set");
+    static final DocumentSpec<DocumentSpec.None> COUNTDOWN_READY =
+            screen("countdown-ready", DocumentSpec.None.class).titled("Before launch, all set");
     static final DocumentSpec<DocumentSpec.None> EXPIRED =
             screen("expired", DocumentSpec.None.class).titled("Access ended");
     /** The chat line of a player whom a lost backend sends to the waiting room. */
@@ -104,7 +101,7 @@ public final class GateMessages {
         return renderer.format(locale, Sent.of(MAINTENANCE));
     }
 
-    /** The screen for a game mode whose server is not registered. */
+    /** The screen when the game server is not registered. */
     public Component noServer(final Locale locale) {
         return renderer.format(locale, Sent.of(NO_SERVER));
     }
@@ -126,11 +123,7 @@ public final class GateMessages {
             case CLOSED -> renderer.format(locale, Sent.of(CLOSED));
             case COUNTDOWN_BUY -> withCountdown(renderer.format(locale, Sent.of(COUNTDOWN_BUY)), locale, launch, now);
             case COUNTDOWN_READY ->
-                withCountdown(
-                        renderer.format(locale, COUNTDOWN_READY.with(new Ready(state.accessBought()))),
-                        locale,
-                        launch,
-                        now);
+                withCountdown(renderer.format(locale, Sent.of(COUNTDOWN_READY)), locale, launch, now);
             default -> throw new IllegalArgumentException("not a screen before the launch: " + outcome);
         };
     }

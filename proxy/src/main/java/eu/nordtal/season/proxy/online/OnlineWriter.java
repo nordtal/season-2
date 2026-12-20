@@ -141,8 +141,7 @@ public final class OnlineWriter {
 
     private Map<String, Integer> playersByServer() {
         final Map<String, Integer> byServer = new LinkedHashMap<>();
-        for (final String name :
-                List.of(servers.smp(), servers.hungerGames(), servers.limbo(), servers.limboStandby())) {
+        for (final String name : List.of(servers.smp(), servers.limbo(), servers.limboStandby())) {
             proxy.getServer(name)
                     .ifPresent(server ->
                             byServer.put(name, server.getPlayersConnected().size()));

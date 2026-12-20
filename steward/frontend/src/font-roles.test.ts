@@ -17,7 +17,7 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/code-editor.tsx", { count: 1, reason: "YAML and JSON configuration files" }],
   ["components/steward/colour-control.tsx", { count: 1, reason: "hex colour code" }],
   ["components/steward/console.tsx", { count: 1, reason: "server console output and command input" }],
-  ["components/steward/document-editor.tsx", { count: 1, reason: "document slot identifier" }],
+  ["components/steward/document-part-editor.tsx", { count: 1, reason: "document slot identifier" }],
   ["components/steward/document-fields.tsx", { count: 7, reason: "command, glyph, condition and item identifiers" }],
   ["components/steward/document-versions.tsx", { count: 1, reason: "document slot identifier in release adaptations" }],
   [
@@ -86,7 +86,10 @@ const TECHNICAL = new Map<string, { count: number; reason: string }>([
   ["components/steward/settings-kit/location.tsx", { count: 1, reason: "world identifiers" }],
   ["components/steward/settings-topics/awards.tsx", { count: 1, reason: "canonical advancement identifier" }],
   ["components/steward/settings-topics/border.tsx", { count: 1, reason: "world identifier in Border wall heading" }],
-  ["components/steward/settings-topics/duel-kits.tsx", { count: 1, reason: "unknown typed loadout item identifier" }],
+  [
+    "components/steward/settings-topics/duel-kit-loadout.tsx",
+    { count: 1, reason: "unknown typed loadout item identifier" },
+  ],
   [
     "components/steward/settings-topics/milestone-inspector.tsx",
     { count: 1, reason: "milestone technical key identifier" },

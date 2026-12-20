@@ -11,16 +11,16 @@ import org.junit.jupiter.api.Test;
 /** A move onto {@code smp} after a change of the season passes the waiting room, whose queue lets the player on. */
 class PlayerRouterTest {
 
-    private final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "smp");
 
     @Test
     void aMoveOntoSmpGoesThroughTheWaitingRoom() {
-        assertEquals("limbo", PlayerRouter.viaWaitingRoom("smp", "hunger-games", servers, Set.of("limbo", "smp")));
+        assertEquals("limbo", PlayerRouter.viaWaitingRoom("smp", "other", servers, Set.of("limbo", "smp")));
     }
 
     @Test
     void withoutAWaitingRoomTheMoveGoesStraightThere() {
-        assertEquals("smp", PlayerRouter.viaWaitingRoom("smp", "hunger-games", servers, Set.of("smp")));
+        assertEquals("smp", PlayerRouter.viaWaitingRoom("smp", "other", servers, Set.of("smp")));
     }
 
     @Test
@@ -31,9 +31,7 @@ class PlayerRouterTest {
 
     @Test
     void otherServersAreNotQueued() {
-        assertEquals(
-                "hunger-games",
-                PlayerRouter.viaWaitingRoom("hunger-games", "smp", servers, Set.of("limbo", "hunger-games")));
+        assertEquals("other", PlayerRouter.viaWaitingRoom("other", "smp", servers, Set.of("limbo", "other")));
     }
 
     @Test

@@ -155,7 +155,6 @@ public final class ProxyStatusWriter {
     public Snapshot capture() {
         final Instant now = clock.instant();
         final SeasonWatch.Observation season = seasonWatch.observation();
-        final Evacuation.SwitchObservation sw = evacuation.switchObservation();
         final LoginGate.Observation login = loginObservation.get();
         final List<RouteStatus> routes = backendHealth.snapshot(now).values().stream()
                 .map(entry -> new RouteStatus(
@@ -180,17 +179,17 @@ public final class ProxyStatusWriter {
                 season.opening().name(),
                 season.state().launch(),
                 season.state().maintenance(),
-                season.state().mode().name(),
+                "SMP",
                 season.everRead(),
                 season.observedAt(),
                 season.readFailed(),
-                sw.holdsEveryone(),
-                sw.runId(),
-                sw.targetServer(),
-                sw.observedAt(),
-                sw.readFailed(),
-                sw.movingServers().stream().sorted().toList(),
-                sw.heldServers().stream().sorted().toList(),
+                false,
+                null,
+                null,
+                null,
+                false,
+                evacuation.movingServers().stream().sorted().toList(),
+                evacuation.heldServers().stream().sorted().toList(),
                 routes,
                 login.dbEverRead(),
                 login.dbObservedAt(),
@@ -205,8 +204,7 @@ public final class ProxyStatusWriter {
 
     private Map<String, Integer> captureServerCounts() {
         final Map<String, Integer> serverCounts = new LinkedHashMap<>();
-        for (final String name :
-                List.of(servers.smp(), servers.hungerGames(), servers.limbo(), servers.limboStandby())) {
+        for (final String name : List.of(servers.smp(), servers.limbo(), servers.limboStandby())) {
             proxy.getServer(name)
                     .ifPresent(server ->
                             serverCounts.put(name, server.getPlayersConnected().size()));

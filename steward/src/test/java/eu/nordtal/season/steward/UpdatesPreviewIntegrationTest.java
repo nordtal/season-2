@@ -208,7 +208,6 @@ class UpdatesPreviewIntegrationTest extends WebTestSupport {
                 scope,
                 List.of(),
                 List.of(),
-                List.of(),
                 "v0.80.0",
                 Instant.parse("2026-12-06T12:00:00Z"),
                 UpdatePlanner.resolverRevisionOf(SAMPLE_PLAN),

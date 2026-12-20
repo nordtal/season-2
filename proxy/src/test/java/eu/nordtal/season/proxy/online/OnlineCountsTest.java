@@ -24,16 +24,15 @@ class OnlineCountsTest {
         assertEquals(2, counts.get("smp"));
         assertEquals(3, counts.get("limbo"));
         assertEquals(5, counts.get(OnlineCounts.PROXY));
-        assertEquals(3, counts.size(), "the three backends plus proxy, nothing invented");
+        assertEquals(3, counts.size(), "the two backends plus proxy, nothing invented");
     }
 
     @Test
     void anUnregisteredBackendIsAbsent() {
-        // hunger-games is not in playersByServer: the proxy has no such server right now.
+        // other is not in playersByServer: the proxy has no such server right now.
         final Map<String, Integer> counts = OnlineCounts.of(4, Map.of("smp", 4));
 
-        assertFalse(
-                counts.containsKey("hunger-games"), "a subject nothing measured this tick must not be written as 0");
+        assertFalse(counts.containsKey("other"), "a subject nothing measured this tick must not be written as 0");
     }
 
     @Test

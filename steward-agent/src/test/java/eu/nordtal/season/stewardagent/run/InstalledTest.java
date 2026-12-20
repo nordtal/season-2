@@ -31,12 +31,12 @@ class InstalledTest {
                 new ApplyResult.Outcome("smp", "voicechat", ApplyResult.Status.UNCHANGED, null, null),
                 new ApplyResult.Outcome("smp", "chunky", ApplyResult.Status.UNSUPPORTED, null, null),
                 new ApplyResult.Outcome(null, "resource-pack", ApplyResult.Status.UNCHANGED, null, null),
-                new ApplyResult.Outcome("hunger-games", "voicechat", ApplyResult.Status.UNCHANGED, null, null),
+                new ApplyResult.Outcome("limbo", "voicechat", ApplyResult.Status.UNCHANGED, null, null),
                 new ApplyResult.Outcome(
                         "smp", "coreprotect", ApplyResult.Status.DONE, "removed CoreProtect-CE-24.1.jar", null)));
         final CollectedSteps collected = new CollectedSteps();
 
-        Installed.record(new Steps(collected, 1), planned, result, List.of("smp", "hunger-games"));
+        Installed.record(new Steps(collected, 1), planned, result, List.of("smp", "limbo"));
 
         assertEquals(1, collected.rows().size(), "a server or pack that changed nothing has no install step");
         final RunStep.Row install = collected.rows().getFirst();

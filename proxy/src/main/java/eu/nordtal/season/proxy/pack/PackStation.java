@@ -28,7 +28,6 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
@@ -36,7 +35,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
- * Keeps each player in {@code limbo} until both packs are applied and the server of the active mode accepts them.
+ * Keeps each player in {@code limbo} until both packs are applied and the SMP server accepts them.
  * A changed pack is offered to every player there at once. Each handler records a fact and asks {@link WaitingBook}.
  */
 public final class PackStation {
@@ -73,9 +72,6 @@ public final class PackStation {
 
     /** Whether an admin keeps the backend stopped. */
     private volatile java.util.function.Predicate<String> held = server -> false;
-
-    /** Whether a mode switch holds every player. */
-    private volatile BooleanSupplier switching = () -> false;
 
     /** How far the running update is. */
     private volatile Supplier<OptionalInt> progress = OptionalInt::empty;
@@ -129,16 +125,6 @@ public final class PackStation {
     /** Sets the check whether an update run has stopped a backend. */
     public void whenUpdating(final java.util.function.Predicate<String> updating) {
         this.updating = Objects.requireNonNull(updating, "updating");
-    }
-
-    /** Sets the check whether a mode switch holds every player. */
-    public void whenSwitching(final BooleanSupplier switching) {
-        this.switching = Objects.requireNonNull(switching, "switching");
-    }
-
-    /** Returns whether a mode switch holds every player. */
-    public boolean isSwitching() {
-        return switching.getAsBoolean();
     }
 
     /** Sets the source of the percentage of the running update. */
@@ -474,11 +460,11 @@ public final class PackStation {
 
         final SeasonState season = seasons.state();
         final boolean admin = roster.isAdmin(uuid);
-        final String destination = routing.servers().forMode(season.mode());
+        final String destination = routing.servers().smp();
         final boolean available = proxy.getServer(destination).isPresent() && !health.isSuspended(destination);
         final WaitingDecision decision = book.decide(
                 uuid,
-                holdOf(season, switching.getAsBoolean()),
+                season.maintenance(),
                 admin,
                 available,
                 destination,
@@ -532,7 +518,7 @@ public final class PackStation {
 
     /** Returns the player to the waiting list after a failed release connection and suspends the backend. */
     public void releaseFailed(final Player player, final String cause) {
-        final String destination = routing.servers().forMode(seasons.state().mode());
+        final String destination = routing.servers().smp();
         book.releaseFailed(player.getUniqueId(), destination);
         health.suspend(destination);
         logger.warn(
@@ -542,14 +528,6 @@ public final class PackStation {
                 WaitingBook.RELEASE_RETRY.toSeconds(),
                 cause);
         evaluate(player);
-    }
-
-    /** Returns what the season holds: a switch before maintenance. */
-    static SeasonHold holdOf(final SeasonState season, final boolean switching) {
-        if (switching) {
-            return SeasonHold.SWITCH;
-        }
-        return season.maintenance() ? SeasonHold.MAINTENANCE : SeasonHold.NONE;
     }
 
     /** Puts a player whom the gate lets wait back on the waiting list, with the maintenance screen. */

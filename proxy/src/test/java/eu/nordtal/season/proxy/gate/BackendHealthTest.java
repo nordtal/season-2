@@ -20,7 +20,7 @@ class BackendHealthTest {
         final BackendHealth health = new BackendHealth(new MutableClock(Instant.EPOCH));
         health.suspend("smp");
         assertTrue(health.isSuspended("smp"));
-        assertFalse(health.isSuspended("hunger-games"));
+        assertFalse(health.isSuspended("other"));
         assertFalse(health.isSuspended("limbo"));
     }
 

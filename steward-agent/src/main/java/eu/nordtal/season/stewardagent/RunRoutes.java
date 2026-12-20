@@ -55,7 +55,15 @@ final class RunRoutes {
             final PluginDirectory plugins,
             final Clock clock,
             final Supplier<AgentWire.Topology> topology) {
-        this(config, environment, plugins, clock, topology, null, null, PreconditionStore.inMemory(clock::instant));
+        this(
+                config,
+                environment,
+                plugins,
+                clock,
+                topology,
+                (Function<List<String>, UpdatePlanner.Evaluation>) null,
+                null,
+                PreconditionStore.inMemory(clock::instant));
     }
 
     RunRoutes(
@@ -66,7 +74,6 @@ final class RunRoutes {
             final Supplier<AgentWire.Topology> topology,
             final ContainerOps containers,
             final Supplier<List<String>> holds,
-            final Supplier<List<String>> resting,
             final PreconditionStore preconditions) {
         this(
                 config,
@@ -75,25 +82,9 @@ final class RunRoutes {
                 clock,
                 topology,
                 scope -> UpdatePlanner.evaluateLive(
-                        config.get(),
-                        environment,
-                        containers,
-                        plugins,
-                        scope,
-                        holds.get(),
-                        resting.get(),
-                        clock.instant(),
-                        false),
+                        config.get(), environment, containers, plugins, scope, holds.get(), clock.instant(), false),
                 scope -> UpdatePlanner.evaluateLive(
-                        config.get(),
-                        environment,
-                        containers,
-                        plugins,
-                        scope,
-                        holds.get(),
-                        resting.get(),
-                        clock.instant(),
-                        true),
+                        config.get(), environment, containers, plugins, scope, holds.get(), clock.instant(), true),
                 preconditions);
     }
 
@@ -259,7 +250,6 @@ final class RunRoutes {
                 eu.nordtal.season.internalapi.agent.ImageResult.of(Map.of()),
                 currentTopology,
                 scope,
-                List.of(),
                 List.of(),
                 List.of(),
                 null,

@@ -481,8 +481,7 @@ public final class StewardAgent {
                 ctx.scheduler());
         final UpdateDirectory updates = Schema.updates(ctx.database());
         final PreconditionStore preconditions = preconditionStore(paths, ctx.clock());
-        final AtomicReference<Supplier<List<String>>> resting = new AtomicReference<>(List::of);
-        final RunRoutes runRoutes = runRoutesOf(ctx, plugins, api, paths, updates, resting, preconditions);
+        final RunRoutes runRoutes = runRoutesOf(ctx, plugins, api, paths, updates, preconditions);
         if (!ctx.docker().isReachable()) {
             log.warn("docker socket not answering");
         }
@@ -494,7 +493,7 @@ public final class StewardAgent {
         });
         final Scheduler.Task dailyPurge = scheduleRequestPurge(ctx.scheduler(), () -> clearOldRequests(ctx.database()));
         try (api) {
-            runServedAgent(ctx, paths, api, updates, preconditions, resting, runRoutes);
+            runServedAgent(ctx, paths, api, updates, preconditions, runRoutes);
         } finally {
             dailyPurge.cancel();
             app.stop();
@@ -508,7 +507,6 @@ public final class StewardAgent {
             final AgentApi api,
             final UpdateDirectory updates,
             final PreconditionStore preconditions,
-            final AtomicReference<Supplier<List<String>>> resting,
             final RunRoutes runRoutes) {
         final SettingStore settingStore = SettingStore.using(ctx.database().dataSource());
         // Before the bootstrap, so a fresh stack's proxy starts with a pack to offer.
@@ -541,9 +539,6 @@ public final class StewardAgent {
                 .buildingPack(packBefore(pack))
                 .afterBackup(terrain::triggerAfterBackup)
                 .withPreconditions(preconditions);
-        resting.set(runner::resting);
-        // Before the first run, so no run starts from two game servers.
-        runner.restInactive();
         serveLoop(ctx, updates, runner, preconditions, pack);
     }
 
@@ -553,7 +548,6 @@ public final class StewardAgent {
             final AgentApi api,
             final AgentApi.Paths paths,
             final UpdateDirectory updates,
-            final AtomicReference<Supplier<List<String>>> resting,
             final PreconditionStore preconditions) {
         return new RunRoutes(
                 ctx.runs()::get,
@@ -563,10 +557,6 @@ public final class StewardAgent {
                 api.topology()::read,
                 LocalStack.of(ctx.server(), ctx.compose(), ctx.docker(), api.topology(), paths, ctx.clock()),
                 () -> updates.holds().stream().map(ServiceHold::service).toList(),
-                () -> {
-                    final Supplier<List<String>> current = resting.get();
-                    return current == null ? List.of() : current.get();
-                },
                 preconditions);
     }
 

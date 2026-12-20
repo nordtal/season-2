@@ -1,6 +1,5 @@
 package eu.nordtal.season.proxy.routing;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.proxy.NetworkServers;
@@ -48,12 +47,12 @@ public final class SeasonRouting {
                     ? RouteDecision.of(RouteDecision.Action.REFUSE_MAINTENANCE_UNAVAILABLE)
                     : RouteDecision.connectTo(room);
         }
-        return toModeServer(state.season().mode(), available);
+        return toSmp(available);
     }
 
     /**
      * Returns the decision for an admitted login: connect to the waiting room.
-     * Without a waiting room only an admin connects to the server of the active mode.
+     * Without a waiting room only an admin connects to the SMP server.
      */
     public RouteDecision decideInitial(final SeasonState season, final boolean admin, final Set<String> available) {
         return decideInitial(season, admin, available, server -> false);
@@ -82,7 +81,7 @@ public final class SeasonRouting {
             return RouteDecision.connectTo(room);
         }
         if (admin) {
-            final String destination = servers.forMode(season.mode());
+            final String destination = servers.smp();
             if (available.contains(destination)) {
                 return RouteDecision.connectTo(destination);
             }
@@ -95,7 +94,7 @@ public final class SeasonRouting {
 
     /**
      * Returns the decision for a player who leaves the waiting room, through the gate.
-     * A player whom maintenance holds gets {@code STAY}; an admin goes to the server of the active mode.
+     * A player whom maintenance holds gets {@code STAY}; an admin goes to the SMP server.
      */
     public RouteDecision decideRelease(final AccessState state, final Set<String> available, final Instant now) {
         Objects.requireNonNull(available, "available");
@@ -106,12 +105,12 @@ public final class SeasonRouting {
         if (state.waits(now)) {
             return RouteDecision.of(RouteDecision.Action.STAY);
         }
-        return toModeServer(state.season().mode(), available);
+        return toSmp(available);
     }
 
     /**
      * Returns the release decision while the access of the player cannot be read.
-     * The gate admitted the player at login, so only maintenance and the active mode count.
+     * The gate admitted the player at login, so only maintenance counts.
      */
     public RouteDecision decideRemembered(final SeasonState season, final boolean admin, final Set<String> available) {
         Objects.requireNonNull(season, "season");
@@ -119,7 +118,7 @@ public final class SeasonRouting {
         if (season.maintenance() && !admin) {
             return RouteDecision.of(RouteDecision.Action.STAY);
         }
-        return toModeServer(season.mode(), available);
+        return toSmp(available);
     }
 
     /** Returns the refusal of the outcome, {@code null} for {@link GateOutcome#ALLOW}. */
@@ -137,8 +136,8 @@ public final class SeasonRouting {
         return action == null ? null : RouteDecision.of(action);
     }
 
-    private RouteDecision toModeServer(final SeasonMode mode, final Set<String> available) {
-        final String destination = servers.forMode(mode);
+    private RouteDecision toSmp(final Set<String> available) {
+        final String destination = servers.smp();
         return available.contains(destination)
                 ? RouteDecision.connectTo(destination)
                 : RouteDecision.of(RouteDecision.Action.REFUSE_NO_SERVER);

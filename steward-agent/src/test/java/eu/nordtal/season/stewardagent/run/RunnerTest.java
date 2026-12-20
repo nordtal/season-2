@@ -110,6 +110,28 @@ class RunnerTest {
     }
 
     @Test
+    void aSwitchModeRequestFailsInScopeWithoutStoppingAnything() {
+        final UpdateRequest request =
+                claimed(new StewardRequest.SwitchMode(eu.nordtal.season.common.season.SeasonMode.SMP, null), List.of());
+
+        final Outcome outcome = runner.run(request, progress::add);
+
+        assertEquals(UpdateStatus.FAILED, outcome.status());
+        assertTrue(containers.calls.isEmpty(), containers.calls.toString());
+        final var rows = directory.recordOf(request.id()).steps();
+        assertEquals(1, rows.size(), rows.toString());
+        assertEquals(
+                eu.nordtal.season.database.update.RunStep.Kind.SCOPE,
+                rows.getFirst().step());
+        assertEquals(
+                eu.nordtal.season.database.update.RunStep.Outcome.FAILED,
+                rows.getFirst().outcome());
+        assertEquals(
+                eu.nordtal.season.database.update.RunStep.Reason.UNKNOWN,
+                rows.getFirst().reason());
+    }
+
+    @Test
     void aRestartCountsDownOnItsRowThenStopsAndStartsTheServer() {
         final UpdateRequest request = claimed(UpdateKind.RESTART, List.of("smp"));
 

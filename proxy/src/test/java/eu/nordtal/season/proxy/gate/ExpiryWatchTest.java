@@ -60,6 +60,60 @@ class ExpiryWatchTest {
         assertEquals(0, scheduled.get() - cancelled.get(), "disconnected player must leave no active scheduled look");
     }
 
+    @Test
+    void aPlayerWithoutActiveAccessIsDisconnectedEvenWhenSeasonModeReadsHungerGames() {
+        final AtomicBoolean active = new AtomicBoolean(true);
+        final List<Component> disconnected = new ArrayList<>();
+        final Player player = (Player) Proxy.newProxyInstance(
+                ExpiryWatchTest.class.getClassLoader(), new Class<?>[] {Player.class}, (self, method, arguments) -> {
+                    return switch (method.getName()) {
+                        case "getUniqueId" -> UUID.randomUUID();
+                        case "getUsername" -> "expired";
+                        case "isActive" -> active.get();
+                        case "disconnect" -> {
+                            disconnected.add((Component) arguments[0]);
+                            yield null;
+                        }
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    };
+                });
+        final AccessReader access = (AccessReader) Proxy.newProxyInstance(
+                ExpiryWatchTest.class.getClassLoader(), new Class<?>[] {AccessReader.class}, (self, method, args) -> {
+                    if ("accessState".equals(method.getName())) {
+                        return new AccessState(
+                                (UUID) args[0],
+                                DiscordId.of("300000000000000001"),
+                                MemberState.MEMBER,
+                                false,
+                                null,
+                                false,
+                                false,
+                                false,
+                                0L,
+                                Locale.ENGLISH,
+                                null,
+                                new SeasonState(Instant.EPOCH, false, SeasonMode.HUNGER_GAMES));
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final MutableClock clock = new MutableClock(NOW);
+        final FallbackCache cache = new FallbackCache(Duration.ofMinutes(15), clock);
+        final ExpiryWatch watch = new ExpiryWatch(
+                countingScheduler(new AtomicInteger(), new AtomicInteger()),
+                proxyHolding(player),
+                LoggerFactory.getLogger(ExpiryWatchTest.class),
+                access,
+                cache,
+                new GateMessages(ProxyRenderer.RENDERER),
+                Duration.ofMinutes(5),
+                clock);
+
+        watch.check();
+
+        assertEquals(1, disconnected.size(), "expired member must be disconnected even on legacy mode");
+        assertEquals(0, cache.size(), "refused member must not be cached in fallback");
+    }
+
     private static Scheduler countingScheduler(final AtomicInteger scheduled, final AtomicInteger cancelled) {
         return new Scheduler() {
             @Override

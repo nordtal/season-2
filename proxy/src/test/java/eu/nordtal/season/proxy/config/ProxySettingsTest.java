@@ -69,11 +69,10 @@ class ProxySettingsTest {
 
     @Test
     void theServerNamesDefaultToTheModuleDirectoryNames() throws Exception {
-        // The defaults are the module directory names, the runtime identity of the three Paper plugins.
+        // The defaults are the module directory names, the runtime identity of the Paper plugins.
         final GateServersSpec config = gateServers();
 
         assertEquals("limbo", config.serverLimbo(), "MAINTENANCE routes here");
-        assertEquals("hunger-games", config.serverHungerGames(), "Hunger Games routes here");
         assertEquals("smp", config.serverSmp(), "SMP routes here");
     }
 

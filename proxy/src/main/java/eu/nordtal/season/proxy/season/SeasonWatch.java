@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
- * Holds the launch date, maintenance and the active mode of the season.
+ * Holds the launch date and maintenance state of the season.
  * The signal hub triggers {@link #refresh()}, and a timer re-reads at the launch date.
  */
 public final class SeasonWatch {

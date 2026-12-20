@@ -1,6 +1,5 @@
 package eu.nordtal.season.proxy.gate;
 
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.season.SeasonState;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
@@ -9,7 +8,7 @@ import java.time.Instant;
 /** The decision of the login gate. Each value that is not {@code ALLOW} has a screen. */
 public enum GateOutcome {
 
-    /** The account is linked, is a member and may play the active mode. Maintenance holds it in the waiting room. */
+    /** The account is linked, is a member and has active access. Maintenance holds it in the waiting room. */
     ALLOW,
 
     /** No Discord account is linked to the UUID. The gate shows a link code. */
@@ -18,13 +17,13 @@ public enum GateOutcome {
     /** The Discord account has left the guild or is banned. */
     NOT_MEMBER,
 
-    /** The active mode is {@link SeasonMode#SMP} and no period is running. */
+    /** No access period is running. */
     NO_ACCESS,
 
     /** The season has no launch date. */
     CLOSED,
 
-    /** The launch date lies ahead, the mode is {@link SeasonMode#SMP} and the member has bought no period. */
+    /** The launch date lies ahead and the member has bought no period. */
     COUNTDOWN_BUY,
 
     /** The launch date lies ahead and the member may play at the start. */
@@ -37,7 +36,7 @@ public enum GateOutcome {
     TROUBLE;
 
     /**
-     * Returns the outcome by the gate's order: link and membership, admin, launch, then access to the mode.
+     * Returns the outcome by the gate's order: link and membership, admin, launch, then access.
      * It is never {@link #FULL} or {@link #TROUBLE}.
      */
     public static GateOutcome of(final AccessState state, final Instant now) {
@@ -53,9 +52,8 @@ public enum GateOutcome {
         final SeasonState season = state.season();
         return switch (season.opening(now)) {
             case CLOSED -> CLOSED;
-            case COUNTDOWN ->
-                state.accessBought() || season.mode() == SeasonMode.HUNGER_GAMES ? COUNTDOWN_READY : COUNTDOWN_BUY;
-            case LAUNCHED -> season.mode() == SeasonMode.SMP && !state.accessActive() ? NO_ACCESS : ALLOW;
+            case COUNTDOWN -> state.accessBought() ? COUNTDOWN_READY : COUNTDOWN_BUY;
+            case LAUNCHED -> !state.accessActive() ? NO_ACCESS : ALLOW;
         };
     }
 

@@ -3,7 +3,6 @@ package eu.nordtal.season.stewardagent;
 import static eu.nordtal.season.database.AdminTexts.TEXTS;
 
 import eu.nordtal.season.common.id.Actor;
-import eu.nordtal.season.common.season.SeasonMode;
 import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.common.time.Waiting;
 import eu.nordtal.season.database.DatabaseText;
@@ -39,7 +38,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The host's side of a run: it writes a request to the inbox and reads its status.
@@ -88,56 +86,58 @@ final class HostRequests {
                         System.out,
                         System.err);
             }
-            return request(runs, args);
+            return request(runs, args, System.out, System.err);
         }
     }
 
-    private static int request(final UpdateDirectory runs, final String[] given) {
+    static int request(final UpdateDirectory runs, final String[] given, final PrintStream out, final PrintStream err) {
         final List<String> args = new ArrayList<>(List.of(given));
         final boolean replaceLocal = args.remove(REPLACE_LOCAL);
+        final List<UpdateKind> allowed = supportedKinds();
         if (args.size() < 2) {
-            System.err.println("request KIND [SERVICES] [MINUTES] [" + REPLACE_LOCAL + "]: KIND is one of "
-                    + Arrays.toString(UpdateKind.values()));
+            err.println("request KIND [SERVICES] [MINUTES] [" + REPLACE_LOCAL + "]: KIND is one of " + allowed);
             return 2;
         }
         final UpdateKind kind;
         try {
             kind = UpdateKind.valueOf(args.get(1).toUpperCase(Locale.ROOT));
         } catch (final IllegalArgumentException unknown) {
-            System.err.println(
-                    args.get(1) + " is not a kind of run. Use one of " + Arrays.toString(UpdateKind.values()) + ".");
+            err.println(args.get(1) + " is not a kind of run. Use one of " + allowed + ".");
+            return 2;
+        }
+        if (kind == UpdateKind.SWITCH_MODE) {
+            err.println(kind + " is not a kind of run. Use one of " + allowed + ".");
             return 2;
         }
         if (replaceLocal && kind != UpdateKind.UPDATE) {
-            System.err.println(REPLACE_LOCAL + " works only with UPDATE. Leave it out or ask for UPDATE.");
+            err.println(REPLACE_LOCAL + " works only with UPDATE. Leave it out or ask for UPDATE.");
             return 2;
         }
         final String named = args.size() > 2 ? args.get(2) : "";
-        final @Nullable SeasonMode target = kind == UpdateKind.SWITCH_MODE ? modeNamed(named) : null;
-        if (kind == UpdateKind.SWITCH_MODE && target == null) {
-            System.err.println("request SWITCH_MODE MODE: MODE is one of " + Arrays.toString(SeasonMode.values()));
-            return 2;
-        }
-        final List<String> services = target == null && !named.isBlank() ? List.of(named.split(",")) : List.of();
+        final List<String> services = !named.isBlank() ? List.of(named.split(",")) : List.of();
         final Duration delay = Duration.ofMinutes(args.size() > 3 ? Long.parseLong(args.get(3)) : 0);
         try {
             final UpdateRequest written;
-            if (target != null) {
-                written = runs.submit(new StewardRequest.SwitchMode(target, null), services, Actor.HOST, delay);
-            } else if (replaceLocal) {
+            if (replaceLocal) {
                 written = runs.submit(new StewardRequest.Update(true), services, Actor.HOST, delay);
             } else {
                 written = runs.submit(kind, Actor.HOST, delay, services);
             }
-            System.out.println(written.id());
+            out.println(written.id());
             return 0;
         } catch (final Refused refused) {
-            System.err.println(DatabaseText.english(refused.refusal().message()));
+            err.println(DatabaseText.english(refused.refusal().message()));
             return 1;
         } catch (final IllegalArgumentException refused) {
-            System.err.println(refused.getMessage());
+            err.println(refused.getMessage());
             return 2;
         }
+    }
+
+    private static List<UpdateKind> supportedKinds() {
+        return Arrays.stream(UpdateKind.values())
+                .filter(kind -> kind != UpdateKind.SWITCH_MODE)
+                .toList();
     }
 
     /**
@@ -207,14 +207,6 @@ final class HostRequests {
     /** Whether a host names the plugin removal, as {@code remove-plugin} or {@code REMOVE_PLUGIN}. */
     static boolean isRemoval(final String kind) {
         return kind.replace('-', '_').equalsIgnoreCase(UpdateKind.REMOVE_PLUGIN.name());
-    }
-
-    /** Returns the mode a host names in place of the services of a {@code SWITCH_MODE}, or null if it names none. */
-    static @Nullable SeasonMode modeNamed(final String named) {
-        return Arrays.stream(SeasonMode.values())
-                .filter(mode -> mode.name().equalsIgnoreCase(named.strip()))
-                .findFirst()
-                .orElse(null);
     }
 
     private static int status(final UpdateDirectory runs, final String[] args) {

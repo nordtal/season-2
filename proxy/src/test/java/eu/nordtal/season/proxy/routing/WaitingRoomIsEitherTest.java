@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 /** Either limbo counts as the waiting room, so a player on the standby is still released. */
 class WaitingRoomIsEitherTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
 
     @Test
     void bothRoomsAreTheWaitingRoom() {
@@ -20,7 +20,7 @@ class WaitingRoomIsEitherTest {
         assertTrue(SERVERS.isWaitingRoom("limbo-standby"));
 
         assertFalse(SERVERS.isWaitingRoom("smp"));
-        assertFalse(SERVERS.isWaitingRoom("hunger-games"));
+        assertFalse(SERVERS.isWaitingRoom("other"));
         // getCurrentServer() is an Optional at every call site that asks this.
         assertFalse(SERVERS.isWaitingRoom(null));
         // Not a prefix match: "limbo-standby-2" is another server.
@@ -32,7 +32,7 @@ class WaitingRoomIsEitherTest {
         final SeasonRouting routing = new SeasonRouting(SERVERS);
 
         // What a proxy has registered mid-swap: the limbo is stopped, the standby is up.
-        final Set<String> midSwap = Set.of("limbo-standby", "smp", "hunger-games");
+        final Set<String> midSwap = Set.of("limbo-standby", "smp");
 
         assertEquals(
                 "limbo-standby",
@@ -47,7 +47,7 @@ class WaitingRoomIsEitherTest {
     @Test
     void theLiveRoomWinsWhenBothAreUp() {
         final SeasonRouting routing = new SeasonRouting(SERVERS);
-        final Set<String> both = Set.of("limbo", "limbo-standby", "smp", "hunger-games");
+        final Set<String> both = Set.of("limbo", "limbo-standby", "smp");
 
         assertEquals(
                 "limbo",
@@ -58,7 +58,7 @@ class WaitingRoomIsEitherTest {
     @Test
     void aJoinDuringARunLandsInTheRoomItSpares() {
         final SeasonRouting routing = new SeasonRouting(SERVERS);
-        final Set<String> both = Set.of("limbo", "limbo-standby", "smp", "hunger-games");
+        final Set<String> both = Set.of("limbo", "limbo-standby", "smp");
 
         assertEquals(
                 "limbo-standby",

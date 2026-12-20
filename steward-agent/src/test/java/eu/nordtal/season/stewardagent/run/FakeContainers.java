@@ -70,32 +70,6 @@ final class FakeContainers implements ContainerOps {
                         "nordtal-s2_mc-smp-plugins", List.of("smp")));
     }
 
-    /** Adds a synthetic Paper game server beside {@code smp} for mode-switch tests. */
-    FakeContainers withGameServer(final String name) {
-        final AgentWire.Service smp = topology.services().stream()
-                .filter(service -> "smp".equals(service.name()))
-                .findFirst()
-                .orElseThrow();
-        final List<AgentWire.Service> extended = new ArrayList<>(topology.services());
-        extended.add(new AgentWire.Service(
-                name,
-                smp.image(),
-                smp.console(),
-                smp.stoppedForBackup(),
-                smp.server() == null
-                        ? null
-                        : new eu.nordtal.season.internalapi.agent.Topology.Service(
-                                name, smp.server().kind(), smp.server().plugins()),
-                smp.standbyOf(),
-                smp.renewal(),
-                smp.wiring(),
-                smp.oneShot(),
-                smp.secrets(),
-                smp.group()));
-        topology = topologyOf(List.copyOf(extended));
-        return this;
-    }
-
     /** Lists the services by name, as the host's {@code docker compose config} does, so a standby room comes first. */
     FakeContainers listedByName() {
         topology = topologyOf(topology.services().stream()
@@ -116,25 +90,10 @@ final class FakeContainers implements ContainerOps {
         return this;
     }
 
-    /** Leaves the service in Docker's restart loop: up to a stop, and running nothing. */
-    FakeContainers restarting(final String name) {
-        services.computeIfPresent(
-                name, (service, entry) -> new ServiceRuntime(service, entry.containerId(), "restarting", null, 1));
-        return this;
-    }
-
     FakeContainers imageOutdated(final String... names) {
         for (final String name : names) {
             images.put(name, ImageResult.State.OUTDATED);
         }
-        return this;
-    }
-
-    /** Services whose container an older compose made, which only {@link #isOutdated} sees, as for a stopped one. */
-    private final java.util.Set<String> containersOutdated = new java.util.LinkedHashSet<>();
-
-    FakeContainers containerOutdated(final String... names) {
-        containersOutdated.addAll(List.of(names));
         return this;
     }
 
@@ -169,11 +128,6 @@ final class FakeContainers implements ContainerOps {
             return ImageResult.unreachable("no docker socket");
         }
         return ImageResult.of(images);
-    }
-
-    @Override
-    public boolean isOutdated(final String service) {
-        return containersOutdated.contains(service);
     }
 
     @Override

@@ -58,7 +58,7 @@ class HostRemovalIntegrationTest {
         final PluginDirectory plugins = PluginDirectory.using(dataSource);
         plugins.add(added("smp", "chunky"));
         plugins.add(added("smp", "worldedit"));
-        plugins.add(added("hunger-games", "spark"));
+        plugins.add(added("limbo", "spark"));
     }
 
     @Test
@@ -90,7 +90,7 @@ class HostRemovalIntegrationTest {
         assertNothingWritten();
         assertTrue(err().contains("spark"), err());
         assertTrue(err().contains("smp: chunky, worldedit"), err());
-        assertTrue(err().contains("hunger-games: spark"), err());
+        assertTrue(err().contains("limbo: spark"), err());
     }
 
     @Test

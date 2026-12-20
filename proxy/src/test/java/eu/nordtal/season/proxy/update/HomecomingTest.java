@@ -27,8 +27,8 @@ import org.slf4j.LoggerFactory;
 /** The way back, and who is told about it: nobody just logged in, nobody waiting, and never without warning. */
 class HomecomingTest {
 
-    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
-    private static final Homecoming.Owed OFF_SMP = new Homecoming.Owed("smp", "limbo", false);
+    private static final NetworkServers SERVERS = new NetworkServers("limbo", "limbo-standby", "smp");
+    private static final Homecoming.Owed OFF_SMP = new Homecoming.Owed("smp", "limbo");
 
     private final Homecoming homecoming = new Homecoming(
             org.slf4j.LoggerFactory.getLogger(HomecomingTest.class),
@@ -82,12 +82,11 @@ class HomecomingTest {
     }
 
     @Test
-    void aClaimKeepsTheServerMovedOffAndWhetherASwitchMovedThem() {
-        // A mode switch returns the player elsewhere, yet the return counts against the move off that server.
+    void aClaimKeepsTheServerMovedOff() {
         final UUID player = UUID.randomUUID();
-        homecoming.owe(3L, player, new Homecoming.Owed("hunger-games", "limbo", true));
+        homecoming.owe(3L, player, new Homecoming.Owed("smp", "limbo"));
 
-        assertEquals(new Homecoming.Owed("hunger-games", "limbo", true), homecoming.claim(player));
+        assertEquals(new Homecoming.Owed("smp", "limbo"), homecoming.claim(player));
     }
 
     // what a return counts against
@@ -117,7 +116,7 @@ class HomecomingTest {
                 new LoginRoster(),
                 SERVERS,
                 store);
-        before.movedOut(4L, player(uuid, "limbo-standby"), "smp", "limbo-standby", null);
+        before.movedOut(4L, player(uuid, "limbo-standby"), "smp", "limbo-standby");
         final Homecoming restarted = new Homecoming(
                 LoggerFactory.getLogger(HomecomingTest.class),
                 ProxyRenderer.RENDERER,
@@ -134,7 +133,6 @@ class HomecomingTest {
     @Test
     void onlyAnInterruptedGameIsCountedDown() {
         assertTrue(Homecoming.interrupts("smp", SERVERS));
-        assertTrue(Homecoming.interrupts("hunger-games", SERVERS));
 
         // Counting at somebody on a "please wait" screen only delays the thing ending it.
         assertFalse(Homecoming.interrupts("limbo", SERVERS));

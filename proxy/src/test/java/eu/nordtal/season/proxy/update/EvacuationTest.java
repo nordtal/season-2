@@ -57,9 +57,9 @@ class EvacuationTest {
     void aRunningRunAlwaysClears() {
         // `running()` holds for the whole outage, so the waiting room says UPDATE rather than BACKEND.
         assertEquals(
-                Set.of("smp", "hunger-games"),
+                Set.of("smp", "limbo"),
                 Evacuation.imminent(
-                        Optional.of(request(UpdateStatus.RUNNING, Duration.ofMinutes(-1), "smp", "hunger-games"))));
+                        Optional.of(request(UpdateStatus.RUNNING, Duration.ofMinutes(-1), "smp", "limbo"))));
     }
 
     @Test

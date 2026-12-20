@@ -176,17 +176,7 @@ class RunRoutesPreconditionTest {
                         new ImageResult.LocalBuild(
                                 null, List.of("smp-0.17.0.jar"), null, Map.of("smp-0.17.0.jar", localDigest))));
         return UpdatePlanner.evaluate(
-                plan,
-                images,
-                TOPOLOGY,
-                List.of("smp"),
-                List.of(),
-                List.of(),
-                List.of(),
-                "0.17.0",
-                NOW,
-                "res-1",
-                Map.of());
+                plan, images, TOPOLOGY, List.of("smp"), List.of(), List.of(), "0.17.0", NOW, "res-1", Map.of());
     }
 
     private static HttpResponse<String> post(final HttpClient client, final String url, final String body)

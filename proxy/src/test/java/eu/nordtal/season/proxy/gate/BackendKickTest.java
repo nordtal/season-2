@@ -40,7 +40,7 @@ class BackendKickTest {
 
     @Test
     void aRedirectIsNeverRewrittenToTheRoomThatJustKickedThePlayer() {
-        final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "hunger-games", "smp");
+        final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "smp");
         // The run counts limbo as stopping, and limbo-standby has just stopped under the player.
         assertNull(
                 BackendKick.spareRoom("limbo-standby", "limbo", servers, "limbo"::equals, name -> true),

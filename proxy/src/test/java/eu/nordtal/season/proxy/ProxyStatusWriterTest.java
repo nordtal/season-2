@@ -13,7 +13,6 @@ import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
-import eu.nordtal.season.common.id.Actor;
 import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.common.json.Json;
 import eu.nordtal.season.common.season.SeasonMode;
@@ -22,14 +21,9 @@ import eu.nordtal.season.common.time.TestScheduler;
 import eu.nordtal.season.database.access.AccessDirectory;
 import eu.nordtal.season.database.access.AccessState;
 import eu.nordtal.season.database.access.MemberState;
-import eu.nordtal.season.database.inbox.StewardRequest;
 import eu.nordtal.season.database.season.SeasonDirectory;
-import eu.nordtal.season.database.update.RunProgress;
-import eu.nordtal.season.database.update.RunStep;
 import eu.nordtal.season.database.update.UpdateDirectory;
-import eu.nordtal.season.database.update.UpdateKind;
 import eu.nordtal.season.database.update.UpdateRequest;
-import eu.nordtal.season.database.update.UpdateStatus;
 import eu.nordtal.season.proxy.config.GateSpec;
 import eu.nordtal.season.proxy.gate.BackendHealth;
 import eu.nordtal.season.proxy.gate.FallbackCache;
@@ -60,7 +54,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
-/** Tests proxy status snapshots, cached policy timestamp preservation, standby and switch-hold release. */
+/** Tests proxy status snapshots, cached policy timestamp preservation and standby. */
 class ProxyStatusWriterTest {
 
     @TempDir
@@ -79,12 +73,12 @@ class ProxyStatusWriterTest {
         final RegisteredServer limboStandby =
                 fakeServer("limbo-standby", List.of(alice, fakePlayer(UUID.randomUUID(), "Bob", "limbo-standby")));
         final ProxyServer proxy = fakeProxy(List.of(alice), Map.of("limbo-standby", limboStandby), 2);
-        final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "smp", "hunger-games");
+        final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "smp");
         final Evacuation evacuation = new Evacuation(
                 proxy,
                 TestScheduler.SHARED,
                 LoggerFactory.getLogger("test"),
-                updateDir(Optional.empty(), Optional.empty(), Optional.empty(), List.of()),
+                updateDir(Optional.empty()),
                 servers,
                 noHomecoming(servers),
                 clock);
@@ -110,6 +104,8 @@ class ProxyStatusWriterTest {
         assertEquals(t2, parsed.observedAt());
         assertEquals(t1, parsed.seasonObservedAt());
         assertTrue(parsed.seasonReadFailed());
+        assertEquals("SMP", parsed.appliedMode());
+        assertFalse(parsed.switchHoldActive());
         assertTrue(parsed.appliedMaintenance());
         assertEquals(2, parsed.serverCounts().get("limbo-standby"));
         assertEquals(List.of("limbo-standby"), parsed.registeredWaitingRooms());
@@ -148,52 +144,6 @@ class ProxyStatusWriterTest {
                 tempDir,
                 clock,
                 LoggerFactory.getLogger("test"));
-    }
-
-    @Test
-    void switchHoldReleasesOnTargetVerifySkipped() {
-        final Instant t0 = Instant.parse("2026-12-06T12:00:00Z");
-        final Clock clock = Clock.fixed(t0.plusSeconds(10), ZoneOffset.UTC);
-        final ProxyServer proxy = fakeProxy(List.of(), Map.of("limbo", fakeServer("limbo", List.of())), 0);
-        final UpdateRequest runningSwitch = new UpdateRequest(
-                42L,
-                UpdateKind.SWITCH_MODE,
-                UpdateStatus.RUNNING,
-                Actor.HOST,
-                t0,
-                t0,
-                t0.plusSeconds(5),
-                List.of("smp"),
-                t0,
-                null,
-                null);
-        final AtomicReference<List<RunProgress.Step>> steps = new AtomicReference<>(List.of());
-        final UpdateDirectory updates = proxyOf(UpdateDirectory.class, (method, args) -> switch (method) {
-            case "holds" -> List.of();
-            case "running" -> Optional.of(runningSwitch);
-            case "lastStartedSwitch" -> Optional.of(runningSwitch);
-            case "requestOf" -> Optional.of(new StewardRequest.SwitchMode(SeasonMode.HUNGER_GAMES, null));
-            case "stepsOf" -> steps.get();
-            default -> defaultValue(method);
-        });
-
-        final NetworkServers servers = new NetworkServers("limbo", "limbo-standby", "smp", "hunger-games");
-        final Evacuation evacuation = new Evacuation(
-                proxy,
-                TestScheduler.SHARED,
-                LoggerFactory.getLogger("test"),
-                updates,
-                servers,
-                noHomecoming(servers),
-                clock);
-        evacuation.check();
-        assertTrue(evacuation.switchObservation().holdsEveryone());
-        assertEquals(42L, evacuation.switchObservation().runId());
-        assertEquals("hunger-games", evacuation.switchObservation().targetServer());
-
-        steps.set(List.of(new RunProgress.Step(RunStep.Kind.VERIFY, "hunger-games", RunStep.Outcome.SKIPPED)));
-        evacuation.check();
-        assertFalse(evacuation.switchObservation().holdsEveryone());
     }
 
     @Test
@@ -302,17 +252,10 @@ class ProxyStatusWriterTest {
                 eu.nordtal.season.database.update.RunRecorder.NONE);
     }
 
-    private static UpdateDirectory updateDir(
-            final Optional<UpdateRequest> running,
-            final Optional<UpdateRequest> lastSwitch,
-            final Optional<StewardRequest> req,
-            final List<RunProgress.Step> steps) {
+    private static UpdateDirectory updateDir(final Optional<UpdateRequest> running) {
         return proxyOf(UpdateDirectory.class, (method, args) -> switch (method) {
             case "holds" -> List.of();
             case "running" -> running;
-            case "lastStartedSwitch" -> lastSwitch;
-            case "requestOf" -> req;
-            case "stepsOf" -> steps;
             default -> defaultValue(method);
         });
     }

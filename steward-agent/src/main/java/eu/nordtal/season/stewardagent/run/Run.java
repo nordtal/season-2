@@ -108,7 +108,6 @@ final class Run {
      * @param refusesUnstopped whether a service that did not stop ends the run before its payload
      * @param remade services whose container is created again as they start
      * @param pulls whether recreating a container pulls its image first
-     * @param countdown how long the players are warned when the run is announced
      */
     record Plan(
             List<String> moving,
@@ -124,8 +123,7 @@ final class Run {
             Runner.Doubt doubt,
             boolean alreadyFailed,
             List<String> remade,
-            boolean pulls,
-            Duration countdown) {
+            boolean pulls) {
 
         Plan {
             moving = List.copyOf(moving);
@@ -154,8 +152,7 @@ final class Run {
                     doubt,
                     false,
                     List.of(),
-                    true,
-                    UpdateDirectory.UPDATE_COUNTDOWN);
+                    true);
         }
 
         Plan announced(final boolean warned) {
@@ -173,8 +170,7 @@ final class Run {
                     doubt,
                     alreadyFailed,
                     remade,
-                    pulls,
-                    countdown);
+                    pulls);
         }
 
         Plan stoppingNothing() {
@@ -192,8 +188,7 @@ final class Run {
                     doubt,
                     alreadyFailed,
                     remade,
-                    pulls,
-                    countdown);
+                    pulls);
         }
 
         Plan leavingThemDown() {
@@ -211,8 +206,7 @@ final class Run {
                     doubt,
                     alreadyFailed,
                     remade,
-                    pulls,
-                    countdown);
+                    pulls);
         }
 
         Plan alsoStarting(final List<String> services) {
@@ -230,8 +224,7 @@ final class Run {
                     doubt,
                     alreadyFailed,
                     remade,
-                    pulls,
-                    countdown);
+                    pulls);
         }
 
         Plan renewing(
@@ -253,8 +246,7 @@ final class Run {
                     doubt,
                     failed,
                     remade,
-                    pulls,
-                    countdown);
+                    pulls);
         }
 
         /**
@@ -277,28 +269,7 @@ final class Run {
                     doubt,
                     alreadyFailed,
                     ours,
-                    pulling,
-                    countdown);
-        }
-
-        /** Warns the players for {@code length} instead of an update's countdown, zero for a mode switch. */
-        Plan countingDown(final Duration length) {
-            return new Plan(
-                    moving,
-                    work,
-                    announced,
-                    stops,
-                    payload,
-                    startsAgain,
-                    alsoStarts,
-                    images,
-                    foreign,
-                    refusesUnstopped,
-                    doubt,
-                    alreadyFailed,
-                    remade,
-                    pulls,
-                    length);
+                    pulling);
         }
 
         /**
@@ -322,7 +293,8 @@ final class Run {
         try {
             choreography.noteLeaving(moving);
             final Steps.Step players = plan.announced()
-                    ? runner.countDown(request.id(), plan.countdown(), plan.named(), progress, steps.record)
+                    ? runner.countDown(
+                            request.id(), UpdateDirectory.UPDATE_COUNTDOWN, plan.named(), progress, steps.record)
                     : null;
             if (plan.announced() && players == null) {
                 return Runner.cancelled();

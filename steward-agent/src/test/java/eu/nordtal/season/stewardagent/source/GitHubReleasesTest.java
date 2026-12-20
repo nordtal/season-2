@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class GitHubReleasesTest {
 
     @Test
-    void theSeasonReleasesSevenAssetsAreReadSizesIncluded() throws IOException {
+    void theSeasonReleasesSixAssetsAreReadSizesIncluded() throws IOException {
         final GitHubReleases github =
                 new GitHubReleases(new FakeHttp().serving("/releases/latest", "github-season-v0.1.0.json"));
 
@@ -20,7 +20,7 @@ class GitHubReleasesTest {
 
         assertEquals("v0.1.0", release.tag());
         assertFalse(release.prerelease());
-        assertEquals(7, release.assets().size());
+        assertEquals(6, release.assets().size());
 
         final GitHubReleases.Asset smp = release.asset("smp-0.1.0.jar");
         assertNotNull(smp);

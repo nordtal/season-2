@@ -121,7 +121,6 @@ final class StewardPreviewPlanRoutes {
                 scope,
                 List.of(),
                 List.of(),
-                List.of(),
                 "v0.80.0",
                 Instant.now(),
                 UpdatePlanner.resolverRevisionOf(plan),

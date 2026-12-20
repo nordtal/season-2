@@ -7,6 +7,7 @@ import eu.nordtal.season.database.notify.SignalHub;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -41,13 +42,20 @@ public interface NpcStore {
 
     /**
      * Returns {@code npc} as a pack holding {@code packed} draws it.
-     * A skin the pack does not hold yet would draw as a missing texture, so the NPC wears the default until then.
-     * For an artwork it does not hold yet, the NPC shows the artwork the pack holds, or none.
+     * A skin or artwork the pack does not hold yet falls back to the one the pack holds, or none.
      */
     static Npc shown(final Npc npc, final Packed packed) {
         final UUID skin = npc.skin();
-        final UUID artwork = npc.artwork();
-        final Npc dressed = skin == null || skin.equals(packed.skins().get(npc.id())) ? npc : npc.withSkin(null);
+        final PackedSkin activeSkin = packed.skins().get(npc.id());
+        final Npc dressed;
+        if (skin == null || (activeSkin != null && skin.equals(activeSkin.id()))) {
+            dressed = npc;
+        } else if (activeSkin != null) {
+            dressed = npc.withSkin(activeSkin.id(), activeSkin.model());
+        } else {
+            dressed = npc.withSkin(null);
+        }
+        final UUID artwork = dressed.artwork();
         return artwork == null || artwork.equals(packed.artworks().get(npc.id()))
                 ? dressed
                 : dressed.withLook(dressed.plate(), packed.artworks().get(npc.id()));
@@ -57,12 +65,26 @@ public interface NpcStore {
     Packed packed();
 
     /**
+     * A skin held by the active pack, with its arm shape.
+     *
+     * @param id the uploaded skin id
+     * @param model the arm shape of that skin
+     */
+    record PackedSkin(UUID id, NpcSkin.SkinModel model) {
+
+        public PackedSkin {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(model, "model");
+        }
+    }
+
+    /**
      * What the active pack draws of the NPCs.
      *
-     * @param skins the skin id of each NPC the pack dresses, by NPC
+     * @param skins the skin of each NPC the pack dresses, by NPC
      * @param artworks the artwork id of each NPC whose portrait the pack draws from an upload, by NPC
      */
-    record Packed(Map<UUID, UUID> skins, Map<UUID, UUID> artworks) {
+    record Packed(Map<UUID, PackedSkin> skins, Map<UUID, UUID> artworks) {
 
         /** What a pack built before any NPC had a skin or artwork holds. */
         public static final Packed NONE = new Packed(Map.of(), Map.of());

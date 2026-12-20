@@ -15,10 +15,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
@@ -64,6 +64,7 @@ public final class NpcDialogues implements Listener {
     private final DialogueSounds sounds = new DialogueSounds();
     private final DialoguePacketGuard packetGuard;
     private final NamespacedKey zoomKey;
+    private final Supplier<ViewPackets.@Nullable MaskItems> maskItemsSupplier;
     private final Map<UUID, DialogueSession> sessions = new HashMap<>();
     private final Map<UUID, Mannequin> previews = new HashMap<>();
     private final Map<UUID, PendingNotice> pendingNotices = new HashMap<>();
@@ -95,6 +96,14 @@ public final class NpcDialogues implements Listener {
     }
 
     public NpcDialogues(final Plugin plugin, final NpcStore store, final Parts parts) {
+        this(plugin, store, parts, ViewPackets::maskItems);
+    }
+
+    NpcDialogues(
+            final Plugin plugin,
+            final NpcStore store,
+            final Parts parts,
+            final Supplier<ViewPackets.@Nullable MaskItems> maskItemsSupplier) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.skips = new Skips(plugin, store);
         this.figures = new Figures(plugin, parts.plates());
@@ -107,6 +116,19 @@ public final class NpcDialogues implements Listener {
         this.resolveText = Objects.requireNonNull(parts.resolveText(), "resolveText");
         this.packetGuard = new DialoguePacketGuard(this::scheduleResync, this::scheduleConfirm);
         this.zoomKey = new NamespacedKey(plugin, "npc_zoom");
+        this.maskItemsSupplier = Objects.requireNonNull(maskItemsSupplier, "maskItemsSupplier");
+    }
+
+    boolean isPacketGuardActive(final UUID player) {
+        return packetGuard.isActive(player);
+    }
+
+    boolean hasSession(final UUID player) {
+        return sessions.containsKey(player);
+    }
+
+    boolean hasPreview(final UUID player) {
+        return previews.containsKey(player);
     }
 
     /** Registers the listeners and starts the clock. */
@@ -259,9 +281,9 @@ public final class NpcDialogues implements Listener {
         });
     }
 
-    private ViewPackets.MaskItems maskItems() {
+    private ViewPackets.@Nullable MaskItems maskItems() {
         if (maskItems == null) {
-            maskItems = ViewPackets.maskItems();
+            maskItems = maskItemsSupplier.get();
         }
         return maskItems;
     }
@@ -311,6 +333,10 @@ public final class NpcDialogues implements Listener {
         if (figure == null || !DialogueRun.playable(npc.dialogue())) {
             return;
         }
+        beginWithFigure(player, npc, figure);
+    }
+
+    void beginWithFigure(final Player player, final Npc npc, final Mannequin figure) {
         pendingNotices.remove(player.getUniqueId());
         final String skipped = skips.of(player.getUniqueId(), npc.id());
         final SkipChoice.Start start = SkipChoice.start(skipped, npc.dialogue(), player.isSneaking());
@@ -330,10 +356,7 @@ public final class NpcDialogues implements Listener {
                 skipped,
                 start == SkipChoice.Start.REPLAY,
                 player.isSneaking());
-        packetGuard.activate(player.getUniqueId(), player.getInventory().getHeldItemSlot(), maskItems());
-        sessions.put(
-                player.getUniqueId(),
-                new DialogueSession(player, npc, figure, run, now, hud, sounds, packetGuard, zoomKey));
+        startSession(player, npc, figure, run, now);
     }
 
     /**
@@ -341,28 +364,49 @@ public final class NpcDialogues implements Listener {
      * The live NPC stays as it is, and a hand-off opens its menu but keeps no skip. Returns false for no play.
      */
     public boolean preview(final Player player, final Npc npc, final Locale locale) {
+        return previewWithFigure(player, npc, locale, () -> figures.spawnPreview(npc, player), figures::removePreview);
+    }
+
+    boolean previewWithFigure(
+            final Player player,
+            final Npc npc,
+            final Locale locale,
+            final Supplier<Mannequin> spawnPreview,
+            final Consumer<Mannequin> removePreview) {
         if (!DialogueRun.playable(npc.dialogue())) {
             return false;
         }
         end(player.getUniqueId());
-        final Mannequin figure = figures.spawnPreview(npc, player);
-        final Feel now = feel.get();
-        final DialogueRun run = new DialogueRun(
-                npc.dialogue(),
-                NpcLooks.speaker(npc, locale),
-                locale,
-                now,
-                labels.apply(locale),
-                resolveText,
-                null,
-                false,
-                player.isSneaking());
-        previews.put(player.getUniqueId(), figure);
-        packetGuard.activate(player.getUniqueId(), player.getInventory().getHeldItemSlot(), maskItems());
-        sessions.put(
-                player.getUniqueId(),
-                new DialogueSession(player, npc, figure, run, now, hud, sounds, packetGuard, zoomKey));
-        return true;
+        final Mannequin figure = spawnPreview.get();
+        try {
+            final Feel now = feel.get();
+            final DialogueRun run = new DialogueRun(
+                    npc.dialogue(),
+                    NpcLooks.speaker(npc, locale),
+                    locale,
+                    now,
+                    labels.apply(locale),
+                    resolveText,
+                    null,
+                    false,
+                    player.isSneaking());
+            startSession(player, npc, figure, run, now);
+            previews.put(player.getUniqueId(), figure);
+            return true;
+        } catch (final RuntimeException failed) {
+            removePreview.accept(figure);
+            throw failed;
+        }
+    }
+
+    private void startSession(
+            final Player player, final Npc npc, final Mannequin figure, final DialogueRun run, final Feel now) {
+        final int heldSlot = player.getInventory().getHeldItemSlot();
+        final ViewPackets.@Nullable MaskItems masks = maskItems();
+        final DialogueSession session =
+                new DialogueSession(player, npc, figure, run, now, hud, sounds, packetGuard, zoomKey);
+        packetGuard.activate(player.getUniqueId(), heldSlot, masks);
+        sessions.put(player.getUniqueId(), session);
     }
 
     private void tick() {
@@ -418,7 +462,7 @@ public final class NpcDialogues implements Listener {
         if (notice == null) {
             return;
         }
-        final Player player = Bukkit.getPlayer(playerId);
+        final Player player = plugin.getServer().getPlayer(playerId);
         if (player != null && player.isOnline()) {
             player.sendMessage(skipNotice.apply(notice.locale(), notice.npcName()));
         }
@@ -434,7 +478,10 @@ public final class NpcDialogues implements Listener {
         if (preview != null) {
             figures.removePreview(preview);
         }
-        final Player online = Bukkit.getPlayer(player);
+        if (closing == null) {
+            return;
+        }
+        final Player online = plugin.getServer().getPlayer(player);
         if (online != null && online.isOnline()) {
             ViewPackets.runOnNetty(
                     online,

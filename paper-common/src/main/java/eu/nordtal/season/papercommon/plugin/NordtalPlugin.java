@@ -90,12 +90,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -423,7 +425,11 @@ public abstract class NordtalPlugin extends JavaPlugin {
             PaperScheduler.of(this)
                     .onMain(() -> worldDistances.apply(getServer().getWorlds()));
         }
-        reloadSetting(problems, "the network's players", players);
+        reloadPlayers(
+                problems,
+                players,
+                PaperScheduler.of(this).mainThread(),
+                () -> getServer().getOnlinePlayers());
         if (reloadSetting(problems, "the prestige tiers", prestigeSettings)) {
             prestige = NetworkSettings.prestige(prestigeSettings.get());
         }
@@ -435,10 +441,21 @@ public abstract class NordtalPlugin extends JavaPlugin {
         return List.copyOf(problems);
     }
 
+    static void reloadPlayers(
+            final List<String> problems,
+            final Setting<PlayersSpec> players,
+            final Executor mainThread,
+            final Supplier<Collection<? extends Player>> onlinePlayers) {
+        final List<String> previous = List.copyOf(players.get().commandAllowlist());
+        if (reloadSetting(problems, "the network's players", players)
+                && !previous.equals(players.get().commandAllowlist())) {
+            mainThread.execute(() -> onlinePlayers.get().forEach(Player::updateCommands));
+        }
+    }
+
     private static boolean reloadSetting(final List<String> problems, final String name, final Setting<?> setting) {
         try {
-            setting.reload();
-            return true;
+            return setting.reload();
         } catch (final SettingsException failure) {
             problems.add(name + ": " + failure.getMessage());
             return false;

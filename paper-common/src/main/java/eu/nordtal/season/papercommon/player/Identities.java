@@ -52,8 +52,7 @@ public final class Identities {
     public void follow(final SignalHub signals) {
         Objects.requireNonNull(signals, "signals");
         signals.on(Channel.ADMIN, "who the players are", this::reread);
-        // Every refresh runs on every signal, so the reread above also serves a changed language, flag or zone.
-        signals.on(Channel.IDENTITY, "the players' language, flag and time zone", () -> {});
+        signals.on(Channel.IDENTITY, "the players' language, flag and time zone", this::reread);
     }
 
     /**

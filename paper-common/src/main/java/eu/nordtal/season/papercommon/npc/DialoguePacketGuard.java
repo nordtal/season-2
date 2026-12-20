@@ -54,16 +54,32 @@ final class DialoguePacketGuard extends PacketListenerAbstract {
         private boolean closed;
 
         ChatBuffer(final int limit) {
+            if (limit <= 0) {
+                throw new IllegalArgumentException("limit must be positive: " + limit);
+            }
             this.limit = limit;
         }
 
         synchronized boolean add(final T item, final boolean protectFromEviction) {
+            return add(item, protectFromEviction, ignored -> {});
+        }
+
+        synchronized boolean add(final T item, final boolean protectFromEviction, final Consumer<T> onOverflow) {
             if (closed) {
                 return false;
             }
             if (!protectFromEviction) {
                 while (items.size() >= limit && evictOldestUnprotected()) {
                     // Drop the oldest non-protected entry until within limit.
+                }
+                if (items.size() >= limit) {
+                    return true;
+                }
+            } else {
+                while (items.size() >= limit) {
+                    if (!evictOldestUnprotected()) {
+                        onOverflow.accept(items.removeFirst().item());
+                    }
                 }
             }
             items.addLast(new Entry<>(item, protectFromEviction));
@@ -327,7 +343,10 @@ final class DialoguePacketGuard extends PacketListenerAbstract {
             return;
         }
         final WrapperPlayServerChatMessage packet = new WrapperPlayServerChatMessage(event);
-        if (state.queuedChat.add(new WrapperPlayServerChatMessage(packet.getMessage()), true)) {
+        if (state.queuedChat.add(
+                new WrapperPlayServerChatMessage(packet.getMessage()),
+                true,
+                evicted -> event.getUser().sendPacketSilently(evicted))) {
             event.setCancelled(true);
         }
     }

@@ -470,42 +470,6 @@ final class AnnouncementLifecycle {
                 AnnouncementPost.RemovalResult.Status.REMOVED, changed, livePlan, cancelled);
     }
 
-    /** Records legacy per-language post outcomes on {@code announcement_channel} and sets {@code sent} on success. */
-    static void posted(final Handle handle, final long id, final List<BotRequest.PostAnnouncement.Posted> results) {
-        boolean anyPosted = false;
-        for (final BotRequest.PostAnnouncement.Posted result : results) {
-            if (result.posted()) {
-                anyPosted = true;
-                handle.createUpdate("""
-                                UPDATE announcement_channel
-                                SET posted = coalesce(posted, now()),
-                                    discord_message_id = coalesce(:messageId, discord_message_id),
-                                    last_error = NULL
-                                WHERE announcement = :id AND language = :language""")
-                        .bind("id", id)
-                        .bind("language", result.language())
-                        .bind("messageId", result.messageId())
-                        .execute();
-            } else {
-                handle.createUpdate("""
-                                UPDATE announcement_channel SET last_error = :error
-                                WHERE announcement = :id AND language = :language AND posted IS NULL""")
-                        .bind("id", id)
-                        .bind("language", result.language())
-                        .bind(
-                                "error",
-                                result.error() == null ? null : result.error().name())
-                        .execute();
-            }
-        }
-        if (anyPosted) {
-            handle.createUpdate("UPDATE announcement SET sent = coalesce(sent, now()) WHERE id = :id")
-                    .bind("id", id)
-                    .execute();
-        }
-        notifyChange(handle);
-    }
-
     private static List<String> cancelForRemoval(
             final Handle handle,
             final Inbox<BotRequest> bot,

@@ -5,7 +5,10 @@ import eu.nordtal.season.common.id.DiscordId;
 import eu.nordtal.season.database.DatabaseRole;
 import eu.nordtal.season.database.TestDatabase;
 import eu.nordtal.season.database.announce.AnnouncementBook;
+import eu.nordtal.season.database.announce.AnnouncementPosts;
 import eu.nordtal.season.database.inbox.BotRequest;
+import eu.nordtal.season.database.inbox.Inbox;
+import eu.nordtal.season.database.inbox.Outcome;
 import eu.nordtal.season.database.inbox.Schedule;
 import eu.nordtal.season.messages.document.Document;
 import eu.nordtal.season.stewardagent.AgentStandIn;
@@ -15,8 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /** Writes the stand-in plugin jars carrying bilingual game texts and a Discord document for {@link StewardPreview}. */
 final class StewardPreviewJars {
@@ -72,7 +76,9 @@ final class StewardPreviewJars {
     /** Seeds sample drafts, a scheduled announcement, a sent announcement and a template for preview screenshots. */
     static void seedAnnouncements(final TestDatabase postgres, final String adminId) {
         final AnnouncementBook steward = AnnouncementBook.using(postgres.dataSourceAs(DatabaseRole.STEWARD));
-        final AnnouncementBook bot = AnnouncementBook.using(postgres.dataSourceAs(DatabaseRole.DISCORD_BOT));
+        final var botSource = postgres.dataSourceAs(DatabaseRole.DISCORD_BOT);
+        final AnnouncementPosts botPosts = AnnouncementPosts.using(botSource);
+        final Inbox<BotRequest> botInbox = Inbox.over(botSource, BotRequest.TABLE);
         final Actor admin = Actor.person(DiscordId.of(adminId));
         final Document maintenance = Document.decode("""
                 {"parts":[{"type":"CONTAINER","accent":"#5865f2","parts":[
@@ -92,12 +98,23 @@ final class StewardPreviewJars {
         steward.schedule(scheduledId, Clock.systemUTC().instant().plus(Duration.ofHours(6)), admin);
         steward.create(weekend, channels);
         final long sentId = steward.create(seasonOpen, channels);
-        steward.send(sentId, admin, Schedule.within(Duration.ofMinutes(5)));
-        bot.posted(
-                sentId,
-                List.of(
-                        new BotRequest.PostAnnouncement.Posted("en", true, "120000000000000001", null),
-                        new BotRequest.PostAnnouncement.Posted("de", true, "120000000000000002", null)));
+        final AnnouncementBook.Sent sent = steward.send(sentId, admin, Schedule.within(Duration.ofMinutes(5)))
+                .orElseThrow();
+        final Map<Long, String> messageIds = Map.of(
+                Objects.requireNonNull(sent.requests().get("en")), "120000000000000001",
+                Objects.requireNonNull(sent.requests().get("de")), "120000000000000002");
+        botInbox.drain(request -> {
+            if (request.payload() instanceof final BotRequest.PostAnnouncementLanguage lang) {
+                final String messageId = messageIds.get(request.id());
+                if (messageId != null) {
+                    final long attempt = botPosts.claimAttempt(lang.post(), request.id(), UUID.randomUUID(), "100")
+                            .orElseThrow();
+                    botPosts.completePosted(lang.post(), attempt, messageId);
+                    return Outcome.done(null);
+                }
+            }
+            return Outcome.failed(null);
+        });
     }
 
     /**

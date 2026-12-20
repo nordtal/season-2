@@ -329,10 +329,11 @@ class RunnerTest {
                 .buildingPack(
                         runId -> {
                             events.add("pack@" + eu.nordtal.season.stewardagent.schema.Schema.version(database));
-                            eu.nordtal.season.stewardagent.apply.PackWriter.write(
-                                    eu.nordtal.season.database.pack.PublishedPackStore.using(older.dataSource()),
-                                    "https://pack.example/" + newSha1 + ".zip",
-                                    newSha1);
+                            eu.nordtal.season.database.pack.PublishedPackStore.using(older.dataSource())
+                                    .publish(
+                                            eu.nordtal.season.database.pack.PublishedPackStore.Kind.MAIN,
+                                            "https://pack.example/" + newSha1 + ".zip",
+                                            newSha1);
                         },
                         current);
     }

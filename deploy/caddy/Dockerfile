@@ -7,7 +7,7 @@
 # The tag is a hash of this directory, so a release that leaves it alone keeps the running Caddy and every
 # player connected through it. Every input is pinned for the same reason. After a change here, `check`
 # fails and names the new tag for compose.yml.
-FROM caddy:2.11.9-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS builder
+FROM caddy:2.11.9-builder-alpine@sha256:9b3b78b3c3217d80a9c3b1ed0bef225f88a08b13b6ab49d2acb9c25236ce2d8b AS builder
 
 # Leaves cores for the servers on the same host.
 ENV GOMAXPROCS=2

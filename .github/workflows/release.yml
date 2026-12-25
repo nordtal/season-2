@@ -92,7 +92,6 @@ jobs:
         run: |
           mkdir -p dist
           cp limbo/build/libs/limbo-${VERSION}.jar dist/
-          cp hunger-games/build/libs/hunger-games-${VERSION}.jar dist/
           cp smp/build/libs/smp-${VERSION}.jar dist/
           cp proxy/build/libs/proxy-${VERSION}.jar dist/
           cp bridge-mod/build/libs/nordtal-bridge-${VERSION}.jar dist/
@@ -159,7 +158,7 @@ jobs:
           tags: |
             ghcr.io/nordtal/steward:${{ env.VERSION }}
 
-      # One image for all four Minecraft services. It holds a JRE and entrypoint.sh and no Gradle output.
+      # One image for all three Minecraft services. It holds a JRE and entrypoint.sh and no Gradle output.
       - name: Build and push the minecraft image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

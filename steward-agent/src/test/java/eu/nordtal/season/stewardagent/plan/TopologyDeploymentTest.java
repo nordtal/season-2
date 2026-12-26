@@ -530,7 +530,7 @@ class TopologyDeploymentTest {
                 .filter(line -> line.startsWith("FROM ") || line.contains("xcaddy build"))
                 .map(line -> () -> assertTrue(
                         line.contains("@sha256:")
-                                || line.matches(".*xcaddy build(\\s+--with\\s+\\S+(@v[0-9.]+|=/\\S+))+\\s*"),
+                                || line.matches(".*xcaddy build(\\s+--(with|replace)\\s+\\S+(@v[0-9.]+|=/\\S+))+\\s*"),
                         "deploy/caddy/Dockerfile builds from a moving input: " + line)));
     }
 

@@ -7,7 +7,7 @@
 # The tag is a hash of this directory, so a release that leaves it alone keeps the running Caddy and every
 # player connected through it. Every input is pinned for the same reason. After a change here, `check`
 # fails and names the new tag for compose.yml.
-FROM caddy:2.11.9-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS builder
+FROM caddy:2.11.9-builder-alpine@sha256:9b3b78b3c3217d80a9c3b1ed0bef225f88a08b13b6ab49d2acb9c25236ce2d8b AS builder
 
 # Leaves cores for the servers on the same host.
 ENV GOMAXPROCS=2
@@ -15,7 +15,8 @@ ENV GOMAXPROCS=2
 COPY gamehealth/ /src/gamehealth/
 RUN cd /src/gamehealth && go test ./...
 
-RUN xcaddy build --with github.com/mholt/caddy-l4@v0.1.3 --with eu.nordtal/gamehealth=/src/gamehealth
+# The replacement takes a security fix that the module versions of this Caddy release do not include.
+RUN xcaddy build --with github.com/mholt/caddy-l4@v0.1.3 --with eu.nordtal/gamehealth=/src/gamehealth --replace golang.org/x/net=golang.org/x/net@v0.64.0
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 

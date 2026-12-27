@@ -84,7 +84,10 @@ public enum Channel {
     IDENTITY("nordtal_identity"),
 
     /** An announcement draft, schedule, template or Discord delivery changed. Steward and the bot emit it. */
-    ANNOUNCE("nordtal_announce");
+    ANNOUNCE("nordtal_announce"),
+
+    /** Live player positions on the SMP changed. smp emits and the map listens. */
+    PLAYER_POSITION("nordtal_player_position");
 
     private final String sqlName;
 

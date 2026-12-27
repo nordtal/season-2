@@ -125,7 +125,25 @@ class DatabaseRoleIntegrationTest {
         cases.addAll(prism());
         cases.addAll(packBuildsAndOffers());
         cases.addAll(milestoneTrackState());
+        cases.addAll(livePlayerPositions());
         assertAll(cases.stream().map(DatabaseRoleIntegrationTest::check));
+    }
+
+    /** Only smp writes live player positions; every login reads them through the shared read role. */
+    private static List<Case> livePlayerPositions() {
+        final List<Case> cases = new ArrayList<>();
+        for (final DatabaseRole role : LOGINS) {
+            final boolean isSmp = role == DatabaseRole.SMP;
+            cases.add(may(role, "SELECT count(*) FROM smp_player_position"));
+            cases.add(new Case(
+                    role,
+                    "INSERT INTO smp_player_position (mc_uuid, world, x, z, updated)"
+                            + " SELECT gen_random_uuid(), 'world', 0, 0, now() WHERE false",
+                    isSmp));
+            cases.add(new Case(role, "UPDATE smp_player_position SET x = 1 WHERE false", isSmp));
+            cases.add(new Case(role, "DELETE FROM smp_player_position WHERE false", isSmp));
+        }
+        return cases;
     }
 
     /** Every login reads restart marks and cannot read plugin caches, and only Steward writes settings or marks. */

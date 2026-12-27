@@ -27,6 +27,11 @@ public interface GameDataStore {
     /** Returns the catalogue of each server, by server. */
     Map<String, GameCatalogue> catalogues();
 
+    /** Returns the catalogue of {@code server}, if published. */
+    default Optional<GameCatalogue> catalogue(final String server) {
+        return Optional.ofNullable(catalogues().get(server));
+    }
+
     /** Returns the versions that a server runs and whose icons are not drawn or were drawn by another painter. */
     List<String> versionsToDraw(String painter);
 

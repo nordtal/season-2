@@ -27,6 +27,9 @@ include("discord-bot")
 // Steward: the web interface, its API, the database schema and every run.
 include("steward")
 
+// Public live world map webapp for map.nordtal.eu.
+include("map")
+
 // The one service allowed to create containers.
 include("steward-agent")
 

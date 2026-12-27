@@ -1,6 +1,7 @@
 package eu.nordtal.season.smp;
 
 import eu.nordtal.season.areaprotocol.AreaProtocol;
+import eu.nordtal.season.database.game.PlayerPositionStore;
 import eu.nordtal.season.database.inbox.Inbox;
 import eu.nordtal.season.database.inbox.SmpRequest;
 import eu.nordtal.season.database.npc.NpcMenuStore;
@@ -45,6 +46,7 @@ import eu.nordtal.season.smp.npc.ObjectivesMenu;
 import eu.nordtal.season.smp.pack.PackSwap;
 import eu.nordtal.season.smp.pending.PendingItems;
 import eu.nordtal.season.smp.player.PlayerComposition;
+import eu.nordtal.season.smp.player.PlayerPositionPublisher;
 import eu.nordtal.season.smp.player.PlayerSurfaces;
 import eu.nordtal.season.smp.player.PlayerSurfacesListener;
 import eu.nordtal.season.smp.progress.AdvancementListener;
@@ -146,6 +148,25 @@ final class SmpStart {
                 plugin, surfaces.surfaces(), presence.systemLines(), presence.welcome()::onLanguageReady);
         plugin.getServer().getPluginManager().registerEvents(listener, plugin);
         return listener;
+    }
+
+    record LivePresence(
+            PlayerSurfacesListener surfaces, BukkitCinematics cinematics, PlayerPositionPublisher positions) {}
+
+    static LivePresence wireLivePresence(final SmpPlugin plugin, final Surfaces surfaces) {
+        final Presence inputs = wirePresenceInputs(plugin, surfaces);
+        final PlayerSurfacesListener listener = registerSurfaceListener(plugin, surfaces, inputs);
+        final PlayerPositionPublisher positions = wirePlayerPositions(plugin);
+        return new LivePresence(listener, inputs.cinematics(), positions);
+    }
+
+    /** Starts live player position publishing to PostgreSQL for the Overworld map. */
+    static PlayerPositionPublisher wirePlayerPositions(final SmpPlugin plugin) {
+        final PlayerPositionPublisher publisher =
+                new PlayerPositionPublisher(plugin, PlayerPositionStore.using(plugin.pool()), plugin.clock());
+        plugin.getServer().getPluginManager().registerEvents(publisher, plugin);
+        publisher.start();
+        return publisher;
     }
 
     record Progress(ObjectiveEngine engine, StatisticPoller poller, GateHolders gates) {}

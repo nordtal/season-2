@@ -547,7 +547,7 @@ services:
       # Shared terrain generations and manifest owned by steward-agent; Steward reads them read-only.
       - ${MAP_TILES:-${NORDTAL_DIR:?the installation directory, an absolute path - deploy/nordtal.sh writes it}/map-tiles}:/map-tiles
       # `:ro` cannot restrict the API behind the socket.
-      - /var/run/docker.sock:/var/run/docker.sock
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       # A directory, not the file: a file bind would keep the pre-rotation inode.
       - ${STEWARD_ENV_DIR:?set STEWARD_ENV_DIR in .env - the directory holding STEWARD_ENV_FILE, derived from it by deploy/nordtal.sh}:/app/env:ro
       # What a backup saves and a restore writes back. Proxy and limbo hold nothing worth saving.

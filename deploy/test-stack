@@ -31,10 +31,38 @@ DRIVE = {"NORDTAL_STEWARD_WEB_GOOGLE_DRIVE_CLIENT_ID", "NORDTAL_STEWARD_WEB_GOOG
 PG = "sh", "-ec", 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"', "sh"
 
 
+def docker_socket(docker_host=None):
+    host = os.environ.get("DOCKER_HOST", "") if docker_host is None else docker_host
+    host = host.strip()
+    if host.startswith("unix://"):
+        path = host.removeprefix("unix://")
+        if path.startswith("/"):
+            return path
+    return None
+
+
 def run(*args, capture=False, data=None, extra_env=None):
-    inherited = {"HOME", "PATH", "USER", "LOGNAME", "LANG", "JAVA_HOME", "TMPDIR", "GRADLE_USER_HOME"}
+    inherited = {
+        "HOME",
+        "PATH",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "JAVA_HOME",
+        "TMPDIR",
+        "GRADLE_USER_HOME",
+        "DOCKER_HOST",
+        "XDG_RUNTIME_DIR",
+    }
     env = {key: value for key, value in os.environ.items() if key in inherited or key.startswith("LC_")}
-    env["DOCKER_CONTEXT"] = "default"
+    docker_host = env.get("DOCKER_HOST", "").strip()
+    if docker_host:
+        env["DOCKER_HOST"] = docker_host
+        if socket := docker_socket(docker_host):
+            env["DOCKER_SOCK"] = socket
+    else:
+        env.pop("DOCKER_HOST", None)
+        env["DOCKER_CONTEXT"] = "default"
     if extra_env:
         env.update(extra_env)
     return subprocess.run(args, cwd=SOURCE, env=env, input=data, text=True, check=True,
@@ -42,7 +70,8 @@ def run(*args, capture=False, data=None, extra_env=None):
 
 
 def compose(*args, **kwargs):
-    return run("docker", "--context", "default", "compose", "--project-name", PROJECT,
+    prefix = ("docker",) if os.environ.get("DOCKER_HOST", "").strip() else ("docker", "--context", "default")
+    return run(*prefix, "compose", "--project-name", PROJECT,
                "--project-directory", SOURCE, "--file", SOURCE / "compose.yml", "--env-file", ENV, *args, **kwargs)
 
 
@@ -144,6 +173,8 @@ def configure():
         "MAP_TILES": ROOT / "data/map-tiles",
         **discord_ids,
     }
+    if socket := docker_socket():
+        values["DOCKER_SOCK"] = socket
     for server in ("proxy", "limbo", "proxy-standby", "limbo-standby", "smp"):
         values[f"{server.upper().replace('-', '_')}_PLUGINS"] = ROOT / "plugins" / server
 

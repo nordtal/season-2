@@ -1,5 +1,7 @@
 import { render } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
+import { normalizeWorldDocument } from "@/lib/use-map-state"
+import { isWorldDocument } from "@/lib/types"
 import type { BorderInfo, GameIcons, ProgressInfo } from "@/lib/types"
 import { BorderProgress } from "./border-progress"
 
@@ -139,5 +141,36 @@ describe("BorderProgress", () => {
     expect(missingBox).not.toBeNull()
     expect(missingBox?.dataset.icon).toBeUndefined()
     expect(missingBox?.style.backgroundImage).toBe("")
+  })
+
+  it("normalizes omitted nullable world fields at the final border tier without crashing", () => {
+    const raw: unknown = {
+      terrain: {
+        generation: "g1",
+        tileSize: 512,
+        minLevel: 0,
+        maxLevel: 2,
+        bounds: { minX: 0, maxX: 1000, minZ: 0, maxZ: 1000 },
+      },
+      spawn: { x: 500, z: 500 },
+      border: ACTIVE_BORDER,
+      npcs: [],
+      stations: [],
+      rails: [],
+    }
+    expect(isWorldDocument(raw)).toBe(true)
+    if (!isWorldDocument(raw)) {
+      throw new Error("expected raw payload to satisfy WorldDocument guard")
+    }
+    const normalized = normalizeWorldDocument(raw)
+    expect(normalized.nextBorder).toBeNull()
+    expect(normalized.progress).toBeNull()
+    expect(normalized.icons).toBeNull()
+
+    const { container } = render(
+      <BorderProgress border={ACTIVE_BORDER} nextBorder={normalized.nextBorder} progress={normalized.progress} />,
+    )
+    expect(container.querySelector(".map-tooltip-title")?.textContent).toBe("400 \u00d7 400 Blöcke")
+    expect(container.querySelector(".map-progress-then")).toBeNull()
   })
 })

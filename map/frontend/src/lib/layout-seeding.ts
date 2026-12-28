@@ -114,8 +114,23 @@ export function seedSameScaleGroups(input: SameScaleSeedInput): SameScaleSeedRes
         const visW = estimateClusterWidth(retained.length)
         const [w, h] = paddedSize(visW, 28, coarse)
         const obs = makeObstacle(prevDrawnX, prevDrawnY, w, h, visW, 28, 3, 0, 0, 0, 0, prevCluster.id)
+        const clusterInsideBorder = retained.every((m) => m.insideBorder)
+        const activeBounds = selectActiveBorderBounds(
+          baseX,
+          baseY,
+          visW,
+          28,
+          0,
+          0,
+          maxClusterShift,
+          clusterInsideBorder,
+          borderBox,
+          false,
+        )
+        const [clampedX, clampedY] = clampToBounds(prevDrawnX, prevDrawnY, activeBounds)
+        const insideBorder = Math.hypot(clampedX - prevDrawnX, clampedY - prevDrawnY) < 1e-3
         const hitsFreshLandmark = !samePlaces && fixedObstacles.some((f) => rectsOverlap(obs.visRect, f.visRect))
-        if (!hitsFreshLandmark) {
+        if (insideBorder && !hitsFreshLandmark) {
           clusterSeeds.push({ members: retained, prevCluster, locked: true, lockedX: prevDrawnX, lockedY: prevDrawnY })
           lockedClusterObstacles.push(obs)
           for (const m of retained) seededPlayerIds.add(m.player.id)

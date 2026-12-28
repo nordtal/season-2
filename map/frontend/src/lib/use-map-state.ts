@@ -17,6 +17,17 @@ const DISCONNECT_CLEAR_MS = 30_000
 const RECONNECT_BASE_MS = 1000
 const RECONNECT_MAX_MS = 30_000
 
+/** Normalizes optional nullable fields omitted by Gson serialization at the final border tier. */
+export function normalizeWorldDocument(doc: WorldDocument): WorldDocument {
+  return {
+    ...doc,
+    border: doc.border ?? null,
+    nextBorder: doc.nextBorder ?? null,
+    progress: doc.progress ?? null,
+    icons: doc.icons ?? null,
+  }
+}
+
 /** Loads the Overworld document and applies live world and player events over SSE with automatic reconnect. */
 export function useMapState(options?: MapStateOptions): MapStateResult {
   const onUnauthorized = options?.onUnauthorized
@@ -50,7 +61,7 @@ export function useMapState(options?: MapStateOptions): MapStateResult {
         if (!isWorldDocument(raw)) {
           throw new Error("Invalid world payload")
         }
-        return raw
+        return normalizeWorldDocument(raw)
       })
       .then((doc) => {
         if (controller.signal.aborted) return
@@ -114,7 +125,7 @@ export function useMapState(options?: MapStateOptions): MapStateResult {
       try {
         const parsed: unknown = JSON.parse(event.data)
         if (isWorldDocument(parsed)) {
-          setWorld(parsed)
+          setWorld(normalizeWorldDocument(parsed))
         }
       } catch {
         // Ignore malformed SSE frames.
@@ -144,6 +155,7 @@ export function useMapState(options?: MapStateOptions): MapStateResult {
       reconnectAttempt += 1
       reconnectTimerRef.current = window.setTimeout(() => {
         reconnectTimerRef.current = null
+        checkedAuthThisDisconnect = false
         connect()
       }, delay)
     }

@@ -239,12 +239,21 @@ public final class MapServer implements AutoCloseable {
             return;
         }
         client.keepAlive();
-        clients.put(client, new ClientEntry(sessionToken));
-        client.onClose(() -> clients.remove(client));
-        final @Nullable CachedState state = cachedState.get();
-        if (state != null) {
-            client.sendEvent("world", state.worldJson());
-            client.sendEvent("players", state.playersJson());
+        final ClientEntry entry = new ClientEntry(sessionToken);
+        synchronized (entry) {
+            clients.put(client, entry);
+            client.onClose(() -> clients.remove(client));
+            final @Nullable CachedState state = cachedState.get();
+            if (state != null) {
+                try {
+                    client.sendEvent("world", state.worldJson());
+                    client.sendEvent("players", state.playersJson());
+                    entry.lastSent = state;
+                } catch (final RuntimeException error) {
+                    log.debug("sse client removed after initial write error: {}", error.getMessage());
+                    clients.remove(client);
+                }
+            }
         }
     }
 
@@ -332,6 +341,7 @@ public final class MapServer implements AutoCloseable {
         synchronized (refreshLock) {
             previous = cachedState.get();
             if (previous == null) {
+                refreshNow();
                 return;
             }
             final List<WorldStateSource.TimedPlayer> timedPlayers;
@@ -355,6 +365,7 @@ public final class MapServer implements AutoCloseable {
         synchronized (refreshLock) {
             previous = cachedState.get();
             if (previous == null) {
+                refreshNow();
                 return;
             }
             final Instant now = clock.instant();
@@ -427,17 +438,26 @@ public final class MapServer implements AutoCloseable {
                 entry.needsSync.set(true);
                 continue;
             }
-            final boolean replay = entry.needsSync.getAndSet(false);
-            try {
-                if (replay || worldChanged) {
-                    client.sendEvent("world", updated.worldJson());
+            synchronized (entry) {
+                if (clients.get(client) != entry || client.terminated()) {
+                    continue;
                 }
-                if (replay || playersChanged) {
-                    client.sendEvent("players", updated.playersJson());
+                final boolean replay = entry.needsSync.getAndSet(false);
+                if (!replay && Objects.equals(entry.lastSent, updated)) {
+                    continue;
                 }
-            } catch (final RuntimeException error) {
-                log.debug("sse client removed after write error: {}", error.getMessage());
-                clients.remove(client);
+                try {
+                    if (replay || worldChanged || entry.lastSent == null) {
+                        client.sendEvent("world", updated.worldJson());
+                    }
+                    if (replay || playersChanged || entry.lastSent == null) {
+                        client.sendEvent("players", updated.playersJson());
+                    }
+                    entry.lastSent = updated;
+                } catch (final RuntimeException error) {
+                    log.debug("sse client removed after write error: {}", error.getMessage());
+                    clients.remove(client);
+                }
             }
         }
     }
@@ -454,17 +474,23 @@ public final class MapServer implements AutoCloseable {
             if (checkStreamAccess(client, entry) != AccessResult.ALLOWED) {
                 continue;
             }
-            try {
-                if (entry.needsSync.getAndSet(false)) {
-                    final @Nullable CachedState state = cachedState.get();
-                    if (state != null) {
-                        client.sendEvent("world", state.worldJson());
-                        client.sendEvent("players", state.playersJson());
-                    }
+            synchronized (entry) {
+                if (clients.get(client) != entry || client.terminated()) {
+                    continue;
                 }
-                client.sendComment("keepalive");
-            } catch (final RuntimeException error) {
-                clients.remove(client);
+                try {
+                    if (entry.needsSync.getAndSet(false)) {
+                        final @Nullable CachedState state = cachedState.get();
+                        if (state != null) {
+                            client.sendEvent("world", state.worldJson());
+                            client.sendEvent("players", state.playersJson());
+                            entry.lastSent = state;
+                        }
+                    }
+                    client.sendComment("keepalive");
+                } catch (final RuntimeException error) {
+                    clients.remove(client);
+                }
             }
         }
     }
@@ -650,6 +676,9 @@ public final class MapServer implements AutoCloseable {
     private static final class ClientEntry {
         final String sessionToken;
         final AtomicBoolean needsSync = new AtomicBoolean();
+
+        @Nullable
+        CachedState lastSent;
 
         ClientEntry(final String sessionToken) {
             this.sessionToken = sessionToken;

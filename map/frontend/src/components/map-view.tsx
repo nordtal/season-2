@@ -289,6 +289,11 @@ export default function MapView({ onUnauthorized }: MapViewProps = {}) {
     setPinnedTooltip(false)
   }, [])
 
+  const handleSearchOpen = useCallback(() => {
+    closeTooltip()
+    cancelAnimation({ settle: true })
+  }, [closeTooltip, cancelAnimation])
+
   const restoreHoverAtPoint = useCallback((clientX: number, clientY: number) => {
     if (typeof document.elementFromPoint !== "function") return
     const under = document.elementFromPoint(clientX, clientY)
@@ -767,7 +772,7 @@ export default function MapView({ onUnauthorized }: MapViewProps = {}) {
         npcs={world?.npcs ?? []}
         stations={world?.stations ?? []}
         players={players}
-        onOpen={closeTooltip}
+        onOpen={handleSearchOpen}
         onSelect={handleSelectSearch}
       />
     </div>

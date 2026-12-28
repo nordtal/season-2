@@ -105,7 +105,8 @@ export function MapSearch({ inputRef, spawn, npcs, stations, players, onOpen, on
       keyboardNavRef.current = true
       openList()
       if (filtered.length > 0) {
-        setActiveIndex((current) => (current + 1) % filtered.length)
+        const base = clampedIndex >= 0 ? clampedIndex : -1
+        setActiveIndex((base + 1) % filtered.length)
       }
       return
     }
@@ -114,7 +115,8 @@ export function MapSearch({ inputRef, spawn, npcs, stations, players, onOpen, on
       keyboardNavRef.current = true
       openList()
       if (filtered.length > 0) {
-        setActiveIndex((current) => (current - 1 + filtered.length) % filtered.length)
+        const base = clampedIndex >= 0 ? clampedIndex : 0
+        setActiveIndex((base - 1 + filtered.length) % filtered.length)
       }
       return
     }

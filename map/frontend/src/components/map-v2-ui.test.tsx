@@ -161,14 +161,16 @@ describe("v2 search logo, mobile bottom bar and border tags", () => {
     expect(topPos).not.toBeNull()
     expect(topPos![1]).toBeCloseTo(40, 1)
 
-    // On mobile, when the south border edge sits inside the bottom 72px bar (y=800) and north is offscreen, tag moves to side edge above bottom bar.
+    // On mobile, when north is offscreen and south sits inside the bottom 72px bar, the tag uses a side edge above the bar.
     const mobileNearBottom: Viewport = { x: 3979, z: 2010, scale: 1, width: 390, height: 844 }
-    const avoidBottomPos = computeActiveTagPosition(border, mobileNearBottom, spawn, new Map(), true)
+    const mobileBottomBlocked: Viewport = { x: 3979, z: 2010, scale: 2, width: 390, height: 844 }
+    const avoidBottomPos = computeActiveTagPosition(border, mobileBottomBlocked, spawn, new Map(), true)
     expect(avoidBottomPos).not.toBeNull()
     expect(avoidBottomPos![1]).toBeLessThan(844 - 72)
+    expect(computeActiveTagPosition(border, mobileNearBottom, spawn, new Map(), true)).not.toBeNull()
 
-    // On desktop, top-left search bar (left<=332, top<=68) is avoided when border edge runs through it.
-    const desktopNearTopLeft: Viewport = { x: 4500, z: 2350, scale: 1, width: 1440, height: 900 }
+    // On desktop, north edge at y=38 runs straight through the top-left search bar (x<=332, y<=68).
+    const desktopNearTopLeft: Viewport = { x: 4520, z: 2400, scale: 1, width: 1440, height: 900 }
     const desktopPos = computeActiveTagPosition(border, desktopNearTopLeft, spawn, new Map(), false)
     expect(desktopPos).not.toBeNull()
     const hitsTopLeft = desktopPos![0] < 332 + 40 && desktopPos![1] < 68 + 14

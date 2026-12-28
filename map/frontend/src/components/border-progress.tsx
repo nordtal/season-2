@@ -16,7 +16,7 @@ export function BorderProgress({ border, nextBorder, progress, icons = null }: B
   const active = progress?.active ?? null
   const lastStep = steps.length > 0 ? steps[steps.length - 1] : null
   const activeOpensNextBorder = lastStep?.state === "active"
-  const showThenRow = nextBorder !== null && !activeOpensNextBorder
+  const showThenRow = nextBorder != null && !activeOpensNextBorder
 
   return (
     <div>

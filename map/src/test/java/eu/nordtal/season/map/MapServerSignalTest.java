@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import eu.nordtal.season.common.time.NetworkTime;
 import eu.nordtal.season.database.notify.Channel;
 import eu.nordtal.season.database.notify.Notifications;
 import eu.nordtal.season.database.notify.SignalHub;
@@ -86,7 +85,8 @@ final class MapServerSignalTest {
     @Test
     void cachedPlayersExpireAtOldestUpdatedPlusTenSecondsWithoutDatabaseReads(@TempDir final Path temp)
             throws Exception {
-        final InstantSource clock = NetworkTime.clock();
+        final AtomicReference<Instant> clockRef = new AtomicReference<>(Instant.parse("2026-12-27T12:00:00Z"));
+        final InstantSource clock = clockRef::get;
         final CountingSource source = new CountingSource(MapServerTest.sampleWorld("Finn"), List.of());
 
         try (MapServer server = new MapServer(MapServerTest.config(temp, false, null), source, id -> true, clock);
@@ -94,7 +94,7 @@ final class MapServerSignalTest {
             sse.awaitEvent("world");
             sse.awaitEvent("players");
 
-            final Instant now = clock.instant();
+            final Instant base = clock.instant();
             source.players.set(List.of(
                     MapServerTest.timedPlayer(
                             "00000000-0000-4000-8000-000000000001",
@@ -103,7 +103,7 @@ final class MapServerSignalTest {
                             2188,
                             "germany",
                             "Deutschland",
-                            now.minus(MapStateReader.LIVE_PLAYER_MAX_AGE).plusMillis(150)),
+                            base),
                     MapServerTest.timedPlayer(
                             "00000000-0000-4000-8000-000000000002",
                             "Bob",
@@ -111,15 +111,19 @@ final class MapServerSignalTest {
                             2192,
                             "austria",
                             "Österreich",
-                            now.plusSeconds(10))));
+                            base.plusSeconds(10))));
             server.refreshPlayersNow();
 
             final MapServerTest.SseEvent initial = sse.awaitEvent("players");
             assertTrue(initial.data().contains("Alice"));
             assertTrue(initial.data().contains("Bob"));
+            assertTrue(server.hasPlayerExpiryCheckScheduled(), "timer must be scheduled for Alice");
 
             final int worldAfterStart = source.readWorldCalls.get();
             final int playersAfterStart = source.readPlayersCalls.get();
+
+            clockRef.set(base.plus(MapStateReader.LIVE_PLAYER_MAX_AGE).plusMillis(1));
+            server.expireStalePlayersNow();
 
             final MapServerTest.SseEvent afterExpiry = sse.awaitEvent("players");
             assertFalse(afterExpiry.data().contains("Alice"), "Alice must expire after oldest updated + 10 s");

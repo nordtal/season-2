@@ -181,6 +181,7 @@ export function useMapGestures({
       }
     } else if (pointersRef.current.size === 2) {
       closeTooltip()
+      cancelAnimation({ settle: true })
       suppressClickRef.current = true
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.setPointerCapture(event.pointerId)

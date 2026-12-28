@@ -412,6 +412,11 @@ final class MapServerTest {
             assertEquals(200, redrawn.statusCode());
             assertArrayEquals(pngV2, redrawn.body());
 
+            final HttpResponse<byte[]> stalePainter =
+                    getBytes(http, base + "/api/map/game-icons/26.2/icons.png?painter=p1", cookie);
+            assertEquals(404, stalePainter.statusCode());
+            assertEquals(List.of("no-store"), stalePainter.headers().allValues("Cache-Control"));
+
             assertEquals(
                     404,
                     getBytes(http, base + "/api/map/game-icons/99.9/icons.png", cookie)

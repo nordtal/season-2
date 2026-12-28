@@ -67,6 +67,7 @@ val viteBuild =
                 frontendDirectory.file("tsconfig.json"),
                 frontendDirectory.file("tsconfig.app.json"),
                 frontendDirectory.file("tsconfig.node.json"),
+                frontendDirectory.file("tsconfig.test.json"),
             ).withPathSensitivity(PathSensitivity.RELATIVE)
         outputs.dir(frontendDistDirectory)
         outputs.cacheIf { true }
@@ -80,7 +81,7 @@ val viteTest =
         group = "verification"
         description = "Runs the map frontend vitest suite."
         dependsOn(tasks.named("npmInstall"), copyNpcIcons, viteBuild)
-        npmCommand.set(listOf("run", "test"))
+        npmCommand.set(listOf("run", "test:unit"))
     }
 
 val conventionsEnforced = findProperty("conventions.enforced")?.toString()?.toBoolean() ?: false

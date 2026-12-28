@@ -556,7 +556,9 @@ describe("map UI interactions and style invariants", () => {
       }
 
       await waitFor(() => {
+        expect(container.querySelector("[data-kind='cluster']")).toBeNull()
         expect(document.activeElement).not.toBe(document.body)
+        expect(document.activeElement?.getAttribute("data-kind")).toBe("player")
         expect(document.activeElement?.classList.contains("map-pin")).toBe(true)
       })
     } finally {

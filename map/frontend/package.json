@@ -8,7 +8,8 @@
     "build": "tsc -b --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "test": "vitest run",
+    "test": "npm run build && vitest run",
+    "test:unit": "vitest run",
     "lint": "oxlint --type-aware --deny-warnings"
   },
   "dependencies": {

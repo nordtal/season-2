@@ -10,7 +10,7 @@ const source = path.resolve(path.dirname(fileURLToPath(import.meta.url)))
  * No decorative separator character may appear between UI values: not a middle dot, bullet, chevron, em/en dash or
  * spaced vertical bar. Type unions and key joins stay allowed.
  */
-const BANNED_CHAR = /[·•›—–]/
+const BANNED_CHAR = /[·•›\u2014\u2013]/
 
 function hasDecorativeSeparator(line: string): boolean {
   if (BANNED_CHAR.test(line)) {
@@ -85,8 +85,8 @@ describe("no decorative separator character in map UI", () => {
       "a · b",
       "a • b",
       "a › b",
-      "a — b",
-      "a – b",
+      "a \u2014 b",
+      "a \u2013 b",
       "parts.join(' | ')",
       '<span>{" | "}</span>',
       "<span>A | B</span>",

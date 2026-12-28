@@ -79,8 +79,14 @@ final class GameIconService {
             return;
         }
         final GameDataStore.Icons icons = loaded.get();
+        final String loadedPainter = icons.index().painter();
+        if (!painterMatches(loadedPainter, requestedPainter)) {
+            ctx.status(404);
+            ctx.header("Cache-Control", NO_STORE);
+            return;
+        }
         final byte[] png = icons.png();
-        cache.put(version, new CachedSheet(icons.index().painter(), png));
+        cache.put(version, new CachedSheet(loadedPainter, png));
         writePng(ctx, png);
     }
 

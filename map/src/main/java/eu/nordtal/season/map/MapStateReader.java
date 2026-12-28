@@ -115,13 +115,14 @@ public final class MapStateReader implements WorldStateSource {
         }
 
         final List<SettingStore.Value> smpOverrides = settings.overrides(List.of("smp"));
-        final JsonObject customBorderTree = mergedSettings("custom-border", smpOverrides);
         final JsonObject spawnTree = mergedSettings("spawn", smpOverrides);
         final JsonObject borderTree = mergedSettings("border", smpOverrides);
-        final Map<String, List<MapModel.Point2>> polygons = readBorderPolygons(customBorderTree, overworld);
         final WorldNames names = readWorldNames();
 
         final TrackData trackData = readTrackData(jdbi);
+        final JsonObject customBorderTree =
+                mergedAppliedSettings(TrackStateStore.GROUP_CUSTOM_BORDER, trackData.appliedBorderOverrides());
+        final Map<String, List<MapModel.Point2>> polygons = readBorderPolygons(customBorderTree, overworld);
         final JsonObject milestonesTree =
                 mergedAppliedSettings(TrackStateStore.GROUP_MILESTONES, trackData.appliedMilestoneOverrides());
         final Map<String, ObjectivePresentation.ObjectiveSpec> objectiveSpecs =
@@ -477,7 +478,10 @@ public final class MapStateReader implements WorldStateSource {
         }
         final Map<String, String> appliedMilestoneOverrides =
                 TrackStateStore.readBootableOverrides(handle, TrackStateStore.GROUP_MILESTONES);
-        return new TrackData(applied.milestones(), milestones, objectives, appliedMilestoneOverrides);
+        final Map<String, String> appliedBorderOverrides =
+                TrackStateStore.readBootableOverrides(handle, TrackStateStore.GROUP_CUSTOM_BORDER);
+        return new TrackData(
+                applied.milestones(), milestones, objectives, appliedMilestoneOverrides, appliedBorderOverrides);
     }
 
     private JsonObject mergedSettings(final String groupName, final List<SettingStore.Value> smpOverrides) {
@@ -754,7 +758,8 @@ public final class MapStateReader implements WorldStateSource {
             List<TrackStateStore.AppliedMilestone> applied,
             Map<String, TrackStateStore.StoredMilestoneRow> milestones,
             Map<String, TrackStateStore.StoredObjectiveRow> objectives,
-            Map<String, String> appliedMilestoneOverrides) {}
+            Map<String, String> appliedMilestoneOverrides,
+            Map<String, String> appliedBorderOverrides) {}
 
     private record ActiveEval(double share, MapModel.ActiveMilestone milestone) {}
 

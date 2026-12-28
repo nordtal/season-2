@@ -224,7 +224,6 @@ export function TerrainCanvas({
       const url = `/api/map/terrain/${encodeURIComponent(generation)}/${level}/${tx}/${tz}.png`
       void fetch(url, { credentials: "same-origin", signal: controller.signal })
         .then(async (response) => {
-          inFlight.delete(key)
           if (controller.signal.aborted) {
             return
           }
@@ -251,6 +250,9 @@ export function TerrainCanvas({
             return
           }
           const blob = await response.blob()
+          if (controller.signal.aborted || activeGenRef.current !== generation) {
+            return
+          }
           const decoded = await decodeBlob(blob)
           if (controller.signal.aborted || activeGenRef.current !== generation) {
             decoded.close?.()
@@ -261,7 +263,6 @@ export function TerrainCanvas({
           scheduleDraw()
         })
         .catch(() => {
-          inFlight.delete(key)
           if (controller.signal.aborted) {
             if (cache.get(key)?.state === "loading") {
               cache.delete(key)
@@ -269,6 +270,11 @@ export function TerrainCanvas({
             return
           }
           scheduleRetry(key, previousAttempts + 1)
+        })
+        .finally(() => {
+          if (inFlight.get(key) === controller) {
+            inFlight.delete(key)
+          }
         })
     }
 

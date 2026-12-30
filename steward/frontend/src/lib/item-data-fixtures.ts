@@ -51,28 +51,37 @@ export async function itemData(root: Tag): Promise<string> {
 
 function writePayload(out: number[], tag: Tag) {
   const view = new DataView(new ArrayBuffer(8))
-  const bytes = (size: number) => out.push(...new Uint8Array(view.buffer, 0, size))
+  const bytes = (size: number) => {
+    out.push(...new Uint8Array(view.buffer, 0, size))
+  }
   switch (tag.type) {
     case "byte":
       view.setInt8(0, tag.value)
-      return bytes(1)
+      bytes(1)
+      return
     case "short":
       view.setInt16(0, tag.value)
-      return bytes(2)
+      bytes(2)
+      return
     case "int":
       view.setInt32(0, tag.value)
-      return bytes(4)
+      bytes(4)
+      return
     case "float":
       view.setFloat32(0, tag.value)
-      return bytes(4)
+      bytes(4)
+      return
     case "double":
       view.setFloat64(0, tag.value)
-      return bytes(8)
+      bytes(8)
+      return
     case "long":
       view.setBigInt64(0, tag.value)
-      return bytes(8)
+      bytes(8)
+      return
     case "string":
-      return writeString(out, tag.value)
+      writeString(out, tag.value)
+      return
     case "list":
       out.push(tag.of)
       writePayload(out, int(tag.value.length))

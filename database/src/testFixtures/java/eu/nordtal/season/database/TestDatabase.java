@@ -26,7 +26,7 @@ public final class TestDatabase {
 
     /** The image, held against {@code compose.yml}'s default by {@code TestDatabaseImageTest}. */
     public static final String IMAGE =
-            "postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32";
+            "postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325";
 
     /** The migrated database every fresh one is cloned from; nothing connects to it after the migration. */
     private static final String TEMPLATE = "schema";

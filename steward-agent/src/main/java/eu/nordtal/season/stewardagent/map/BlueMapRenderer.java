@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 public interface BlueMapRenderer {
 
     /** Default pinned BlueMap CLI version for terrain renders. */
-    String PINNED_VERSION = "5.30";
+    String PINNED_VERSION = "5.31";
 
     /** Child JVM heap ceiling in MiB, sized to fit inside steward-agent's 2g container alongside its own JVM. */
     int CHILD_HEAP_MB = 768;

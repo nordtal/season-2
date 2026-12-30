@@ -34,4 +34,4 @@ vulnerabilities:
     paths:
       - app/bluemap-cli.jar
     expired_at: 2027-01-20
-    statement: BlueMap CLI 5.30 is the newest release and does not yet include the lz4-java fix.
+    statement: BlueMap CLI 5.31 is the newest release and does not yet include the lz4-java fix.

@@ -524,6 +524,9 @@ class MigrationsAreImmutableTest {
         FROZEN.put(
                 "V182__retire_hunger_games_runtime_state.sql",
                 "4d44efb8ee845f5ef47d8d28254843d21330b0a0e38f60704cda40e0e9d891ec");
+        FROZEN.put(
+                "V183__smp_live_player_positions.sql",
+                "9e37bbedd6a9e673368cf90a375acbeea5db363d9a2b09392e42383a3ccb32c8");
     }
 
     @Test

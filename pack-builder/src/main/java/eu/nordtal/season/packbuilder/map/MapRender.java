@@ -98,7 +98,8 @@ public final class MapRender {
         }
 
         private static int channel(final int sum, final int blocks, final double light) {
-            return (int) Math.min(255, (sum / blocks) * light);
+            final int average = sum / blocks;
+            return (int) Math.min(255, average * light);
         }
     }
 
@@ -154,7 +155,7 @@ public final class MapRender {
 
     /** Returns the height a pixel of the lower half holds in green and blue, read as BlueMap's web app reads it. */
     static int height(final int meta) {
-        final int stored = (meta >> 8 & 0xFF) << 8 | meta & 0xFF;
+        final int stored = ((meta >> 8 & 0xFF) << 8) | (meta & 0xFF);
         return stored >= 0x8000 ? stored - 0xFFFF : stored;
     }
 

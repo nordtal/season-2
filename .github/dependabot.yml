@@ -29,7 +29,9 @@ updates:
       prefix: build
 
   - package-ecosystem: npm
-    directory: /steward/frontend
+    directories:
+      - /steward/frontend
+      - /map/frontend
     schedule:
       interval: weekly
     groups:

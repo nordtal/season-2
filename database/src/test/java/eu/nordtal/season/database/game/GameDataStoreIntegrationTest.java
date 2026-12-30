@@ -45,6 +45,8 @@ class GameDataStoreIntegrationTest {
 
         final GameDataStore steward = GameDataStore.using(database.dataSourceAs(DatabaseRole.STEWARD));
         assertEquals(Map.of("smp", CATALOGUE), steward.catalogues());
+        assertEquals(CATALOGUE, steward.catalogue("smp").orElseThrow());
+        assertTrue(steward.catalogue("missing").isEmpty());
         assertEquals(List.of("smp"), List.copyOf(steward.exports().keySet()));
     }
 

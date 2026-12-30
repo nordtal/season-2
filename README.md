@@ -107,6 +107,7 @@ jars of the services.
 | `smp`               | Paper           | Nordtal, Nether, End, milestones, aura, prestige, wheel, duels, graves.                   |
 | `discord-bot`       | JVM app         | Access sales and grants, linking, roles, admin log. Books no payments.                    |
 | `steward`           | JVM app + React | Web interface and API; books payments, sends alerts, schedules runs.                      |
+| `map`               | JVM app + React | World map web interface, shaded terrain tiles, live markers and Discord gate.             |
 | `steward-agent`     | JVM app         | Schema, jar versions, all runs. The only service that creates containers.                 |
 | `steward-bunq`      | JVM app         | Holds the bunq API key; creates and cancels tabs, lists payments. Makes no decisions.     |
 | `common`            | library         | Platform constants, season state, languages, readiness. Depends only on the JDK and Gson. |

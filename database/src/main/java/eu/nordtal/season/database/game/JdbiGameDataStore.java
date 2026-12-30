@@ -81,6 +81,16 @@ final class JdbiGameDataStore implements GameDataStore {
     }
 
     @Override
+    public Optional<GameCatalogue> catalogue(final String server) {
+        return jdbi.withHandle(handle -> handle.createQuery("""
+                        SELECT minecraft_version, datapacks, catalogue::text AS catalogue
+                        FROM game_catalogue WHERE server = :server""")
+                .bind("server", server)
+                .map((rows, context) -> catalogueOf(rows))
+                .findOne());
+    }
+
+    @Override
     public List<String> versionsToDraw(final String painter) {
         return jdbi.withHandle(handle -> handle.createQuery("""
                         SELECT DISTINCT catalogue.minecraft_version FROM game_catalogue catalogue

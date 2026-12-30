@@ -66,7 +66,6 @@ import eu.nordtal.season.smp.milestone.TrackDao;
 import eu.nordtal.season.smp.milestone.TrackNames;
 import eu.nordtal.season.smp.milestone.TrackSnapshot;
 import eu.nordtal.season.smp.pack.PackSwap;
-import eu.nordtal.season.smp.player.PlayerSurfacesListener;
 import eu.nordtal.season.smp.prestige.PrestigeColours;
 import eu.nordtal.season.smp.progress.GateHolders;
 import eu.nordtal.season.smp.progress.ObjectiveEngine;
@@ -75,7 +74,6 @@ import eu.nordtal.season.smp.protect.SpawnExceptionCapture;
 import eu.nordtal.season.smp.protect.SpawnExceptions;
 import eu.nordtal.season.smp.region.ConfigAreas;
 import eu.nordtal.season.smp.region.PolygonAreas;
-import eu.nordtal.season.smp.stage.BukkitCinematics;
 import eu.nordtal.season.smp.state.SeasonState;
 import eu.nordtal.season.smp.takein.ItemTakeIn;
 import eu.nordtal.season.smp.takein.PositionTake;
@@ -216,12 +214,9 @@ public final class SmpPlugin extends NordtalPlugin {
     NpcDialogues npcDialogues;
 
     @Nullable
-    BukkitCinematics cinematics;
-
-    @Nullable
     PackSwap packSwap;
 
-    private PlayerSurfacesListener presence;
+    SmpStart.@Nullable LivePresence presence;
 
     WorldsSpec worldsSpec() {
         return worldsSettings.get();
@@ -362,9 +357,7 @@ public final class SmpPlugin extends NordtalPlugin {
                 .map(identity -> wired.composition().chatPrefix(name.name(), identity))
                 .orElseGet(() -> Names.BARE.draw(name, reader)));
         boards = wired.boards();
-        final SmpStart.Presence inputs = SmpStart.wirePresenceInputs(this, wired);
-        cinematics = inputs.cinematics();
-        presence = SmpStart.registerSurfaceListener(this, wired, inputs);
+        presence = SmpStart.wireLivePresence(this, wired);
 
         final SmpStart.Activities activities = SmpStart.wireActivities(this, wired.effects());
         graves = activities.graves();
@@ -442,7 +435,7 @@ public final class SmpPlugin extends NordtalPlugin {
 
     @Override
     protected void languageKnown(final Player player) {
-        presence.languageKnown(player);
+        Objects.requireNonNull(presence).surfaces().languageKnown(player);
     }
 
     @Override
@@ -528,7 +521,11 @@ public final class SmpPlugin extends NordtalPlugin {
     @Override
     protected void disable() {
         stopQuietly("packSwap.stop", packSwap, PackSwap::stop);
-        stopQuietly("cinematics.stop", cinematics, BukkitCinematics::stop);
+        final SmpStart.LivePresence live = presence;
+        if (live != null) {
+            quietly("playerPositions.stop", live.positions()::stop);
+            quietly("cinematics.stop", live.cinematics()::stop);
+        }
         stopQuietly("npcDialogues.stop", npcDialogues, NpcDialogues::stop);
         stopQuietly("wheel.stop", wheel, Wheel::stop);
         // The duels refund through the hand-out, so they stop before it and before the item work closes.

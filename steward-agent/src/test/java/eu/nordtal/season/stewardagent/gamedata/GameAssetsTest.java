@@ -141,10 +141,10 @@ class GameAssetsTest {
 
         @Override
         public Map<String, GameCatalogue> catalogues() {
-            return Map.of("smp", catalogue("minecraft:stone"), "limbo", catalogue("minecraft:dirt"));
+            return Map.of("smp", sampleCatalogue("minecraft:stone"), "limbo", sampleCatalogue("minecraft:dirt"));
         }
 
-        private static GameCatalogue catalogue(final String item) {
+        private static GameCatalogue sampleCatalogue(final String item) {
             return new GameCatalogue(
                     "26.2",
                     List.of(),

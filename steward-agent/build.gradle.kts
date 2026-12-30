@@ -126,7 +126,7 @@ val downloadBlueMapCli =
         group = "distribution"
         description = "Downloads and verifies the pinned BlueMap CLI jar for the steward-agent image."
         version.set(libs.versions.bluemap.cli)
-        sha256.set("62d1ae6940995355b4fe85444806861f7905194bfe03d3fe947488c7634d241c")
+        sha256.set("e9aae0fbd58ab739e1e4e1f3f80fd26034d49ea5e807eddf5626cbe14651fa67")
         outputFile.set(layout.buildDirectory.file("bluemap/bluemap-cli.jar"))
     }
 

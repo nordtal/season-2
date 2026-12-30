@@ -124,7 +124,7 @@ services:
     # On every network a process with a database login is on; see `networks:` at the foot.
     networks: ["default", "steward", "agent-database"]
     # The version the integration tests run against.
-    image: ${POSTGRES_IMAGE:-postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32}
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325}
     restart: unless-stopped
     # Root, because steward-agent hands the dump directory to `postgres` through exec. The entrypoint chowns
     # and chmods the data directory, which belongs to `postgres`, and switches to that account.
@@ -635,7 +635,7 @@ services:
       # Caddy with the layer 4 app built in.
       context: ./deploy/caddy
     # Named by the hash of deploy/caddy, not the release: a release that leaves it alone keeps Caddy running.
-    image: ${NORDTAL_IMAGES:-ghcr.io/nordtal}/caddy:31837c2d94cd
+    image: ${NORDTAL_IMAGES:-ghcr.io/nordtal}/caddy:a4dba450a7eb
     restart: unless-stopped
     # Root, as its volumes are root's. The binary carries cap_net_bind_service, without which it does not start.
     cap_drop: [ALL]

@@ -359,7 +359,10 @@ export function useSettingGroup<G extends GroupId>(
 
   const write = (path: string, value: Json) => {
     const leaf = leafOf(group.schema, path)
-    if (leaf === path) return set(path, value)
+    if (leaf === path) {
+      set(path, value)
+      return
+    }
     const next = structuredClone(valueAt(values, leaf) ?? null)
     putAt(next, path.slice(leaf.length + 1).split("."), value)
     set(leaf, next)
